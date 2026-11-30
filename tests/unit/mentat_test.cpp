@@ -9,6 +9,16 @@
 #include "game/aipower.h"
 #include "game/choices.h"
 #include "game/council.h"
+#include "game/covenants.h"
+#include "game/embargo.h"
+#include "game/espionage.h"
+#include "game/orders.h"
+#include "game/pacts.h"
+#include "game/rivalry.h"
+#include "game/secrets.h"
+#include "game/spy_ops.h"
+#include "game/vassals.h"
+#include "game/world_events.h"
 #include "game/crises.h"
 #include "game/diplodef.h"
 #include "game/hostages.h"
@@ -1082,3 +1092,674 @@ DOCTEST_TEST_CASE("advice reads only: no draw, no game state, no ship design, no
 
 }
 
+// ---- M2b: advice on the actions of the human's Espionage and Diplomacy tabs ----
+
+namespace {
+    // The mechanics the tabs act through, on and cleared; put back at the end of each case.
+    struct s_actions_scope {
+        test::s_saved_value<bool> orders_enabled{orders::enabled};
+        test::s_saved_value<bool> network{espionage::network};
+        test::s_saved_value<bool> counterintelligence{espionage::counterintelligence};
+        test::s_saved_value<int32_t> operations{spy_ops::operations};
+        test::s_saved_value<bool> secrets_enabled{secrets::enabled};
+        test::s_saved_value<bool> smear{secrets::smear};
+        test::s_saved_value<bool> rivalry_enabled{rivalry::enabled};
+        test::s_saved_value<bool> pacts_enabled{pacts::enabled};
+        test::s_saved_value<bool> embargo_enabled{embargo::enabled};
+        test::s_saved_value<bool> vassals_enabled{vassals::enabled};
+        test::s_saved_value<bool> marriages{covenants::marriages};
+        test::s_saved_value<bool> pirates{world_events::hired_pirates};
+        test::s_saved_value<int32_t> guarantees{pacts::guarantees_max};
+
+        s_actions_scope() {
+            Clear_();
+            orders::enabled = true;
+            espionage::network = true;
+            espionage::counterintelligence = true;
+            spy_ops::operations = 0x3FFF;
+            secrets::enabled = true;
+            secrets::smear = true;
+            rivalry::enabled = true;
+            pacts::enabled = true;
+            embargo::enabled = true;
+            vassals::enabled = true;
+            covenants::marriages = true;
+            world_events::hired_pirates = true;
+            pacts::guarantees_max = 2;
+        }
+        ~s_actions_scope() { Clear_(); }
+        static void Clear_() {
+            orders::Clear();
+            espionage::Clear();
+            spy_ops::Clear();
+            secrets::Clear();
+            rivalry::Clear();
+            pacts::Clear();
+            embargo::Clear();
+            vassals::Clear();
+            covenants::Clear();
+            world_events::Clear();
+        }
+    };
+
+    bool Has_Kind_(const std::vector<mentat::s_advice>& advice, mentat::e_advice kind) {
+        return Find_(advice, kind) != nullptr;
+    }
+
+    // How many lines of the tabs' kinds (M2b) the advice holds.
+    int Tab_Lines_(const std::vector<mentat::s_advice>& advice) {
+        int n = 0;
+        for (const mentat::s_advice& line : advice) n += line.kind >= mentat::ADVICE_NET_SABOTAGE ? 1 : 0;
+        return n;
+    }
+
+    void Both_Contact_(test::s_game_state* state, int a, int b) {
+        state->players[a].contact[b] = 1;
+        state->players[b].contact[a] = 1;
+    }
+
+    // `count` armed ships of `owner` in sight of the colony, from ship slot `first`.
+    void Fleet_(test::s_game_state* state, int first, int count, int owner) {
+        for (int i = 0; i < count; ++i) Armed_Ship_(state, first + i, owner, -1, 105, 100);
+        state->stars[0].visited = 1;
+    }
+
+    // Player 0 at war with 1, two spies there and 48 of the 50 network points: spent on sabotage soon.
+    void Net_Setup_(test::s_game_state* state) {
+        War_(state, 0, 1);
+        state->players[0].spies[1] = 2;
+        espionage::State()->points[0][1] = 48;
+    }
+
+    std::string Text_Of_(const std::vector<mentat::s_advice>& advice, mentat::e_advice kind) {
+        const mentat::s_advice* line = Find_(advice, kind);
+        return line == nullptr ? std::string() : mentat::Utf8(line->text) + " | " + mentat::Utf8(line->why);
+    }
+} // namespace
+
+DOCTEST_TEST_SUITE("mentat action advice") {
+
+DOCTEST_TEST_CASE("tab advice: nothing with human_actions off or in a network game, spy network points near their cap otherwise") {
+    s_scope scope;
+    s_actions_scope actions;
+    test::s_game_state state;
+    Setup_(&state);
+    Net_Setup_(&state);
+    orders::enabled = false;
+    for (const uint8_t level : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM, mentat::DETAIL_DETAILED}) {
+        DOCTEST_CHECK(Tab_Lines_(Advice_(level)) == 0);
+    }
+    orders::enabled = true;
+    const std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* net = Find_(advice, mentat::ADVICE_NET_SABOTAGE);
+    DOCTEST_REQUIRE(net != nullptr);
+    DOCTEST_CHECK_FALSE(net->estimate);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(net->text), "Espionage tab"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(net->text), "Bbbb"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(net->why), "48 of 50"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(net->why), "at war"));
+    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
+    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "mentat."));
+    // The same at every level (it rests on the human's own state).
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_NET_SABOTAGE));
+    MOX::game_type = 2;
+    DOCTEST_CHECK(Tab_Lines_(Advice_()) == 0);
+    MOX::game_type = 0;
+    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+}
+
+DOCTEST_TEST_CASE("tab advice: no network advice where the tab refuses, or far from the cap") {
+    s_scope scope;
+    s_actions_scope actions;
+    test::s_game_state state;
+    Setup_(&state);
+    Net_Setup_(&state);
+    DOCTEST_REQUIRE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    espionage::State()->points[0][1] = 20;  // far from the cap
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    espionage::State()->points[0][1] = 48;
+    state.players[0].spies[1] = 0;  // no spies there: Why_Not says so
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    state.players[0].spies[1] = 2;
+    espionage::network_cap = 50;
+    spy_ops::operations = 0;  // no operation enabled
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    spy_ops::operations = 0x3FFF;
+    // Two orders already given keep the points: nothing left for another.
+    orders::State()->count = 2;
+    for (int i = 0; i < 2; ++i) {
+        orders::State()->order[i].kind = orders::KIND_SPY_OP;
+        orders::State()->order[i].player = 0;
+        orders::State()->order[i].target = 1;
+        orders::State()->order[i].op = spy_ops::OP_SABOTAGE_SHIPYARD;
+    }
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    orders::Clear();
+    // At peace with no rival and no war to plan: no operation to advise.
+    state.players[0].treaty[1] = 3;
+    state.players[1].treaty[0] = 3;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_UNREST));
+    // Unrest in the rival you declared.
+    rivalry::Declare(0, 1);
+    const std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_NET_UNREST));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_NET_UNREST), "rival"));
+}
+
+DOCTEST_TEST_CASE("tab advice: data on the empire the advisor would fight") {
+    s_scope scope;
+    s_actions_scope actions;
+    s_weapon_scope weapons;
+    test::s_saved_value<bool> phases{advisor::rules_phases};
+    test::s_saved_value<int32_t> parts{advisor::phase_parts};
+    test::s_game_state state;
+    Setup_(&state);
+    advisor::rules_phases = true;
+    advisor::phase_parts = advisor::PHASE_PART_LEADER;
+    MOX::stardate = 35200;
+    for (int i = 1; i < 3; ++i) {
+        state.planets[i].star_index = 0;
+        state.planets[i].colony_index = static_cast<int16_t>(i);
+        state.colonies[i].owner = 0;
+        state.colonies[i].planet = static_cast<int16_t>(i);
+        state.colonies[i].n_pops = 1;
+    }
+    MOX::planet_count = 3;
+    MOX::NUM_COLONIES = 3;
+    for (int i = 0; i < 4; ++i) state.players[i].total_pop = 100;
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    Armed_Ship_(&state, 1, 0, 0, 100, 100);
+    Armed_Ship_(&state, 2, 1, -1, 105, 100);
+    state.players[0].spies[1] = 1;
+    state.players[0].spies[3] = 1;
+    state.players[0].within_range[1] = 1;
+    state.players[0].within_range[3] = 1;
+    state.stars[0].visited = 1;
+    espionage::State()->points[0][3] = 49;
+    const std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Find_(advice, mentat::ADVICE_WAR) != nullptr);  // the leader's war on Dddd, as in the M2 case
+    const mentat::s_advice* data = Find_(advice, mentat::ADVICE_NET_DATA);
+    DOCTEST_REQUIRE(data != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(data->text), "Dddd"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(data->why), "coming war"));
+}
+
+DOCTEST_TEST_CASE("tab advice: counterintelligence up when spies are caught or an operation hit you, down when it only costs") {
+    s_scope scope;
+    s_actions_scope actions;
+    test::s_game_state state;
+    Setup_(&state);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_NORMAL));
+    espionage::s_state* spy = espionage::State();
+    for (int i = 0; i < 3; ++i) spy->catch_ring[0][i] = MOX::stardate - 3 - i;
+    std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_COUNTER_HEIGHTEN));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_COUNTER_HEIGHTEN), "Spies of others caught in your empire: 3"));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_COUNTER_HEIGHTEN), "Espionage tab"));
+    // Two catches are not enough; an operation that hit you is.
+    spy->catch_ring[0][2] = 0;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN));
+    spy->last_harm[0] = MOX::stardate - 5;
+    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN), "operation of foreign spies hit"));
+    // In the heightened mode with nothing happening it only costs: back to normal.
+    espionage::Set_Mode(0, espionage::MODE_HEIGHTENED);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN));  // already up
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_NORMAL));    // an operation hit you lately
+    spy->last_harm[0] = 0;
+    spy->catch_ring[0][0] = 0;
+    spy->catch_ring[0][1] = 0;
+    advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_COUNTER_NORMAL));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_COUNTER_NORMAL), "2%"));
+    // Catches older than the window do not count.
+    espionage::Set_Mode(0, espionage::MODE_NORMAL);
+    for (int i = 0; i < 3; ++i) spy->catch_ring[0][i] = MOX::stardate - espionage::CATCH_WINDOW - 1 - i;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN));
+    // The setting off: no mode to set.
+    espionage::counterintelligence = false;
+    for (int i = 0; i < 3; ++i) spy->catch_ring[0][i] = MOX::stardate - 3;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN));
+}
+
+DOCTEST_TEST_CASE("tab advice: a smear campaign on an enemy or a rival when the council session is near") {
+    s_scope scope;
+    s_actions_scope actions;
+    test::s_game_state state;
+    Setup_(&state);
+    Council_(&state);
+    War_(&state, 0, 1);
+    state.players[0].spies[1] = 2;
+    espionage::State()->points[0][1] = 30;  // far from the cap: no operation advice, enough for a campaign (20)
+    std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* smear = Find_(advice, mentat::ADVICE_SMEAR);
+    DOCTEST_REQUIRE(smear != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(smear->text), "Bbbb"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(smear->why), "council session"));
+    // No session near, a campaign ordered already, too few points, no spies: none.
+    diplodef::next_council_meeting_turn = 260;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
+    diplodef::next_council_meeting_turn = 203;
+    espionage::State()->points[0][1] = 10;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
+    espionage::State()->points[0][1] = 30;
+    orders::State()->count = 1;
+    orders::State()->order[0].kind = orders::KIND_SMEAR;
+    orders::State()->order[0].player = 0;
+    orders::State()->order[0].target = 1;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
+    orders::Clear();
+    state.players[0].spies[1] = 0;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
+    // A friend is not smeared.
+    state.players[0].spies[1] = 2;
+    state.players[0].treaty[1] = 3;
+    state.players[1].treaty[0] = 3;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
+    secrets::smear = false;
+    War_(&state, 0, 1);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
+}
+
+DOCTEST_TEST_CASE("tab advice: a secret you hold that is about to go stale: public against a rival, blackmail an enemy, else a reminder") {
+    s_scope scope;
+    s_actions_scope actions;
+    test::s_game_state state;
+    Setup_(&state);
+    Both_Contact_(&state, 0, 2);
+    state.players[1].sneak_attack_planet = 0;  // Bbbb plans to attack Dddd
+    state.players[1].sneak_attack_player = 3;
+    DOCTEST_REQUIRE(secrets::Learn(0, secrets::KIND_PLAN, 1, 3, -1));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_STALE));  // fresh: it can wait
+    MOX::stardate += 20;  // 10 turns left
+    std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_SECRET_STALE));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_SECRET_STALE), "10 turns"));
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_SECRET_PUBLIC));
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_SECRET_BLACKMAIL));
+    War_(&state, 0, 1);
+    advice = Advice_();
+    DOCTEST_CHECK(Has_Kind_(advice, mentat::ADVICE_SECRET_BLACKMAIL));
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_SECRET_STALE));
+    state.players[0].treaty[1] = 3;
+    state.players[1].treaty[0] = 3;
+    rivalry::Declare(0, 1);
+    advice = Advice_();
+    DOCTEST_CHECK(Has_Kind_(advice, mentat::ADVICE_SECRET_PUBLIC));
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_SECRET_STALE));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_SECRET_PUBLIC), "Espionage tab"));
+    // An order already given for it: the tab refuses another, so no advice.
+    orders::State()->count = 1;
+    orders::State()->order[0].kind = orders::KIND_SECRET;
+    orders::State()->order[0].player = 0;
+    orders::State()->order[0].target = 0;
+    orders::State()->order[0].op = orders::SECRET_PUBLIC;
+    orders::State()->order[0].value = secrets::Slots()[0].learned;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_PUBLIC));
+    orders::Clear();
+    // Gone stale: no advice.
+    MOX::stardate += 20;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_PUBLIC));
+    // Not a secret of the human's: none.
+    MOX::stardate -= 20;
+    secrets::Slots()[0].holder = 2;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_PUBLIC));
+}
+
+DOCTEST_TEST_CASE("tab advice: declare the advisor's main rival your rival") {
+    s_scope scope;
+    s_actions_scope actions;
+    s_weapon_scope weapons;
+    test::s_game_state state;
+    Setup_(&state);
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    Fleet_(&state, 1, 3, 1);
+    War_(&state, 0, 1);
+    state.players[0].within_range[1] = 1;
+    std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_PEACE));  // the war is lost: the advisor names Bbbb its main rival
+    const mentat::s_advice* rival = Find_(advice, mentat::ADVICE_RIVAL);
+    DOCTEST_REQUIRE(rival != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(rival->text), "Diplomacy tab: declare the empire of Bbbb your rival"));
+    // Out of range, already the rival, the mechanic off: the tab refuses, so none.
+    state.players[0].within_range[1] = 0;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL));
+    state.players[0].within_range[1] = 1;
+    rivalry::Declare(0, 1);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL));
+    rivalry::Drop(0);
+    rivalry::enabled = false;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL));
+}
+
+DOCTEST_TEST_CASE("tab advice: a defence pact, the answer predicted only at the detailed level") {
+    s_scope scope;
+    s_actions_scope actions;
+    s_weapon_scope weapons;
+    test::s_game_state state;
+    Setup_(&state);
+    Both_Contact_(&state, 1, 3);
+    Fleet_(&state, 0, 2, 3);  // Dddd is strong
+    state.players[0].relations[1] = 15;
+    state.players[1].relations[0] = 50;
+    state.players[1].relations[3] = -30;  // Bbbb thinks ill of Dddd too
+    for (const uint8_t level : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM}) {
+        DOCTEST_CAPTURE(static_cast<int>(level));
+        const std::vector<mentat::s_advice> advice = Advice_(level);
+        const mentat::s_advice* pact = Find_(advice, mentat::ADVICE_DEFENCE_PACT);
+        DOCTEST_REQUIRE(pact != nullptr);
+        DOCTEST_CHECK_FALSE(pact->estimate);
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(pact->text), "Diplomacy tab: propose a defence pact to the empire of Bbbb, against the empire of Dddd."));
+        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(pact->text), "estimate"));
+        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(pact->why), "estimate"));
+    }
+    std::vector<mentat::s_advice> detailed = Advice_(mentat::DETAIL_DETAILED);
+    const mentat::s_advice* pact = Find_(detailed, mentat::ADVICE_DEFENCE_PACT);
+    DOCTEST_REQUIRE(pact != nullptr);
+    DOCTEST_CHECK(pact->estimate);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(pact->text), "estimate"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(pact->why), "will accept"));
+    // Bbbb would refuse (it thinks ill of you): the lower levels still say "propose", the detailed one says nothing.
+    state.players[1].relations[0] = 0;
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_DEFENCE_PACT));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_DEFENCE_PACT));
+    // No threat of Bbbb's own either: no advice at the detailed level.
+    state.players[1].relations[0] = 50;
+    state.players[1].relations[3] = 0;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_DEFENCE_PACT));
+    state.players[1].relations[3] = -30;
+    // The tab refuses a war with Bbbb, a pact already made, and the mechanic off.
+    War_(&state, 0, 1);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_DEFENCE_PACT));
+    state.players[0].treaty[1] = 3;
+    state.players[1].treaty[0] = 3;
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_DEFENCE_PACT));
+    pacts::enabled = false;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_DEFENCE_PACT));
+}
+
+DOCTEST_TEST_CASE("tab advice: a guarantee for a weak neighbour of a threat, an embargo to join") {
+    s_scope scope;
+    s_actions_scope actions;
+    test::s_game_state state;
+    Setup_(&state);
+    Both_Contact_(&state, 1, 3);
+    state.players[0].within_range[1] = 1;
+    state.players[0].total_ship_strength[1] = 10;  // twice Bbbb's strength against you, and Dddd threatens Bbbb
+    std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
+    const mentat::s_advice* guarantee = Find_(advice, mentat::ADVICE_GUARANTEE);
+    DOCTEST_REQUIRE(guarantee != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(guarantee->text), "Diplomacy tab: guarantee the weak empire of Bbbb against the empire of Dddd."));
+    DOCTEST_CHECK_FALSE(guarantee->estimate);
+    pacts::guarantees_max = 0;  // no slot: the tab refuses
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
+    pacts::guarantees_max = 2;
+    state.players[0].total_ship_strength[1] = 1;  // not twice as strong
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
+    state.players[0].total_ship_strength[1] = 10;
+    pacts::Give_Guarantee(0, 1, 3);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
+
+    // An embargo on Dddd that you can join: a bad name, nothing traded.
+    embargo::Record(3)->participants = 1 << 2;
+    embargo::Record(3)->initiator = 2;
+    state.players[0].relations[3] = -20;
+    advice = Advice_(mentat::DETAIL_BRIEF);
+    const mentat::s_advice* join = Find_(advice, mentat::ADVICE_EMBARGO_JOIN);
+    DOCTEST_REQUIRE(join != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(join->text), "Diplomacy tab: join the embargo on the empire of Dddd."));
+    state.players[0].trade_treaty[3] = 1;  // something to lose
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
+    state.players[0].trade_treaty[3] = 0;
+    state.players[0].treaty[3] = 2;  // allied: the tab refuses
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
+    state.players[0].treaty[3] = 3;
+    embargo::Record(3)->participants = (1 << 2) | 1;  // you hold it already
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
+    embargo::Record(3)->participants = 0;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
+}
+
+DOCTEST_TEST_CASE("tab advice: ask for protection when much weaker than a threat, the answer predicted only at the detailed level") {
+    s_scope scope;
+    s_actions_scope actions;
+    s_weapon_scope weapons;
+    test::s_game_state state;
+    Setup_(&state);
+    Fleet_(&state, 0, 3, 3);  // Dddd is much stronger than your (no) fleet
+    state.players[0].relations[3] = -20;
+    state.players[3].within_range[0] = 1;
+    for (const uint8_t level : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM}) {
+        const std::vector<mentat::s_advice> advice = Advice_(level);
+        const mentat::s_advice* ask = Find_(advice, mentat::ADVICE_PROTECTION);
+        DOCTEST_REQUIRE(ask != nullptr);
+        DOCTEST_CHECK_FALSE(ask->estimate);
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(ask->text), "Diplomacy tab: ask the empire of Dddd for protection."));
+        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(ask->why), "estimate"));
+    }
+    const std::vector<mentat::s_advice> detailed = Advice_(mentat::DETAIL_DETAILED);
+    const mentat::s_advice* ask = Find_(detailed, mentat::ADVICE_PROTECTION);
+    DOCTEST_REQUIRE(ask != nullptr);
+    DOCTEST_CHECK(ask->estimate);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(ask->why), "estimate"));
+    // Dddd thinks ill of you: it would refuse; the lower levels do not know it.
+    state.players[3].relations[0] = -10;
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PROTECTION));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_PROTECTION));
+    state.players[3].relations[0] = 0;
+    // Out of its range or the mechanic off: the tab refuses.
+    state.players[3].within_range[0] = 0;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PROTECTION));
+    state.players[3].within_range[0] = 1;
+    vassals::enabled = false;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PROTECTION));
+    vassals::enabled = true;
+    // Not weaker than the neighbour: no advice.
+    Armed_Ship_(&state, 3, 0, 0, 100, 100);
+    Armed_Ship_(&state, 4, 0, 0, 100, 100);
+    Armed_Ship_(&state, 5, 0, 0, 100, 100);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PROTECTION));
+}
+
+DOCTEST_TEST_CASE("tab advice: hire pirates against an enemy, the target's treasury only at the detailed level") {
+    s_scope scope;
+    s_actions_scope actions;
+    test::s_game_state state;
+    Setup_(&state);
+    War_(&state, 0, 1);
+    state.players[0].spies[1] = 1;
+    state.players[1].bc = 500;
+    std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
+    const mentat::s_advice* hire = Find_(advice, mentat::ADVICE_PIRATES);
+    DOCTEST_REQUIRE(hire != nullptr);
+    DOCTEST_CHECK_FALSE(hire->estimate);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(hire->text), "Diplomacy tab: hire pirates against the empire of Bbbb (50 BC)."));
+    advice = Advice_(mentat::DETAIL_DETAILED);
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_PIRATES));
+    DOCTEST_CHECK(Find_(advice, mentat::ADVICE_PIRATES)->estimate);
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_PIRATES), "something to take"));
+    // Bbbb is poor: the lower levels do not know, the detailed one stays silent.
+    state.players[1].bc = 10;
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_PIRATES));
+    state.players[1].bc = 500;
+    // Too little money, no spies there, an order given already, not at war, the mechanic off: the tab refuses.
+    state.players[0].bc = 20;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
+    state.players[0].bc = 500;
+    state.players[0].spies[1] = 0;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
+    state.players[0].spies[1] = 1;
+    orders::s_order order;
+    order.kind = orders::KIND_HIRE;
+    order.player = 0;
+    order.target = 1;
+    order.op = world_events::HIRE_RAID;
+    DOCTEST_REQUIRE(orders::Add(order));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
+    orders::Clear();
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
+    world_events::hired_pirates = false;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
+    world_events::hired_pirates = true;
+    state.players[0].treaty[1] = 3;
+    state.players[1].treaty[0] = 3;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
+}
+
+DOCTEST_TEST_CASE("tab advice: a marriage to a friendly empire at peace, its opinion only at the detailed level") {
+    s_scope scope;
+    s_actions_scope actions;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[0].relations[1] = 70;
+    state.players[1].relations[0] = 70;
+    std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
+    const mentat::s_advice* marry = Find_(advice, mentat::ADVICE_MARRY);
+    DOCTEST_REQUIRE(marry != nullptr);
+    DOCTEST_CHECK_FALSE(marry->estimate);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(marry->text), "Diplomacy tab: propose a marriage to the empire of Bbbb."));
+    advice = Advice_(mentat::DETAIL_DETAILED);
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_MARRY));
+    DOCTEST_CHECK(Find_(advice, mentat::ADVICE_MARRY)->estimate);
+    // Bbbb thinks too little of you: the lower levels do not know it, the detailed one says nothing.
+    state.players[1].relations[0] = 5;
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_MARRY));
+    state.players[1].relations[0] = 70;
+    // Your own relations too cool, not at peace, married already, an order given, the mechanic off: none.
+    state.players[0].relations[1] = 30;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
+    state.players[0].relations[1] = 70;
+    state.players[0].treaty[1] = 2;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
+    state.players[0].treaty[1] = 3;
+    covenants::State()->spouse[3] = 2;  // Dddd is married to Cccc; Bbbb is free
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
+    covenants::State()->spouse[1] = 3;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
+    covenants::State()->spouse[1] = -1;
+    orders::s_order order;
+    order.kind = orders::KIND_MARRY;
+    order.player = 0;
+    order.target = 1;
+    DOCTEST_REQUIRE(orders::Add(order));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
+    orders::Clear();
+    covenants::marriages = false;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
+}
+
+// The scenario of the read-only proof: every tab's advice kind has its chance.
+namespace {
+    void Rich_Scenario_(test::s_game_state* state) {
+        Setup_(state);
+        MOX::stardate = 35180;
+        state->players[1].sneak_attack_planet = 0;  // Bbbb plans to attack Dddd (the secret below)
+        state->players[1].sneak_attack_player = 3;
+        Both_Contact_(state, 0, 2);
+        Both_Contact_(state, 1, 3);
+        Both_Contact_(state, 1, 2);
+        Both_Contact_(state, 2, 3);
+        Council_(state);  // stardate 35200, a session in three turns
+        secrets::Learn(0, secrets::KIND_PLAN, 1, 3, -1);
+        secrets::Slots()[0].learned = 35180;  // 10 turns left
+        War_(state, 0, 1);
+        state->players[0].within_range[1] = 1;
+        state->players[0].within_range[2] = 1;
+        state->players[0].within_range[3] = 1;
+        state->players[3].within_range[0] = 1;
+        state->players[0].spies[1] = 2;
+        state->players[0].bc = 500;
+        state->players[1].bc = 500;
+        espionage::State()->points[0][1] = 48;
+        for (int i = 0; i < 3; ++i) espionage::State()->catch_ring[0][i] = MOX::stardate - 3 - i;
+        Armed_Ship_(state, 0, 0, 0, 100, 100);
+        Fleet_(state, 1, 3, 1);
+        Fleet_(state, 4, 2, 3);
+        state->players[0].relations[3] = 70;
+        state->players[3].relations[0] = 70;
+        state->players[3].relations[1] = -30;
+        state->players[0].relations[2] = -20;
+        state->players[0].total_ship_strength[2] = 10;
+        embargo::Record(2)->participants = 1 << 3;
+        embargo::Record(2)->initiator = 3;
+    }
+
+    // The bytes of the tables the tabs' advice reads, to prove it leaves them alone.
+    std::vector<uint8_t> Tab_Tables_() {
+        std::vector<uint8_t> bytes;
+        const auto add = [&bytes](const void* p, size_t n) {
+            const uint8_t* raw = static_cast<const uint8_t*>(p);
+            bytes.insert(bytes.end(), raw, raw + n);
+        };
+        add(orders::State(), sizeof(orders::s_state));
+        add(espionage::State(), sizeof(espionage::s_state));
+        add(secrets::Slots(), sizeof(secrets::s_secret) * secrets::MAX_SECRETS);
+        add(covenants::State(), sizeof(covenants::s_state));
+        for (int16_t p = 0; p < 4; ++p) {
+            add(embargo::Record(p), sizeof(embargo::s_embargo));
+            const int16_t rival = rivalry::Rival_Of(p);
+            const int16_t overlord = vassals::Overlord(p);
+            add(&rival, sizeof(rival));
+            add(&overlord, sizeof(overlord));
+            for (int16_t q = 0; q < 4; ++q) {
+                const uint8_t flags[3] = {static_cast<uint8_t>(pacts::Has_Pact(p, q)), static_cast<uint8_t>(pacts::Guarantees(p, q)),
+                    static_cast<uint8_t>(opinion::Relations(p, q) & 0xFF)};
+                add(flags, 3);
+            }
+        }
+        return bytes;
+    }
+} // namespace
+
+DOCTEST_TEST_CASE("tab advice reads only: no draw, no game state, no module table changes, at every level") {
+    s_scope scope;
+    s_actions_scope actions;
+    s_weapon_scope weapons;
+    test::s_saved_value<bool> phases{advisor::rules_phases};
+    test::s_saved_value<int32_t> parts{advisor::phase_parts};
+    test::s_saved_value<uint8_t> combat_flag{MOX::settings.strategic_combat_flag};
+    test::s_game_state state;
+    Rich_Scenario_(&state);
+    advisor::rules_phases = true;
+    advisor::phase_parts = advisor::PHASE_PART_ALL;
+    MOX::settings.strategic_combat_flag = 1;
+    // The proof means something only if the advice really reaches the calls: the kinds it must show at the detailed level.
+    const std::vector<mentat::s_advice> detailed = Advice_(mentat::DETAIL_DETAILED);
+    for (const mentat::e_advice kind : {mentat::ADVICE_NET_SABOTAGE, mentat::ADVICE_COUNTER_HEIGHTEN, mentat::ADVICE_SMEAR,
+             mentat::ADVICE_SECRET_BLACKMAIL, mentat::ADVICE_RIVAL, mentat::ADVICE_DEFENCE_PACT, mentat::ADVICE_GUARANTEE,
+             mentat::ADVICE_EMBARGO_JOIN, mentat::ADVICE_PIRATES, mentat::ADVICE_MARRY}) {
+        DOCTEST_CAPTURE(static_cast<int>(kind));
+        DOCTEST_CHECK(Has_Kind_(detailed, kind));
+    }
+    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(detailed), "{"));
+    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(detailed), "mentat."));
+
+    const std::vector<s_player> players = state.players;
+    const std::vector<s_ship_data> ships = state.ships;
+    const std::vector<s_colony> colonies = state.colonies;
+    const std::vector<s_star_data> stars = state.stars;
+    const std::vector<uint8_t> tables = Tab_Tables_();
+    game_random::Set_Random_Seed(777);
+    const int32_t stardate = MOX::stardate;
+    for (const uint8_t level : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM, mentat::DETAIL_DETAILED}) {
+        DOCTEST_CAPTURE(static_cast<int>(level));
+        DOCTEST_CHECK_FALSE(Advice_(level).empty());
+        mentat::s_summary summary;
+        mentat::mode = mentat::MODE_ADVICE;
+        mentat::Build_Summary(0, level, &summary);
+        DOCTEST_CHECK_FALSE(summary.advice.empty());
+    }
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == 777);
+    DOCTEST_CHECK(MOX::stardate == stardate);
+    DOCTEST_CHECK(memcmp(players.data(), state.players.data(), players.size() * sizeof(s_player)) == 0);
+    DOCTEST_CHECK(memcmp(ships.data(), state.ships.data(), ships.size() * sizeof(s_ship_data)) == 0);
+    DOCTEST_CHECK(memcmp(colonies.data(), state.colonies.data(), colonies.size() * sizeof(s_colony)) == 0);
+    DOCTEST_CHECK(memcmp(stars.data(), state.stars.data(), stars.size() * sizeof(s_star_data)) == 0);
+    DOCTEST_CHECK(Tab_Tables_() == tables);
+    DOCTEST_CHECK(orders::Empty());
+}
+
+}

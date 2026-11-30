@@ -136,7 +136,7 @@
     mentat_mode: {
       title: "Mentat mode",
       description: "Selects what the mentat, the player's advisor panel, shows.",
-      remarks: "off shows nothing and leaves F11 to the game. summary shows the turn summary and the critical situations. advice is the summary now; the advice for the next move comes in a later version.",
+      remarks: "off shows nothing and leaves F11 to the game. summary shows the turn summary and the critical situations. advice adds the advice for the next move: what to do, on which screen or tab, and why.",
       kind: "enum",
       base_type: "uint8",
       values: { off: 0, summary: 1, advice: 2 },

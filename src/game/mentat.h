@@ -62,6 +62,9 @@ namespace mentat {
     constexpr int32_t RESEARCH_RELATIONS = 40;      // ... a research treaty
     constexpr int32_t ALLIANCE_RELATIONS = 60;      // ... an alliance
     constexpr int32_t PACT_RELATIONS = 10;          // ... a non-aggression pact with an empire you have no treaty with
+    // M2b (advice on the actions of the human's Espionage and Diplomacy tabs): programmer's choices.
+    constexpr int32_t SECRET_ADVICE_TURNS = 15;     // a held secret with this many turns or fewer left is worth using
+    constexpr int32_t MARRIAGE_RELATIONS = 40;      // relations from which a marriage is worth proposing to an empire at peace
 
     // The mentat is on: the setting is not off and the game is not a network game (the network game is open: off).
     bool Available();
@@ -130,7 +133,24 @@ namespace mentat {
         ADVICE_WAR = 16,           // a war worth starting (estimate)
         ADVICE_FOCUS = 17,         // set research to a field
         ADVICE_COLONIZE = 18,      // build colony ships
-        ADVICE_COUNT = 19,
+        // M2b: the actions of the human's tabs (events human_actions); each only when the act is available now.
+        ADVICE_NET_SABOTAGE = 19,  // spend network points near their cap: sabotage an empire at war with you
+        ADVICE_NET_UNREST = 20,    // ... unrest in your rival
+        ADVICE_NET_DATA = 21,      // ... data on the empire the advisor would fight
+        ADVICE_COUNTER_HEIGHTEN = 22,  // heightened counterintelligence: spies caught or an operation hit you
+        ADVICE_COUNTER_NORMAL = 23,    // back to the normal mode: it costs income and nothing threatens
+        ADVICE_SMEAR = 24,         // a smear campaign on a rival or enemy before the council
+        ADVICE_SECRET_PUBLIC = 25,     // a held secret about your rival: make it public
+        ADVICE_SECRET_BLACKMAIL = 26,  // a held secret about an enemy: blackmail for tribute
+        ADVICE_SECRET_STALE = 27,      // a held secret about to go stale: use it
+        ADVICE_RIVAL = 28,         // declare the advisor's main rival your rival
+        ADVICE_DEFENCE_PACT = 29,  // propose a defence pact against a strong empire (detailed: an estimate that it accepts)
+        ADVICE_GUARANTEE = 30,     // guarantee a weak neighbour of a threat
+        ADVICE_EMBARGO_JOIN = 31,  // join an embargo on an empire with a bad name you trade nothing with
+        ADVICE_PROTECTION = 32,    // ask a stronger empire for protection when much weaker than a threat (detailed: estimate)
+        ADVICE_PIRATES = 33,       // hire pirates against an enemy at war with you (detailed: estimate it has something to take)
+        ADVICE_MARRY = 34,         // propose a marriage to a friendly empire at peace (detailed: estimate)
+        ADVICE_COUNT = 35,
     };
     struct s_advice {
         uint8_t kind = ADVICE_COUNT;
