@@ -4,10 +4,14 @@
 #include "../fixtures/game_state.h"
 #include "../fixtures/texts_fixture.h"
 #include "game/choices.h"
+#include "game/mentat.h"
 #include "game/orders.h"
 #include "yyjson.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <map>
 #include <set>
 #include <vector>
@@ -290,4 +294,70 @@ DOCTEST_TEST_CASE("the action texts (actions.*): the panel's keys exist in both 
     }
 }
 
+}
+
+
+DOCTEST_TEST_CASE("the mechanics texts (mechanics.*): every mechanic of the launcher's list has a title and a body in both languages")
+{
+    s_texts_scope scope;
+    const std::map<std::string, std::string> en = Read_Flat_("en.json5");
+    const std::map<std::string, std::string> ru = Read_Flat_("ru.json5");
+    // The launcher's list (tools/launcher/mechanics.json5), in its order, is the table of the Help tab.
+    const std::filesystem::path list_path = test::Base_Texts_Dir().parent_path().parent_path().parent_path() / "tools" / "launcher" / "mechanics.json5";
+    std::ifstream in(list_path, std::ios::binary);
+    DOCTEST_REQUIRE_MESSAGE(in.good(), list_path.string());
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    const std::string source = buffer.str();
+    yyjson_read_err error{};
+    yyjson_doc* doc = yyjson_read_opts(const_cast<char*>(source.data()), source.size(), YYJSON_READ_JSON5, nullptr, &error);
+    DOCTEST_REQUIRE_MESSAGE(doc != nullptr, error.msg);
+    std::vector<std::string> listed;
+    std::set<std::string> categories;
+    yyjson_val* category_list = yyjson_obj_get(yyjson_doc_get_root(doc), "categories");
+    size_t ci, cn;
+    yyjson_val* category;
+    yyjson_arr_foreach(category_list, ci, cn, category) {
+        categories.insert(yyjson_get_str(yyjson_obj_get(category, "id")));
+        size_t si, sn;
+        yyjson_val* setting;
+        yyjson_arr_foreach(yyjson_obj_get(category, "settings"), si, sn, setting) {
+            listed.push_back(std::string(yyjson_get_str(yyjson_obj_get(setting, "namespace"))) + "." + yyjson_get_str(yyjson_obj_get(setting, "name")));
+        }
+    }
+    yyjson_doc_free(doc);
+    DOCTEST_CHECK(listed.size() > 60);
+    DOCTEST_CHECK(listed == mentat::All_Mechanics());
+    for (const std::string& mechanic : listed) {
+        DOCTEST_CAPTURE(mechanic);
+        DOCTEST_CHECK(categories.count(mentat::Mechanic_Category(mechanic)) == 1);
+        for (const std::map<std::string, std::string>* table : {&en, &ru}) {
+            for (const char* part : {".title", ".body"}) {
+                const std::string key = "mechanics." + mechanic + part;
+                DOCTEST_CAPTURE(key);
+                const auto found = table->find(key);
+                DOCTEST_REQUIRE(found != table->end());
+                const std::string& text = found->second;
+                DOCTEST_CHECK(text.size() > 3);
+                DOCTEST_CHECK(text.find('{') == std::string::npos);  // no placeholders: these are plain explanations
+                DOCTEST_CHECK(text.find("\xE2\x80\x94") == std::string::npos);  // no em dash
+                if (table == &ru) {
+                    for (const char* bad : {"\xD1\x91", "\xD0\x81", "\xC2\xAB", "\xC2\xBB"}) DOCTEST_CHECK(text.find(bad) == std::string::npos);
+                    std::string bytes;
+                    DOCTEST_CHECK(text_language::From_Utf8(text, &bytes));  // CP866 clean
+                    DOCTEST_CHECK(bytes.find('?') == std::string::npos);
+                }
+            }
+        }
+    }
+    for (const std::string& category_id : categories) {
+        DOCTEST_CAPTURE(category_id);
+        DOCTEST_CHECK(en.count("mechanics.category." + category_id) == 1);
+        DOCTEST_CHECK(ru.count("mechanics.category." + category_id) == 1);
+    }
+    for (const char* ui : {"tab", "count", "search", "none", "no_match", "intro", "what_tip"}) {
+        DOCTEST_CAPTURE(ui);
+        DOCTEST_CHECK(en.count(std::string("mechanics.ui.") + ui) == 1);
+        DOCTEST_CHECK(ru.count(std::string("mechanics.ui.") + ui) == 1);
+    }
 }

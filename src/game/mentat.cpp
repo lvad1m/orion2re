@@ -798,7 +798,25 @@ namespace mentat {
         return found;
     }
 
+    namespace {
+        void Link_(s_text* text) {
+            text->mechanic = Mechanic_For_Key(text->key);
+        }
+    } // namespace
+
+    static void Build_Summary_Lines_(int16_t player, uint8_t detail_level, s_summary* out);
+
     void Build_Summary(int16_t player, uint8_t detail_level, s_summary* out) {
+        Build_Summary_Lines_(player, detail_level, out);
+        // M2c: the "?" of the panel; the keys of the lines, no change to what they say.
+        for (s_section& section : out->sections) {
+            for (s_text& line : section.lines) Link_(&line);
+        }
+        for (s_alert& alert : out->alerts) Link_(&alert.text);
+        for (s_advice& advice : out->advice) Link_(&advice.text);
+    }
+
+    static void Build_Summary_Lines_(int16_t player, uint8_t detail_level, s_summary* out) {
         *out = s_summary{};
         if (player < 0 || player >= Players_() || MOX::player == nullptr) return;
         const s_memory& mem = memory[player];

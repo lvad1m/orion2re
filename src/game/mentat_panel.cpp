@@ -67,6 +67,31 @@ namespace mentat {
             }
         }
 
+        // M2c: the Help tab's state. A click on a "?" sets the mechanic to open; the Help tab takes it when it is drawn.
+        std::string g_focus_mechanic;
+        char g_help_search[64] = "";
+
+        // A line of the mentat with the "?" of its mechanic (shown only when that mechanic is on and so listed in the Help tab).
+        void Bullet_Line_(const s_text& line, const ImVec4* color = nullptr) {
+            if (line.mechanic.empty() || !Mechanic_Enabled(line.mechanic)) {
+                Bullet_(Utf8(line), color);
+                return;
+            }
+            ImGui::Bullet();
+            ImGui::SameLine();
+            ImGui::PushID(&line);
+            if (ImGui::SmallButton("?")) {
+                g_focus_mechanic = line.mechanic;
+                g_help_search[0] = '\0';
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::Get_Utf8("mechanics.ui.what_tip"));
+            ImGui::PopID();
+            ImGui::SameLine();
+            if (color != nullptr) ImGui::PushStyleColor(ImGuiCol_Text, *color);
+            Wrapped_(Utf8(line));
+            if (color != nullptr) ImGui::PopStyleColor();
+        }
+
         std::string Label_(const char* key, const char* id) {
             return std::string(texts::Get_Utf8(key)) + "###" + id;
         }
@@ -508,7 +533,7 @@ namespace mentat {
                         ImGui::PopStyleColor();
                     }
                     for (const s_text& line : section.lines) {
-                        Bullet_(Utf8(line));
+                        Bullet_Line_(line);
                     }
                 }
             }
@@ -520,7 +545,7 @@ namespace mentat {
                     Wrapped_(texts::Get_Utf8("mentat.none_threats"));
                 }
                 for (const s_alert& alert : summary.alerts) {
-                    Bullet_(Utf8(alert.text), &k_threat_color);
+                    Bullet_Line_(alert.text, &k_threat_color);
                 }
             }
         }
@@ -532,7 +557,7 @@ namespace mentat {
                     Wrapped_(texts::Get_Utf8("mentat.advice_none"));
                 }
                 for (const s_advice& advice : summary.advice) {
-                    Bullet_(Utf8(advice.text));
+                    Bullet_Line_(advice.text);
                     ImGui::Indent();
                     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
                     Wrapped_(Utf8(advice.why));
@@ -559,6 +584,50 @@ namespace mentat {
             }
         }
 
+        // ---- the Help tab (M2c): the new mechanics that are on in this game, by category, each a collapsible title ----
+
+        void Draw_Help_Tab_() {
+            const std::vector<s_help_group> groups = Enabled_Mechanics();
+            Wrapped_(Utf8(s_text{"mechanics.ui.count", {{"n", std::to_string(Enabled_Mechanic_Count())}}, {}}));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            Wrapped_(texts::Get_Utf8("mechanics.ui.intro"));
+            ImGui::PopStyleColor();
+            if (groups.empty()) {
+                Wrapped_(texts::Get_Utf8("mechanics.ui.none"));
+                g_focus_mechanic.clear();
+                return;
+            }
+            ImGui::SetNextItemWidth(-1.0f);
+            ImGui::InputTextWithHint("###help_search", texts::Get_Utf8("mechanics.ui.search"), g_help_search, sizeof(g_help_search));
+            const std::string query = g_help_search;
+            bool any = false;
+            for (const s_help_group& group : groups) {
+                bool heading = false;
+                for (const std::string& mechanic : group.mechanics) {
+                    const std::string title = texts::Get_Utf8(("mechanics." + mechanic + ".title").c_str());
+                    if (!Title_Matches(title, query)) continue;
+                    any = true;
+                    if (!heading) {
+                        heading = true;
+                        ImGui::PushStyleColor(ImGuiCol_Text, k_head_color);
+                        ImGui::TextUnformatted(texts::Get_Utf8(("mechanics.category." + group.category).c_str()));
+                        ImGui::PopStyleColor();
+                    }
+                    const bool target = g_focus_mechanic == mechanic;
+                    if (target) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+                    if (ImGui::CollapsingHeader((title + "###help_" + mechanic).c_str())) {
+                        Wrapped_(texts::Get_Utf8(("mechanics." + mechanic + ".body").c_str()));
+                    }
+                    if (target) {
+                        ImGui::SetScrollHereY(0.0f);
+                        g_focus_mechanic.clear();
+                    }
+                }
+            }
+            if (!any) Wrapped_(texts::Get_Utf8("mechanics.ui.no_match"));
+            g_focus_mechanic.clear();  // a mechanic that is not listed (off) is not shown
+        }
+
         void Draw_Window_(const debug_overlay::s_panel_context& context) {
             const s_summary* summary = Current();
             const int32_t new_count = New_Count();
@@ -581,9 +650,7 @@ namespace mentat {
                 ImGui::SameLine();
                 ImGui::TextDisabled("%s", texts::Get_Utf8("mentat.hint"));
                 ImGui::Separator();
-                if (!orders::Panel_Available()) {
-                    Draw_Mentat_Tab_(summary);  // no action tabs: the window is the mentat's alone, as it always was
-                } else if (ImGui::BeginTabBar("###panel_tabs")) {
+                if (ImGui::BeginTabBar("###panel_tabs")) {
                     if (ImGui::BeginTabItem(Label_("actions.tab.mentat", "tab_mentat").c_str())) {
                         if (Available()) {
                             Draw_Mentat_Tab_(summary);
@@ -592,7 +659,7 @@ namespace mentat {
                         }
                         ImGui::EndTabItem();
                     }
-                    if (ImGui::BeginTabItem(Label_("actions.tab.spy", "tab_spy").c_str())) {
+                    if (orders::Panel_Available() && ImGui::BeginTabItem(Label_("actions.tab.spy", "tab_spy").c_str())) {
                         const int16_t me = Acting_Human_(context);
                         if (me >= 0) {
                             Draw_Spy_Tab_(me);
@@ -601,13 +668,19 @@ namespace mentat {
                         }
                         ImGui::EndTabItem();
                     }
-                    if (ImGui::BeginTabItem(Label_("actions.tab.diplomacy", "tab_diplomacy").c_str())) {
+                    if (orders::Panel_Available() && ImGui::BeginTabItem(Label_("actions.tab.diplomacy", "tab_diplomacy").c_str())) {
                         const int16_t me = Acting_Human_(context);
                         if (me >= 0) {
                             Draw_Diplomacy_Tab_(me);
                         } else {
                             Wrapped_(texts::Get_Utf8("actions.no_human"));
                         }
+                        ImGui::EndTabItem();
+                    }
+                    // M2c: the Help tab is always there; a click on a "?" brings it to the front at its mechanic.
+                    if (ImGui::BeginTabItem(Label_("mechanics.ui.tab", "tab_help").c_str(),
+                            nullptr, g_focus_mechanic.empty() ? ImGuiTabItemFlags_None : ImGuiTabItemFlags_SetSelected)) {
+                        Draw_Help_Tab_();
                         ImGui::EndTabItem();
                     }
                     ImGui::EndTabBar();

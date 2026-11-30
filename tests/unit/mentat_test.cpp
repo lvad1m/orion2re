@@ -33,6 +33,7 @@
 #include "game/stability.h"
 #include "game/ultimatums.h"
 
+#include <algorithm>
 #include <string>
 
 namespace {
@@ -1760,6 +1761,106 @@ DOCTEST_TEST_CASE("tab advice reads only: no draw, no game state, no module tabl
     DOCTEST_CHECK(memcmp(stars.data(), state.stars.data(), stars.size() * sizeof(s_star_data)) == 0);
     DOCTEST_CHECK(Tab_Tables_() == tables);
     DOCTEST_CHECK(orders::Empty());
+}
+
+}
+
+// ---- M2c: the Help tab ----
+
+DOCTEST_TEST_SUITE("mentat help") {
+
+DOCTEST_TEST_CASE("the list of enabled mechanics follows the settings: on is listed, off is not") {
+    s_scope scope;
+    test::s_saved_value<bool> vassals_enabled{vassals::enabled};
+    const std::vector<std::string> all = mentat::All_Mechanics();
+    DOCTEST_CHECK(all.size() > 60);
+    // The mechanics a test can switch without a game: bound globals read through the config runtime by name.
+    vassals::enabled = false;
+    opinion::enabled = false;
+    news::enabled = false;
+    DOCTEST_CHECK_FALSE(mentat::Mechanic_Enabled("diplomacy.vassals"));
+    DOCTEST_CHECK_FALSE(mentat::Mechanic_Enabled("diplomacy.opinion"));
+    DOCTEST_CHECK_FALSE(mentat::Mechanic_Enabled("no.such_mechanic"));
+    const int32_t before = mentat::Enabled_Mechanic_Count();
+    vassals::enabled = true;
+    DOCTEST_CHECK(mentat::Mechanic_Enabled("diplomacy.vassals"));
+    DOCTEST_CHECK(mentat::Enabled_Mechanic_Count() == before + 1);
+    opinion::enabled = true;
+    news::enabled = true;
+    DOCTEST_CHECK(mentat::Enabled_Mechanic_Count() == before + 3);
+    // The groups: by the launcher's categories, only those with a mechanic on, in the launcher's order.
+    int32_t listed = 0;
+    bool saw_diplomacy = false, saw_galaxy = false;
+    for (const mentat::s_help_group& group : mentat::Enabled_Mechanics()) {
+        DOCTEST_CHECK_FALSE(group.mechanics.empty());
+        for (const std::string& mechanic : group.mechanics) {
+            DOCTEST_CHECK(mentat::Mechanic_Enabled(mechanic));
+            DOCTEST_CHECK(mentat::Mechanic_Category(mechanic) == group.category);
+            ++listed;
+        }
+        if (group.category == "ai_and_diplomacy") {
+            saw_diplomacy = true;
+            DOCTEST_CHECK(group.mechanics.front() == "diplomacy.opinion");
+        }
+        if (group.category == "galaxy_and_events") saw_galaxy = true;
+    }
+    DOCTEST_CHECK(listed == before + 3);
+    DOCTEST_CHECK(saw_diplomacy);
+    DOCTEST_CHECK(saw_galaxy);
+    vassals::enabled = false;
+    opinion::enabled = false;
+    news::enabled = false;
+    DOCTEST_CHECK(mentat::Enabled_Mechanic_Count() == before);
+}
+
+DOCTEST_TEST_CASE("the \"?\" keys of lines resolve to mechanics that have texts; the search folds the case") {
+    s_scope scope;
+    const std::vector<std::string> all = mentat::All_Mechanics();
+    const std::vector<std::string> keys = {"mentat.alert.secession", "mentat.alert.unrest", "mentat.alert.rebels", "mentat.alert.spy",
+        "mentat.alert.ultimatum", "mentat.alert.prisoner", "mentat.alert.weariness", "mentat.alert.crisis", "mentat.alert.antarans",
+        "mentat.pending", "mentat.espionage.network", "mentat.espionage.caught", "mentat.ranking_line", "mentat.event.war",
+        "mentat.event.peace", "mentat.event.alliance", "mentat.event.pact", "mentat.event.peace_ended", "mentat.event.eliminated"};
+    std::vector<std::string> names = {"unrest", "choices", "spy_send", "spy_steal", "spy_sabotage", "net_sabotage", "net_unrest",
+        "net_data", "counter_agent", "resident", "counter_heighten", "counter_normal", "smear", "secret_public", "secret_blackmail",
+        "secret_stale", "opinion", "rival", "defence_pact", "guarantee", "protection", "embargo_join", "pirates", "marry"};
+    std::vector<std::string> all_keys = keys;
+    for (const std::string& name : names) {
+        all_keys.push_back("mentat.advice." + name);
+        all_keys.push_back("mentat.advice_why." + name);
+    }
+    for (const std::string& key : all_keys) {
+        DOCTEST_CAPTURE(key);
+        const std::string mechanic = mentat::Mechanic_For_Key(key);
+        DOCTEST_REQUIRE_FALSE(mechanic.empty());
+        DOCTEST_CHECK(std::find(all.begin(), all.end(), mechanic) != all.end());
+        for (const uint8_t language : {text_language::LANGUAGE_EN, text_language::LANGUAGE_RU}) {
+            text_language::language = language;
+            const std::string title = std::string("mechanics.") + mechanic + ".title";
+            DOCTEST_CHECK(std::string(texts::Get_Utf8(title.c_str())) != title);
+        }
+    }
+    // Lines no mechanic owns carry no key; an unknown key is none.
+    DOCTEST_CHECK(mentat::Mechanic_For_Key("mentat.alert.war").empty());
+    DOCTEST_CHECK(mentat::Mechanic_For_Key("mentat.advice.pact").empty());
+    DOCTEST_CHECK(mentat::Mechanic_For_Key("").empty());
+    // Whatever key a built summary carries is a known mechanic.
+    mentat::mode = mentat::MODE_ADVICE;
+    mentat::s_summary summary;
+    mentat::Build_Summary(0, mentat::DETAIL_DETAILED, &summary);
+    for (const mentat::s_section& section : summary.sections) {
+        for (const mentat::s_text& line : section.lines) {
+            if (!line.mechanic.empty()) DOCTEST_CHECK(std::find(all.begin(), all.end(), line.mechanic) != all.end());
+        }
+    }
+    for (const mentat::s_advice& advice : summary.advice) {
+        DOCTEST_CHECK((advice.text.mechanic.empty() || std::find(all.begin(), all.end(), advice.text.mechanic) != all.end()));
+    }
+    // The search box: Latin and Cyrillic, any case; empty matches all.
+    DOCTEST_CHECK(mentat::Title_Matches("Colony stability", "STAB"));
+    DOCTEST_CHECK(mentat::Title_Matches("Стабильность колоний", "стаб"));
+    DOCTEST_CHECK(mentat::Title_Matches("стабильность колоний", "КОЛОН"));
+    DOCTEST_CHECK_FALSE(mentat::Title_Matches("Стабильность колоний", "вассал"));
+    DOCTEST_CHECK(mentat::Title_Matches("anything", ""));
 }
 
 }

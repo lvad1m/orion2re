@@ -862,4 +862,312 @@
       "29": "violated hospitality",
     },
   },
+  mechanics: {
+    loyalty: {
+      colony_stability: {
+        title: "Colony stability",
+        body: "Every colony now has a stability that depends on war weariness, famine, taxes, a deficit, peace, recent victories, barracks, entertainment and the capitol; your government changes how hard each factor hits. Negative stability lowers the colony's morale, and a colony in deep unrest for three turns may secede to a neighbour its people lean toward. Watch the unrest alerts of the mentat and keep order with barracks, entertainment, lower taxes and peace.",
+      },
+      leaders: {
+        title: "Leader loyalty",
+        body: "Every leader of your empire has a loyalty from 0 to 100, 50 at hiring. It grows with service, promotions, won battles and contented colonies, and falls with long idleness in reserve, lost battles, unhappy colonies and being passed over for a post. A leader with low loyalty is a risk: keep leaders busy and reward the capable ones.",
+      },
+      leader_rivalry: {
+        title: "Rivalry of leaders",
+        body: "When one of your leaders is promoted, the leaders of the same kind that he equals or overtakes lose a little loyalty for each level he gained. Promote with care: a promotion pleases one leader and offends his peers.",
+      },
+      ambitious_governors: {
+        title: "Ambitious governors",
+        body: "A governor with very low loyalty and a high level may defect with his colonies to a neighbouring computer empire; with no suitable neighbour he leaves for the hire list. You lose the colonies at his star and the leader. Keep the loyalty of your best governors up, and do not leave them idle or passed over.",
+      },
+    },
+    diplomacy: {
+      opinion: {
+        title: "Opinion modifiers",
+        body: "Computer empires now remember why they like or dislike you: a sneak attack, help in their war, a caught spy. Each memory fades with time. Their answers to treaties, war plans, demands and council votes depend on the classic relations plus these memories, so old deeds count. The mentat can name the heaviest memories of a neighbour.",
+      },
+      vassals: {
+        title: "Vassals",
+        body: "A weak computer empire in danger can become the vassal of a strong neighbour: it pays a tribute from its income, and the overlord goes to war with anyone who attacks it. The vassal goes free if the overlord fails to protect it, attacks it, or if the vassal grows strong. Attacking a vassal means war with its overlord. In the diplomacy tab you can see vassals and overlords, ask a strong neighbour for protection or break away from your overlord.",
+      },
+      secret_clauses: {
+        title: "Secret clauses",
+        body: "Two friendly computer empires may sign secret clauses against a third: each promises to go to war with it if it attacks the other. When the clause is called on, the guarantor declares war; if it fails, the protected side remembers the betrayal. A clause is revealed when called on or by the aggressor's spies, and then the aggressor hates both parties. Your own spies can find such clauses; hitting one party may start a war with two. You can sign a secret clause with a computer empire too, in the diplomacy tab.",
+      },
+      marriages: {
+        title: "Dynastic marriages",
+        body: "Computer empires at peace and on good terms may marry their dynasties, and each then remembers family ties with the other. A war or a broken treaty between them ends the marriage: the wronged side calls the breaker an oathbreaker, and other empires hear bad rumours about him. You can propose a marriage on the diplomacy tab; breaking one costs you your name.",
+      },
+      hostages: {
+        title: "Hostages and wards",
+        body: "When two computer empires ally, the weaker gives the stronger a hostage: its lowest-level leader, who is out of service while held. After 40 turns the hostage goes home, and the giver is grateful. If the giver breaks a treaty meanwhile, the holder acts by its character: it may execute the hostage, send him home, or keep him as a ward.",
+      },
+      prisoners: {
+        title: "Captured leaders and ransom",
+        body: "When a colony is taken by invasion, its governor is captured if it was the owner's last colony at that star, and he is out of service while held. The owner may buy him back for a ransom or exchange him for a leader of the captor; every turn a prisoner may escape, and a captor who keeps him long may execute or release him. If you are the owner or the captor, the choice window offers the options; the mentat warns when a deadline is near.",
+      },
+      spy_prison: {
+        title: "Spies in prison",
+        body: "A spy you catch is no longer simply lost: he sits in your prison. Prisoners can be exchanged, bought back, may escape, and are released or executed after a long term. When your spy is caught by another human or by a computer under certain rules, he sits in their prison and you may pay a ransom or offer an exchange in the choice window. A freed spy returns to your home pool.",
+      },
+      council_bribery: {
+        title: "Council bribery",
+        body: "Before a council vote a computer nominee with enough money buys the votes of other computer voters, or blackmails a voter with a secret it holds. The rival nominee may learn of it through its spies and hold a grudge. When the money is offered to you as a voter, a window appears; accepting binds your vote to the briber, but a rival with spies may find out. To counter the bribes, place spies in the nominee's empire.",
+      },
+      council_bribery_exposes_voters: {
+        title: "Council bribery punishes the bribed",
+        body: "When the rival nominee learns of the bribes, it also thinks worse of every voter who sold its vote, not only of the briber. If you accept a bribe, expect that your name may suffer with the rival.",
+      },
+      ultimatums: {
+        title: "Ultimatums with a deadline",
+        body: "A demand of a computer empire now has a deadline of 10 turns. If you have not met it by then, the demander gets a lawful cause for war that costs it less with other empires. Computer empires also extort money from weaker, richer neighbours. Accepting a demand on the diplomacy screen meets it; the mentat shows the deadline and warns when it is near.",
+      },
+      red_wedding: {
+        title: "Red wedding",
+        body: "An attack on an empire during talks (soon after any treaty) or during a marriage is a red wedding: the attacker earns a stain that never expires, and every empire that knows it remembers the attack forever. Some ruthless computer empires strike their guest this way. Do not attack soon after a treaty unless you accept the shame; watch your own guests.",
+      },
+      titles: {
+        title: "Stains and titles",
+        body: "Every empire's deeds now make a reputation. Stains: oathbreaker, kingslayer, and the North remembers (atrocities). Titles: keeps its word, peacemaker, trade prince, warlord, corsair. Computer empires react to them in their relations: a stain makes them wary, a good title makes them friendlier. The mentat and the advisor's view show the titles, yours and others.",
+      },
+      slow_grudges: {
+        title: "Slow grudges",
+        body: "Bad memories of computer empires fade half as fast as good ones, and atrocities fade eight times slower. A bad reputation passes slowly, so think before you break your word: repairing relations takes long.",
+      },
+      rivalry: {
+        title: "Rivalry",
+        body: "An empire can formally declare another its rival. While the rivalry holds, the rival is remembered in the opinion of the declarer, and the declarer weighs war on it more boldly. You can declare a rival on the diplomacy tab. Computer empires declare and drop rivals by rules; the mentat can advise whom to declare.",
+      },
+      pacts: {
+        title: "Defence pacts and guarantees",
+        body: "Empires can sign defence pacts against a common threat and guarantee a weaker neighbour's independence. Whoever attacks a partner faces war with every partner and guarantor; one that stays out is remembered for it. You can propose pacts and guarantees on the diplomacy tab, and the choice window offers those that computers propose.",
+      },
+      embargo: {
+        title: "Embargo",
+        body: "Empires can put another under an embargo and others join it: the participants end their trade and research treaties with the target and sign none while it lasts, and the target loses income if most of its trade partners join. You can declare or join an embargo on the diplomacy tab; the mentat advises joining one against a bad name.",
+      },
+      council_resolutions: {
+        title: "Council resolutions",
+        body: "After the vote on the leader the council also votes on resolutions: computer members propose an embargo, and one that wins more than half of all votes binds every empire but its target. Your vote counts like the others. Watch the council forecast of the mentat.",
+      },
+      proxy_wars: {
+        title: "Proxy wars",
+        body: "A computer empire at war may pay a third empire to attack its enemy. If you are the enemy and have spies there, you learn who paid. When you are at war and a suitable empire exists, you may also be offered to hire one in the choice window.",
+      },
+      neighbour_model: {
+        title: "Neighbour model",
+        body: "Each computer empire keeps a belief about every other: will it attack, will it keep treaties, does it tell the truth. The belief comes from the personality and from what the empire did: sneak attacks, broken treaties, lies in military reports. Computers sign a defence pact or heed a warning only from an empire they believe. Your deeds shape what they believe of you, so a kept word pays off.",
+      },
+      favours: {
+        title: "Favours",
+        body: "Empires keep a ledger of favours owed: for a warning of a planned attack, a defence under a pact, a caught spy sent home. A debtor repays with its council vote or by joining its creditor's war; a refusal is remembered. Do good turns before the council vote or before you ask for help.",
+      },
+    },
+    advisor: {
+      rules_production: {
+        title: "Production priorities",
+        body: "Computer empires with an advisor now choose what their colonies build by a plan: defence at war, food in a deficit, economy when the treasury loses money, research for a technologist. The plan raises or lowers the usual weight of each kind of building. You see it in how rivals build: a famine or a war changes their build lists fast.",
+      },
+      rules_war_goals: {
+        title: "War goals",
+        body: "Computer empires with an advisor strike their main rival first: its colonies are worth half as much again as targets, and an empire the advisor says to fight counts a little more. If you are someone's chosen rival or enemy, expect the first blow to land on you.",
+      },
+      rules_tactics: {
+        title: "Tactical doctrine",
+        body: "Computer empires with an advisor fight by a doctrine set before the battle. On the attack they retreat later; making peace they keep their distance and retreat early; defending they shoot first at ships with troop pods; honorable and pacifist ones spare ships with an officer aboard. Watch for it: a defender goes for your troop ships.",
+      },
+    },
+    dice: {
+      combat_log: {
+        title: "Battle dice log",
+        body: "Writes every beam shot and fighter bomb of a battle to the game log with the rolls and the damage, to be read after the battle. The battle itself is unchanged. It is for checking the numbers, not for play.",
+      },
+      combat_crits: {
+        title: "Critical hits",
+        body: "A natural 96-100 on a beam shot that hits also knocks out one system of the struck ship for the rest of the turn: shields, drive or computer. Expect lucky hits to cripple a ship at the worst moment, yours as well as the enemy's.",
+      },
+    },
+    spy: {
+      network: {
+        title: "Spy networks",
+        body: "Your spies build up network points in the empire they work in, a few each turn up to a limit; without a spy there the points melt away. Operations of the Espionage tab spend the points. Keep spies where you plan to act, and watch the points on the tab.",
+      },
+      counterintelligence: {
+        title: "Counterintelligence modes",
+        body: "Your counterintelligence can be normal, heightened or a witch hunt. Heightened adds to your defence against spies and costs part of your income and a point of morale; a witch hunt adds more, costs more and may dismiss honest leaders. Set the mode on the Espionage tab; the mentat suggests a mode after you were hit.",
+      },
+      counter_agents: {
+        title: "Counter-agents",
+        body: "A new unit in the colony build list: up to three counter-agents guard a colony, giving a chance to foil enemy sabotage there and to catch the spy; in the capitol they also protect against theft. Each costs a little upkeep. Build them in colonies where sabotage has struck or that you cannot lose.",
+      },
+      ranks: {
+        title: "Spy ranks",
+        body: "Two new units in the colony build list: the saboteur goes to an empire at war with you and strikes once at a building, then is gone; the resident settles with your main rival and makes your spy operations there easier. Residents have upkeep. A caught saboteur is a diplomatic incident.",
+      },
+      reveal_plans: {
+        title: "Revealed plans",
+        body: "Spies uncover planned attacks. If your spies work in an empire that plans to attack someone, you may learn the plan, and a third empire may warn its victim. The victim then dislikes the plotter, thanks the warner and a revealed sneak attack is called off. Keep spies in a dangerous neighbour: they can warn you in time.",
+      },
+      forged_letters: {
+        title: "Forged letters",
+        body: "A computer empire with spies in an empire bound to another by an alliance, a defence pact or a guarantee may forge a letter to set the two apart. If believed, each side thinks the other plots against it and the alliance may fall; if exposed, both think worse of the forger. If your ally or pact partner is named in such a letter, you choose in the choice window to believe it or dismiss it.",
+      },
+      spy_fate: {
+        title: "Fate of a caught spy",
+        body: "A computer that catches your spy decides his fate by its mood: it executes him, sends him home, turns him, or expels all your spies. A turned spy works against you and reveals your plans. When you catch a spy, the choice window lets you pick: execute, expel all the owner's spies, turn the spy, or send him home. Otherwise the spy is lost.",
+      },
+      disinformation: {
+        title: "Disinformation",
+        body: "A computer empire with a turned spy may feed you a false picture of its fleet: stronger when it fears you, even stronger when it plans to attack. For a time your advisor view shows false ship counts. Your own spies may see through the lie, and a resident does it best. Do not trust fleet numbers from spies alone.",
+      },
+      secrets: {
+        title: "Secrets as currency",
+        body: "Spies learn secrets of the empire they watch: a planned attack on a third empire, a bribed governor. A holder may sell it to the victim, blackmail you or make it public, by its character. You can hold such secrets too: on the Espionage tab you may sell a secret, blackmail with it or make it public. When you are blackmailed, the choice window offers to pay in money or technology or to refuse.",
+      },
+      smear: {
+        title: "Smear campaigns",
+        body: "A computer empire with spies in an enemy, a rival or a disliked empire may run a smear campaign: if believed, other empires hear bad rumours of the target; if exposed, the target remembers who did it. You can run one yourself on the Espionage tab, best before a council vote.",
+      },
+      council_kompromat: {
+        title: "Kompromat before the council",
+        body: "In the 10 turns before a council session, computer empires aim their smear campaigns at the nominee they do not support, and make secrets about him public. If you are a nominee, expect rumours; watch the council forecast of the mentat.",
+      },
+      kompromat_scandal: {
+        title: "Kompromat scandal",
+        body: "An exposed smear campaign against a council nominee becomes a public scandal: all other computer empires think worse of the smearer. A clumsy smear hurts the one who ordered it, you included.",
+      },
+      scandal_breaks_pacts: {
+        title: "A scandal breaks pacts",
+        body: "When a kompromat scandal breaks, computer empires with a non-aggression pact with the smearer cancel it without war and without the shame of a broken treaty. A scandal can leave you without your pacts.",
+      },
+      hired_pirates: {
+        title: "Hired pirates",
+        body: "A computer empire at war with you or disliking you may pay pirates against you: they raid your freighters and halve your trade at the star of your biggest colony until warships drive them off. You can hire pirates against an enemy yourself on the Diplomacy tab; the mentat shows when it is worth it. A failed hire loses the money, an exposed one makes the target remember you.",
+      },
+      inside_man: {
+        title: "Inside man",
+        body: "A governor bribed by an invader opens the gates when that empire attacks the colony: the defending ground troops count half and the governor leaves his post. This works on the capital as well. Before a war, keep your governors loyal and your spies busy at home.",
+      },
+      mole_hunt: {
+        title: "Mole hunt",
+        body: "A computer empire that suspects a mole checks its assigned leader of the lowest loyalty. A bribed leader is uncovered, dismissed and the briber is remembered; an innocent one is jailed and the other leaders lose some loyalty. If you bribe leaders, expect hunts; counter-agents and a spy master help against yours.",
+      },
+      canary_trap: {
+        title: "Canary trap",
+        body: "A computer empire that learns one of its secrets leaked sets a trap: ten turns later a bribed leader of it whose briber has spies in it is uncovered for sure, and an innocent leader is never harmed. Do not use one source for all your secrets.",
+      },
+      interrogation: {
+        title: "Interrogation",
+        body: "A computer empire that catches your spy interrogates him and may learn your plan of attack. If an operation was under a false flag, the spy names the framed empire and the victim's anger goes there instead of you. A caught spy can give away more than his own head.",
+      },
+      guards: {
+        title: "Guards for key leaders",
+        body: "A computer empire pays a fee to guard its leaders if it was a target of assassination, poison or a scientist's murder lately, or if it is rich and has a senior leader. Such operations against a guarded empire are harder. Check the empire before you plan an attempt.",
+      },
+    },
+    events: {
+      new_events: {
+        title: "New events",
+        body: "A first wave of new events beside the classic ones. In the galaxy: a golden age or a tourist boom that adds income, an ore rush that enriches planets, a ghost ship, a territorial beast. In an empire: a killed ambassador, a discoverer, an ancient wreck, a colony mutiny, an epidemic. Pirates may put a price on your head and sell protection. Each of the 13 races has a rare event of its own. A deep debt starts a bankruptcy: the capital's dearest building is sold, then ships are scrapped. Watch the news and the mentat for what touches you.",
+      },
+      crises: {
+        title: "Crises",
+        body: "Crises with a choice: an asteroid falling toward the capital, brain parasites, revolutionaries in a colony. Each opens with three options, a price now and a kind of check (science, diplomacy, army, espionage), and the cruel ones leave a mark on your name. Three turns later the result is rolled from your strength in that field and a leader with the matching skill: success, partial success or failure. Some crises have a sequel. The mentat tells when a check is due next turn.",
+      },
+      situations: {
+        title: "Situations: war weariness and the academy contest",
+        body: "Two long situations. War weariness grows while you fight and falls in peace; at 50 you lose the capital's output of the turn, at 75 you pay a fine, at 100 a general strike stops the capital for several turns. You can ease it with propaganda or martial law. The academy contest: every empire competes for growth in science, industry and income, and the best at each stage wins a prize. The mentat shows the weariness scale and warns before the next stage.",
+      },
+      weariness_by_government: {
+        title: "War weariness by government",
+        body: "Your war weariness grows faster or slower by government: democracy and federation fastest, dictatorship and imperium slower, unification slowest. Democracies also recover more slowly. Choose your government with the length of your wars in mind.",
+      },
+      weariness_by_aggressor: {
+        title: "War weariness by who attacked",
+        body: "Weariness grows faster if you declared the wars that press on you, and slower if all of them were declared on you. A war you started wears your people out more than one forced on you.",
+      },
+      crisis_front: {
+        title: "Crises with a front",
+        body: "Two more crisis mechanics. The Antarans advance on their own: the Antaran threat grows with time and adds to their offensive. The council's project: computer empires give trophies to the council, and when enough is gathered the Antaran front is pushed back and contributors get research. You are asked in the choice window how much to give. The mentat warns about an Antaran ship near your colony.",
+      },
+      become_crisis: {
+        title: "Become a crisis",
+        body: "Every atrocity (biological weapons, a destroyed planet, poisoned water, a red wedding and other such deeds) adds to the threat the empire poses, and when the threat is high, every computer empire that knows it declares war on it. This applies to you as well. Think before an atrocity: it can unite the whole galaxy against you.",
+      },
+      news: {
+        title: "News and ratings",
+        body: "The game keeps the last news of the galaxy: wars, peace and alliances, colonies taken, empires eliminated, council votes, new events. Every 25 turns it ranks the empires by population, fleet and technologies. You read only the news about empires you have contact with. The mentat summary draws on this news.",
+      },
+      news_intelligence: {
+        title: "News as intelligence",
+        body: "Spies in another empire bring you private news: where its warfleet gathers and, sometimes, whom it plans to attack. Only you read these facts. Keep spies in dangerous neighbours: the news is an early warning.",
+      },
+      projects: {
+        title: "Research projects",
+        body: "Your scientists may meet a project: an anomaly at an explored star is studied for a few turns, an excavation at an ancient site goes in chapters. Success brings research points, a technology or a relic; a bad failure may ruin an experiment or wake a guardian monster that stops the work. Your best scientist and your research output improve the chances.",
+      },
+      wanderers: {
+        title: "Wanderers: storms and traders",
+        body: "Moving objects: a space storm drifts toward a colony, may hit it like an earthquake, and no ship can leave a star it is at. A wandering trader visits colonies and sells a technology for money. In the choice window you can buy what the trader offers. The advisor view shows a storm or a trader near your colony.",
+      },
+      human_choices: {
+        title: "Choice window for events",
+        body: "Events that offer a choice now ask you. At the start of your turn, after the diplomatic messages, a window tells what happened and lists two or three options with their cost or effect; the option you pick is applied at once. The same window carries the computers' offers: pacts, proxy wars, a bribe for your council vote. Without it the first, safest option is taken for you. Not shown in a network game.",
+      },
+      human_actions: {
+        title: "Human actions in the F11 panel",
+        body: "The F11 window gets tabs Mentat, Espionage and Diplomacy where you give orders: spy operations, smear campaigns and the counterintelligence mode, and diplomatic acts. The same rules and checks apply as to a computer. An order with a dice check is queued and carried out after the computers act; the tab shows only what you know and the mentat's estimate of the chances.",
+      },
+      incidents: {
+        title: "Incidents: biology, economy, internal politics",
+        body: "Six events with a choice: a disease without pain, a drug of the natives, a treasury found on a wreck, a rich deposit, a rebel general, a mad governor. Each offers a cheap, a safe and a risky way out, and you pick in the choice window. The choice may enrich a colony or ruin it; read the options before you click.",
+      },
+      overtures: {
+        title: "Overtures: hand, leak, mediator, paid offensives",
+        body: "Four diplomatic events. An outstretched hand: scientists offer technology for a smaller fleet. A leaked discovery: you share, sell or suppress it. A mediator works for peace between two warring computer empires. A paid offensive: a computer pays its ally to fight the common enemy. You choose the first two in the choice window.",
+      },
+      pirate_world: {
+        title: "Pirate world: tribute, privateers, slavers, lairs, havens",
+        body: "Seven pirate events. Pirates ask tribute: pay, haggle or refuse. Slavers take people from weakly defended colonies; keep a ship in orbit. Lairs appear at neutral stars and grow until warships raze them; a strong lair is a haven that offers defectors, a flag of convenience or a black market. A syndicate base and a repentant smuggler also bring a choice. Your warships at a lair bring loot.",
+      },
+      beasts: {
+        title: "Beasts: harvesters, belt ambush, stolen flagship, wormholes",
+        body: "Four monster events. Harvesters at a colony star steal money until warships wear them down. A predator in an asteroid belt may swallow a lone ship: bring a second ship or move away. Computers may have flagships stolen and use unstable wormholes. You never lose a flagship or get a wormhole, and you make no choices here.",
+      },
+      discoveries: {
+        title: "Discoveries: power plant, symbionts, natives, vaults, tombs",
+        body: "Five finds: an ancient power plant, sleeping symbionts, natives on a continent, a vault of the guardians, a tomb at an ancient site. For the first three you choose in the choice window how to treat the find; vaults and tombs are checks by your scientists, and a tomb wakes a monster that must be beaten before the reward.",
+      },
+      heroes: {
+        title: "Leaders: crisis manager, mind control, quirks, rival heroes",
+        body: "Four leader events without choices. A crisis manager: a brilliant solution of a crisis hires the best leader free of charge. An alien mind may take over a leader and drain money until freed. Leader quirks: stimulants, paranoia, pacifism, sabotage. Famous leaders nobody holds gain experience and may be hired by a rich computer; hire them first.",
+      },
+      moo_world: {
+        title: "World events: pirate king, fleet epidemic, spy scandal",
+        body: "Three events of the Master of Orion II world. Pirates left alone unite under a pirate king who demands tribute; you choose in the choice window. An epidemic in a fleet keeps ships at the star for a few turns. A spy scandal exposes a spy network in another empire. Also in the window: refugees, the council's demand to stop biological weapons and a scientist who asks to defect.",
+      },
+    },
+    gameplay: {
+      council_without_humans: {
+        title: "Council meets without human players",
+        body: "In a game with no human players the galactic council still meets on schedule, and the game ends at the first victory: an elected council, the last empire standing or Antares captured. This matters for watching the computers play and for tests, not for a normal game with you.",
+      },
+    },
+    ui: {
+      tab: "Help",
+      count: "New mechanics on in this game: {n}",
+      search: "Search by title",
+      none: "No new mechanics are on in this game.",
+      no_match: "Nothing found.",
+      intro: "What each new mechanic does and where to see it. Only the mechanics that are on are listed.",
+      what_tip: "What is this: opens the Help tab at this mechanic.",
+    },
+    category: {
+      colonies_and_economy: "Colonies and economy",
+      ai_and_diplomacy: "AI and diplomacy",
+      espionage: "Espionage",
+      galaxy_and_events: "Galaxy and events",
+      government_and_victory: "Government and victory",
+    },
+  },
 }

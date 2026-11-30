@@ -77,9 +77,29 @@ namespace mentat {
         // texts::t_args, spelled out: this header is a config bind header and must build on its own
         // (the oracle baseline copies it without texts.h).
         std::vector<std::pair<std::string, std::string>> args;
+        // M2c: the new mechanic this line belongs to ("namespace.name" of mechanics.json5), or empty. The panel shows a "?"
+        // after such a line when the mechanic is on; it opens the Help tab at it. Only a key: it changes no text.
+        std::string mechanic;
     };
     std::string Utf8(const s_text& text);
     std::string Game(const s_text& text);
+
+    // M2c, the Help tab (mentat_help.cpp): the new mechanics that are on in this game, read through the config runtime by
+    // their names, grouped by the launcher's categories (tools/launcher/mechanics.json5), in the launcher's order.
+    // The texts are data/base/texts mechanics.<namespace>.<name>.title / .body and mechanics.category.<category>.
+    struct s_help_group {
+        std::string category;
+        std::vector<std::string> mechanics;  // "namespace.name"
+    };
+    std::vector<std::string> All_Mechanics();
+    std::string Mechanic_Category(const std::string& mechanic);  // empty when unknown
+    bool Mechanic_Enabled(const std::string& mechanic);          // false when off or unknown
+    std::vector<s_help_group> Enabled_Mechanics();               // only the groups that have a mechanic on
+    int32_t Enabled_Mechanic_Count();
+    // The mechanic a text key (an alert, a summary line, an advice and its reason) belongs to; empty when none.
+    std::string Mechanic_For_Key(const std::string& text_key);
+    // The search box: the query occurs in the title, case-blind for Latin and Cyrillic (UTF-8); an empty query matches all.
+    bool Title_Matches(const std::string& title, const std::string& query);
 
     // The critical situations (docs/LocalLLM/mentat.md section 3). One alert of each kind at most: the worst instance.
     enum e_alert : uint8_t {
