@@ -929,6 +929,10 @@ namespace world_events {
         return HIRE_CHECK_OK;
     }
 
+    int16_t Arm_Star(int16_t hirer, int16_t target) {
+        return Pirate_Star_(hirer, target);
+    }
+
     e_hire_result Hire_Pirates_With_Dice(int16_t hirer, int16_t target, e_hire how, const int32_t* dice_values) {
         int32_t price = RAID_PRICE;
         if (Hire_Check(hirer, target, how, &price) != HIRE_CHECK_OK) return HIRE_NOT_POSSIBLE;

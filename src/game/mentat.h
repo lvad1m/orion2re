@@ -65,6 +65,8 @@ namespace mentat {
     // M2b (advice on the actions of the human's Espionage and Diplomacy tabs): programmer's choices.
     constexpr int32_t SECRET_ADVICE_TURNS = 15;     // a held secret with this many turns or fewer left is worth using
     constexpr int32_t MARRIAGE_RELATIONS = 40;      // relations from which a marriage is worth proposing to an empire at peace
+    // M2d: "much stronger" / "much weaker" is twice the visible strength; a friend is at SELL_FRIEND_RELATIONS or more.
+    constexpr int32_t SELL_FRIEND_RELATIONS = 40;   // the victim of a secret is a friend from this much
 
     // The mentat is on: the setting is not off and the game is not a network game (the network game is open: off).
     bool Available();
@@ -182,7 +184,18 @@ namespace mentat {
         ADVICE_ECON_RESEARCH = 43,     // a field that opens a building the empire needs now
         ADVICE_ECON_FOCUS = 44,        // the advisor's research focus, in words
         ADVICE_ECON_EXPAND = 45,       // settling ships idle in orbit with a place to go
-        ADVICE_COUNT = 46,
+        // M2d: the acts the first tabs' advice left out (events human_actions); each only when the act is available now.
+        ADVICE_CLAUSE = 46,          // a secret clause with a friend against a strong common threat (detailed: estimate)
+        ADVICE_PACT_END = 47,        // end a defence pact that drags you into a war you cannot win, or with a partner now hostile
+        ADVICE_GUARANTEE_END = 48,   // end a guarantee on the same grounds
+        ADVICE_EMBARGO = 49,         // declare an embargo on a rival or enemy with a bad name and no treaty to lose
+        ADVICE_EMBARGO_LEAVE = 50,   // leave an embargo that keeps you from a treaty with a strong friend
+        ADVICE_VASSAL_FREE = 51,     // break away from an overlord you have grown to match
+        ADVICE_DIVORCE = 52,         // the spouse is at war with you or betrayed you
+        ADVICE_RIVAL_DROP = 53,      // drop a rival that is now much weaker, or that you are at peace and treaties with
+        ADVICE_PIRATES_ARM = 54,     // arm pirates at the star of an enemy's colony near yours
+        ADVICE_SECRET_SELL = 55,     // sell a held secret to the victim, your friend (detailed: estimate it can pay)
+        ADVICE_COUNT = 56,
     };
     struct s_advice {
         uint8_t kind = ADVICE_COUNT;

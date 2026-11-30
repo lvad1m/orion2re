@@ -194,6 +194,9 @@ namespace world_events {
         HIRE_CHECK_NO_MONEY = 6,
     };
     e_hire_check Hire_Check(int16_t hirer, int16_t target, e_hire how, int32_t* price);
+    // The star where arming pirates against `target` would put them (the most populous colony of the target where `hirer`
+    // has none and nothing else happens), -1 when there is none. A read-only getter (the mentat's advice).
+    int16_t Arm_Star(int16_t hirer, int16_t target);
     e_hire_result Hire_Pirates(int16_t hirer, int16_t target, e_hire how);
     e_hire_result Hire_Pirates_With_Dice(int16_t hirer, int16_t target, e_hire how, const int32_t* dice_values);
     // True while hired pirates sit at a star where `player` has a colony (EVENTS::Event_Check_Pirate_Activity).
