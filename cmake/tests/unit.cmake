@@ -47,6 +47,7 @@ set(ORION2RE_DEFAULT_CONFIG_SOURCES
     src/game/world_events_config.cpp
     src/game/crises_config.cpp
     src/game/combat_dice_config.cpp
+    src/game/tactical_battles_config.cpp
     src/game/reputation_config.cpp
     src/game/vassals_config.cpp
     src/game/secrets_config.cpp
@@ -1056,6 +1057,10 @@ orion2re_add_game_test(test_crises
 
 orion2re_add_game_test(test_combat_dice
     tests/unit/combat_dice_test.cpp
+)
+
+orion2re_add_game_test(test_tactical_battles
+    tests/unit/tactical_battles_test.cpp
 )
 
 orion2re_add_game_test(test_reputation

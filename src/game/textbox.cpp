@@ -172,6 +172,9 @@ namespace TEXTBOX {
     }
 
     void __cdecl Do_Text_Box(const char* title, const char* text, uint16_t input_ticks) {
+        if (timer::headless) {
+            return;
+        }
         s_colors primary_colors;
         s_animation_header* anim;
         s_colors secondary_colors;

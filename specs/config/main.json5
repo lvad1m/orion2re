@@ -4826,6 +4826,18 @@
       bind_root: { header: "game/combat_dice.h", symbol: "combat_dice::combat_log" },
     },
 
+    ai_tactical_battles: {
+      title: "Tactical battles between computers",
+      description: "A battle between two computer empires (no human in it) is fought in tactical combat by the computers' own tactical AI instead of the strategic formula, which the original always applied to such battles. Only in a game with no human player at all (benches, self-play), single-player, between empires (not monsters or the Antaran home); nothing of the battle is shown and nothing is waited for, the battle itself is the same as a tactical battle a human fights. A game with a human keeps the formula for battles between computers.",
+      remarks: "For experiments and benches: battles between computers are fought in tactical combat by the computers' own tactical AI instead of the strategic formula; slower turns. False preserves classic behavior. Every battle writes a \"battle:\" line to the log either way.",
+      examples: ["combat ai_tactical_battles = true;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "bool",
+      default: false,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_tactical_battles" },
+    },
+
     combat_crits: {
       title: "Critical hits",
       description: "A natural 96-100 on a beam shot that hits a ship (the original's critical, which only gave the most damage) also knocks out one system of the struck ship for the rest of the turn, at random: its shields drop to zero (they recharge as usual), its drive has no movement left, or its computer readies no more weapons.",

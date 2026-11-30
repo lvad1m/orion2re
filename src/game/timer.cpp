@@ -12,6 +12,7 @@ namespace timer {
     } // namespace
 
     uint32_t time_mark;
+    bool headless = false;
 
     void __cdecl Mark_Time() {
         time_mark = (uint32_t)SDL_GetTicks();
@@ -48,6 +49,9 @@ namespace timer {
     }
 
     void __cdecl Release_Time(int32_t ticks) {
+        if (headless) {
+            return;
+        }
         const int32_t adjusted_ticks = ticks - animation_speedup;
         if (adjusted_ticks <= 0) {
             SDL_Delay(0);

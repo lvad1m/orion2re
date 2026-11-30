@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "legacy_ids.h"
+#include "game/tactical_battles.h"
 
 namespace {
     constexpr int kPlayerRemapPaletteStart = 144;
@@ -384,7 +385,7 @@ namespace COMBINIT {
 
         int16_t combat_winner = 0;
 
-        if (star_idx == MOX::NUM_STARS) {
+        if (star_idx == MOX::NUM_STARS && !timer::headless) {
             ERIC::Play_Dimensional_Portal_Flic();
         }
 
@@ -1005,6 +1006,17 @@ namespace COMBINIT {
 
             if (MOX::cmbt_colony_id != -1) {
                 colony_pop -= MOX::colony[MOX::cmbt_colony_id].n_pops;
+            }
+        }
+
+        // For the battle line of Russ_Combat (tactical_battles.h): the rounds and the ships that left.
+        tacbattle::last_rounds = (int16_t)MOX::combat_turn;
+        tacbattle::last_retreated[0] = 0;
+        tacbattle::last_retreated[1] = 0;
+        for (int16_t i = 1; i < MOX::combat_total_ship_count; ++i) {
+            const s_combat_data& unit = MOX::combat_data[i];
+            if (unit.ship_idx != -1 && unit.unit_status == 5 && unit.is_retreating == 2) {
+                ++tacbattle::last_retreated[unit.owner == MOX::combat_attacker_player ? 0 : 1];
             }
         }
 

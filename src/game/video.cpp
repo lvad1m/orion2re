@@ -146,7 +146,7 @@ namespace video {
     }
 
     void __cdecl Publish_Off_Page() {
-        if (g_off_page_mutex == nullptr || g_off_page_condition == nullptr) {
+        if (timer::headless || g_off_page_mutex == nullptr || g_off_page_condition == nullptr) {
             return;
         }
 
@@ -187,7 +187,7 @@ namespace video {
     }
 
     void __cdecl Submit_Palette() {
-        if (g_off_page_mutex == nullptr || g_off_page_condition == nullptr) {
+        if (timer::headless || g_off_page_mutex == nullptr || g_off_page_condition == nullptr) {
             return;
         }
 

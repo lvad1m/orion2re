@@ -3,6 +3,7 @@
 #include "game/reputation.h"
 #include "legacy_ids.h"
 #include "game/advisor_intel.h"
+#include "game/tactical_battles.h"
 #include "game/opinion.h"
 #include "game/pacts.h"
 #include "game/loyalty.h"
@@ -1647,12 +1648,39 @@ namespace COMBFIND {
             COMBFIND::messed_up_fleet_palette = 1;
         }
 
-        // Force strategic combat if no human players are involved
-        if (strategic_combat_flag == 0) {
+        // Battle line (tactical_battles.h): the fleets before the fight; logging only.
+        tacbattle::s_battle_line battle_line;
+        battle_line.stardate = MOX::stardate;
+        battle_line.star = star_idx;
+        battle_line.attacker = attacker_idx;
+        battle_line.attacker_before = tacbattle::Count_Warships(attacker_ships, attacker_count);
+        battle_line.defender = defender_idx;
+        battle_line.defender_before = tacbattle::Count_Warships(defender_ships, defender_count);
+        battle_line.colony = colony_idx;
+        tacbattle::last_rounds = 0;
+        tacbattle::last_retreated[0] = 0;
+        tacbattle::last_retreated[1] = 0;
+
+        // Force strategic combat if no human players are involved - unless the experiment setting
+        // lets the computers fight it out in tactical combat (single player, and only in a game with no
+        // human at all: the benches; a human's game keeps the formula, and nothing of the battle is shown).
+        bool no_human_in_game = true;
+        for (int16_t i = 0; i < MOX::NUM_PLAYERS; ++i) {
+            if (MOX::player[i].objectives == PLAYER_OBJECTIVE_HUMAN) {
+                no_human_in_game = false;
+            }
+        }
+        const bool computers_fight_tactically = tacbattle::ai_tactical_battles && not_multiplayer &&
+            no_human_in_game && !plr1_is_human && !plr2_is_human && attacker_idx < MAX_PLAYERS &&
+            defender_idx < MAX_PLAYERS && star_idx != MOX::NUM_STARS;
+        if (computers_fight_tactically) {
+            strategic_combat_flag = 0;
+        } else if (strategic_combat_flag == 0) {
             if (!plr1_is_human && !plr2_is_human) {
                 strategic_combat_flag = 1;
             }
         }
+        battle_line.tactical = strategic_combat_flag == 0;
 
         if (strategic_combat_flag != 0) {
             combat_result_code = COMBAT::Strategic_Combat(attacker_ships, attacker_count, defender_ships, defender_count, star_idx, colony_idx, results->info.summary, sizeof(results->info.summary), results->info.details, sizeof(results->info.details));
@@ -1702,9 +1730,21 @@ namespace COMBFIND {
 
                 NETMOX::net.tactical_combat_sync_state = NET_TACTICAL_COMBAT_SYNC_WAITING_FOR_START;
             } else {
+                // A battle between computers (only in a game with no human) is not shown: no waiting, no
+                // drawing to the screen, no message boxes (timer::headless); the battle itself is the same.
+                timer::headless = computers_fight_tactically;
                 combat_result_code = COMBINIT::Tactical_Combat(attacker_ships, attacker_count, defender_ships, defender_count, star_idx, colony_idx, retreat_flag);
+                timer::headless = false;
             }
         }
+
+        battle_line.result = combat_result_code;
+        battle_line.attacker_left = tacbattle::Count_Survivors(attacker_ships, attacker_count, attacker_idx);
+        battle_line.defender_left = tacbattle::Count_Survivors(defender_ships, defender_count, defender_idx);
+        battle_line.attacker_retreated = tacbattle::last_retreated[0];
+        battle_line.defender_retreated = tacbattle::last_retreated[1];
+        battle_line.rounds = tacbattle::last_rounds;
+        tacbattle::Log_Battle(battle_line);
 
         MAINSCR::Update_Ship_Icons_In_Between_Turns();
 
