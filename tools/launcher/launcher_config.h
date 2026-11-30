@@ -51,11 +51,15 @@ namespace launcher {
     };
     constexpr int MENTAT_PERIOD_MIN = 1;
     constexpr int MENTAT_PERIOD_MAX = 50;
+    constexpr int MENTAT_FONT_MIN = 6;   // interface mentat_font_size: pixels per 480 lines of the window
+    constexpr int MENTAT_FONT_MAX = 40;
+    constexpr int MENTAT_FONT_DEFAULT = 11;
     struct s_mentat {
         e_mentat_mode mode = MENTAT_ADVICE;
         e_mentat_detail detail = MENTAT_MEDIUM;
         e_mentat_open open = MENTAT_OPEN_CRITICAL;
         int period = 5;  // turns, used with MENTAT_OPEN_PERIOD
+        int font_size = MENTAT_FONT_DEFAULT;  // the panel's text height (grows with the window)
     };
 
     struct s_settings {

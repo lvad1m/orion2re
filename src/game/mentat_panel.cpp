@@ -686,8 +686,13 @@ namespace mentat {
             const ImGuiIO& io = ImGui::GetIO();
             ImGui::SetNextWindowPos(g_place, g_switch_place ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
             g_switch_place = false;
-            ImGui::SetNextWindowSize(ImVec2(std::min(380.0f, io.DisplaySize.x - 16.0f), std::min(320.0f, io.DisplaySize.y - 16.0f)), ImGuiCond_FirstUseEver);
-            ImGui::SetNextWindowSizeConstraints(ImVec2(220.0f, 80.0f), ImVec2(io.DisplaySize.x, io.DisplaySize.y));
+            // The first size grows with the text (the font was 18 units when these sizes were chosen).
+            const float text_scale = std::max(1.0f, ImGui::GetFontSize() / 18.0f);
+            ImGui::SetNextWindowSize(ImVec2(std::min(380.0f * text_scale, io.DisplaySize.x - 16.0f),
+                                         std::min(320.0f * text_scale, io.DisplaySize.y - 16.0f)),
+                ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(220.0f * text_scale, io.DisplaySize.x), 80.0f),
+                ImVec2(io.DisplaySize.x, io.DisplaySize.y));
             bool open = true;
             if (ImGui::Begin(Label_("mentat.title", "mentat_window").c_str(), &open)) {
                 g_place = ImGui::GetWindowPos();

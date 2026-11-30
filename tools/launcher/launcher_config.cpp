@@ -31,6 +31,8 @@ namespace launcher {
             if (m.open < MENTAT_OPEN_TURN || m.open >= MENTAT_OPEN_COUNT) m.open = MENTAT_OPEN_CRITICAL;
             if (m.period < MENTAT_PERIOD_MIN) m.period = MENTAT_PERIOD_MIN;
             if (m.period > MENTAT_PERIOD_MAX) m.period = MENTAT_PERIOD_MAX;
+            if (m.font_size < MENTAT_FONT_MIN) m.font_size = MENTAT_FONT_MIN;
+            if (m.font_size > MENTAT_FONT_MAX) m.font_size = MENTAT_FONT_MAX;
             return m;
         }
         // Boxes the preset "All new mechanics" leaves off: tools of the computer-only benches and logs, not
@@ -537,12 +539,15 @@ namespace launcher {
         // The mentat (local to the player, any preset): the launcher's combos.
         const s_mentat mentat = Clamped_Mentat_(settings.mentat);
         Line_(&out, std::string("# mentat: ") + MENTAT_MODE_IDS[mentat.mode] + "," + MENTAT_DETAIL_IDS[mentat.detail] + "," +
-            MENTAT_OPEN_IDS[mentat.open] + "," + std::to_string(mentat.period));
+            MENTAT_OPEN_IDS[mentat.open] + "," + std::to_string(mentat.period) + "," + std::to_string(mentat.font_size));
         if (mentat.mode != MENTAT_OFF) {
             Line_(&out, std::string("interface mentat = ") + MENTAT_MODE_IDS[mentat.mode] + ";");
             Line_(&out, std::string("interface mentat_detail = ") + MENTAT_DETAIL_IDS[mentat.detail] + ";");
             Line_(&out, std::string("interface mentat_open = ") + MENTAT_OPEN_IDS[mentat.open] + ";");
             if (mentat.open == MENTAT_OPEN_PERIOD) Line_(&out, "interface mentat_period = " + std::to_string(mentat.period) + ";");
+            if (mentat.font_size != MENTAT_FONT_DEFAULT) {
+                Line_(&out, "interface mentat_font_size = " + std::to_string(mentat.font_size) + ";");
+            }
         }
         if (settings.language == LANGUAGE_RUSSIAN) Line_(&out, "interface language = ru;");
         return out;
@@ -572,6 +577,7 @@ namespace launcher {
                 if (parts.size() > 1) m.detail = Mentat_From_Id_(parts[1], MENTAT_DETAIL_IDS, m.detail);
                 if (parts.size() > 2) m.open = Mentat_From_Id_(parts[2], MENTAT_OPEN_IDS, m.open);
                 if (parts.size() > 3) m.period = std::atoi(parts[3].c_str());
+                if (parts.size() > 4) m.font_size = std::atoi(parts[4].c_str());
                 read.mentat = Clamped_Mentat_(m);
             } else if (Starts_With_(line, "# new_mechanics:", &rest)) {
                 read.new_mechanics.clear();

@@ -80,6 +80,7 @@ namespace {
     const s_text TEXT_MENTAT_DETAIL = {"Detail", "Подробность"};
     const s_text TEXT_MENTAT_OPEN = {"Opens by itself", "Открывается сам"};
     const s_text TEXT_MENTAT_PERIOD = {"Every N turns", "Раз в N ходов"};
+    const s_text TEXT_MENTAT_FONT = {"Text size (11: as the game's text)", "Размер текста (11: как текст игры)"};
     const s_text TEXT_MENTAT_MODES[launcher::MENTAT_MODE_COUNT] = {
         {"Off", "Выключен"}, {"Turn summary", "Сводка хода"}, {"Summary and advice", "Сводка и советы"}};
     const s_text TEXT_MENTAT_DETAILS[launcher::MENTAT_DETAIL_COUNT] = {
@@ -317,6 +318,9 @@ namespace {
                 ImGui::SliderInt(T(*app, TEXT_MENTAT_PERIOD), &mentat.period, launcher::MENTAT_PERIOD_MIN, launcher::MENTAT_PERIOD_MAX,
                     "%d", ImGuiSliderFlags_AlwaysClamp);
             }
+            ImGui::SetNextItemWidth(combo_width);
+            ImGui::SliderInt(T(*app, TEXT_MENTAT_FONT), &mentat.font_size, launcher::MENTAT_FONT_MIN, launcher::MENTAT_FONT_MAX, "%d",
+                ImGuiSliderFlags_AlwaysClamp);
             ImGui::EndDisabled();
         }
 

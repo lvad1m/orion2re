@@ -602,3 +602,16 @@ DOCTEST_TEST_CASE("original filename placeholder is replaced by the mod percenta
         DOCTEST_CHECK(COLSUM::wee_event_strings[0][0] == (mod ? 'M' : 'B'));
     }
 }
+
+DOCTEST_TEST_CASE("string width counts bytes from 0x80 up (the Cyrillic letters of the Russian font)") {
+    const s_font saved = fonts::font_header;
+    fonts::font_header.font_style_spacing = 1;
+    fonts::font_header.font_style_widths[(uint8_t)'A'] = 5;
+    fonts::font_header.font_style_widths[0x8F] = 6;  // CP866 capital Ya
+    fonts::font_header.font_style_widths[0xE0] = 4;  // CP866 small er
+    const char text[] = {'A', (char)0x8F, (char)0xE0, '\0'};
+    DOCTEST_CHECK(fonts::Get_String_Width(text) == (5 + 1) + (6 + 1) + (4 + 1));
+    const char english[] = "A";
+    DOCTEST_CHECK(fonts::Get_String_Width(english) == 6);
+    fonts::font_header = saved;
+}

@@ -11,5 +11,6 @@ namespace mentat {
     uint8_t open_when = OPEN_CRITICAL;
     int32_t period = 5;
     bool alerts = true;
+    uint16_t font_size = 11;
 
 } // namespace mentat

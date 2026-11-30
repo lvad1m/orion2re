@@ -164,7 +164,10 @@ namespace fonts {
         }
 
         while (true) {
-            int8_t c = (int8_t)str[(int16_t)i];
+            // An unsigned byte: as int8_t every byte >= 0x80 (the Cyrillic letters of the Russian font, CP866) was
+            // negative, failed the >= 0x20 test and counted no width, so right-aligned and centred Russian text ran
+            // off to the right and word wrapping drew words on top of each other.
+            const uint8_t c = (uint8_t)str[(int16_t)i];
 
             if (c == 0x15) {
                 break;

@@ -43,6 +43,9 @@ namespace mentat {
     extern uint8_t open_when;   // interface mentat_open
     extern int32_t period;      // interface mentat_period
     extern bool alerts;         // interface mentat_alerts
+    // interface mentat_font_size: the panel's text height in pixels on the game's 480-line screen; the text grows
+    // with the window's height as the game's own text does (debug_overlay.cpp).
+    extern uint16_t font_size;
 
     // Programming choices (tuned by the author's play).
     constexpr int32_t COUNCIL_WARNING_TURNS = 5;    // a council session this close is a critical situation

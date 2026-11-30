@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/mentat.h"
+
 #if defined(ORION2RE_ENABLE_DEBUG_OVERLAY)
 #include <filesystem>
 #include <imgui.h>
@@ -18,8 +20,20 @@ namespace debug_overlay {
         constexpr ImTextureID k_font_texture_id = 1;
         constexpr float k_percent_scale = 0.01f;
 
+        // The mentat's font size in ImGui units for this frame: g_mentat_font_size pixels per 480 lines of the
+        // window, so the panel's text keeps the size of the game's own text, which the game stretches from 480 lines
+        // to the window (the author, 30.11.2026: the panel's text was far too small in a large window).
+        float Mentat_Font_Size_();
+
         float Ui_Scale() {
             return (float)g_ui_scale_percent * k_percent_scale;
+        }
+
+        float Mentat_Font_Size_() {
+            const int32_t raw_h = platform::g_raw_screen_res_y > 0 ? platform::g_raw_screen_res_y : video::g_screen_res_y;
+            const float lines = std::max(1.0f, (float)raw_h / 480.0f);
+            const float pixels = (float)std::clamp<int32_t>(mentat::font_size, 6, 40) * lines;
+            return pixels / std::max(Ui_Scale(), 0.1f);  // one ImGui unit is Ui_Scale() window pixels
         }
 
         enum e_input_type : uint8_t {
@@ -758,7 +772,7 @@ namespace debug_overlay {
         }
         if (Mentat_Open() && g_mentat_draw != nullptr) {
             if (g_mentat_font != nullptr) {
-                ImGui::PushFont(g_mentat_font, g_mentat_font->LegacySize);
+                ImGui::PushFont(g_mentat_font, Mentat_Font_Size_());
             }
             g_mentat_draw(panel_context);
             if (g_mentat_font != nullptr) {

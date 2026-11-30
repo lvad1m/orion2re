@@ -343,6 +343,15 @@ DOCTEST_TEST_CASE("the mentat combos are written and read back") {
     DOCTEST_CHECK(read.mentat.detail == launcher::MENTAT_DETAILED);
     DOCTEST_CHECK(read.mentat.open == launcher::MENTAT_OPEN_PERIOD);
     DOCTEST_CHECK(read.mentat.period == 7);
+    DOCTEST_CHECK(read.mentat.font_size == launcher::MENTAT_FONT_DEFAULT);
+    DOCTEST_CHECK(!Has_(text, "mentat_font_size"));  // the default is not written
+    settings.mentat.font_size = 16;
+    const std::string bigger = launcher::Build_User_Cfg(settings);
+    DOCTEST_CHECK(Has_(bigger, "\ninterface mentat_font_size = 16;\n"));
+    launcher::s_settings read_bigger;
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(bigger, &read_bigger));
+    DOCTEST_CHECK(read_bigger.mentat.font_size == 16);
+    settings.mentat.font_size = launcher::MENTAT_FONT_DEFAULT;
 
     // Off writes no interface line; the period line only with the period trigger.
     settings.mentat.mode = launcher::MENTAT_OFF;
