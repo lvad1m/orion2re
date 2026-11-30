@@ -56,6 +56,35 @@ namespace pacts {
     int32_t Last_Refusal(int16_t human, int16_t computer, uint8_t kind);  // the stardate, or -1
     void Note_Refusal(int16_t human, int16_t computer, uint8_t kind);
 
+    // A human's proposal and gift (docs/LocalLLM/human-ui.md section 6, R4-A). The computer answers a pact by the rule it
+    // uses for a computer partner (the review's: contact, not at war, its opinion of the proposer at `opinion_min`, the
+    // advisor, its belief that the proposer keeps its word, a common threat); the human's own side of the rule counts
+    // as willing. A guarantee is the human's own act and needs the guarantor's conditions of the review (in contact and
+    // in range, a free slot, twice the strength of the ward, a threat to it); the human's own opinion is not checked.
+    enum e_answer : uint8_t {
+        ANSWER_YES = 0,
+        ANSWER_OFF = 1,
+        ANSWER_NOT_COMPUTER = 2,  // a pact is answered by a computer
+        ANSWER_NO_CONTACT = 3,
+        ANSWER_ALREADY = 4,
+        ANSWER_AT_WAR = 5,
+        ANSWER_OPINION = 6,       // its opinion of the proposer is below opinion_min
+        ANSWER_ADVISOR = 7,
+        ANSWER_NOT_FAITHFUL = 8,  // it does not believe the proposer keeps its word
+        ANSWER_NO_THREAT = 9,     // no empire both fear
+        ANSWER_NO_SLOT = 10,      // a guarantee: the guarantor is at guarantees_max
+        ANSWER_NOT_STRONGER = 11, // a guarantee: the guarantor is not twice as strong as the ward
+        ANSWER_NO_RANGE = 12,     // a guarantee: not in contact and in range
+    };
+    // The computer's answer to a pact proposed by `human` (nothing changes); `threat` gets the empire it is aimed at.
+    e_answer Pact_Answer(int16_t human, int16_t computer, int16_t* threat);
+    // Proposes the pact: signs it (Sign_Pact) when the answer is yes; logs a refusal. Returns the answer.
+    e_answer Propose_Pact(int16_t human, int16_t computer);
+    // Whether `guarantor` (a human) may guarantee `protege` now (nothing changes).
+    e_answer Guarantee_Check(int16_t guarantor, int16_t protege, int16_t* threat);
+    // Gives the guarantee (Give_Guarantee) when the check passes. Returns the check.
+    e_answer Give_Human_Guarantee(int16_t guarantor, int16_t protege);
+
     // Once a turn: every `period` turns ends pacts and guarantees whose terms are gone and lets
     // the computer empires sign new ones by rules (mechanics.md 3.1.4).
     void End_Of_Turn();

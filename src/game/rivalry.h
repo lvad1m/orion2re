@@ -26,6 +26,11 @@ namespace rivalry {
     // `player`'s declared rival, NO_RIVAL when none (or with the flag off).
     int16_t Rival_Of(int16_t player);
 
+    // May `player` (a human) declare `target` its rival: the contact conditions a computer's pick meets (in contact and
+    // in range, not an ally or at peace); the opinion threshold is the human's own side and is not checked.
+    enum e_check : uint8_t { CHECK_OK = 0, CHECK_OFF = 1, CHECK_GONE = 2, CHECK_RANGE = 3, CHECK_FRIENDS = 4, CHECK_ALREADY = 5 };
+    e_check Can_Declare(int16_t player, int16_t target);
+
     // The turn `player` declared its rival (0 when none).
     int32_t Rival_Since(int16_t player);
 

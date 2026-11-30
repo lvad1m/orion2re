@@ -243,7 +243,9 @@ DOCTEST_TEST_CASE("the action texts (actions.*): the panel's keys exist in both 
     const std::map<std::string, std::string> en = Read_Flat_("en.json5");
     const std::map<std::string, std::string> ru = Read_Flat_("ru.json5");
     std::vector<std::string> keys = {"actions.tab.mentat", "actions.tab.spy", "actions.tab.diplomacy", "actions.mentat_off",
-        "actions.no_human", "actions.diplomacy_soon", "actions.spy.none", "actions.spy.own_header", "actions.spy.own_help",
+        "actions.no_human", "actions.diplomacy.help", "actions.diplomacy.none", "actions.diplomacy.empire_line", "actions.diplomacy.button_do",
+        "actions.diplomacy.yes", "actions.diplomacy.no", "actions.diplomacy.answer.ok", "actions.diplomacy.answer.refused",
+        "actions.diplomacy.answer.done", "actions.spy.none", "actions.spy.own_header", "actions.spy.own_help",
         "actions.spy.mode.normal", "actions.spy.mode.heightened", "actions.spy.mode.witch_hunt", "actions.spy.mode_option",
         "actions.spy.empire_line", "actions.spy.network_line", "actions.spy.ops_header", "actions.spy.op_line",
         "actions.spy.estimate_note", "actions.spy.button_order", "actions.spy.blame", "actions.spy.blame_none",
@@ -253,6 +255,18 @@ DOCTEST_TEST_CASE("the action texts (actions.*): the panel's keys exist in both 
              "poison_feast", "sabotage_shipyard", "sabotage_research", "sabotage_food", "sabotage_trade", "strike", "poison_water"}) {
         keys.push_back(std::string("actions.spy.op.") + op + ".name");
         keys.push_back(std::string("actions.spy.op.") + op + ".desc");
+    }
+    for (const char* status : {"rival_is", "rival_of_us", "pact", "guard_yours", "guard_theirs", "embargo_on", "embargo_by_council",
+             "embargo_you", "treaties"}) {
+        keys.push_back(std::string("actions.diplomacy.status.") + status);
+    }
+    for (const char* act : {"rival", "rival_drop", "pact", "pact_end", "guarantee", "guarantee_end", "embargo", "embargo_join",
+             "embargo_leave"}) {
+        keys.push_back(std::string("actions.diplomacy.") + act + ".name");
+        keys.push_back(std::string("actions.diplomacy.") + act + ".desc");
+    }
+    for (int32_t why = orders::DIP_OFF; why <= orders::DIP_REFUSE_FAITH; ++why) {
+        keys.push_back(orders::Dip_Key(static_cast<orders::e_dip_why>(why)));
     }
     for (int32_t why = orders::WHY_OFF; why <= orders::WHY_SMEAR_WAIT; ++why) {
         keys.push_back(orders::Why_Key(static_cast<orders::e_why>(why)));

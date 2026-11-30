@@ -90,6 +90,15 @@ namespace rivalry {
         return since[player];
     }
 
+    e_check Can_Declare(int16_t player, int16_t target) {
+        if (!enabled) return CHECK_OFF;
+        if (!Alive_(player) || !Alive_(target) || player == target) return CHECK_GONE;
+        if (rival[player] == target) return CHECK_ALREADY;
+        const s_player& me = MOX::player[player];
+        if (me.contact[target] != 1 || me.within_range[target] != 1) return CHECK_RANGE;
+        return Friends_(player, target) ? CHECK_FRIENDS : CHECK_OK;
+    }
+
     void Declare(int16_t player, int16_t target) {
         if (!enabled || !Alive_(player) || !Alive_(target) || player == target || rival[player] == target) return;
         rival[player] = static_cast<int8_t>(target);

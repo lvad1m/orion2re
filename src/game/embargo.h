@@ -53,6 +53,27 @@ namespace embargo {
     void Leave(int16_t member, int16_t target, const char* why);
     void Lift(int16_t target, const char* why);
 
+    // What a human may do (docs/LocalLLM/human-ui.md section 6, R4-A): the conditions of a computer's call, except the
+    // opinion thresholds, which are the human's own side. Declare: in contact is checked by the caller; not allied with the
+    // target, no embargo on it yet, and a bad name (a treaty broken with us, an attack without declaration, three wars or
+    // more). Join: an embargo is on, not a member, not allied. Leave: a member, not a council embargo, after min_turns.
+    enum e_check : uint8_t {
+        CHECK_OK = 0,
+        CHECK_OFF = 1,
+        CHECK_GONE = 2,
+        CHECK_ALLIED = 3,
+        CHECK_ACTIVE = 4,      // declare: the target is already under an embargo
+        CHECK_NO_GROUNDS = 5,  // declare: the target has no bad name
+        CHECK_NONE = 6,        // join: there is no embargo on the target
+        CHECK_IN = 7,          // join: already a member
+        CHECK_NOT_IN = 8,      // leave: not a member
+        CHECK_COUNCIL = 9,     // leave: a council resolution binds everyone
+        CHECK_TOO_SOON = 10,   // leave: before min_turns
+    };
+    e_check Can_Declare(int16_t player, int16_t target);
+    e_check Can_Join(int16_t player, int16_t target);
+    e_check Can_Leave(int16_t player, int16_t target);
+
     // Would computer empire `member` join an embargo on `target`? Its opinion of the target is at
     // or below join_opinion, it is not the target's ally, an advised empire is not friendly to it,
     // and joining is cheap: no trade treaty with the target, or an opinion of -50 or worse.

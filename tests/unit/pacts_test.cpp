@@ -519,4 +519,91 @@ DOCTEST_TEST_CASE("a human ward asked instead of guaranteed keeps its slot: the 
     DOCTEST_CHECK(pacts::Guarantees(0, 1));
 }
 
+DOCTEST_TEST_CASE("a human's pact: the computer answers by the rule it uses for a computer partner (R4-A)") {
+    s_pacts_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    Common_Threat_(&state);
+    state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+    state.players[1].relations[3] = 50;  // the human's own opinion of the threat is its own side: not checked
+    int16_t threat = -1;
+    DOCTEST_CHECK(pacts::Pact_Answer(1, 2, &threat) == pacts::ANSWER_YES);
+    DOCTEST_CHECK(threat == 3);
+    DOCTEST_CHECK_FALSE(pacts::Has_Pact(1, 2));  // asking changes nothing
+    DOCTEST_CHECK(pacts::Propose_Pact(1, 2) == pacts::ANSWER_YES);
+    DOCTEST_CHECK(pacts::Has_Pact(1, 2));
+    DOCTEST_CHECK(pacts::Has_Pact(2, 1));
+    DOCTEST_CHECK(pacts::Pact_Answer(1, 2, nullptr) == pacts::ANSWER_ALREADY);
+    pacts::End_Pact(1, 2, "test");
+
+    state.players[2].relations[1] = 10;  // its opinion of the human is below opinion_min
+    DOCTEST_CHECK(pacts::Propose_Pact(1, 2) == pacts::ANSWER_OPINION);
+    DOCTEST_CHECK_FALSE(pacts::Has_Pact(1, 2));
+    state.players[2].relations[1] = 30;
+    state.players[3].total_ship_strength[2] = 10;  // 3 is no match for 2: no empire both fear
+    DOCTEST_CHECK(pacts::Propose_Pact(1, 2) == pacts::ANSWER_NO_THREAT);
+    state.players[3].total_ship_strength[2] = 100;
+    state.players[2].treaty[1] = 4;  // at war
+    DOCTEST_CHECK(pacts::Propose_Pact(1, 2) == pacts::ANSWER_AT_WAR);
+    state.players[2].treaty[1] = 0;
+    state.players[2].contact[1] = 0;
+    DOCTEST_CHECK(pacts::Propose_Pact(1, 2) == pacts::ANSWER_NO_CONTACT);
+    state.players[2].contact[1] = 1;
+    DOCTEST_CHECK(pacts::Propose_Pact(2, 1) == pacts::ANSWER_NOT_COMPUTER);  // a computer does not propose through here
+    advisor::enabled = true;
+    advisor::s_directive directive;
+    directive.source = advisor::SOURCE_RULES;
+    directive.issued_stardate = 35000;
+    directive.expires_stardate = 35100;
+    directive.attitude[1] = advisor::ATTITUDE_WARY;
+    advisor::Set_Directive(2, &directive);
+    DOCTEST_CHECK(pacts::Propose_Pact(1, 2) == pacts::ANSWER_ADVISOR);
+    DOCTEST_CHECK(pacts::Empty());
+    advisor::enabled = false;
+    pacts::enabled = false;
+    DOCTEST_CHECK(pacts::Propose_Pact(1, 2) == pacts::ANSWER_OFF);
+    DOCTEST_CHECK(pacts::Empty());
+}
+
+DOCTEST_TEST_CASE("a human's guarantee needs the guarantor's conditions of the review (R4-A)") {
+    s_pacts_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+    state.players[1].relations[2] = -30;  // the human's own opinion of the ward is its own side: not checked
+    state.players[3].total_ship_strength[2] = 100;  // 3 threatens 2
+    state.players[2].total_ship_strength[3] = 50;
+    state.players[2].total_ship_strength[0] = 10;  // no other empire threatens 2
+    state.players[2].total_ship_strength[4] = 10;
+    state.players[1].total_ship_strength[2] = 300;
+    state.players[2].total_ship_strength[1] = 100;
+    int16_t threat = -1;
+    DOCTEST_CHECK(pacts::Guarantee_Check(1, 2, &threat) == pacts::ANSWER_YES);
+    DOCTEST_CHECK(threat == 3);
+    DOCTEST_CHECK_FALSE(pacts::Guarantees(1, 2));
+    state.players[1].total_ship_strength[2] = 150;
+    DOCTEST_CHECK(pacts::Give_Human_Guarantee(1, 2) == pacts::ANSWER_NOT_STRONGER);
+    state.players[1].total_ship_strength[2] = 300;
+    state.players[1].within_range[2] = 0;
+    DOCTEST_CHECK(pacts::Give_Human_Guarantee(1, 2) == pacts::ANSWER_NO_RANGE);
+    state.players[1].within_range[2] = 1;
+    pacts::guarantees_max = 0;
+    DOCTEST_CHECK(pacts::Give_Human_Guarantee(1, 2) == pacts::ANSWER_NO_SLOT);
+    pacts::guarantees_max = 2;
+    state.players[3].total_ship_strength[2] = 10;
+    DOCTEST_CHECK(pacts::Give_Human_Guarantee(1, 2) == pacts::ANSWER_NO_THREAT);
+    state.players[3].total_ship_strength[2] = 100;
+    DOCTEST_CHECK(pacts::Give_Human_Guarantee(1, 2) == pacts::ANSWER_YES);
+    DOCTEST_CHECK(pacts::Guarantees(1, 2));
+    DOCTEST_CHECK(pacts::Give_Human_Guarantee(1, 2) == pacts::ANSWER_ALREADY);
+    // A computer guarantor's conditions are unchanged: with a bad opinion of the ward it gives none.
+    pacts::Clear();
+    state.players[0].relations[2] = 5;
+    state.players[0].total_ship_strength[2] = 300;
+    state.players[2].total_ship_strength[0] = 100;
+    state.players[0].relations[3] = -5;
+    pacts::End_Of_Turn();
+    DOCTEST_CHECK_FALSE(pacts::Guarantees(0, 2));
+}
+
 }

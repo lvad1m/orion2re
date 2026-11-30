@@ -150,6 +150,31 @@ namespace embargo {
         *e = s_embargo{};
     }
 
+    e_check Can_Declare(int16_t player, int16_t target) {
+        if (!enabled) return CHECK_OFF;
+        if (!Alive_(player) || !Alive_(target) || player == target) return CHECK_GONE;
+        if (Active(target)) return CHECK_ACTIVE;
+        if (MOX::player[player].treaty[target] == TREATY_ALLIANCE) return CHECK_ALLIED;
+        return Bad_Name_(player, target) ? CHECK_OK : CHECK_NO_GROUNDS;
+    }
+
+    e_check Can_Join(int16_t player, int16_t target) {
+        if (!enabled) return CHECK_OFF;
+        if (!Alive_(player) || !Alive_(target) || player == target) return CHECK_GONE;
+        if (!Active(target)) return CHECK_NONE;
+        if (Participates(player, target)) return CHECK_IN;
+        return MOX::player[player].treaty[target] == TREATY_ALLIANCE ? CHECK_ALLIED : CHECK_OK;
+    }
+
+    e_check Can_Leave(int16_t player, int16_t target) {
+        if (!enabled) return CHECK_OFF;
+        if (!Alive_(player) || !Alive_(target) || player == target) return CHECK_GONE;
+        if (!Participates(player, target)) return CHECK_NOT_IN;
+        const s_embargo* e = Record(target);
+        if (e->by_council != 0) return CHECK_COUNCIL;
+        return MOX::stardate - e->start < min_turns ? CHECK_TOO_SOON : CHECK_OK;
+    }
+
     bool Would_Join(int16_t member, int16_t target) {
         if (!Computer_(member) || !Alive_(target) || member == target) return false;
         if (MOX::player[member].treaty[target] == TREATY_ALLIANCE || Advisor_Friendly_(member, target)) return false;

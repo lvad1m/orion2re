@@ -3,10 +3,13 @@
 #include "doctest/doctest.h"
 #include "../fixtures/game_state.h"
 #include "game/dice.h"
+#include "game/embargo.h"
 #include "game/espionage.h"
 #include "game/opinion.h"
 #include "game/orders.h"
+#include "game/pacts.h"
 #include "game/random.h"
+#include "game/rivalry.h"
 #include "game/secrets.h"
 #include "game/serialization.h"
 #include "game/spy_ops.h"
@@ -478,6 +481,181 @@ DOCTEST_TEST_CASE("secret orders: add, save round trip, bad values, version 1 pa
     DOCTEST_CHECK(orders::State()->order[0].op == spy_ops::OP_UNREST);
     DOCTEST_CHECK(orders::State()->order[0].issued == 35000);
     DOCTEST_CHECK(orders::State()->order[0].value == 0);
+}
+
+} // DOCTEST_TEST_SUITE
+
+namespace {
+    // The Diplomacy tab's modules (R4-A).
+    struct s_dip_scope {
+        test::s_saved_value<bool> rivalry_on{rivalry::enabled};
+        test::s_saved_value<int32_t> rivalry_opinion{rivalry::opinion_value};
+        test::s_saved_value<bool> pacts_on{pacts::enabled};
+        test::s_saved_value<int32_t> pacts_opinion{pacts::opinion_min};
+        test::s_saved_value<int32_t> guarantees{pacts::guarantees_max};
+        test::s_saved_value<bool> embargo_on{embargo::enabled};
+        test::s_saved_value<int32_t> embargo_opinion{embargo::opinion_value};
+        test::s_saved_value<int32_t> embargo_min{embargo::min_turns};
+
+        s_dip_scope() {
+            rivalry::Clear();
+            pacts::Clear();
+            embargo::Clear();
+            rivalry::enabled = true;
+            rivalry::opinion_value = -20;
+            pacts::enabled = true;
+            pacts::opinion_min = 20;
+            pacts::guarantees_max = 2;
+            embargo::enabled = true;
+            embargo::opinion_value = -30;
+            embargo::min_turns = 20;
+        }
+        ~s_dip_scope() {
+            rivalry::Clear();
+            pacts::Clear();
+            embargo::Clear();
+        }
+    };
+
+    void Setup_Range_(test::s_game_state* state) {
+        Setup_(state);
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) state->players[i].within_range[j] = i == j ? 0 : 1;
+        }
+    }
+} // namespace
+
+DOCTEST_TEST_SUITE("human diplomacy acts") {
+
+DOCTEST_TEST_CASE("the rival: declared through rivalry::Declare under a computer's contact conditions, replaced, dropped") {
+    s_orders_scope scope;
+    s_dip_scope dip;
+    test::s_game_state state;
+    Setup_Range_(&state);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_RIVAL, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_RIVAL_DROP, 0, 1) == orders::DIP_NOTHING);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_RIVAL, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(rivalry::Rival_Of(0) == 1);
+    DOCTEST_CHECK(rivalry::Rival_Since(0) == MOX::stardate);
+    DOCTEST_CHECK(opinion::Modifier(1, 0, opinion::REASON_RIVAL) == -20);  // the same effect as a computer's declaration
+    DOCTEST_CHECK(rivalry::Strength_Percent(0, 1) == rivalry::strength_percent);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_RIVAL, 0, 1) == orders::DIP_ALREADY);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_RIVAL, 0, 2) == orders::DIP_OK);  // replaces the earlier one
+    DOCTEST_CHECK(rivalry::Rival_Of(0) == 2);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_RIVAL_DROP, 0, 2) == orders::DIP_OK);
+    DOCTEST_CHECK(rivalry::Rival_Of(0) == rivalry::NO_RIVAL);
+    state.players[0].treaty[1] = 3;  // peace
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_RIVAL, 0, 1) == orders::DIP_FRIENDS);
+    state.players[0].treaty[1] = 0;
+    state.players[0].within_range[1] = 0;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_RIVAL, 0, 1) == orders::DIP_NO_RANGE);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_RIVAL, 0, 1) == orders::DIP_NO_RANGE);
+    DOCTEST_CHECK(rivalry::Empty());
+}
+
+DOCTEST_TEST_CASE("the pact and the guarantee: the computer's answer and the module's conditions") {
+    s_orders_scope scope;
+    s_dip_scope dip;
+    test::s_game_state state;
+    Setup_Range_(&state);
+    // 1 and 2 are computers: 1 likes the human, both think ill of 2? Make 1 the partner and 2 the common threat.
+    state.players[1].relations[0] = 30;
+    state.players[1].relations[2] = -10;
+    state.players[2].total_ship_strength[1] = 100;
+    state.players[1].total_ship_strength[2] = 50;
+    state.players[2].total_ship_strength[0] = 100;
+    state.players[0].total_ship_strength[2] = 50;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_PACT, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_PACT_END, 0, 1) == orders::DIP_NOTHING);
+    state.players[1].relations[0] = 10;  // it thinks too ill of the human: the proposal may be made, the answer is no
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_PACT, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_PACT, 0, 1) == orders::DIP_REFUSE_OPINION);
+    DOCTEST_CHECK(pacts::Empty());
+    state.players[1].relations[0] = 30;
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_PACT, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(pacts::Has_Pact(0, 1));
+    DOCTEST_CHECK(pacts::Has_Pact(1, 0));
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_PACT, 0, 1) == orders::DIP_ALREADY);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_PACT_END, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(pacts::Empty());
+    // A guarantee of 1, which 2 threatens, by a human twice as strong.
+    state.players[0].total_ship_strength[1] = 300;
+    state.players[1].total_ship_strength[0] = 100;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_GUARANTEE, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_GUARANTEE, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(pacts::Guarantees(0, 1));
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_GUARANTEE, 0, 1) == orders::DIP_ALREADY);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_GUARANTEE_END, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK_FALSE(pacts::Guarantees(0, 1));
+    state.players[0].total_ship_strength[1] = 150;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_GUARANTEE, 0, 1) == orders::DIP_NOT_STRONGER);
+    pacts::enabled = false;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_PACT, 0, 1) == orders::DIP_OFF);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_GUARANTEE, 0, 1) == orders::DIP_OFF);
+}
+
+DOCTEST_TEST_CASE("the embargo: declare on a bad name, join, leave after min_turns, treaties broken") {
+    s_orders_scope scope;
+    s_dip_scope dip;
+    test::s_game_state state;
+    Setup_Range_(&state);
+    state.players[0].trade_treaty[1] = 1;
+    state.players[1].trade_treaty[0] = 1;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO, 0, 1) == orders::DIP_NO_GROUNDS);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO_JOIN, 0, 1) == orders::DIP_NO_EMBARGO);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO_LEAVE, 0, 1) == orders::DIP_NOTHING);
+    state.players[0].broken_treaties_modifier[1] = -1;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO, 0, 1) == orders::DIP_OK);
+    state.players[0].treaty[1] = 2;  // allied
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO, 0, 1) == orders::DIP_FRIENDS);
+    state.players[0].treaty[1] = 0;
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_EMBARGO, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(embargo::Participates(0, 1));
+    DOCTEST_CHECK(embargo::Record(1)->initiator == 0);
+    DOCTEST_CHECK(state.players[0].trade_treaty[1] == 0);
+    DOCTEST_CHECK(state.players[1].trade_treaty[0] == 0);
+    DOCTEST_CHECK(opinion::Modifier(1, 0, opinion::REASON_EMBARGO) == -30);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO, 0, 1) == orders::DIP_ALREADY);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO_JOIN, 0, 1) == orders::DIP_ALREADY);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO_LEAVE, 0, 1) == orders::DIP_TOO_SOON);
+    MOX::stardate += 20;
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_EMBARGO_LEAVE, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK_FALSE(embargo::Active(1));  // the only member left: no embargo
+    // Joining one a computer declared; a council embargo cannot be left.
+    embargo::Declare(2, 1, false);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO_JOIN, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_EMBARGO_JOIN, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(embargo::Participates(0, 1));
+    DOCTEST_CHECK(embargo::Participates(2, 1));
+    embargo::Record(1)->by_council = 1;
+    MOX::stardate += 100;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO_LEAVE, 0, 1) == orders::DIP_COUNCIL);
+    embargo::enabled = false;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_EMBARGO_LEAVE, 0, 1) == orders::DIP_OFF);
+}
+
+DOCTEST_TEST_CASE("the acts are for a human who may act: a computer, the setting off and a network game get nothing") {
+    s_orders_scope scope;
+    s_dip_scope dip;
+    test::s_game_state state;
+    Setup_Range_(&state);
+    for (uint8_t act = 0; act < orders::DIP_ACT_COUNT; ++act) {
+        DOCTEST_CHECK(orders::Dip_Why(act, 1, 2) == orders::DIP_NOT_HUMAN);  // a computer
+    }
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_RIVAL, 1, 2) == orders::DIP_NOT_HUMAN);
+    orders::enabled = false;
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_RIVAL, 0, 1) == orders::DIP_NOT_HUMAN);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_EMBARGO, 0, 1) == orders::DIP_NOT_HUMAN);
+    orders::enabled = true;
+    MOX::game_type = 2;
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_RIVAL, 0, 1) == orders::DIP_NOT_HUMAN);
+    MOX::game_type = 0;
+    state.players[0].contact[1] = 0;
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_RIVAL, 0, 1) == orders::DIP_NO_CONTACT);
+    DOCTEST_CHECK(orders::Dip_Why(99, 0, 1) == orders::DIP_OFF);
+    DOCTEST_CHECK(rivalry::Empty());
+    DOCTEST_CHECK(pacts::Empty());
+    DOCTEST_CHECK(embargo::Empty());
 }
 
 } // DOCTEST_TEST_SUITE

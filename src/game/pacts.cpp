@@ -71,11 +71,12 @@ namespace pacts {
         }
 
         // An empire `guarantor` thinks ill of that threatens `protege`; -1 if none.
-        int16_t Threat_To_(int16_t guarantor, int16_t protege) {
+        // `guarantor_human`: its opinion of the threat is its own to hold (not checked).
+        int16_t Threat_To_(int16_t guarantor, int16_t protege, bool guarantor_human = false) {
             for (int16_t t = 0; t < MOX::NUM_PLAYERS && t < MAX_PLAYERS; ++t) {
                 if (t == guarantor || t == protege || !Alive_(t)) continue;
                 if (MOX::player[guarantor].contact[t] == 0 || MOX::player[protege].contact[t] == 0) continue;
-                if (opinion::Relations(guarantor, t) >= 0) continue;
+                if (!guarantor_human && opinion::Relations(guarantor, t) >= 0) continue;
                 if (Strength_(t, protege) >= Strength_(protege, t)) return t;
             }
             return -1;
@@ -227,6 +228,57 @@ namespace pacts {
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pacts: stardate %d, player %d refuses the %s of player %d", (int)MOX::stardate,
                 (int)c.player, c.kind == CHOICE_PACT ? "pact" : "guarantee", (int)c.target);
         }
+    }
+
+    e_answer Pact_Answer(int16_t human, int16_t computer, int16_t* threat) {
+        if (threat != nullptr) *threat = -1;
+        if (!enabled) return ANSWER_OFF;
+        if (!Alive_(human) || !Computer_(computer) || human == computer) return ANSWER_NOT_COMPUTER;
+        if (Has_Pact(computer, human)) return ANSWER_ALREADY;
+        if (MOX::player[computer].contact[human] == 0 || MOX::player[human].contact[computer] == 0) return ANSWER_NO_CONTACT;
+        if (At_War_(computer, human)) return ANSWER_AT_WAR;
+        if (opinion::Relations(computer, human) < opinion_min) return ANSWER_OPINION;
+        if (!Advisor_Allows_(computer, human)) return ANSWER_ADVISOR;
+        if (!beliefs::Believes_Faithful(computer, human)) return ANSWER_NOT_FAITHFUL;
+        const int16_t common = Common_Threat_(computer, human, true);
+        if (common < 0) return ANSWER_NO_THREAT;
+        if (threat != nullptr) *threat = common;
+        return ANSWER_YES;
+    }
+
+    e_answer Propose_Pact(int16_t human, int16_t computer) {
+        int16_t threat = -1;
+        const e_answer answer = Pact_Answer(human, computer, &threat);
+        if (answer == ANSWER_YES) {
+            Sign_Pact(computer, human, threat);
+        } else if (answer != ANSWER_OFF && answer != ANSWER_NOT_COMPUTER) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pacts: stardate %d, player %d refuses the pact proposed by player %d (answer %d)",
+                (int)MOX::stardate, (int)computer, (int)human, (int)answer);
+        }
+        return answer;
+    }
+
+    e_answer Guarantee_Check(int16_t guarantor, int16_t protege, int16_t* threat) {
+        if (threat != nullptr) *threat = -1;
+        if (!enabled) return ANSWER_OFF;
+        if (!Alive_(guarantor) || !Alive_(protege) || guarantor == protege) return ANSWER_NO_CONTACT;
+        if (Guarantees(guarantor, protege)) return ANSWER_ALREADY;
+        if (At_War_(guarantor, protege)) return ANSWER_AT_WAR;
+        if (Guarantee_Count(guarantor) >= guarantees_max) return ANSWER_NO_SLOT;
+        const s_player& me = MOX::player[guarantor];
+        if (me.contact[protege] != 1 || me.within_range[protege] != 1) return ANSWER_NO_RANGE;
+        if (Strength_(guarantor, protege) < 2 * std::max(1, Strength_(protege, guarantor))) return ANSWER_NOT_STRONGER;
+        const int16_t found = Threat_To_(guarantor, protege, true);
+        if (found < 0) return ANSWER_NO_THREAT;
+        if (threat != nullptr) *threat = found;
+        return ANSWER_YES;
+    }
+
+    e_answer Give_Human_Guarantee(int16_t guarantor, int16_t protege) {
+        int16_t threat = -1;
+        const e_answer answer = Guarantee_Check(guarantor, protege, &threat);
+        if (answer == ANSWER_YES) Give_Guarantee(guarantor, protege, threat);
+        return answer;
     }
 
     void On_Aggression(int16_t aggressor, int16_t victim) {

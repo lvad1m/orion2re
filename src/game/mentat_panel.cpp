@@ -4,8 +4,11 @@
 #include "game/mentat.h"
 #include "game/texts.h"
 
+#include "game/embargo.h"
 #include "game/espionage.h"
 #include "game/orders.h"
+#include "game/pacts.h"
+#include "game/rivalry.h"
 #include "game/reputation.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
@@ -284,6 +287,114 @@ namespace mentat {
             Draw_Orders_(me);
         }
 
+        // ---- the Diplomacy tab (docs/LocalLLM/human-ui.md section 6, R4-A) ----
+
+        constexpr const char* k_dip_keys[orders::DIP_ACT_COUNT] = {"rival", "rival_drop", "pact", "pact_end", "guarantee",
+            "guarantee_end", "embargo", "embargo_join", "embargo_leave"};
+        // The last answer to an act of the human, per target (-1 none); shown under the act.
+        int16_t g_dip_answer[8][orders::DIP_ACT_COUNT] = {};
+        bool g_dip_answer_ready = false;
+
+        std::string Yes_No_(int32_t value) {
+            return std::string(texts::Get_Utf8(value != 0 ? "actions.diplomacy.yes" : "actions.diplomacy.no"));
+        }
+
+        void Draw_Dip_Act_(int16_t me, int16_t target, uint8_t act) {
+            const orders::e_dip_why why = orders::Dip_Why(act, me, target);
+            const std::string base = std::string("actions.diplomacy.") + k_dip_keys[act];
+            ImGui::PushID(5000 + act);
+            std::string line = std::string(texts::Get_Utf8((base + ".name").c_str()));
+            if (why != orders::DIP_OK) line += " (" + std::string(texts::Get_Utf8(orders::Dip_Key(why))) + ")";
+            if (why == orders::DIP_OK) {
+                Bullet_(line);
+            } else {
+                const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+                Bullet_(line, &grey);
+            }
+            ImGui::Indent();
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            Wrapped_(Say_((base + ".desc").c_str(), {{"percent", Num_(act == orders::DIP_RIVAL ? rivalry::strength_percent : embargo::penalty_percent)},
+                {"opinion", Num_(act == orders::DIP_PACT ? pacts::opinion_min : act == orders::DIP_RIVAL ? rivalry::opinion_value : embargo::opinion_value)},
+                {"max", Num_(pacts::guarantees_max)}, {"turns", Num_(embargo::min_turns)}}));
+            ImGui::PopStyleColor();
+            ImGui::BeginDisabled(why != orders::DIP_OK);
+            if (ImGui::Button(Label_("actions.diplomacy.button_do", "do").c_str())) {
+                for (int16_t& old_answer : g_dip_answer[target]) old_answer = -1;
+                g_dip_answer[target][act] = static_cast<int16_t>(orders::Dip_Do(act, me, target));
+            }
+            ImGui::EndDisabled();
+            const int16_t answer = g_dip_answer[target][act];
+            if (answer >= 0) {
+                ImGui::SameLine();
+                if (answer == orders::DIP_OK) {
+                    Wrapped_(texts::Get_Utf8(act == orders::DIP_PACT ? "actions.diplomacy.answer.ok" : "actions.diplomacy.answer.done"));
+                } else {
+                    Wrapped_(Say_("actions.diplomacy.answer.refused", {{"why", std::string(texts::Get_Utf8(orders::Dip_Key(static_cast<orders::e_dip_why>(answer))))}}));
+                }
+            }
+            ImGui::Unindent();
+            ImGui::PopID();
+        }
+
+        // What is so between the human and `t` now, in words.
+        void Draw_Dip_Status_(int16_t me, int16_t t) {
+            if (rivalry::Rival_Of(me) == t) Bullet_(Say_("actions.diplomacy.status.rival_is"));
+            if (rivalry::Rival_Of(t) == me) Bullet_(Say_("actions.diplomacy.status.rival_of_us"));
+            if (pacts::Has_Pact(me, t)) Bullet_(Say_("actions.diplomacy.status.pact"));
+            if (pacts::Guarantees(me, t)) Bullet_(Say_("actions.diplomacy.status.guard_yours"));
+            if (pacts::Guarantees(t, me)) Bullet_(Say_("actions.diplomacy.status.guard_theirs"));
+            if (embargo::Active(t)) {
+                std::string holders;
+                for (int16_t k = 0; k < MAX_PLAYERS && k < MOX::NUM_PLAYERS; ++k) {
+                    if (!embargo::Participates(k, t)) continue;
+                    holders += (holders.empty() ? "" : ", ") + (k == me ? std::string(texts::Get_Utf8("actions.diplomacy.status.embargo_you")) : Empire_Name_(k));
+                }
+                Bullet_(Say_("actions.diplomacy.status.embargo_on", {{"holders", holders}}));
+                if (embargo::Record(t)->by_council != 0) Bullet_(Say_("actions.diplomacy.status.embargo_by_council"));
+            }
+            if (embargo::enabled) {
+                Wrapped_(Say_("actions.diplomacy.status.treaties", {{"trade", Yes_No_(MOX::player[me].trade_treaty[t])},
+                    {"research", Yes_No_(MOX::player[me].research_treaty[t])}}));
+            }
+        }
+
+        void Draw_Diplomacy_Tab_(int16_t me) {
+            if (!g_dip_answer_ready) {
+                for (auto& row : g_dip_answer) {
+                    for (int16_t& value : row) value = -1;
+                }
+                g_dip_answer_ready = true;
+            }
+            Wrapped_(texts::Get_Utf8("actions.diplomacy.help"));
+            bool met = false;
+            for (int16_t t = 0; t < MAX_PLAYERS && t < MOX::NUM_PLAYERS; ++t) {
+                if (t == me || MOX::player[t].eliminated != 0 || MOX::player[me].contact[t] == 0) continue;
+                met = true;
+                ImGui::PushID(4000 + t);
+                const std::string head = Say_("actions.diplomacy.empire_line", {{"name", Empire_Name_(t)}});
+                if (ImGui::CollapsingHeader((head + "###dip_empire").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+                    Draw_Dip_Status_(me, t);
+                    if (rivalry::enabled) {
+                        Draw_Dip_Act_(me, t, orders::DIP_RIVAL);
+                        Draw_Dip_Act_(me, t, orders::DIP_RIVAL_DROP);
+                    }
+                    if (pacts::enabled) {
+                        Draw_Dip_Act_(me, t, orders::DIP_PACT);
+                        Draw_Dip_Act_(me, t, orders::DIP_PACT_END);
+                        Draw_Dip_Act_(me, t, orders::DIP_GUARANTEE);
+                        Draw_Dip_Act_(me, t, orders::DIP_GUARANTEE_END);
+                    }
+                    if (embargo::enabled) {
+                        Draw_Dip_Act_(me, t, orders::DIP_EMBARGO);
+                        Draw_Dip_Act_(me, t, orders::DIP_EMBARGO_JOIN);
+                        Draw_Dip_Act_(me, t, orders::DIP_EMBARGO_LEAVE);
+                    }
+                }
+                ImGui::PopID();
+            }
+            if (!met) Wrapped_(texts::Get_Utf8("actions.diplomacy.none"));
+        }
+
         // The panel's player: the one whose screen is shown, when it is a human who may act.
         int16_t Acting_Human_(const debug_overlay::s_panel_context& context) {
             return orders::Human_Acts(context.player_id) ? context.player_id : int16_t(-1);
@@ -412,7 +523,12 @@ namespace mentat {
                         ImGui::EndTabItem();
                     }
                     if (ImGui::BeginTabItem(Label_("actions.tab.diplomacy", "tab_diplomacy").c_str())) {
-                        Wrapped_(texts::Get_Utf8("actions.diplomacy_soon"));
+                        const int16_t me = Acting_Human_(context);
+                        if (me >= 0) {
+                            Draw_Diplomacy_Tab_(me);
+                        } else {
+                            Wrapped_(texts::Get_Utf8("actions.no_human"));
+                        }
                         ImGui::EndTabItem();
                     }
                     ImGui::EndTabBar();

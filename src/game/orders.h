@@ -121,6 +121,52 @@ namespace orders {
     // Executes (and removes) the uses of secrets ordered: secrets::Turn, on the turn the computers use theirs, after them.
     void Run_Secrets();
 
+    // ---- the Diplomacy tab (piece R4-A, orders_diplomacy.cpp) ----
+    // Plain acts that apply at once, through the modules' own functions (rivalry::Declare, pacts::Propose_Pact, embargo::Join,
+    // ...) and under the conditions a computer must meet; nothing is queued or saved here. A game without a human never
+    // calls them.
+    enum e_dip_act : uint8_t {
+        DIP_RIVAL = 0,        // declare the empire your rival (replaces an earlier one)
+        DIP_RIVAL_DROP = 1,
+        DIP_PACT = 2,         // propose a defence pact: the computer answers by the rule it uses for a computer partner
+        DIP_PACT_END = 3,
+        DIP_GUARANTEE = 4,    // guarantee a weaker empire
+        DIP_GUARANTEE_END = 5,
+        DIP_EMBARGO = 6,      // declare an embargo on the empire
+        DIP_EMBARGO_JOIN = 7,
+        DIP_EMBARGO_LEAVE = 8,
+        DIP_ACT_COUNT = 9,
+    };
+    enum e_dip_why : uint8_t {
+        DIP_OK = 0,
+        DIP_OFF = 1,              // the mechanic is off
+        DIP_NOT_HUMAN = 2,
+        DIP_NO_CONTACT = 3,
+        DIP_NOT_COMPUTER = 4,     // a pact is answered by a computer
+        DIP_ALREADY = 5,
+        DIP_NOTHING = 6,          // nothing to drop, end or leave
+        DIP_AT_WAR = 7,
+        DIP_FRIENDS = 8,          // allied or at peace (rival), allied (embargo)
+        DIP_NO_GROUNDS = 9,       // embargo: the target has no bad name
+        DIP_TOO_SOON = 10,        // leaving an embargo before min_turns
+        DIP_COUNCIL = 11,         // a council embargo binds everyone
+        DIP_NO_SLOT = 12,         // guarantee: at guarantees_max
+        DIP_NOT_STRONGER = 13,    // guarantee: not twice as strong as the ward
+        DIP_NO_THREAT = 14,       // pact or guarantee: no empire to aim it at
+        DIP_NO_EMBARGO = 15,      // join: no embargo on the empire
+        DIP_NO_RANGE = 16,        // not in contact and in range
+        DIP_REFUSE_OPINION = 17,  // the computer's answer: it thinks too ill of you
+        DIP_REFUSE_ADVISOR = 18,
+        DIP_REFUSE_FAITH = 19,    // it does not believe you keep your word
+    };
+    // The text key (actions.diplomacy.why.*) of a reason.
+    const char* Dip_Key(e_dip_why why);
+    // Can `player` do this act to `target` now. For DIP_PACT it only says the proposal may be made (the computer's
+    // answer comes with the proposal).
+    e_dip_why Dip_Why(uint8_t act, int16_t player, int16_t target);
+    // Does it: DIP_OK when done; for DIP_PACT a refusal is the computer's answer (DIP_REFUSE_*, DIP_NO_THREAT, ...).
+    e_dip_why Dip_Do(uint8_t act, int16_t player, int16_t target);
+
     void Clear();
     bool Empty();
 
