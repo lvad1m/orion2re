@@ -157,6 +157,27 @@ DOCTEST_TEST_CASE("the modes add defence, cost income and morale; a caught spy i
     DOCTEST_CHECK(espionage::State()->caught[1] == 1);
 }
 
+DOCTEST_TEST_CASE("a human sets its mode through Set_Mode as a computer does; the panel reads the gain per turn") {
+    s_espionage_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+    state.players[0].surplus_bc = 100;
+    state.players[0].bc = 500;
+    espionage::Set_Mode(0, espionage::MODE_HEIGHTENED);
+    DOCTEST_CHECK(espionage::Mode(0) == espionage::MODE_HEIGHTENED);
+    espionage::Turn();  // the cost is paid, and the human's mode is not chosen over by the computers' rule
+    DOCTEST_CHECK(state.players[0].bc == 498);
+    DOCTEST_CHECK(espionage::Mode(0) == espionage::MODE_HEIGHTENED);
+    espionage::Set_Mode(0, espionage::MODE_NORMAL);
+    DOCTEST_CHECK(espionage::Mode(0) == espionage::MODE_NORMAL);
+    state.players[0].spies[1] = 3;
+    DOCTEST_CHECK(espionage::Gain_Per_Turn(0, 1) == 3);
+    DOCTEST_CHECK(espionage::Gain_Per_Turn(1, 0) == 0);
+    espionage::network = false;
+    DOCTEST_CHECK(espionage::Gain_Per_Turn(0, 1) == 0);
+}
+
 DOCTEST_TEST_CASE("a witch hunt jails honest leaders on false accusations") {
     s_espionage_scope scope;
     test::s_game_state state;

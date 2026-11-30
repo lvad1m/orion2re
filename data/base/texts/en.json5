@@ -328,6 +328,110 @@
       },
     },
   },
+  actions: {
+    tab: {
+      mentat: "Mentat",
+      spy: "Espionage",
+      diplomacy: "Diplomacy",
+    },
+    mentat_off: "The mentat is off (interface mentat).",
+    no_human: "Orders are given on the turn of a human empire.",
+    diplomacy_soon: "This tab comes next: the rival, pacts, embargoes.",
+    spy: {
+      none: "You have met no other empire yet.",
+      own_header: "Counterintelligence of your empire",
+      own_help: "A higher watch protects you from spies, lowers morale and costs a part of your income every turn. It takes effect at once.",
+      mode: {
+        normal: "Normal",
+        heightened: "Heightened watch",
+        witch_hunt: "Witch hunt",
+      },
+      mode_option: "{name}: defence +{defense}, morale {morale}, income -{percent}% ({bc} BC now)",
+      empire_line: "{name}: {spies|spy|spies} there",
+      network_line: "Network: {points|point|points}, +{gain} a turn, at most {cap}",
+      ops_header: "Operations",
+      op_line: "{name}: cost {cost|point|points}, chance about {chance}%",
+      estimate_note: "The chances are the mentat's estimate: the other empire's defence is judged, not known.",
+      button_order: "Add to this turn's orders",
+      blame: "Blame:",
+      blame_none: "(choose an empire)",
+      smear_name: "Smear campaign",
+      smear_desc: "Spreads bad rumours about the empire: the others think worse of it. A dice check; if the spy is caught, the empire remembers who did it. One campaign in {turns|turn|turns}.",
+      orders_header: "Orders for this turn",
+      orders_none: "No orders.",
+      orders_note: "Orders are carried out at the end of the turn, after the computers act, in the order given. An order that is no longer possible is dropped.",
+      order_line: "{name} against {target}: {cost|point|points}",
+      order_left: "Left at {target} after the orders: {points|point|points}",
+      button_cancel: "Cancel",
+      why: {
+        off: "not available in this game",
+        not_human: "not a human empire",
+        no_contact: "no contact",
+        no_spies: "no spies there",
+        points: "too few points",
+        needs_third: "needs a third empire to blame",
+        smear_wait: "a campaign was run or ordered lately",
+      },
+      op: {
+        unrest: {
+          name: "Stir up unrest",
+          desc: "Unrest in the target's largest colony for a while.",
+        },
+        kill_scientist: {
+          name: "Kill a scientist",
+          desc: "Kills the target's best scientist.",
+        },
+        bribery: {
+          name: "Bribe a leader",
+          desc: "Buys a governor of the target who is loyal least; he may later open his colony's gates to you.",
+        },
+        frame_leader: {
+          name: "Frame a leader",
+          desc: "An honest leader of the target is jailed.",
+        },
+        data: {
+          name: "Collect data",
+          desc: "Learn the designs of the target's ships.",
+        },
+        false_flag: {
+          name: "False flag",
+          desc: "Destroys a building of the target; the blame falls on the empire you name.",
+        },
+        assassination: {
+          name: "Assassination",
+          desc: "Kills a leader of the target; a fleet without its admiral weakens, a colony without its governor falls into unrest.",
+        },
+        poison_feast: {
+          name: "Poison at a feast",
+          desc: "Kills a leader at a feast; a failure is remembered as an atrocity.",
+        },
+        sabotage_shipyard: {
+          name: "Sabotage a shipyard",
+          desc: "Stalls a colony's production for a long time and loses what it had built.",
+        },
+        sabotage_research: {
+          name: "Sabotage research",
+          desc: "Destroys most of the research accumulated.",
+        },
+        sabotage_food: {
+          name: "Starve a colony",
+          desc: "A famine in a populous colony for a long time.",
+        },
+        sabotage_trade: {
+          name: "Sabotage trade",
+          desc: "Sinks a share of the target's freighters.",
+        },
+        strike: {
+          name: "Strike",
+          desc: "Stops a colony's production for a long time.",
+        },
+        poison_water: {
+          name: "Poison the water",
+          desc: "Biological hits on a colony; a failure is remembered as an atrocity.",
+        },
+      },
+    },
+  },
   mentat: {
     title: "Mentat",
     collapsed: "Mentat: {count} new",

@@ -13,6 +13,7 @@
 #include "game/ambition.h"
 #include "game/intrigue.h"
 #include "game/opinion.h"
+#include "game/orders.h"
 #include "game/projects.h"
 #include "game/random.h"
 #include "game/reputation.h"
@@ -553,6 +554,7 @@ namespace secrets {
             if (MOX::stardate % PERIOD == 9) Use_All_();
         }
         if (smear && MOX::stardate % PERIOD == 1) Smear_All_();
+        if (smear) orders::Run_Smears();  // a human's ordered campaigns (events human_actions), after the computers'
     }
 
 } // namespace secrets

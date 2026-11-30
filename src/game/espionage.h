@@ -58,6 +58,8 @@ namespace espionage {
     int32_t Points(int16_t owner, int16_t target);
     // Spends `amount` points if there are enough; false (nothing spent) otherwise.
     bool Spend_Points(int16_t owner, int16_t target, int32_t amount);
+    // The points `owner`'s spies add in `target` each turn (the cap not applied): the human's spy tab shows it.
+    int32_t Gain_Per_Turn(int16_t owner, int16_t target);
 
     // `player`'s counterintelligence mode (MODE_NORMAL with the flag off); Set_Mode is for the rules
     // and, later, the human's spy screen.

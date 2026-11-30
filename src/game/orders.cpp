@@ -1,0 +1,211 @@
+#include "pch.h"
+
+#include "game/orders.h"
+
+#include "game/bill.h"
+#include "game/dice.h"
+#include "game/espionage.h"
+#include "game/secrets.h"
+#include "game/spy_ops.h"
+
+#include <algorithm>
+
+// The behaviour of the human's orders (docs/LocalLLM/human-ui.md section 6); the queue and the save section are in
+// orders_state.cpp. An order goes through the same functions a computer's action does (spy_ops::Execute,
+// secrets::Smear), so every check and every dice roll is theirs; this module never draws from game_random itself.
+namespace orders {
+
+    namespace {
+        static_assert(SMEAR_PERIOD == secrets::PERIOD, "a human's smear limit is the computers' period");
+
+        bool Network_Game_() {
+            return MOX::game_type == 2 || MOX::game_type == 3 || NETMOX::net.is_network_active != 0;
+        }
+
+        int16_t Players_() {
+            return static_cast<int16_t>(std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS));
+        }
+
+        bool Alive_(int16_t player) {
+            return player >= 0 && player < Players_() && MOX::player[player].eliminated == 0;
+        }
+
+        const char* Why_Text_(e_why why) {
+            switch (why) {
+                case WHY_OFF: return "the mechanic is off";
+                case WHY_NOT_HUMAN: return "not a human who may act";
+                case WHY_NO_CONTACT: return "no contact";
+                case WHY_NO_SPIES: return "no spies there";
+                case WHY_POINTS: return "too few network points";
+                case WHY_NEEDS_THIRD: return "no third empire to blame";
+                case WHY_SMEAR_WAIT: return "a campaign was run lately";
+                default: return "ok";
+            }
+        }
+
+        const char* What_(const s_order& o) {
+            return o.kind == KIND_SMEAR ? "a smear campaign" : "a spy operation";
+        }
+
+        void Remove_(int32_t index) {
+            s_state* s = State();
+            for (int32_t i = index; i + 1 < s->count; ++i) s->order[i] = s->order[i + 1];
+            --s->count;
+            s->order[s->count] = s_order{};
+        }
+
+        void Log_Dropped_(const s_order& o, const char* why) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d's order (%s %d against player %d) is dropped: %s",
+                (int)MOX::stardate, (int)o.player, What_(o), (int)o.op, (int)o.target, why);
+        }
+
+        // Executes the orders of `kind` in the order given; each is removed whatever comes of it.
+        void Run_(uint8_t kind) {
+            s_state* s = State();
+            int32_t i = 0;
+            while (i < s->count) {
+                if (s->order[i].kind != kind) {
+                    ++i;
+                    continue;
+                }
+                const s_order o = s->order[i];
+                Remove_(i);
+                const e_why why = Why_Not(o.kind, o.player, o.target, o.op, o.third, false);
+                if (why != WHY_OK) {
+                    Log_Dropped_(o, Why_Text_(why));
+                    continue;
+                }
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d carries out its order (%s %d against player %d)",
+                    (int)MOX::stardate, (int)o.player, What_(o), (int)o.op, (int)o.target);
+                if (o.kind == KIND_SPY_OP) {
+                    if (spy_ops::Execute(o.player, static_cast<spy_ops::e_op>(o.op), o.target, o.third) == spy_ops::RESULT_NOT_POSSIBLE) {
+                        Log_Dropped_(o, "no target for it");
+                    }
+                } else {
+                    s->last_smear[o.player] = MOX::stardate;
+                    secrets::Smear(o.player, o.target);
+                }
+            }
+        }
+    } // namespace
+
+    bool Panel_Available() {
+        return enabled && !Network_Game_();
+    }
+
+    bool Human_Acts(int16_t player) {
+        if (!Panel_Available() || !Alive_(player)) return false;
+        return MOX::player[player].objectives == PLAYER_OBJECTIVE_HUMAN;
+    }
+
+    const char* Why_Key(e_why why) {
+        switch (why) {
+            case WHY_OFF: return "actions.spy.why.off";
+            case WHY_NOT_HUMAN: return "actions.spy.why.not_human";
+            case WHY_NO_CONTACT: return "actions.spy.why.no_contact";
+            case WHY_NO_SPIES: return "actions.spy.why.no_spies";
+            case WHY_POINTS: return "actions.spy.why.points";
+            case WHY_NEEDS_THIRD: return "actions.spy.why.needs_third";
+            case WHY_SMEAR_WAIT: return "actions.spy.why.smear_wait";
+            default: return "";
+        }
+    }
+
+    int32_t Cost(uint8_t kind, uint8_t op) {
+        if (kind == KIND_SMEAR) return secrets::smear_cost;
+        if (kind == KIND_SPY_OP && op < spy_ops::OP_COUNT) return spy_ops::Cost(static_cast<spy_ops::e_op>(op));
+        return 0;
+    }
+
+    int32_t Points_Left(int16_t player, int16_t target) {
+        int32_t left = espionage::Points(player, target);
+        const s_state* s = State();
+        for (int32_t i = 0; i < s->count; ++i) {
+            const s_order& o = s->order[i];
+            if (o.player == player && o.target == target) left -= Cost(o.kind, o.op);
+        }
+        return left;
+    }
+
+    e_why Why_Not(uint8_t kind, int16_t player, int16_t target, uint8_t op, int16_t third, bool count_pending) {
+        if (!Human_Acts(player)) return WHY_NOT_HUMAN;
+        if (!Alive_(target) || target == player) return WHY_NO_CONTACT;
+        if (!espionage::network) return WHY_OFF;
+        if (kind == KIND_SPY_OP) {
+            if (op >= spy_ops::OP_COUNT || !spy_ops::Enabled(static_cast<spy_ops::e_op>(op))) return WHY_OFF;
+        } else if (kind == KIND_SMEAR) {
+            if (!secrets::smear) return WHY_OFF;
+        } else {
+            return WHY_OFF;
+        }
+        if (MOX::player[player].contact[target] == 0) return WHY_NO_CONTACT;
+        if (BILL::Get_Their_Spy_Number(player, target) == 0) return WHY_NO_SPIES;
+        if (kind == KIND_SPY_OP && op == spy_ops::OP_FALSE_FLAG && !(Alive_(third) && third != player && third != target)) {
+            return WHY_NEEDS_THIRD;
+        }
+        if (kind == KIND_SMEAR) {
+            const int32_t last = State()->last_smear[player];
+            if (last != 0 && MOX::stardate - last < SMEAR_PERIOD) return WHY_SMEAR_WAIT;
+            if (count_pending) {
+                for (int32_t i = 0; i < State()->count; ++i) {
+                    if (State()->order[i].kind == KIND_SMEAR && State()->order[i].player == player) return WHY_SMEAR_WAIT;
+                }
+            }
+        }
+        const int32_t have = count_pending ? Points_Left(player, target) : espionage::Points(player, target);
+        if (have < Cost(kind, op)) return WHY_POINTS;
+        return WHY_OK;
+    }
+
+    int32_t Estimate_Percent(uint8_t kind, int16_t player, int16_t target, uint8_t op) {
+        const spy_ops::e_op as = kind == KIND_SPY_OP && op < spy_ops::OP_COUNT ? static_cast<spy_ops::e_op>(op) : spy_ops::OP_FALSE_FLAG;
+        return dice::Success_Chance_Percent(static_cast<dice::e_roll_kind>(dice::roll_kind), spy_ops::Bonus(player, target),
+            spy_ops::Difficulty(player, as, target));
+    }
+
+    bool Add(const s_order& order) {
+        s_state* s = State();
+        if (!Human_Acts(order.player) || s->count >= MAX_ORDERS) return false;
+        if (order.kind != KIND_SPY_OP && order.kind != KIND_SMEAR) return false;
+        if (order.target < 0 || order.target == order.player || !Alive_(order.target)) return false;
+        if (order.kind == KIND_SPY_OP && order.op >= spy_ops::OP_COUNT) return false;
+        if (order.third < -1 || order.third >= MAX_PLAYERS) return false;
+        if (order.kind == KIND_SMEAR) {
+            const int32_t last = s->last_smear[order.player];
+            if (last != 0 && MOX::stardate - last < SMEAR_PERIOD) return false;
+            for (int32_t i = 0; i < s->count; ++i) {
+                if (s->order[i].kind == KIND_SMEAR && s->order[i].player == order.player) return false;
+            }
+        }
+        s_order& slot = s->order[s->count++];
+        slot = order;
+        slot.issued = MOX::stardate;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d orders %s (%d) against player %d",
+            (int)MOX::stardate, (int)order.player, What_(order), (int)order.op, (int)order.target);
+        return true;
+    }
+
+    bool Cancel(int16_t player, int32_t n) {
+        s_state* s = State();
+        if (n < 0) return false;
+        for (int32_t i = 0; i < s->count; ++i) {
+            if (s->order[i].player != player) continue;
+            if (n-- != 0) continue;
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d cancels an order", (int)MOX::stardate, (int)player);
+            Remove_(i);
+            return true;
+        }
+        return false;
+    }
+
+    void Run_Spy_Ops() {
+        if (!enabled || State()->count == 0) return;
+        Run_(KIND_SPY_OP);
+    }
+
+    void Run_Smears() {
+        if (!enabled || State()->count == 0) return;
+        Run_(KIND_SMEAR);
+    }
+
+} // namespace orders

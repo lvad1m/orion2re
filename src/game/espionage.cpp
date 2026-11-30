@@ -151,6 +151,12 @@ namespace espionage {
         }
     } // namespace
 
+    int32_t Gain_Per_Turn(int16_t owner, int16_t target) {
+        if (!network || !Alive_(owner) || !Alive_(target) || owner == target) return 0;
+        const int32_t spies = BILL::Get_Their_Spy_Number(owner, target);
+        return spies > 0 ? spies * (points_per_spy + Size_Bonus_(target)) : 0;
+    }
+
     void On_Spy_Caught(int16_t victim, int16_t attacker) {
         intrigue::On_Spy_Caught(victim, attacker);  // the spy's fate (off by default)
         // A spy whose fate nobody decided otherwise sits in the catcher's prison (off by default; ab-review 2.2).

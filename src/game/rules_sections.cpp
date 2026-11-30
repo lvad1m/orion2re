@@ -20,6 +20,7 @@
 #include "game/projects.h"
 #include "game/wanderers.h"
 #include "game/choices.h"
+#include "game/orders.h"
 #include "game/incidents.h"
 #include "game/overtures.h"
 #include "game/ultimatums.h"
@@ -165,6 +166,10 @@ namespace SAVEGAME {
             return heroes::enabled && !heroes::Empty();
         }
 
+        bool Orders_Has_State_() {
+            return orders::enabled && !orders::Empty();
+        }
+
         bool Moo_World_Has_State_() {
             return moo_world::enabled && !moo_world::Empty();
         }
@@ -237,6 +242,8 @@ namespace SAVEGAME {
                 heroes::Parse_Save, heroes::Commit_Save, heroes::Discard_Save, heroes::Clear},
             {SECTION_TYPE_MOO_WORLD, 1, "moo world", Moo_World_Has_State_, moo_world::Save_Size, moo_world::Write_Save,
                 moo_world::Parse_Save, moo_world::Commit_Save, moo_world::Discard_Save, moo_world::Clear},
+            {SECTION_TYPE_ORDERS, 1, "orders", Orders_Has_State_, orders::Save_Size, orders::Write_Save,
+                orders::Parse_Save, orders::Commit_Save, orders::Discard_Save, orders::Clear},
         };
     } // namespace
 

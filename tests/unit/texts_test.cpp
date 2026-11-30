@@ -4,6 +4,7 @@
 #include "../fixtures/game_state.h"
 #include "../fixtures/texts_fixture.h"
 #include "game/choices.h"
+#include "game/orders.h"
 #include "yyjson.h"
 
 #include <algorithm>
@@ -232,6 +233,46 @@ DOCTEST_TEST_CASE("the shipped text files: Russian keys and placeholders match E
             DOCTEST_CAPTURE(bytes.size());
             DOCTEST_CHECK(bytes.size() < capacity);
         }
+    }
+}
+
+
+DOCTEST_TEST_CASE("the action texts (actions.*): the panel's keys exist in both languages, natural Russian marks only")
+{
+    s_texts_scope scope;
+    const std::map<std::string, std::string> en = Read_Flat_("en.json5");
+    const std::map<std::string, std::string> ru = Read_Flat_("ru.json5");
+    std::vector<std::string> keys = {"actions.tab.mentat", "actions.tab.spy", "actions.tab.diplomacy", "actions.mentat_off",
+        "actions.no_human", "actions.diplomacy_soon", "actions.spy.none", "actions.spy.own_header", "actions.spy.own_help",
+        "actions.spy.mode.normal", "actions.spy.mode.heightened", "actions.spy.mode.witch_hunt", "actions.spy.mode_option",
+        "actions.spy.empire_line", "actions.spy.network_line", "actions.spy.ops_header", "actions.spy.op_line",
+        "actions.spy.estimate_note", "actions.spy.button_order", "actions.spy.blame", "actions.spy.blame_none",
+        "actions.spy.smear_name", "actions.spy.smear_desc", "actions.spy.orders_header", "actions.spy.orders_none",
+        "actions.spy.orders_note", "actions.spy.order_line", "actions.spy.order_left", "actions.spy.button_cancel"};
+    for (const char* op : {"unrest", "kill_scientist", "bribery", "frame_leader", "data", "false_flag", "assassination",
+             "poison_feast", "sabotage_shipyard", "sabotage_research", "sabotage_food", "sabotage_trade", "strike", "poison_water"}) {
+        keys.push_back(std::string("actions.spy.op.") + op + ".name");
+        keys.push_back(std::string("actions.spy.op.") + op + ".desc");
+    }
+    for (int32_t why = orders::WHY_OFF; why <= orders::WHY_SMEAR_WAIT; ++why) {
+        keys.push_back(orders::Why_Key(static_cast<orders::e_why>(why)));
+    }
+    for (const std::string& key : keys) {
+        DOCTEST_CAPTURE(key);
+        DOCTEST_CHECK(en.count(key) == 1);
+        DOCTEST_CHECK(ru.count(key) == 1);
+    }
+    for (const auto& [key, text] : ru) {
+        if (key.rfind("actions.", 0) != 0) continue;
+        DOCTEST_CAPTURE(key);
+        for (const char* bad : {"\xD1\x91", "\xD0\x81", "\xC2\xAB", "\xC2\xBB", "\xE2\x80\x94"}) {  // yo, Yo, guillemets, em dash (UTF-8 bytes)
+            DOCTEST_CHECK(text.find(bad) == std::string::npos);
+        }
+    }
+    for (const auto& [key, text] : en) {
+        if (key.rfind("actions.", 0) != 0) continue;
+        DOCTEST_CAPTURE(key);
+        DOCTEST_CHECK(text.find("\xE2\x80\x94") == std::string::npos);  // em dash
     }
 }
 

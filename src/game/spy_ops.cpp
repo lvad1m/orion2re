@@ -19,6 +19,7 @@
 #include "game/loyalty.h"
 #include "game/officer.h"
 #include "game/opinion.h"
+#include "game/orders.h"
 #include "game/random.h"
 #include "game/reputation.h"
 #include "game/rivalry.h"
@@ -751,7 +752,11 @@ namespace spy_ops {
             }
         }
         if (Enabled(OP_BRIBERY)) Uncover_Or_Hand_Over_();
-        if (!espionage::network || MOX::stardate % AI_PERIOD != 0) return;
+        if (!espionage::network) return;
+        if (MOX::stardate % AI_PERIOD != 0) {
+            orders::Run_Spy_Ops();  // a human's orders (events human_actions) run every turn, the computers' choices every AI_PERIOD
+            return;
+        }
         for (int16_t a = 0; a < Players_(); ++a) {
             if (!Computer_(a)) continue;
             for (int16_t t = 0; t < Players_(); ++t) {
@@ -761,6 +766,7 @@ namespace spy_ops {
                 if (op != OP_COUNT) Execute(a, op, t, third);
             }
         }
+        orders::Run_Spy_Ops();  // after the computers, in the order given
     }
 
 } // namespace spy_ops

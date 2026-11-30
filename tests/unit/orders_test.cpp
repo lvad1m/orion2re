@@ -1,0 +1,402 @@
+#include "pch.h"
+
+#include "doctest/doctest.h"
+#include "../fixtures/game_state.h"
+#include "game/dice.h"
+#include "game/espionage.h"
+#include "game/opinion.h"
+#include "game/orders.h"
+#include "game/random.h"
+#include "game/secrets.h"
+#include "game/serialization.h"
+#include "game/spy_ops.h"
+
+#include <algorithm>
+#include <memory>
+#include <string>
+
+namespace {
+    struct s_orders_scope {
+        test::s_saved_value<bool> enabled{orders::enabled};
+        test::s_saved_value<int32_t> operations{spy_ops::operations};
+        test::s_saved_value<bool> network{espionage::network};
+        test::s_saved_value<bool> ci{espionage::counterintelligence};
+        test::s_saved_value<bool> smear{secrets::smear};
+        test::s_saved_value<bool> secrets_enabled{secrets::enabled};
+        test::s_saved_value<int32_t> smear_cost{secrets::smear_cost};
+        test::s_saved_value<bool> opinion_enabled{opinion::enabled};
+        test::s_saved_value<uint8_t> roll_kind{dice::roll_kind};
+        test::s_saved_value<int8_t> game_type{MOX::game_type};
+        test::s_saved_value<decltype(NETMOX::net.is_network_active)> net_active{NETMOX::net.is_network_active};
+        test::s_saved_value<uint32_t> seed{game_random::random_seed};
+
+        s_orders_scope() {
+            orders::Clear();
+            spy_ops::Clear();
+            espionage::Clear();
+            secrets::Clear();
+            opinion::Clear();
+            orders::enabled = true;
+            spy_ops::operations = 63;
+            espionage::network = true;
+            espionage::counterintelligence = true;
+            secrets::smear = true;
+            secrets::enabled = false;
+            secrets::smear_cost = 20;
+            opinion::enabled = true;
+            dice::roll_kind = dice::ROLL_TWO_D10;
+            MOX::game_type = 0;
+            NETMOX::net.is_network_active = 0;
+        }
+        ~s_orders_scope() {
+            orders::Clear();
+            spy_ops::Clear();
+            espionage::Clear();
+            secrets::Clear();
+            opinion::Clear();
+        }
+    };
+
+    // Player 0 is the human, 1 and 2 are computers; all know each other. Player 0 has 4 spies and 30 network points
+    // at player 1, whose colony 0 is not its capitol. Stardate 35001: no computer turn.
+    void Setup_(test::s_game_state* state) {
+        MOX::NUM_PLAYERS = 3;
+        MOX::NUM_COLONIES = 1;
+        MOX::stardate = 35001;
+        for (int i = 0; i < 3; ++i) {
+            state->players[i].objectives = i == 0 ? PLAYER_OBJECTIVE_HUMAN : PLAYER_OBJECTIVE_MILITARIST;
+            for (int j = 0; j < 3; ++j) state->players[i].contact[j] = i == j ? 0 : 1;
+        }
+        state->players[0].spies[1] = 4;
+        espionage::State()->points[0][1] = 30;
+        s_colony& c = state->colonies[0];
+        c.owner = 1;
+        c.n_pops = 5;
+        for (int i = 0; i < 5; ++i) c.pop[i] = 2;
+    }
+
+    orders::s_order Op_(int player, int target, spy_ops::e_op op, int third = -1) {
+        orders::s_order o;
+        o.kind = orders::KIND_SPY_OP;
+        o.player = static_cast<int8_t>(player);
+        o.target = static_cast<int8_t>(target);
+        o.op = op;
+        o.third = static_cast<int8_t>(third);
+        return o;
+    }
+
+    orders::s_order Smear_(int player, int target) {
+        orders::s_order o;
+        o.kind = orders::KIND_SMEAR;
+        o.player = static_cast<int8_t>(player);
+        o.target = static_cast<int8_t>(target);
+        return o;
+    }
+} // namespace
+
+DOCTEST_TEST_SUITE("human orders") {
+
+DOCTEST_TEST_CASE("Human_Acts: the setting, a living human, no network game") {
+    s_orders_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    DOCTEST_CHECK(orders::Human_Acts(0));
+    DOCTEST_CHECK_FALSE(orders::Human_Acts(1));   // a computer
+    DOCTEST_CHECK_FALSE(orders::Human_Acts(-1));
+    DOCTEST_CHECK_FALSE(orders::Human_Acts(5));   // no such empire
+    state.players[0].eliminated = 1;
+    DOCTEST_CHECK_FALSE(orders::Human_Acts(0));
+    state.players[0].eliminated = 0;
+    MOX::game_type = 2;
+    DOCTEST_CHECK_FALSE(orders::Human_Acts(0));
+    DOCTEST_CHECK_FALSE(orders::Panel_Available());
+    MOX::game_type = 0;
+    NETMOX::net.is_network_active = 1;
+    DOCTEST_CHECK_FALSE(orders::Human_Acts(0));
+    NETMOX::net.is_network_active = 0;
+    DOCTEST_CHECK(orders::Panel_Available());
+    orders::enabled = false;
+    DOCTEST_CHECK_FALSE(orders::Human_Acts(0));
+    DOCTEST_CHECK_FALSE(orders::Panel_Available());
+    DOCTEST_CHECK_FALSE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));  // nothing is queued with the setting off
+    DOCTEST_CHECK(orders::Empty());
+}
+
+DOCTEST_TEST_CASE("add, cancel, list and the limit of 32") {
+    s_orders_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    DOCTEST_CHECK_FALSE(orders::Add(Op_(1, 0, spy_ops::OP_UNREST)));        // a computer
+    DOCTEST_CHECK_FALSE(orders::Add(Op_(0, 0, spy_ops::OP_UNREST)));        // itself
+    DOCTEST_CHECK_FALSE(orders::Add(Op_(0, 7, spy_ops::OP_UNREST)));        // no such empire
+    DOCTEST_CHECK_FALSE(orders::Add(Op_(0, 1, spy_ops::OP_COUNT)));         // no such operation
+    orders::s_order bad = Op_(0, 1, spy_ops::OP_FALSE_FLAG, 9);
+    DOCTEST_CHECK_FALSE(orders::Add(bad));                                  // a third empire out of range
+    orders::s_order none = Op_(0, 1, spy_ops::OP_UNREST);
+    none.kind = orders::KIND_NONE;
+    DOCTEST_CHECK_FALSE(orders::Add(none));
+    DOCTEST_CHECK(orders::Empty());
+
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_DATA)));
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 2, spy_ops::OP_FALSE_FLAG, 1)));
+    DOCTEST_CHECK(orders::Count(0) == 3);
+    DOCTEST_CHECK(orders::Count(1) == 0);
+    DOCTEST_REQUIRE(orders::Nth(0, 1) != nullptr);
+    DOCTEST_CHECK(orders::Nth(0, 1)->op == spy_ops::OP_DATA);
+    DOCTEST_CHECK(orders::Nth(0, 1)->issued == 35001);
+    DOCTEST_CHECK(orders::Nth(0, 3) == nullptr);
+    DOCTEST_CHECK_FALSE(orders::Cancel(0, 3));
+    DOCTEST_CHECK_FALSE(orders::Cancel(1, 0));
+    DOCTEST_REQUIRE(orders::Cancel(0, 1));
+    DOCTEST_CHECK(orders::Count(0) == 2);
+    DOCTEST_CHECK(orders::Nth(0, 1)->op == spy_ops::OP_FALSE_FLAG);  // the order given is kept
+    while (orders::Count(0) < orders::MAX_ORDERS) DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_DATA)));
+    DOCTEST_CHECK_FALSE(orders::Add(Op_(0, 1, spy_ops::OP_DATA)));  // full
+    DOCTEST_CHECK(orders::State()->count == orders::MAX_ORDERS);
+}
+
+DOCTEST_TEST_CASE("Why_Not names the reason: the checks a computer goes through") {
+    s_orders_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    using spy_ops::e_op;
+    const auto why = [](e_op op, int target, int third = -1, bool pending = true) {
+        return orders::Why_Not(orders::KIND_SPY_OP, 0, static_cast<int16_t>(target), op, static_cast<int16_t>(third), pending);
+    };
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 1) == orders::WHY_OK);
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 2) == orders::WHY_NO_SPIES);
+    state.players[0].contact[2] = 0;
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 2) == orders::WHY_NO_CONTACT);
+    state.players[0].contact[2] = 1;
+    spy_ops::operations = 63 & ~(1 << spy_ops::OP_UNREST);
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 1) == orders::WHY_OFF);
+    spy_ops::operations = 63;
+    DOCTEST_CHECK(why(spy_ops::OP_FALSE_FLAG, 1) == orders::WHY_NEEDS_THIRD);
+    DOCTEST_CHECK(why(spy_ops::OP_FALSE_FLAG, 1, 1) == orders::WHY_NEEDS_THIRD);  // the target itself
+    DOCTEST_CHECK(why(spy_ops::OP_FALSE_FLAG, 1, 2) == orders::WHY_OK);
+    espionage::State()->points[0][1] = 9;  // unrest costs 10
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 1) == orders::WHY_POINTS);
+    espionage::State()->points[0][1] = 20;
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 1) == orders::WHY_OK);
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));
+    DOCTEST_CHECK(orders::Points_Left(0, 1) == 20 - 2 * spy_ops::Cost(spy_ops::OP_UNREST));
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 1) == orders::WHY_POINTS);                 // the orders keep the points
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 1, -1, false) == orders::WHY_OK);          // the points are there when it runs
+    espionage::network = false;
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 1) == orders::WHY_OFF);
+    espionage::network = true;
+    state.players[0].objectives = PLAYER_OBJECTIVE_MILITARIST;
+    DOCTEST_CHECK(why(spy_ops::OP_UNREST, 1) == orders::WHY_NOT_HUMAN);
+    DOCTEST_CHECK(std::string(orders::Why_Key(orders::WHY_POINTS)) == "actions.spy.why.points");
+}
+
+DOCTEST_TEST_CASE("an order is carried out in spy_ops::Turn through Execute, with the same result as a computer's call") {
+    s_orders_scope scope;
+    int32_t points_turn = 0;
+    int32_t unrest_turn = 0;
+    uint32_t seed_turn = 0;
+    {
+        test::s_game_state state;
+        Setup_(&state);
+        game_random::Set_Random_Seed(777);
+        DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));
+        spy_ops::Turn();
+        DOCTEST_CHECK(orders::Empty());  // executed and removed
+        points_turn = espionage::Points(0, 1);
+        unrest_turn = spy_ops::Unrest(0);
+        seed_turn = game_random::Get_Random_Seed();
+        DOCTEST_CHECK(points_turn == 20);       // the points are spent
+        DOCTEST_CHECK(seed_turn != 777);        // the dice were thrown
+    }
+    spy_ops::Clear();
+    espionage::Clear();
+    orders::Clear();
+    {
+        test::s_game_state state;
+        Setup_(&state);
+        game_random::Set_Random_Seed(777);
+        spy_ops::Execute(0, spy_ops::OP_UNREST, 1, -1);
+        DOCTEST_CHECK(espionage::Points(0, 1) == points_turn);
+        DOCTEST_CHECK(spy_ops::Unrest(0) == unrest_turn);
+        DOCTEST_CHECK(game_random::Get_Random_Seed() == seed_turn);
+    }
+}
+
+DOCTEST_TEST_CASE("orders run in the order given; one that is impossible is removed with no effect and no dice") {
+    s_orders_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    espionage::State()->points[0][1] = 10;  // enough for one unrest
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));  // the points are used up by the first
+    game_random::Set_Random_Seed(4242);
+    spy_ops::Turn();
+    DOCTEST_CHECK(orders::Empty());
+    DOCTEST_CHECK(espionage::Points(0, 1) == 0);
+    const uint32_t after_two = game_random::Get_Random_Seed();
+
+    // Only the impossible order: nothing is thrown and nothing is spent.
+    spy_ops::Clear();
+    espionage::State()->points[0][1] = 5;
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));
+    state.players[0].spies[1] = 0;  // the spies are gone
+    game_random::Set_Random_Seed(4242);
+    spy_ops::Turn();
+    DOCTEST_CHECK(orders::Empty());
+    DOCTEST_CHECK(espionage::Points(0, 1) == 5);  // nothing was spent
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == 4242);
+    DOCTEST_CHECK(after_two != 4242);
+}
+
+DOCTEST_TEST_CASE("the setting off executes nothing") {
+    s_orders_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));
+    DOCTEST_REQUIRE(orders::Add(Smear_(0, 1)));
+    orders::enabled = false;
+    game_random::Set_Random_Seed(99);
+    spy_ops::Turn();
+    secrets::Turn();
+    DOCTEST_CHECK(orders::State()->count == 2);
+    DOCTEST_CHECK(espionage::Points(0, 1) == 30);
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == 99);
+}
+
+DOCTEST_TEST_CASE("smear: one campaign in a period, run in secrets::Turn through Smear") {
+    s_orders_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    DOCTEST_REQUIRE(orders::Add(Smear_(0, 1)));
+    DOCTEST_CHECK_FALSE(orders::Add(Smear_(0, 2)));  // one campaign is ordered already
+    DOCTEST_CHECK(orders::Why_Not(orders::KIND_SMEAR, 0, 1, 0, -1, true) == orders::WHY_SMEAR_WAIT);
+    game_random::Set_Random_Seed(31);
+    secrets::Turn();  // stardate 35001: the computers' campaigns run on this phase; none has spies or a foe here
+    DOCTEST_CHECK(orders::Empty() == false);  // last_smear is kept
+    DOCTEST_CHECK(orders::Count(0) == 0);
+    DOCTEST_CHECK(orders::State()->last_smear[0] == 35001);
+    DOCTEST_CHECK(espionage::Points(0, 1) == 10);  // the cost of a campaign was paid
+    DOCTEST_CHECK_FALSE(orders::Add(Smear_(0, 1)));  // the same turn
+    MOX::stardate = 35010;
+    DOCTEST_CHECK_FALSE(orders::Add(Smear_(0, 1)));  // 9 turns later
+    MOX::stardate = 35011;
+    DOCTEST_CHECK(orders::Add(Smear_(0, 1)));        // a period later
+    // Too few points at the time: dropped, no campaign counted.
+    orders::State()->last_smear[0] = 0;
+    espionage::State()->points[0][1] = 5;
+    secrets::Turn();
+    DOCTEST_CHECK(orders::Count(0) == 0);
+    DOCTEST_CHECK(orders::State()->last_smear[0] == 0);
+    DOCTEST_CHECK(espionage::Points(0, 1) == 5);
+}
+
+DOCTEST_TEST_CASE("estimate: the mentat's chance is the dice rule's") {
+    s_orders_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    const int32_t expect = dice::Success_Chance_Percent(dice::ROLL_TWO_D10, spy_ops::Bonus(0, 1),
+        spy_ops::Difficulty(0, spy_ops::OP_UNREST, 1));
+    DOCTEST_CHECK(orders::Estimate_Percent(orders::KIND_SPY_OP, 0, 1, spy_ops::OP_UNREST) == expect);
+    const int32_t smear = dice::Success_Chance_Percent(dice::ROLL_TWO_D10, spy_ops::Bonus(0, 1),
+        spy_ops::Difficulty(0, spy_ops::OP_FALSE_FLAG, 1));
+    DOCTEST_CHECK(orders::Estimate_Percent(orders::KIND_SMEAR, 0, 1, 0) == smear);
+    DOCTEST_CHECK(orders::Cost(orders::KIND_SMEAR, 0) == 20);
+    DOCTEST_CHECK(orders::Cost(orders::KIND_SPY_OP, spy_ops::OP_UNREST) == spy_ops::Cost(spy_ops::OP_UNREST));
+}
+
+DOCTEST_TEST_CASE("a game without a human draws and plays exactly as before") {
+    // All computers, spies and points everywhere, a computer turn (stardate ends in 0, smear phase 1): the setting
+    // changes nothing, because no order can exist.
+    uint32_t seed_off = 0;
+    uint32_t seed_on = 0;
+    int32_t points_off = 0;
+    int32_t points_on = 0;
+    for (const bool on : {false, true}) {
+        s_orders_scope scope;
+        orders::enabled = on;
+        test::s_game_state state;
+        Setup_(&state);
+        state.players[0].objectives = PLAYER_OBJECTIVE_MILITARIST;
+        for (int a = 0; a < 3; ++a) {
+            for (int t = 0; t < 3; ++t) {
+                if (a == t) continue;
+                state.players[a].spies[t] = 4;
+                espionage::State()->points[a][t] = 40;
+            }
+            state.players[a].relations[(a + 1) % 3] = -80;
+        }
+        DOCTEST_CHECK_FALSE(orders::Add(Op_(0, 1, spy_ops::OP_UNREST)));  // nobody is human
+        game_random::Set_Random_Seed(2024);
+        MOX::stardate = 35010;
+        spy_ops::Turn();
+        MOX::stardate = 35011;
+        secrets::Turn();
+        (on ? seed_on : seed_off) = game_random::Get_Random_Seed();
+        (on ? points_on : points_off) = espionage::Points(0, 1) * 100 + espionage::Points(1, 2) * 10 + espionage::Points(2, 0);
+        DOCTEST_CHECK(orders::Empty());
+    }
+    DOCTEST_CHECK(seed_on == seed_off);
+    DOCTEST_CHECK(points_on == points_off);
+}
+
+DOCTEST_TEST_CASE("save: round trip, only with the setting on, bad payloads refused") {
+    s_orders_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    DOCTEST_CHECK(orders::Empty());
+    DOCTEST_REQUIRE(orders::Add(Op_(0, 2, spy_ops::OP_FALSE_FLAG, 1)));
+    DOCTEST_REQUIRE(orders::Add(Smear_(0, 1)));
+    orders::State()->last_smear[0] = 35000;
+    const uint32_t size = orders::Save_Size();
+    auto buffer = std::make_unique<uint8_t[]>(size);
+    SERIAL::Writer_ writer(buffer.get(), size, "test overflow");
+    orders::Write_Save(&writer);
+    DOCTEST_REQUIRE(writer.Length() == size);
+    orders::Clear();
+    DOCTEST_CHECK(orders::Empty());
+    SERIAL::Reader_ reader(buffer.get(), size, "test underflow", true);
+    std::string error;
+    DOCTEST_REQUIRE(orders::Parse_Save(&reader, &error));
+    DOCTEST_CHECK(orders::Empty());  // parsed into pending only
+    orders::Commit_Save();
+    DOCTEST_REQUIRE(orders::State()->count == 2);
+    const orders::s_order& r = orders::State()->order[0];
+    DOCTEST_CHECK(r.kind == orders::KIND_SPY_OP);
+    DOCTEST_CHECK(r.player == 0);
+    DOCTEST_CHECK(r.target == 2);
+    DOCTEST_CHECK(r.op == spy_ops::OP_FALSE_FLAG);
+    DOCTEST_CHECK(r.third == 1);
+    DOCTEST_CHECK(r.issued == 35001);
+    DOCTEST_CHECK(orders::State()->order[1].kind == orders::KIND_SMEAR);
+    DOCTEST_CHECK(orders::State()->last_smear[0] == 35000);
+    DOCTEST_CHECK_FALSE(orders::Empty());
+
+    const auto refuse = [&](uint32_t offset, uint8_t value) {
+        auto bad = std::make_unique<uint8_t[]>(size);
+        std::copy(buffer.get(), buffer.get() + size, bad.get());
+        bad[offset] = value;
+        SERIAL::Reader_ r2(bad.get(), size, "test underflow", true);
+        return !orders::Parse_Save(&r2, &error);
+    };
+    // version (2 bytes), count, then 9 bytes a record: kind, player, target, op, third, issued (4)
+    DOCTEST_CHECK(refuse(3, 0));      // kind
+    DOCTEST_CHECK(refuse(3, 3));
+    DOCTEST_CHECK(refuse(4, 9));      // player
+    DOCTEST_CHECK(refuse(4, 0xFF));
+    DOCTEST_CHECK(refuse(5, 0));      // target = player
+    DOCTEST_CHECK(refuse(5, 9));
+    DOCTEST_CHECK(refuse(6, 14));     // operation
+    DOCTEST_CHECK(refuse(7, 9));      // third
+    DOCTEST_CHECK(refuse(7, 0xFE));
+    DOCTEST_CHECK(refuse(11, 0x80));  // issued: negative
+    DOCTEST_CHECK(refuse(2, 33));     // too many records
+    DOCTEST_CHECK(refuse(0, 7));      // the version
+    DOCTEST_CHECK(refuse(size - 1, 0x80));  // the last smear: negative
+    SERIAL::Reader_ r4(buffer.get(), size - 1, "test underflow", true);
+    DOCTEST_CHECK_FALSE(orders::Parse_Save(&r4, &error));
+    DOCTEST_CHECK(orders::State()->count == 2);  // the failed parses left the state alone
+}
+
+} // DOCTEST_TEST_SUITE
