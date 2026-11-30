@@ -1,0 +1,325 @@
+#include "pch.h"
+
+#include "game/mentat_economy.h"
+#include "game/texts.h"
+
+#include "game/advisor_directive.h"
+#include "game/colbldg.h"
+#include "game/colcalc.h"
+#include "game/techdata.h"
+
+// The mentat's economy advice (docs/LocalLLM/mentat.md, M4). Every number is a stored field of the human's colony or player
+// (the ones the colony screen shows) or comes from three pure classic functions, checked while writing:
+// - COLCALC::Colony_Can_Build_Product: reads the player's tech table, the colony's buildings, the planet and star tables and
+//   the colony's own queue (N_Prods_In_Colony_Queue); no write (the android products call Room_For_Another_Dude: not asked here);
+// - COLCALC::Colony_Product_Cost: reads TECHDATA, the planet's terraform count, a design's cost, the lander costs and the
+//   government's reduction (DESIGN::Cost_Reduction_For_Govt_Type works on a local copy);
+// - COLCALC::Colony_Cost_To_Buy_Given_Product (with Production_Cost_To_Buy): arithmetic over the two above.
+// NOT called, because they write: Colony_Calculation / Recalculate_Colony / Update_Player_Stats (rebuild production and
+// food, write the caches), COLBLDG::Calculate_Building_Array (writes the screen's list), Colony_Buy_Outright, anything of
+// the build queue (BUILD_QUEUE, Delete_Prod_From_Colony_Queue). Colony_N_Turns_To_Produce reads only, but acts on the
+// first queue item; the turns here are counted from the stored industry.
+namespace mentat {
+
+    namespace {
+        // Programmer's choices, tuned by the author's play.
+        constexpr int32_t FOOD_SURPLUS_MIN = 5;      // a colony and the empire this far above their food need: farmers could work
+        constexpr int32_t POLLUTION_MIN = 5;         // a colony polluted above this (the computer's own threshold, aibuild.cpp)
+        constexpr int32_t MORALE_LOW = -2;           // the colony's morale from this down is low (the screen shows five percent a step)
+        constexpr int32_t PRODUCTION_TURNS = 10;     // a production building worth advising is paid within this many turns
+        constexpr int32_t PRODUCTION_NEED = 5;       // a colony with this net industry needs a production building
+        constexpr int32_t BUY_CHEAP_BC = 150;        // a "cheap" item to finish
+        constexpr int32_t BUY_RESERVE_BC = 100;      // the treasury kept after a purchase
+        constexpr int32_t BUY_RESERVE_TURNS = 5;     // ... plus this many turns of a deficit, if the income is negative
+
+        constexpr int16_t FOOD_BUILDINGS[] = {BUILDING_HYDROPONIC_FARM, BUILDING_SUBTERRANEAN_FARMS, BUILDING_SOIL_ENRICHMENT,
+            BUILDING_WEATHER_CONTROLLER, BUILDING_FOOD_REPLICATORS};
+        constexpr int16_t PRODUCTION_BUILDINGS[] = {BUILDING_AUTOMATED_FACTORY, BUILDING_ROBOTIC_FACTORY, BUILDING_ROBO_MINER_PLANT,
+            BUILDING_DEEP_CORE_MINE};
+        constexpr int16_t MORALE_BUILDINGS[] = {BUILDING_HOLO_SIMULATOR, BUILDING_PLEASURE_DOME};
+        constexpr int16_t POLLUTION_BUILDINGS[] = {BUILDING_POLLUTION_PROCESSOR, BUILDING_ATMOSPHERE_RENEWER};
+
+        using t_args = std::vector<std::pair<std::string, std::string>>;
+
+        std::string Num_(int64_t value) {
+            return std::to_string(value);
+        }
+
+        std::string Star_Name_(const s_colony& colony) {
+            const int32_t planet = colony.planet;
+            if (planet < 0 || planet >= MAX_PLANETS) return "?";
+            const int32_t star = MOX::planet[planet].star_index;
+            if (star < 0 || star >= MAX_STARS) return "?";
+            const s_star_data& data = MOX::star[star];
+            return std::string(data.name, strnlen(data.name, sizeof(data.name)));
+        }
+
+        std::string Building_Name_(int16_t building) {
+            const char* name = TECHDATA::buildings[building].name;
+            return name != nullptr ? std::string(name) : std::string("?");
+        }
+
+        void Add_(std::vector<s_advice>* out, e_advice kind, uint8_t urgency, const char* screen, const char* name, t_args args,
+            t_args why_args, const char* why_name = nullptr) {
+            s_advice advice;
+            advice.kind = kind;
+            advice.urgency = urgency;
+            args.emplace_back("screen", texts::Get((std::string("mentat.screen.") + screen).c_str()));
+            advice.text.key = std::string("mentat.advice.economy.") + name;
+            advice.text.args = std::move(args);
+            advice.why.key = std::string("mentat.advice_why.economy.") + (why_name != nullptr ? why_name : name);
+            advice.why.args = std::move(why_args);
+            out->push_back(std::move(advice));
+        }
+
+        // A colony the human settled: it has people and a planet.
+        bool Settled_(const s_colony& colony, int16_t player) {
+            return colony.owner == player && colony.outpost_flag == 0 && colony.n_pops > 0 && colony.planet >= 0 &&
+                colony.planet < MAX_PLANETS;
+        }
+
+        bool Queued_(const s_colony& colony, int16_t product) {
+            for (const int16_t item : colony.producing) {
+                if (item == product) return true;
+            }
+            return false;
+        }
+
+        // The first building of `list` the colony can build now (the game's own rule: only what shows in its build list) and
+        // does not already have in its queue; -1 when none.
+        template <size_t N>
+        int16_t First_Buildable_(s_colony* colony, const int16_t (&list)[N]) {
+            for (const int16_t building : list) {
+                if (COLCALC::Colony_Can_Build_Product(colony, building) == 1 && !Queued_(*colony, building)) return building;
+            }
+            return -1;
+        }
+
+        template <size_t N>
+        bool Is_In_(const int16_t (&list)[N], int16_t product) {
+            for (const int16_t item : list) {
+                if (item == product) return true;
+            }
+            return false;
+        }
+
+        // The building's technology is known (researched) / researchable now (available).
+        bool Tech_State_(const s_player& me, int16_t building, uint8_t state) {
+            const int32_t app = TECHDATA::buildings[building].tech_app;
+            return app > 0 && app < TECH_APP_COUNT && me.tech_applications[app] == state;
+        }
+
+        template <size_t N>
+        bool Any_Known_(const s_player& me, const int16_t (&list)[N]) {
+            for (const int16_t building : list) {
+                if (Tech_State_(me, building, TECH_RESEARCH_STATUS_RESEARCHED)) return true;
+            }
+            return false;
+        }
+
+        // A field of the science screen that opens one of `list`: the first researchable building's field; -1 when none.
+        template <size_t N>
+        int32_t Field_For_(const s_player& me, const int16_t (&list)[N], int16_t* building) {
+            for (const int16_t candidate : list) {
+                if (!Tech_State_(me, candidate, TECH_RESEARCH_STATUS_AVAILABLE)) continue;
+                const int32_t field = TECHDATA::technology_applications[TECHDATA::buildings[candidate].tech_app].tech_field_id;
+                if (field > 0 && field < TECH_FIELD_COUNT) {
+                    *building = candidate;
+                    return field;
+                }
+            }
+            return -1;
+        }
+
+        std::string Focus_Name_(int32_t focus) {
+            static const char* const NAMES[advisor::RESEARCH_COUNT] = {"", "", "weapons", "shields_armor", "computers_ecm", "",
+                "planetology", "economy", "biology"};
+            return texts::Get((std::string("mentat.focus.") + NAMES[focus]).c_str());
+        }
+    } // namespace
+
+    void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, int32_t research_focus, std::vector<s_advice>* out) {
+        if (out == nullptr || player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return;
+        const s_player& me = MOX::player[player];
+        const int32_t reserve = BUY_RESERVE_BC + BUY_RESERVE_TURNS * std::max<int32_t>(0, -me.surplus_bc);
+
+        int32_t starving = -1, starving_deficit = 0;       // the colony with the deepest food shortage
+        int32_t surplus = -1, surplus_food = 0;            // the colony with the biggest spare food and little industry
+        int32_t idle = -1, idle_count = 0;                 // colonies with an empty build queue
+        int32_t builder = -1, builder_net = 0, builder_turns = 0;  // the best colony for a production building
+        int32_t polluted = -1, polluted_value = 0;
+        int32_t gloomy = -1, gloomy_morale = 0;
+        int32_t buy = -1, buy_price = 0;
+        bool production_need = false;
+
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            s_colony& colony = MOX::colony[i];
+            if (!Settled_(colony, player)) continue;
+            const int32_t made = colony.production[ECON_FOOD];
+            const int32_t eats = colony.maintenance[ECON_FOOD];
+            // Imports are positive for a colony fed from outside and negative for one that feeds others: what stays unmet is
+            // the shortage the colony will starve on.
+            const int32_t unmet = eats - made - colony.imports[ECON_FOOD];
+            if (unmet > starving_deficit) {
+                starving = i;
+                starving_deficit = unmet;
+            }
+            const int32_t spare = made - eats;
+            const int32_t industry = colony.production[ECON_INDUSTRY];
+            if (spare >= FOOD_SURPLUS_MIN && industry < spare && me.surplus_food >= FOOD_SURPLUS_MIN && spare > surplus_food) {
+                surplus = i;
+                surplus_food = spare;
+            }
+            if (colony.producing[0] == COLONY_PRODUCTION_NONE && industry > 0) {
+                if (idle < 0) idle = i;
+                ++idle_count;
+            }
+            const int32_t net = industry - colony.maintenance[ECON_INDUSTRY];
+            if (net >= PRODUCTION_NEED) production_need = true;
+            if (net > 0 && net > builder_net) {
+                const int16_t building = First_Buildable_(&colony, PRODUCTION_BUILDINGS);
+                if (building >= 0) {
+                    const int32_t cost = COLCALC::Colony_Product_Cost(&colony, building);
+                    const int32_t turns = (cost + net - 1) / net;
+                    if (cost > 0 && turns <= PRODUCTION_TURNS) {
+                        builder = i;
+                        builder_net = net;
+                        builder_turns = turns;
+                    }
+                }
+            }
+            if (colony.pollution > POLLUTION_MIN && colony.pollution > polluted_value &&
+                First_Buildable_(&colony, POLLUTION_BUILDINGS) >= 0) {
+                polluted = i;
+                polluted_value = colony.pollution;
+            }
+            if (colony.morale <= MORALE_LOW && colony.morale < gloomy_morale && First_Buildable_(&colony, MORALE_BUILDINGS) >= 0) {
+                gloomy = i;
+                gloomy_morale = colony.morale;
+            }
+            // Buying: the item at the head of the queue, a key one, cheap, paid without touching the reserve.
+            const int16_t item = colony.producing[0];
+            const bool key = COLBLDG::Colony_Production_Is_Building(item)
+                ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(MORALE_BUILDINGS, item) ||
+                      Is_In_(POLLUTION_BUILDINGS, item))
+                : (item == COLONY_PRODUCTION_COLONY_SHIP || item == COLONY_PRODUCTION_OUTPOST_SHIP);
+            if (key && colony.bought_outright == 0) {
+                const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
+                if (price > 0 && price <= BUY_CHEAP_BC && me.bc - price >= reserve && (buy < 0 || price < buy_price)) {
+                    buy = i;
+                    buy_price = price;
+                }
+            }
+        }
+        // The colonies with a starving colony or a low-morale one that no building known to the empire can help.
+        bool food_need = starving >= 0 || me.surplus_food < 0;
+        bool morale_need = false;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES && !morale_need; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            morale_need = Settled_(colony, player) && colony.morale <= MORALE_LOW;
+        }
+
+        // Food.
+        if (starving >= 0) {
+            s_colony& colony = MOX::colony[starving];
+            const int16_t building = First_Buildable_(&colony, FOOD_BUILDINGS);
+            const t_args why = {{"star", Star_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])},
+                {"need", Num_(colony.maintenance[ECON_FOOD])}, {"deficit", Num_(starving_deficit)}};
+            if (building >= 0) {
+                Add_(out, ADVICE_ECON_FOOD, 1, "colony", "food_build",
+                    {{"star", Star_Name_(colony)}, {"deficit", Num_(starving_deficit)}, {"building", Building_Name_(building)}}, why, "food");
+            } else {
+                Add_(out, ADVICE_ECON_FOOD, 1, "colony", "food_farmers", {{"star", Star_Name_(colony)}, {"deficit", Num_(starving_deficit)}}, why, "food");
+            }
+        }
+        // Research that is not set.
+        const int32_t rp = me.research_produced == 0x7FFF ? 0 : me.research_produced;
+        if (me.current_research_field == 0 && rp > 0) {
+            Add_(out, ADVICE_ECON_NO_RESEARCH, 1, "science", "no_research", {}, {{"rp", Num_(rp)}});
+        }
+        if (idle >= 0) {
+            const s_colony& colony = MOX::colony[idle];
+            Add_(out, ADVICE_ECON_IDLE, 1, "colony", "idle", {{"star", Star_Name_(colony)}, {"count", Num_(idle_count)}},
+                {{"star", Star_Name_(colony)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
+        }
+        if (gloomy >= 0) {
+            s_colony& colony = MOX::colony[gloomy];
+            const int16_t building = First_Buildable_(&colony, MORALE_BUILDINGS);
+            Add_(out, ADVICE_ECON_MORALE, 1, "colony", "morale",
+                {{"star", Star_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}, {"building", Building_Name_(building)}},
+                {{"star", Star_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}});
+        }
+        if (polluted >= 0) {
+            s_colony& colony = MOX::colony[polluted];
+            const int16_t building = First_Buildable_(&colony, POLLUTION_BUILDINGS);
+            Add_(out, ADVICE_ECON_POLLUTION, 1, "colony", "pollution",
+                {{"star", Star_Name_(colony)}, {"pollution", Num_(polluted_value)}, {"building", Building_Name_(building)}},
+                {{"star", Star_Name_(colony)}, {"pollution", Num_(polluted_value)}});
+        }
+        if (surplus >= 0) {
+            const s_colony& colony = MOX::colony[surplus];
+            Add_(out, ADVICE_ECON_FOOD_SURPLUS, 2, "colony", "food_surplus",
+                {{"star", Star_Name_(colony)}, {"surplus", Num_(surplus_food)}},
+                {{"star", Star_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
+                    {"empire", Num_(me.surplus_food)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
+        }
+        if (builder >= 0) {
+            s_colony& colony = MOX::colony[builder];
+            const int16_t building = First_Buildable_(&colony, PRODUCTION_BUILDINGS);
+            Add_(out, ADVICE_ECON_BUILD, 2, "colony", "build_production",
+                {{"star", Star_Name_(colony)}, {"building", Building_Name_(building)}, {"turns", Num_(builder_turns)}},
+                {{"building", Building_Name_(building)}, {"cost", Num_(COLCALC::Colony_Product_Cost(&colony, building))}, {"net", Num_(builder_net)}});
+        }
+        if (buy >= 0) {
+            const s_colony& colony = MOX::colony[buy];
+            const int16_t item = colony.producing[0];
+            const std::string name = item == COLONY_PRODUCTION_COLONY_SHIP ? texts::Get("mentat.item.colony_ship")
+                : item == COLONY_PRODUCTION_OUTPOST_SHIP ? texts::Get("mentat.item.outpost_ship") : Building_Name_(item);
+            Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Star_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
+                {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"reserve", Num_(reserve)}});
+        }
+
+        // Research: the science screen's field that opens a building the empire needs now (food, morale, production).
+        if (me.current_research_field != 0) {
+            int16_t building = -1;
+            int32_t field = -1;
+            const char* why = nullptr;
+            if (food_need && !Any_Known_(me, FOOD_BUILDINGS)) {
+                field = Field_For_(me, FOOD_BUILDINGS, &building);
+                why = "research_need_food";
+            }
+            if (field < 0 && morale_need && !Any_Known_(me, MORALE_BUILDINGS)) {
+                field = Field_For_(me, MORALE_BUILDINGS, &building);
+                why = "research_need_morale";
+            }
+            if (field < 0 && production_need && !Any_Known_(me, PRODUCTION_BUILDINGS)) {
+                field = Field_For_(me, PRODUCTION_BUILDINGS, &building);
+                why = "research_need_production";
+            }
+            if (field >= 0 && field != me.current_research_field) {
+                const char* field_name = TECHDATA::technology_fields[field].name;
+                const t_args args = {{"field", field_name != nullptr ? field_name : "?"}, {"building", Building_Name_(building)}};
+                Add_(out, ADVICE_ECON_RESEARCH, 2, "science", "research_need", args, args, why);
+            }
+        }
+
+        // Expansion: settling ships idle in orbit with a place to go (the planets the human has explored, in its reach).
+        int32_t waiting = 0;
+        for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+            const s_ship_data& ship = MOX::ship[i];
+            if (ship.owner != player || ship.status != 0) continue;
+            if ((ship.d.ship_type == SHIP_TYPE_COLONY && free_planets > 0) || (ship.d.ship_type == SHIP_TYPE_OUTPOST && free_sites > 0)) ++waiting;
+        }
+        if (waiting > 0) {
+            Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", "expand", {{"count", Num_(waiting)}},
+                {{"planets", Num_(free_planets)}, {"sites", Num_(free_sites)}});
+        }
+
+        // The advisor's research focus, in words (propulsion has its own advice since M2).
+        if (research_focus >= 0 && research_focus < advisor::RESEARCH_COUNT && research_focus != advisor::RESEARCH_KEEP &&
+            research_focus != advisor::RESEARCH_BALANCED && research_focus != advisor::RESEARCH_PROPULSION) {
+            Add_(out, ADVICE_ECON_FOCUS, 4, "science", "focus", {{"focus", Focus_Name_(research_focus)}}, {{"focus", Focus_Name_(research_focus)}});
+        }
+    }
+
+} // namespace mentat

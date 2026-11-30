@@ -23,6 +23,10 @@
 #include "game/diplodef.h"
 #include "game/hostages.h"
 #include "game/mentat.h"
+#include "game/mentat_economy.h"
+#include "game/colbldg.h"
+#include "game/colcalc.h"
+#include "game/techdata.h"
 #include "game/texts.h"
 #include "game/msg.h"
 #include "game/news.h"
@@ -1861,6 +1865,469 @@ DOCTEST_TEST_CASE("the \"?\" keys of lines resolve to mechanics that have texts;
     DOCTEST_CHECK(mentat::Title_Matches("стабильность колоний", "КОЛОН"));
     DOCTEST_CHECK_FALSE(mentat::Title_Matches("Стабильность колоний", "вассал"));
     DOCTEST_CHECK(mentat::Title_Matches("anything", ""));
+}
+
+}
+
+// ---- M4: the economy advice (mentat_economy.cpp) ----
+
+namespace {
+    // The technology tables the economy advice reads, and the lander costs, put back at the end of each case.
+    struct s_economy_scope {
+        std::vector<s_tech_building_data> buildings{TECHDATA::buildings, TECHDATA::buildings + BUILDING_COUNT};
+        std::vector<s_tech_app_data> apps{TECHDATA::technology_applications, TECHDATA::technology_applications + TECH_APP_COUNT};
+        std::vector<s_tech_field_data> fields{TECHDATA::technology_fields, TECHDATA::technology_fields + TECH_FIELD_COUNT};
+        COLCALC::s_lander_ship_cost lander = COLCALC::lander_ship_cost;
+        ~s_economy_scope() {
+            std::copy(buildings.begin(), buildings.end(), TECHDATA::buildings);
+            std::copy(apps.begin(), apps.end(), TECHDATA::technology_applications);
+            std::copy(fields.begin(), fields.end(), TECHDATA::technology_fields);
+            COLCALC::lander_ship_cost = lander;
+        }
+    };
+
+    // A building of the tech tables: its cost and name; `researched` puts its technology among the human's (else available).
+    void Building_(test::s_game_state* state, int building, int cost, const char* name, bool researched, int field = 7) {
+        const int app = 100 + building;
+        TECHDATA::buildings[building].tech_app = static_cast<uint16_t>(app);
+        TECHDATA::buildings[building].cost = static_cast<uint16_t>(cost);
+        TECHDATA::buildings[building].name = const_cast<char*>(name);
+        TECHDATA::technology_applications[app].tech_field_id = static_cast<int16_t>(field);
+        state->players[0].tech_applications[app] = researched ? TECH_RESEARCH_STATUS_RESEARCHED : TECH_RESEARCH_STATUS_AVAILABLE;
+    }
+
+    // Food: the colony makes `made`, eats `eats`, is fed `imports` from outside.
+    void Food_(test::s_game_state* state, int made, int eats, int imports = 0) {
+        state->colonies[0].production[ECON_FOOD] = static_cast<int16_t>(made);
+        state->colonies[0].maintenance[ECON_FOOD] = static_cast<uint8_t>(eats);
+        state->colonies[0].imports[ECON_FOOD] = static_cast<int16_t>(imports);
+    }
+
+    // The text of the first line of `kind` (the reason excluded); empty when there is none.
+    std::string Line_Of_(const std::vector<mentat::s_advice>& advice, mentat::e_advice kind) {
+        const mentat::s_advice* line = Find_(advice, kind);
+        return line == nullptr ? std::string() : mentat::Utf8(line->text);
+    }
+
+    std::vector<mentat::s_advice> Economy_(int32_t planets = 0, int32_t sites = 0, int32_t focus = -1) {
+        std::vector<mentat::s_advice> advice;
+        mentat::Economy_Advice(0, planets, sites, focus, &advice);
+        return advice;
+    }
+} // namespace
+
+DOCTEST_TEST_SUITE("mentat economy") {
+
+DOCTEST_TEST_CASE("economy: a starving colony gets a food building if one is known, else farmers") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Food_(&state, 2, 7);
+    std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_FOOD));
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_FOOD) == "Colony: the colony Sol is 5 food short: put more colonists on farms.");
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", true);
+    advice = Advice_();
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_FOOD) == "Colony: the colony Sol is 5 food short: build Hydroponic Farm there.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_FOOD)->why), "makes 2 food and needs 7"));
+    // Already queued: the building is not asked for again. Already built: not offered.
+    state.colonies[0].producing[1] = BUILDING_HYDROPONIC_FARM;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "farms"));
+    state.colonies[0].producing[1] = 0;
+    state.colonies[0].buildings[BUILDING_HYDROPONIC_FARM] = 1;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "farms"));
+    // Fed from outside, or feeding others: no shortage.
+    Food_(&state, 2, 7, 5);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_FOOD));
+    Food_(&state, 10, 3, -7);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_FOOD));
+    Food_(&state, 2, 7, 3);  // fed in part: the rest is still missing
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "2 food short"));
+    // An outpost has no people to feed.
+    state.colonies[0].outpost_flag = 1;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_FOOD));
+}
+
+DOCTEST_TEST_CASE("economy: spare food and little industry means move farmers") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Food_(&state, 12, 3);
+    state.colonies[0].production[ECON_INDUSTRY] = 2;
+    state.players[0].surplus_food = 9;
+    std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_FOOD_SURPLUS));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_FOOD_SURPLUS), "9 food to spare"));
+    state.colonies[0].production[ECON_INDUSTRY] = 20;  // industry does not lag
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_FOOD_SURPLUS));
+    state.colonies[0].production[ECON_INDUSTRY] = 2;
+    state.players[0].surplus_food = 2;  // the empire has no spare food as a whole
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_FOOD_SURPLUS));
+}
+
+DOCTEST_TEST_CASE("economy: an empty build queue, and a production building paid in a few turns") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    state.colonies[0].production[ECON_INDUSTRY] = 10;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_IDLE));  // the queue says "nothing yet" as 0 in a bare state
+    state.colonies[0].producing[0] = COLONY_PRODUCTION_NONE;
+    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_IDLE) ==
+        "Colony: the build queue is empty in 1 colony, the first is Sol: give it a project.");
+    state.colonies[0].producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_IDLE));
+    state.colonies[0].producing[0] = COLONY_PRODUCTION_NONE;
+    state.colonies[0].production[ECON_INDUSTRY] = 0;  // no industry, nothing lost
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_IDLE));
+    state.colonies[0].producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+
+    state.colonies[0].production[ECON_INDUSTRY] = 12;
+    state.colonies[0].maintenance[ECON_INDUSTRY] = 2;  // net 10
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUILD));  // no building known
+    Building_(&state, BUILDING_ROBOTIC_FACTORY, 60, "Robotic Factory", true);
+    std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_BUILD));
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_BUILD) ==
+        "Colony: the colony Sol can build Robotic Factory in 6 turns: more industry for good.");
+    TECHDATA::buildings[BUILDING_ROBOTIC_FACTORY].cost = 200;  // twenty turns: too far
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUILD));
+    TECHDATA::buildings[BUILDING_ROBOTIC_FACTORY].cost = 60;
+    state.colonies[0].producing[2] = BUILDING_ROBOTIC_FACTORY;  // already queued
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUILD));
+    state.colonies[0].producing[2] = 0;
+    state.colonies[0].buildings[BUILDING_ROBOTIC_FACTORY] = 1;  // already built
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUILD));
+}
+
+DOCTEST_TEST_CASE("economy: pollution and low morale name the building that helps, only when it is known") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    state.colonies[0].pollution = 12;
+    state.colonies[0].morale = -4;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_POLLUTION));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_MORALE));
+    Building_(&state, BUILDING_POLLUTION_PROCESSOR, 100, "Pollution Processor", true);
+    Building_(&state, BUILDING_HOLO_SIMULATOR, 120, "Holo Simulator", true);
+    std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_POLLUTION) == "Colony: the colony Sol is polluted (12): build Pollution Processor.");
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_MORALE) == "Colony: morale is low in the colony Sol (-20%): build Holo Simulator.");
+    state.colonies[0].pollution = 5;  // not above the threshold
+    state.colonies[0].morale = -1;    // not low enough
+    advice = Advice_();
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_ECON_POLLUTION));
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_ECON_MORALE));
+    // A core waste dump takes the pollution buildings out of the list.
+    state.colonies[0].pollution = 12;
+    state.colonies[0].buildings[BUILDING_CORE_WASTE_DUMP] = 1;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_POLLUTION));
+}
+
+DOCTEST_TEST_CASE("economy: buy a cheap key item, never into debt") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Building_(&state, BUILDING_ROBOTIC_FACTORY, 100, "Robotic Factory", true);
+    s_colony& colony = state.colonies[0];
+    colony.producing[0] = BUILDING_ROBOTIC_FACTORY;
+    colony.production_spent = 80;  // the rest costs (100 - 80) * 2 = 40
+    state.players[0].bc = 500;
+    state.players[0].surplus_bc = 10;
+    std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_BUY));
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_BUY) ==
+        "Colony: buy Robotic Factory in the colony Sol for 40 BC: it is finished this turn.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_BUY)->why), "You have 500 BC and keep 100 BC in reserve"));
+    // The treasury must stay above the reserve after the purchase: 130 - 40 < 100, 140 - 40 = 100.
+    state.players[0].bc = 130;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    state.players[0].bc = 140;
+    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    // A loss each turn widens the reserve (five turns of it): never advise buying into debt.
+    state.players[0].bc = 200;
+    state.players[0].surplus_bc = -30;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    state.players[0].surplus_bc = 10;
+    state.players[0].bc = 30;  // cannot pay at all
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    state.players[0].bc = 500;
+    // Not cheap; already bought; not a key item.
+    colony.production_spent = 0;
+    TECHDATA::buildings[BUILDING_ROBOTIC_FACTORY].cost = 1000;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    TECHDATA::buildings[BUILDING_ROBOTIC_FACTORY].cost = 100;
+    colony.production_spent = 80;
+    colony.bought_outright = 20;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    colony.bought_outright = 0;
+    colony.producing[0] = BUILDING_SPACEPORT;
+    Building_(&state, BUILDING_SPACEPORT, 100, "Spaceport", true);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    // A colony ship is a key item too.
+    colony.producing[0] = COLONY_PRODUCTION_COLONY_SHIP;
+    COLCALC::lander_ship_cost.colony_ship = 40;  // the government's cost cut is not under test: only that a price shows
+    colony.production_spent = 10;
+    advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_BUY));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_BUY), "a colony ship"));
+}
+
+DOCTEST_TEST_CASE("economy: research not set, and a field that opens a building the empire needs") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+    me.research_produced = 12;
+    me.current_research_field = 0;
+    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_NO_RESEARCH) == "Science: no research field is set: choose one.");
+    me.research_produced = 0;  // nothing to spend
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_NO_RESEARCH));
+    me.research_produced = 12;
+    me.current_research_field = 3;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_NO_RESEARCH));
+    // The empire starves and knows no food building: the field that opens one.
+    Food_(&state, 2, 7);
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 9);
+    TECHDATA::technology_fields[9].name = const_cast<char*>("Advanced Metallurgy");
+    std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_RESEARCH));
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_RESEARCH) == "Science: set research to Advanced Metallurgy: it opens Hydroponic Farm.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_RESEARCH)->why), "short of food"));
+    me.current_research_field = 9;  // already heading for it
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
+    me.current_research_field = 3;
+    state.players[0].tech_applications[100 + BUILDING_HYDROPONIC_FARM] = TECH_RESEARCH_STATUS_UNAVAILABLE;  // not reachable yet
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
+    state.players[0].tech_applications[100 + BUILDING_HYDROPONIC_FARM] = TECH_RESEARCH_STATUS_AVAILABLE;
+    Food_(&state, 7, 7);  // fed: no need
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
+    // Low morale: the same for the morale buildings.
+    state.colonies[0].morale = -4;
+    Building_(&state, BUILDING_PLEASURE_DOME, 150, "Pleasure Dome", false, 9);
+    advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_RESEARCH));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_RESEARCH), "Pleasure Dome"));
+    // A morale building the empire already knows: nothing to research.
+    state.players[0].tech_applications[100 + BUILDING_PLEASURE_DOME] = TECH_RESEARCH_STATUS_RESEARCHED;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
+}
+
+DOCTEST_TEST_CASE("economy: the advisor's focus in words, settling ships idle in orbit") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    std::vector<mentat::s_advice> advice = Economy_(0, 0, advisor::RESEARCH_ECONOMY);
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_FOCUS));
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_FOCUS) == "Science: the advisor's research focus: economy.");
+    for (const int32_t focus : {-1, static_cast<int32_t>(advisor::RESEARCH_KEEP), static_cast<int32_t>(advisor::RESEARCH_BALANCED),
+             static_cast<int32_t>(advisor::RESEARCH_PROPULSION)}) {
+        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0, focus), mentat::ADVICE_ECON_FOCUS));  // propulsion has its own advice (M2)
+    }
+    // A colony ship in orbit and a planet to settle; an outpost ship needs an outpost site; one on its way is not idle.
+    Ship_(&state, 0, 0, 0, 100, 100);
+    state.ships[0].d.ship_type = SHIP_TYPE_COLONY;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPAND));
+    advice = Economy_(2, 0);
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND) ==
+        "Fleet: 1 settling ship waits in orbit: send them to the free worlds in reach.");
+    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 3), mentat::ADVICE_ECON_EXPAND));  // a colony ship wants a planet, not a site
+    Ship_(&state, 1, 0, 0, 100, 100);
+    state.ships[1].d.ship_type = SHIP_TYPE_OUTPOST;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 3), mentat::ADVICE_ECON_EXPAND), "2 settling ships wait"));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 3), mentat::ADVICE_ECON_EXPAND), "1 settling ship waits"));
+    state.ships[0].status = 1;  // moving
+    state.ships[1].status = 1;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(2, 3), mentat::ADVICE_ECON_EXPAND));
+    state.ships[0].status = 0;
+    state.ships[0].owner = 1;  // not ours
+    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND));
+}
+
+DOCTEST_TEST_CASE("economy: ranking - threats first, then the economy, then the rest; the level cuts the list") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    state.colonies[0].pop[0] = 0x400 | 1;  // a rebel: a threat
+    Food_(&state, 2, 7);
+    state.players[0].research_produced = 5;
+    state.colonies[0].producing[0] = COLONY_PRODUCTION_NONE;
+    state.colonies[0].production[ECON_INDUSTRY] = 4;
+    state.players[0].relations[1] = 70;  // diplomacy comes after the economy
+    const std::vector<mentat::s_advice> advice = Advice_();
+    DOCTEST_REQUIRE(advice.size() >= 5);
+    DOCTEST_CHECK(advice[0].kind == mentat::ADVICE_UNREST);
+    for (size_t i = 1; i < advice.size(); ++i) DOCTEST_CHECK(advice[i - 1].urgency <= advice[i].urgency);
+    size_t first_economy = advice.size(), first_diplomacy = advice.size();
+    for (size_t i = 0; i < advice.size(); ++i) {
+        if (advice[i].kind >= mentat::ADVICE_ECON_FOOD && first_economy == advice.size()) first_economy = i;
+        if (advice[i].kind == mentat::ADVICE_ALLIANCE) first_diplomacy = i;
+    }
+    DOCTEST_CHECK(first_economy == 1);
+    DOCTEST_CHECK(first_economy < first_diplomacy);
+    DOCTEST_CHECK(Advice_(mentat::DETAIL_BRIEF).size() == 3);
+    DOCTEST_CHECK(Advice_(mentat::DETAIL_BRIEF)[0].kind == mentat::ADVICE_UNREST);
+    DOCTEST_CHECK(Advice_(mentat::DETAIL_MEDIUM).size() <= 6);
+}
+
+DOCTEST_TEST_CASE("economy: the Russian lines have no key, placeholder or forbidden character") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    text_language::language = text_language::LANGUAGE_RU;
+    s_colony& colony = state.colonies[0];
+    colony.pollution = 12;
+    colony.morale = -4;
+    colony.producing[0] = BUILDING_ROBOTIC_FACTORY;
+    colony.production_spent = 80;
+    colony.production[ECON_INDUSTRY] = 12;
+    colony.maintenance[ECON_INDUSTRY] = 2;
+    Food_(&state, 12, 3);
+    state.players[0].surplus_food = 9;
+    state.players[0].bc = 500;
+    state.players[0].research_produced = 12;
+    state.players[0].current_research_field = 0;
+    Building_(&state, BUILDING_ROBOTIC_FACTORY, 100, "Robotic Factory", true);
+    Building_(&state, BUILDING_POLLUTION_PROCESSOR, 100, "Pollution Processor", true);
+    Building_(&state, BUILDING_HOLO_SIMULATOR, 120, "Holo Simulator", true);
+    Ship_(&state, 0, 0, 0, 100, 100);
+    state.ships[0].d.ship_type = SHIP_TYPE_OUTPOST;
+    std::vector<mentat::s_advice> all = Economy_(1, 1, advisor::RESEARCH_BIOLOGY);
+    Food_(&state, 2, 7);
+    colony.producing[0] = COLONY_PRODUCTION_NONE;
+    const std::vector<mentat::s_advice> more = Economy_(1, 1, advisor::RESEARCH_WEAPONS);
+    all.insert(all.end(), more.begin(), more.end());
+    state.players[0].current_research_field = 3;
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 9);
+    const std::vector<mentat::s_advice> research = Economy_(1, 1);
+    all.insert(all.end(), research.begin(), research.end());
+    DOCTEST_CHECK(all.size() >= 9);
+    const std::string ru = Advice_Texts_(all);
+    DOCTEST_CHECK_FALSE(Has_Text_(ru, "{"));
+    DOCTEST_CHECK_FALSE(Has_Text_(ru, "mentat."));
+    DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xD1\x91"));      // no yo
+    DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xD0\x81"));
+    DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xC2\xAB"));      // no guillemets
+    DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xC2\xBB"));
+    DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xE2\x80\x94"));  // no em dash
+    DOCTEST_CHECK(Has_Text_(ru, "Колония: "));
+    DOCTEST_CHECK(Has_Text_(ru, "Наука: "));
+    DOCTEST_CHECK(Has_Text_(ru, "Флот: "));
+    // The plural forms: one, two to four, five and more.
+    for (const int32_t count : {1, 2, 5}) {
+        for (int i = 0; i < count; ++i) {
+            Ship_(&state, i, 0, 0, 100, 100);
+            state.ships[i].d.ship_type = SHIP_TYPE_OUTPOST;
+        }
+        const std::string line = Line_Of_(Economy_(0, 1), mentat::ADVICE_ECON_EXPAND);
+        const char* want = count == 1 ? "1 корабль поселенцев" : count == 2 ? "2 корабля поселенцев" : "5 кораблей поселенцев";
+        DOCTEST_CHECK(Has_Text_(line, want));
+    }
+}
+
+DOCTEST_TEST_CASE("economy advice reads only: colonies, queues, research, bought items, tables and draws stay as they were") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    // Every economy line stands at once.
+    state.stars[1].x = 400;
+    state.stars[0].visited = 1;
+    state.planets[1].star_index = 0;
+    state.planets[1].colony_index = -1;
+    state.planets[1].planet_type = PLANET_TYPE_PLANET;
+    MOX::planet_count = 2;
+    MOX::NUM_STARS = 2;
+    state.players[0].ship_range = 3;
+    s_colony& colony = state.colonies[0];
+    colony.pollution = 12;
+    colony.morale = -4;
+    colony.production[ECON_INDUSTRY] = 12;
+    colony.maintenance[ECON_INDUSTRY] = 2;
+    colony.producing[0] = BUILDING_ROBOTIC_FACTORY;
+    colony.production_spent = 80;
+    Food_(&state, 2, 7);
+    state.players[0].bc = 500;
+    state.players[0].surplus_bc = 10;
+    state.players[0].research_produced = 12;
+    state.players[0].current_research_field = 3;
+    Building_(&state, BUILDING_ROBOTIC_FACTORY, 100, "Robotic Factory", true);
+    Building_(&state, BUILDING_POLLUTION_PROCESSOR, 100, "Pollution Processor", true);
+    Building_(&state, BUILDING_HOLO_SIMULATOR, 120, "Holo Simulator", true);
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 9);
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 50, "Automated Factory", true);
+    Ship_(&state, 0, 0, 0, 100, 100);
+    state.ships[0].d.ship_type = SHIP_TYPE_COLONY;
+    // A second colony with spare food, and an empty queue.
+    state.planets[2].star_index = 0;
+    state.planets[2].colony_index = 1;
+    state.colonies[1].owner = 0;
+    state.colonies[1].planet = 2;
+    state.colonies[1].n_pops = 1;
+    state.colonies[1].producing[0] = COLONY_PRODUCTION_NONE;
+    state.colonies[1].production[ECON_FOOD] = 12;
+    state.colonies[1].maintenance[ECON_FOOD] = 3;
+    state.colonies[1].production[ECON_INDUSTRY] = 2;
+    state.players[0].surplus_food = 9;
+    MOX::planet_count = 3;
+    MOX::NUM_COLONIES = 2;
+
+    const std::vector<mentat::s_advice> check = Advice_();
+    for (const mentat::e_advice kind : {mentat::ADVICE_ECON_FOOD, mentat::ADVICE_ECON_FOOD_SURPLUS, mentat::ADVICE_ECON_IDLE,
+             mentat::ADVICE_ECON_BUILD, mentat::ADVICE_ECON_POLLUTION, mentat::ADVICE_ECON_MORALE, mentat::ADVICE_ECON_BUY,
+             mentat::ADVICE_ECON_RESEARCH}) {
+        DOCTEST_CAPTURE(static_cast<int>(kind));
+        DOCTEST_CHECK(Has_Kind_(check, kind));
+    }
+
+    const std::vector<s_player> players = state.players;
+    const std::vector<s_ship_data> ships = state.ships;
+    const std::vector<s_colony> colonies = state.colonies;
+    const std::vector<s_planet_data> planets = state.planets;
+    const std::vector<s_star_data> stars = state.stars;
+    const std::vector<s_tech_building_data> buildings(TECHDATA::buildings, TECHDATA::buildings + BUILDING_COUNT);
+    const std::vector<s_tech_app_data> apps(TECHDATA::technology_applications, TECHDATA::technology_applications + TECH_APP_COUNT);
+    const std::vector<s_tech_field_data> fields(TECHDATA::technology_fields, TECHDATA::technology_fields + TECH_FIELD_COUNT);
+    const COLCALC::s_lander_ship_cost lander = COLCALC::lander_ship_cost;
+    const std::vector<int16_t> screen_list(COLBLDG::building_indexes, COLBLDG::building_indexes + 54);
+    const int16_t screen_count = COLBLDG::n_building_indexes;
+    s_directive_table_ directives_before;
+    directives_before.Take();
+    game_random::Set_Random_Seed(4242);
+    const int32_t stardate = MOX::stardate;
+    for (const uint8_t detail : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM, mentat::DETAIL_DETAILED}) {
+        DOCTEST_CAPTURE(static_cast<int>(detail));
+        DOCTEST_CHECK_FALSE(Advice_(detail).empty());
+        mentat::s_summary summary;
+        mentat::mode = mentat::MODE_ADVICE;
+        mentat::Build_Summary(0, detail, &summary);
+        DOCTEST_CHECK_FALSE(summary.advice.empty());
+    }
+    (void)Economy_(1, 1, advisor::RESEARCH_BIOLOGY);
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == 4242);
+    DOCTEST_CHECK(MOX::stardate == stardate);
+    DOCTEST_CHECK(memcmp(players.data(), state.players.data(), players.size() * sizeof(s_player)) == 0);
+    DOCTEST_CHECK(memcmp(ships.data(), state.ships.data(), ships.size() * sizeof(s_ship_data)) == 0);
+    DOCTEST_CHECK(memcmp(colonies.data(), state.colonies.data(), colonies.size() * sizeof(s_colony)) == 0);
+    DOCTEST_CHECK(memcmp(planets.data(), state.planets.data(), planets.size() * sizeof(s_planet_data)) == 0);
+    DOCTEST_CHECK(memcmp(stars.data(), state.stars.data(), stars.size() * sizeof(s_star_data)) == 0);
+    DOCTEST_CHECK(memcmp(buildings.data(), TECHDATA::buildings, buildings.size() * sizeof(s_tech_building_data)) == 0);
+    DOCTEST_CHECK(memcmp(apps.data(), TECHDATA::technology_applications, apps.size() * sizeof(s_tech_app_data)) == 0);
+    DOCTEST_CHECK(memcmp(fields.data(), TECHDATA::technology_fields, fields.size() * sizeof(s_tech_field_data)) == 0);
+    DOCTEST_CHECK(memcmp(&lander, &COLCALC::lander_ship_cost, sizeof(lander)) == 0);
+    DOCTEST_CHECK(memcmp(screen_list.data(), COLBLDG::building_indexes, 54 * sizeof(int16_t)) == 0);  // the colony screen's list
+    DOCTEST_CHECK(screen_count == COLBLDG::n_building_indexes);
+    s_directive_table_ directives_after;
+    directives_after.Take();
+    DOCTEST_CHECK(directives_before.Same(directives_after));
 }
 
 }

@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/mentat.h"
+#include "game/mentat_economy.h"
 #include "game/texts.h"
 
 #include "game/advisor_directive.h"
@@ -51,10 +52,13 @@ namespace mentat {
             "counter_agent", "resident", "pact", "trade", "research_treaty", "alliance", "opinion", "war", "focus", "colonize",
             "net_sabotage", "net_unrest", "net_data", "counter_heighten", "counter_normal", "smear", "secret_public", "secret_blackmail",
             "secret_stale", "rival", "defence_pact", "guarantee", "embargo_join", "protection", "pirates", "marry",
+            "economy.food", "economy.food_surplus", "economy.idle", "economy.build_production", "economy.pollution",
+            "economy.morale", "economy.buy", "economy.no_research", "economy.research_need", "economy.focus", "economy.expand",
         };
         // The urgency of each kind: threats first, then decisions and the economy, spies, diplomacy, growth.
         const uint8_t URGENCY[ADVICE_COUNT] = {0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4,
-            2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3};
+            2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3,
+            1, 2, 1, 2, 1, 1, 2, 1, 2, 4, 2};
 
         int16_t Players_() {
             return static_cast<int16_t>(std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS));
@@ -595,6 +599,8 @@ namespace mentat {
         Spy_Advice_(&builder, player, *view, directive, has_directive);
         Treaty_Advice_(&builder, *view, directive, has_directive);
         Economy_Advice_(&builder, player, *view, directive, has_directive);
+        Economy_Advice(player, view->self.free_planets_in_reach, view->self.free_outpost_sites_in_reach,
+            has_directive ? static_cast<int32_t>(directive.research_focus) : -1, out);
         if (detail_level >= DETAIL_DETAILED) Estimate_Advice_(&builder, player, *view, directive, has_directive);
         Action_Advice_(&builder, player, detail_level, *view, directive, has_directive);
 

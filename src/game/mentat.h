@@ -170,7 +170,19 @@ namespace mentat {
         ADVICE_PROTECTION = 32,    // ask a stronger empire for protection when much weaker than a threat (detailed: estimate)
         ADVICE_PIRATES = 33,       // hire pirates against an enemy at war with you (detailed: estimate it has something to take)
         ADVICE_MARRY = 34,         // propose a marriage to a friendly empire at peace (detailed: estimate)
-        ADVICE_COUNT = 35,
+        // M4: the economy of the human's colonies and research (mentat_economy.cpp).
+        ADVICE_ECON_FOOD = 35,         // a colony starves: a food building or more farmers
+        ADVICE_ECON_FOOD_SURPLUS = 36, // a colony with spare food and little industry: move farmers
+        ADVICE_ECON_IDLE = 37,         // a colony with an empty build queue
+        ADVICE_ECON_BUILD = 38,        // a production building the colony can build and pay in a few turns
+        ADVICE_ECON_POLLUTION = 39,    // pollution: the building that cleans it
+        ADVICE_ECON_MORALE = 40,       // low morale: the building that lifts it
+        ADVICE_ECON_BUY = 41,          // buy a cheap key item from the treasury (never into debt)
+        ADVICE_ECON_NO_RESEARCH = 42,  // no research field set
+        ADVICE_ECON_RESEARCH = 43,     // a field that opens a building the empire needs now
+        ADVICE_ECON_FOCUS = 44,        // the advisor's research focus, in words
+        ADVICE_ECON_EXPAND = 45,       // settling ships idle in orbit with a place to go
+        ADVICE_COUNT = 46,
     };
     struct s_advice {
         uint8_t kind = ADVICE_COUNT;
