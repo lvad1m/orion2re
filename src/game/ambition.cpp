@@ -8,6 +8,7 @@
 #include "game/loyalty.h"
 #include "game/officer.h"
 #include "game/opinion.h"
+#include "game/orders.h"
 #include "game/random.h"
 #include "game/secrets.h"
 #include "game/texts.h"
@@ -77,14 +78,15 @@ namespace ambition {
             }
         }
 
-        // The secret that `holder` keeps about `owner`, -1 when there is none that still holds.
-        int32_t Secret_About_(int16_t holder, int16_t owner) {
+        // The secret that `holder` keeps about `owner`, -1 when there is none that still holds. `demanded_only`: only a
+        // secret whose owner pays with its council vote (a human holder's choice; a computer spends any).
+        int32_t Secret_About_(int16_t holder, int16_t owner, bool demanded_only = false) {
             if (!secrets::enabled) return -1;
             int32_t count = 0;
             const secrets::s_secret* slots = secrets::Secrets(&count);
             for (int32_t i = 0; i < count; ++i) {
                 const secrets::s_secret& s = slots[i];
-                if (s.kind != secrets::KIND_NONE && s.holder == holder && s.owner == owner && secrets::Still_True(s)) return i;
+                if (s.kind != secrets::KIND_NONE && s.holder == holder && s.owner == owner && (!demanded_only || s.demanded != 0) && secrets::Still_True(s)) return i;
             }
             return -1;
         }
@@ -178,7 +180,9 @@ namespace ambition {
         for (int n = 0; n < 2; ++n) {
             const int16_t briber = nominees[n];
             const int16_t rival = nominees[1 - n];
-            if (!Computer_(briber) || briber == rival) continue;
+            // A human nominee (events human_actions) spends only the secrets whose owners it demanded the vote of.
+            const bool human_briber = !Computer_(briber) && orders::Human_Acts(briber);
+            if ((!Computer_(briber) && !human_briber) || briber == rival) continue;
             const bool rich = MOX::player[briber].bc >= MIN_BC_TO_BRIBE;  // checked once, before the first purchase
             rich_at_start[n] = rich;
             int32_t bought = 0;
@@ -186,7 +190,7 @@ namespace ambition {
             for (int16_t voter = 0; voter < Players_(); ++voter) {
                 if (voter == nominee0 || voter == nominee1 || !Computer_(voter)) continue;
                 if (bias[voter][nominee0] != 0 || bias[voter][nominee1] != 0) continue;  // already bought
-                const int32_t secret = Secret_About_(briber, voter);
+                const int32_t secret = Secret_About_(briber, voter, human_briber);
                 if (secret >= 0) {
                     secrets::Slots()[secret] = secrets::s_secret{};
                     bias[voter][briber] = static_cast<int16_t>(BLACKMAIL_BIAS);
@@ -196,6 +200,7 @@ namespace ambition {
                         (int)MOX::stardate, (int)briber, (int)voter);
                     continue;
                 }
+                if (human_briber) continue;  // a human buys no votes with BC here
                 s_player& payer = MOX::player[briber];
                 if (!rich || payer.bc - BRIBE_PRICE < BRIBE_RESERVE ||
                     opinion::Relations(voter, briber) < BRIBE_MIN_RELATIONS) {

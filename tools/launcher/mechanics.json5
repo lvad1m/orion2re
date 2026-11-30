@@ -85,6 +85,7 @@
         { namespace: "events", name: "projects" },
         { namespace: "events", name: "wanderers" },
         { namespace: "events", name: "human_choices" },
+        { namespace: "events", name: "human_actions" },
         { namespace: "events", name: "incidents" },
         { namespace: "events", name: "overtures" },
         { namespace: "events", name: "pirate_world" },

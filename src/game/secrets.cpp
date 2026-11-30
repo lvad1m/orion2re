@@ -100,6 +100,19 @@ namespace secrets {
             return false;
         }
 
+        // The computer empire that would buy the secret now (the one that thinks worst of the owner); -1 if none.
+        int16_t Buyer_For_(const s_secret& s) {
+            int16_t buyer = -1;
+            for (int16_t b = 0; b < Players_(); ++b) {
+                if (b == s.owner || b == s.victim || b == s.holder || !Computer_(b) || MOX::player[b].contact[s.holder] == 0) continue;
+                if (Knows_(b, static_cast<e_kind>(s.kind), s.owner, s.victim, s.value)) continue;
+                if (opinion::Relations(b, s.owner) > THIRD_PARTY_MAX_RELATIONS) continue;
+                if (MOX::player[b].bc < SALE_PRICE && !intrigue::favours) continue;
+                if (buyer < 0 || opinion::Relations(b, s.owner) < opinion::Relations(buyer, s.owner)) buyer = b;
+            }
+            return buyer;
+        }
+
         // The cheapest application `giver` knows and `taker` may get; -1 if none.
         int16_t Gift_App_(int16_t giver, int16_t taker) {
             s_player& from = MOX::player[giver];
@@ -115,7 +128,7 @@ namespace secrets {
 
         void Learn_All_() {
             for (int16_t h = 0; h < Players_(); ++h) {
-                if (!Computer_(h)) continue;
+                if (!Computer_(h) && !orders::Human_Acts(h)) continue;  // a human learns too (events human_actions)
                 for (int16_t o = 0; o < Players_(); ++o) {
                     if (o == h || !Alive_(o)) continue;
                     const int32_t chance = LEARN_PER_SPY * std::min(5, Spies_(h, o)) + LEARN_PER_RESIDENT * spy_ranks::Residents(h, o);
@@ -249,10 +262,11 @@ namespace secrets {
             for (int32_t i = 0; i < MAX_SECRETS; ++i) {
                 s_secret& s = Slots()[i];
                 if (s.kind == KIND_NONE || fresh[i]) continue;
-                if (!Still_True(s) || !Computer_(s.holder) || !Alive_(s.owner) || !Alive_(s.victim)) {
+                if (!Still_True(s) || (!Computer_(s.holder) && !orders::Human_Acts(s.holder)) || !Alive_(s.owner) || !Alive_(s.victim)) {
                     s = s_secret{};
                     continue;
                 }
+                if (!Computer_(s.holder)) continue;  // a human's secret waits for its orders (orders.cpp Run_Secrets)
                 if (s.demanded != 0) continue;  // the owner pays with its council vote: kept for the vote
                 // The kompromat rule: a secret of the nominee the holder opposes is made public before the session.
                 if (kompromat[s.holder] >= 0 && kompromat[s.holder] == s.owner) {
@@ -455,14 +469,7 @@ namespace secrets {
         if (s.kind == KIND_NONE) return false;
         // The buyer: a computer empire that thinks ill of the owner (the most), is in contact with the
         // seller, and can pay in BC or, being poor, in a favour.
-        int16_t buyer = -1;
-        for (int16_t b = 0; b < Players_(); ++b) {
-            if (b == s.owner || b == s.victim || b == s.holder || !Computer_(b) || MOX::player[b].contact[s.holder] == 0) continue;
-            if (Knows_(b, static_cast<e_kind>(s.kind), s.owner, s.victim, s.value)) continue;
-            if (opinion::Relations(b, s.owner) > THIRD_PARTY_MAX_RELATIONS) continue;
-            if (MOX::player[b].bc < SALE_PRICE && !intrigue::favours) continue;
-            if (buyer < 0 || opinion::Relations(b, s.owner) < opinion::Relations(buyer, s.owner)) buyer = b;
-        }
+        const int16_t buyer = Buyer_For_(s);
         if (buyer < 0) return false;
         const s_secret sold = s;
         if (!Learn(buyer, static_cast<e_kind>(sold.kind), sold.owner, sold.victim, sold.value)) return false;
@@ -487,6 +494,11 @@ namespace secrets {
         counterspy::On_Secret_Leaked(sold.owner);  // the owner suspects a mole, sets a canary trap (off by default)
         Slots()[index] = s_secret{};
         return true;
+    }
+
+    int16_t Third_Buyer(int32_t index) {
+        if (!enabled || index < 0 || index >= MAX_SECRETS || Slots()[index].kind == KIND_NONE) return -1;
+        return Buyer_For_(Slots()[index]);
     }
 
     bool Smear(int16_t attacker, int16_t target) {
@@ -551,7 +563,10 @@ namespace secrets {
     void Turn() {
         if (enabled) {
             Learn_All_();
-            if (MOX::stardate % PERIOD == 9) Use_All_();
+            if (MOX::stardate % PERIOD == 9) {
+                Use_All_();
+                orders::Run_Secrets();  // a human's ordered uses of its secrets (events human_actions), after the computers'
+            }
         }
         if (smear && MOX::stardate % PERIOD == 1) Smear_All_();
         if (smear) orders::Run_Smears();  // a human's ordered campaigns (events human_actions), after the computers'

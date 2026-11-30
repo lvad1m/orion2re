@@ -141,13 +141,16 @@ namespace secrets {
     // Sells the secret to a third empire (not the owner, the victim or the holder) that thinks ill of
     // the owner: for SALE_PRICE BC, or for a favour when it is poor (intrigue.h). The buyer now holds it.
     bool Sell_To_Third(int32_t index, int32_t* new_index = nullptr);
+    // The empire Sell_To_Third would sell the secret to now, -1 when none (a query: no state, no dice).
+    int16_t Third_Buyer(int32_t index);
 
     // A smear campaign by `attacker` against `target` (rolls the dice; the tests give them).
     bool Smear(int16_t attacker, int16_t target);
     bool Smear_With_Dice(int16_t attacker, int16_t target, const int32_t* dice_values);
 
-    // Once a turn at the end of the spy step (spy.cpp, after intrigue::Turn): spies learn secrets;
-    // every PERIOD turns the computers use theirs and run smear campaigns.
+    // Once a turn at the end of the spy step (spy.cpp, after intrigue::Turn): spies learn secrets (a human's too
+    // when events human_actions is on: the same chance, in the same loop); every PERIOD turns the computers use
+    // theirs - a human's secrets wait for its orders (orders.h), executed after the computers' - and run smear campaigns.
     void Turn();
 
     void Clear();

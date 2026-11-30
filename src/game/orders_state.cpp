@@ -10,8 +10,9 @@
 namespace orders {
 
     namespace {
-        constexpr uint16_t SAVE_PAYLOAD_VERSION = 1;
-        constexpr uint32_t RECORD_BYTES = 1 + 1 + 1 + 1 + 1 + 4;
+        constexpr uint16_t SAVE_PAYLOAD_VERSION = 2;
+        constexpr uint32_t RECORD_BYTES_V1 = 1 + 1 + 1 + 1 + 1 + 4;
+        constexpr uint32_t RECORD_BYTES = RECORD_BYTES_V1 + 4;
         constexpr int32_t SMEAR_SLOTS = 8;
 
         s_state state;
@@ -68,6 +69,7 @@ namespace orders {
             writer->Write_Uint8(o.op);
             writer->Write_Int8(o.third);
             writer->Write_Int32(o.issued);
+            writer->Write_Int32(o.value);
         }
         for (int32_t i = 0; i < SMEAR_SLOTS; ++i) writer->Write_Int32(state.last_smear[i]);
     }
@@ -79,10 +81,12 @@ namespace orders {
             return false;
         };
         if (reader == nullptr || reader->Remaining() < sizeof(uint16_t) + 1) return fail("orders save is truncated");
-        if (reader->Read_Uint16() != SAVE_PAYLOAD_VERSION) return fail("unsupported orders payload version");
+        const uint16_t version = reader->Read_Uint16();
+        if (version != 1 && version != SAVE_PAYLOAD_VERSION) return fail("unsupported orders payload version");
+        const uint32_t record_bytes = version == 1 ? RECORD_BYTES_V1 : RECORD_BYTES;
         const uint8_t count = reader->Read_Uint8();
         if (count > MAX_ORDERS) return fail("orders save has too many records");
-        if (reader->Remaining() != count * RECORD_BYTES + SMEAR_SLOTS * sizeof(int32_t)) return fail("orders save has the wrong size");
+        if (reader->Remaining() != count * record_bytes + SMEAR_SLOTS * sizeof(int32_t)) return fail("orders save has the wrong size");
         pending = s_state{};
         pending.count = count;
         for (int32_t i = 0; i < count; ++i) {
@@ -93,11 +97,17 @@ namespace orders {
             o.op = reader->Read_Uint8();
             o.third = reader->Read_Int8();
             o.issued = reader->Read_Int32();
+            o.value = version >= 2 ? reader->Read_Int32() : 0;
             if (o.kind < KIND_SPY_OP || o.kind > KIND_LAST) return fail("orders save has a bad kind");
             if (o.player < 0 || o.player >= MAX_PLAYERS) return fail("orders save has a bad empire");
-            if (o.target < 0 || o.target >= MAX_PLAYERS || o.target == o.player) return fail("orders save has a bad target");
+            if (o.kind == KIND_SECRET) {
+                if (o.target < 0 || o.target >= SECRET_SLOTS) return fail("orders save has a bad secret");
+                if (o.op >= SECRET_OP_COUNT) return fail("orders save has a bad secret action");
+            } else if (o.target < 0 || o.target >= MAX_PLAYERS || o.target == o.player) {
+                return fail("orders save has a bad target");
+            }
             if (o.third < -1 || o.third >= MAX_PLAYERS) return fail("orders save has a bad third empire");
-            if (o.issued < 0) return fail("orders save has a bad stardate");
+            if (o.issued < 0 || o.value < 0) return fail("orders save has a bad stardate");
             if (o.kind == KIND_SPY_OP && o.op >= 14) return fail("orders save has a bad operation");  // spy_ops::OP_COUNT
         }
         for (int32_t i = 0; i < SMEAR_SLOTS; ++i) {

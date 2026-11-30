@@ -12,6 +12,7 @@
 #include "game/espionage.h"
 #include "game/intrigue.h"
 #include "game/opinion.h"
+#include "game/orders.h"
 #include "game/projects.h"
 #include "game/random.h"
 #include "game/secrets.h"
@@ -25,6 +26,7 @@
 namespace {
     struct s_secrets_scope {
         test::s_saved_value<bool> enabled{secrets::enabled};
+        test::s_saved_value<bool> human_actions{orders::enabled};
         test::s_saved_value<bool> smear{secrets::smear};
         test::s_saved_value<int32_t> cost{secrets::smear_cost};
         test::s_saved_value<bool> network{espionage::network};
@@ -41,6 +43,8 @@ namespace {
         test::s_saved_value<int16_t> next_session{diplodef::next_council_meeting_turn};
 
         s_secrets_scope() {
+            orders::Clear();
+            orders::enabled = false;
             covenants::Clear();
             secrets::Clear();
             espionage::Clear();
@@ -58,6 +62,7 @@ namespace {
             intrigue::favours = true;
         }
         ~s_secrets_scope() {
+            orders::Clear();
             intrigue::Clear();
             covenants::Clear();
             secrets::Clear();
@@ -746,6 +751,219 @@ DOCTEST_TEST_CASE("kompromat: a scandal ends the smearer's non-aggression pacts,
     DOCTEST_CHECK_FALSE(secrets::Smear_With_Dice(3, 0, CATASTROPHE));
     DOCTEST_CHECK(state.players[3].treaty[1] == 1);
     DOCTEST_CHECK(state.players[1].treaty[3] == 1);
+}
+
+
+// R3, piece B: a human holds secrets (events human_actions) and uses them through the same functions a computer uses.
+namespace {
+    // Player 1 (the holder) is a human when `human`; the owner is player 0, the victim 2, a possible buyer 3.
+    std::vector<int32_t> Use_Secret_(bool human, uint8_t op) {
+        s_secrets_scope scope;
+        test::s_game_state state;
+        Setup_(&state);
+        orders::enabled = human;
+        if (human) state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+        state.players[0].bc = 1000;
+        state.players[2].bc = 80;
+        state.players[3].bc = 100;
+        opinion::Add(3, 0, opinion::REASON_PLOTTED_AGAINST_US, -40);
+        DOCTEST_REQUIRE(secrets::Learn(1, secrets::KIND_PLAN, 0, 2, -1));
+        MOX::stardate = 35109;
+        if (human) {
+            orders::s_order o;
+            o.kind = orders::KIND_SECRET;
+            o.player = 1;
+            o.target = 0;
+            o.op = op;
+            DOCTEST_REQUIRE(orders::Add(o));
+            orders::Run_Secrets();
+            DOCTEST_CHECK(orders::Empty());
+        } else {
+            switch (op) {
+                case orders::SECRET_SELL: secrets::Sell(0); break;
+                case orders::SECRET_SELL_THIRD: secrets::Sell_To_Third(0); break;
+                case orders::SECRET_BLACKMAIL_TRIBUTE: secrets::Blackmail_For(0, secrets::DEMAND_TRIBUTE); break;
+                case orders::SECRET_BLACKMAIL_TECH: secrets::Blackmail_For(0, secrets::DEMAND_TECH); break;
+                default: secrets::Make_Public(0); break;
+            }
+        }
+        std::vector<int32_t> seen;
+        for (int p = 0; p < 4; ++p) seen.push_back(state.players[p].bc);
+        seen.push_back(opinion::Modifier(0, 1, opinion::REASON_BLACKMAILED_US));
+        seen.push_back(opinion::Modifier(0, 1, opinion::REASON_EXPOSED_US));
+        seen.push_back(opinion::Modifier(2, 0, opinion::REASON_PLOTTED_AGAINST_US));
+        seen.push_back(opinion::Modifier(3, 0, opinion::REASON_BAD_RUMOURS));
+        seen.push_back(state.players[0].sneak_attack_planet);
+        for (int k = 0; k < secrets::MAX_SECRETS; ++k) {
+            const secrets::s_secret& s = secrets::Slots()[k];
+            seen.push_back(s.kind == secrets::KIND_NONE ? -1 : s.holder);
+        }
+        return seen;
+    }
+} // namespace
+
+DOCTEST_TEST_CASE("R3-B: a human learns secrets as a computer does, and only with human_actions on") {
+    uint32_t seed = 1;
+    for (; seed < 100000; ++seed) {
+        game_random::Set_Random_Seed(seed);
+        if (game_random::Random(1000) == 30) break;
+    }
+    DOCTEST_REQUIRE(seed < 100000);
+    for (const bool on : {false, true}) {
+        s_secrets_scope scope;
+        test::s_game_state state;
+        Setup_(&state);
+        orders::enabled = on;
+        state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+        MOX::stardate = 35102;
+        state.players[1].spies[0] = 1;
+        game_random::Set_Random_Seed(seed);
+        const uint32_t before = game_random::Get_Random_Seed();
+        secrets::Turn();
+        if (on) {
+            DOCTEST_REQUIRE_FALSE(secrets::Empty());
+            DOCTEST_CHECK(secrets::Slots()[0].holder == 1);  // the same chance as a computer's
+            DOCTEST_CHECK(secrets::Slots()[0].owner == 0);
+            DOCTEST_CHECK(game_random::Get_Random_Seed() != before);
+        } else {
+            DOCTEST_CHECK(secrets::Empty());                  // a human never learns, as before
+            DOCTEST_CHECK(game_random::Get_Random_Seed() == before);  // and draws nothing
+        }
+    }
+}
+
+DOCTEST_TEST_CASE("R3-B: each action of a human has the result of the computer's call on the same state") {
+    for (const uint8_t op : {orders::SECRET_SELL, orders::SECRET_SELL_THIRD, orders::SECRET_BLACKMAIL_TRIBUTE,
+             orders::SECRET_BLACKMAIL_TECH, orders::SECRET_PUBLIC}) {
+        CAPTURE(static_cast<int>(op));
+        const std::vector<int32_t> by_computer = Use_Secret_(false, op);
+        const std::vector<int32_t> by_human = Use_Secret_(true, op);
+        DOCTEST_CHECK(by_human == by_computer);
+        const bool moved = by_human[2] != 80 || by_human[3] != 100 || by_human[0] != 1000 || op == orders::SECRET_PUBLIC;
+        DOCTEST_CHECK(moved);  // something happened
+    }
+}
+
+DOCTEST_TEST_CASE("R3-B: a human's orders run on the turn the computers use their secrets, after them; its secrets are kept") {
+    for (const bool on : {false, true}) {
+        s_secrets_scope scope;
+        test::s_game_state state;
+        Setup_(&state);
+        orders::enabled = on;
+        state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+        DOCTEST_REQUIRE(secrets::Learn(1, secrets::KIND_PLAN, 0, 2, -1));
+        orders::s_order o;
+        o.kind = orders::KIND_SECRET;
+        o.player = 1;
+        o.target = 0;
+        o.op = orders::SECRET_PUBLIC;
+        DOCTEST_CHECK(orders::Add(o) == on);
+        MOX::stardate = 35105;
+        secrets::Turn();
+        DOCTEST_CHECK_FALSE(secrets::Empty());  // not the use turn: the secret waits (and with it on, the order)
+        if (on) {
+            DOCTEST_CHECK(orders::Count(1) == 1);
+            DOCTEST_CHECK(state.players[0].sneak_attack_planet == 5);
+        }
+        MOX::stardate = 35109;
+        secrets::Turn();
+        DOCTEST_CHECK(secrets::Empty());  // off: a human's secret goes at the use turn, as before; on: it was made public
+        DOCTEST_CHECK(orders::Count(1) == 0);
+        DOCTEST_CHECK((state.players[0].sneak_attack_planet == -1) == on);
+        DOCTEST_CHECK((opinion::Modifier(0, 1, opinion::REASON_EXPOSED_US) != 0) == on);
+    }
+    // A secret kept without an order survives the use turn.
+    s_secrets_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    orders::enabled = true;
+    state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+    DOCTEST_REQUIRE(secrets::Learn(1, secrets::KIND_PLAN, 0, 2, -1));
+    MOX::stardate = 35109;
+    secrets::Turn();
+    DOCTEST_CHECK(secrets::Slots()[0].holder == 1);
+    DOCTEST_CHECK(state.players[0].sneak_attack_planet == 5);
+}
+
+DOCTEST_TEST_CASE("R3-B: a stale secret does nothing; a log line, the order is gone") {
+    s_secrets_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    orders::enabled = true;
+    state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+    state.players[0].bc = 1000;
+    DOCTEST_REQUIRE(secrets::Learn(1, secrets::KIND_PLAN, 0, 2, -1));
+    orders::s_order o;
+    o.kind = orders::KIND_SECRET;
+    o.player = 1;
+    o.target = 0;
+    o.op = orders::SECRET_BLACKMAIL_TRIBUTE;
+    DOCTEST_REQUIRE(orders::Add(o));
+    state.players[0].sneak_attack_player = -1;  // the plan is over
+    DOCTEST_CHECK(orders::Secret_Why(1, 0, orders::SECRET_PUBLIC, -1, false) == orders::WHY_STALE);
+    orders::Run_Secrets();
+    DOCTEST_CHECK(state.players[0].bc == 1000);
+    DOCTEST_CHECK(orders::Count(1) == 0);
+    DOCTEST_CHECK_FALSE(orders::Add(o));
+
+    // The slot now holds another secret (learned later): the old order does not touch it.
+    state.players[0].sneak_attack_player = 2;
+    secrets::Clear();
+    DOCTEST_REQUIRE(secrets::Learn(1, secrets::KIND_PLAN, 0, 2, -1));
+    DOCTEST_REQUIRE(orders::Add(o));
+    secrets::Slots()[0] = secrets::s_secret{};
+    MOX::stardate = 35104;
+    DOCTEST_REQUIRE(secrets::Learn(1, secrets::KIND_PLAN, 0, 2, -1));
+    orders::Run_Secrets();
+    DOCTEST_CHECK(state.players[0].bc == 1000);
+    DOCTEST_CHECK(secrets::Slots()[0].kind == secrets::KIND_PLAN);
+    DOCTEST_CHECK(orders::Count(1) == 0);
+}
+
+DOCTEST_TEST_CASE("R3-B: a human's blackmail for the vote needs a session, council_bribery and a nomination") {
+    s_secrets_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    orders::enabled = true;
+    state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+    DOCTEST_REQUIRE(secrets::Learn(1, secrets::KIND_PLAN, 0, 2, -1));
+    DOCTEST_CHECK(orders::Secret_Why(1, 0, orders::SECRET_BLACKMAIL_VOTE, -1, false) == orders::WHY_NO_VOTE);
+    DOCTEST_CHECK(orders::Secret_Why(1, 0, orders::SECRET_BLACKMAIL_TRIBUTE, -1, false) == orders::WHY_OK);
+    state.players[0].bc = 1000;
+    // A demanded vote waits (the human stands: ambition spends it like a computer's).
+    DOCTEST_REQUIRE(secrets::Blackmail_For(0, secrets::DEMAND_VOTE));
+    DOCTEST_CHECK(orders::Secret_Why(1, 0, orders::SECRET_PUBLIC, -1, false) == orders::WHY_WAITING);
+    ambition::Before_Council_Vote(1, 3);
+    DOCTEST_CHECK(ambition::Council_Vote_Bias(0, 1) == ambition::BLACKMAIL_BIAS);
+    DOCTEST_CHECK(secrets::Empty());
+    ambition::After_Council_Vote();
+}
+
+DOCTEST_TEST_CASE("R3-B: a game without a human draws exactly as before with human_actions on") {
+    uint32_t seed_off = 0;
+    uint32_t seed_on = 0;
+    int32_t bc_off = 0;
+    int32_t bc_on = 0;
+    for (const bool on : {false, true}) {
+        s_secrets_scope scope;
+        test::s_game_state state;
+        Setup_(&state);
+        orders::enabled = on;
+        for (int a = 0; a < 4; ++a) {
+            for (int t = 0; t < 4; ++t) {
+                if (a == t) continue;
+                state.players[a].spies[t] = 3;
+                espionage::State()->points[a][t] = 40;
+            }
+            state.players[a].bc = 500;
+        }
+        game_random::Set_Random_Seed(77);
+        for (MOX::stardate = 35100; MOX::stardate <= 35110; ++MOX::stardate) secrets::Turn();
+        (on ? seed_on : seed_off) = game_random::Get_Random_Seed();
+        (on ? bc_on : bc_off) = state.players[0].bc + state.players[1].bc * 7 + state.players[2].bc * 13 + state.players[3].bc * 29;
+    }
+    DOCTEST_CHECK(seed_on == seed_off);
+    DOCTEST_CHECK(bc_on == bc_off);
 }
 
 }

@@ -431,6 +431,50 @@
         },
       },
     },
+    secrets: {
+      header: "Secrets",
+      none: "You know no secrets. Spies learn them in other empires when spy secrets is on.",
+      help: "Secrets your spies have learned. An action on a secret is an order: it is carried out every tenth turn, when the computers use theirs, and a secret that has gone stale by then is dropped.",
+      line: "{owner}: {kind} (known for {age|turn|turns})",
+      kind: {
+        plan: "plans an attack, target: {victim}",
+        bribe: "has bribed a governor of {victim}",
+        treaty: "has a secret treaty against {victim}",
+        bio: "used biological weapons, victim: {victim}",
+      },
+      sell: {
+        name: "Sell to the victim",
+        desc: "The victim pays {price} BC if it can afford it and learns the secret; otherwise you keep it.",
+      },
+      sell_third: {
+        name: "Sell to a third empire",
+        desc: "Buyer: {buyer}, for {price} BC (or a favour if it is poor). It learns the secret and thinks worse of the owner.",
+      },
+      blackmail_tribute: {
+        name: "Blackmail: tribute",
+        desc: "The owner pays {percent}% of its treasury for your silence. If it refuses, the secret is made public.",
+      },
+      blackmail_tech: {
+        name: "Blackmail: technology",
+        desc: "The owner gives you the cheapest technology you lack, or pays tribute if it has none. If it refuses, the secret is made public.",
+      },
+      blackmail_vote: {
+        name: "Blackmail: council vote",
+        desc: "The owner votes for you at the council when you stand as a nominee; the secret waits for the vote.",
+      },
+      make_public: {
+        name: "Make public",
+        desc: "The victim learns the secret, the other empires think worse of the owner (by {rumour}), and the owner thinks worse of you (by {exposed}).",
+      },
+      order_line: "{name}; secret of {owner}",
+      why: {
+        stale: "the secret is gone or too old",
+        no_buyer: "nobody can buy it",
+        no_vote: "needs a council session soon, you among the nominees, and diplomacy council_bribery",
+        ordered: "already ordered",
+        waiting: "kept for the council vote",
+      },
+    },
   },
   mentat: {
     title: "Mentat",

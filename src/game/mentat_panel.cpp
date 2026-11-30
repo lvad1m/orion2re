@@ -6,6 +6,7 @@
 
 #include "game/espionage.h"
 #include "game/orders.h"
+#include "game/reputation.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
 #include "game/text_language.h"
@@ -72,6 +73,10 @@ namespace mentat {
         constexpr const char* k_mode_keys[espionage::MODE_COUNT] = {"actions.spy.mode.normal", "actions.spy.mode.heightened",
             "actions.spy.mode.witch_hunt"};
 
+        constexpr const char* k_secret_keys[orders::SECRET_OP_COUNT] = {"sell", "sell_third", "blackmail_tribute", "blackmail_tech",
+            "blackmail_vote", "make_public"};
+        constexpr const char* k_secret_kind_keys[secrets::KIND_COUNT] = {"", "plan", "bribe", "treaty", "bio"};
+
         int16_t g_blame[8] = {-1, -1, -1, -1, -1, -1, -1, -1};  // the empire to blame in a false flag, per target
 
         std::string Say_(const char* key, const texts::t_args& args = {}) {
@@ -90,6 +95,7 @@ namespace mentat {
 
         std::string Op_Key_(uint8_t kind, uint8_t op, const char* part) {
             if (kind == orders::KIND_SMEAR) return std::string("actions.spy.smear_") + (part[0] == 'n' ? "name" : "desc");
+            if (kind == orders::KIND_SECRET) return std::string("actions.secrets.") + k_secret_keys[op] + "." + part;
             return std::string("actions.spy.op.") + k_op_keys[op] + "." + part;
         }
 
@@ -149,6 +155,61 @@ namespace mentat {
             ImGui::PopID();
         }
 
+        // One action on a secret the human holds: the name, the reason when it cannot be given, what it does, the button.
+        void Draw_Secret_Action_(int16_t me, int32_t slot, uint8_t op) {
+            const secrets::s_secret& s = secrets::Slots()[slot];
+            const orders::e_why why = orders::Secret_Why(me, slot, op, -1, true);
+            ImGui::PushID(op);
+            std::string line = Order_Name_(orders::KIND_SECRET, op);
+            if (why != orders::WHY_OK) line += " (" + std::string(texts::Get_Utf8(orders::Why_Key(why))) + ")";
+            if (why == orders::WHY_OK) {
+                Bullet_(line);
+            } else {
+                const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+                Bullet_(line, &grey);
+            }
+            ImGui::Indent();
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            const int16_t buyer = op == orders::SECRET_SELL_THIRD ? secrets::Third_Buyer(slot) : int16_t(-1);
+            Wrapped_(Say_(Op_Key_(orders::KIND_SECRET, op, "desc").c_str(), {{"price", Num_(secrets::SALE_PRICE)},
+                {"buyer", buyer >= 0 ? Empire_Name_(buyer) : std::string("?")}, {"percent", Num_(secrets::BLACKMAIL_PERCENT)},
+                {"rumour", Num_(-(s.kind == secrets::KIND_BIOWEAPON ? reputation::ATROCITY_OPINION : secrets::RUMOUR_OPINION))},
+                {"exposed", Num_(-secrets::EXPOSED_OPINION)}}));
+            ImGui::PopStyleColor();
+            ImGui::BeginDisabled(why != orders::WHY_OK);
+            if (ImGui::Button(Label_("actions.spy.button_order", "order").c_str())) {
+                orders::s_order order;
+                order.kind = orders::KIND_SECRET;
+                order.player = static_cast<int8_t>(me);
+                order.target = static_cast<int8_t>(slot);
+                order.op = op;
+                orders::Add(order);
+            }
+            ImGui::EndDisabled();
+            ImGui::Unindent();
+            ImGui::PopID();
+        }
+
+        // The secrets the human holds (docs/LocalLLM/human-ui.md section 6, R3-B).
+        void Draw_Secrets_(int16_t me) {
+            if (!secrets::enabled) return;
+            if (!ImGui::CollapsingHeader(Label_("actions.secrets.header", "spy_h_secrets").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
+            Wrapped_(texts::Get_Utf8("actions.secrets.help"));
+            bool any = false;
+            for (int32_t i = 0; i < secrets::MAX_SECRETS; ++i) {
+                const secrets::s_secret& s = secrets::Slots()[i];
+                if (s.kind == secrets::KIND_NONE || s.kind >= secrets::KIND_COUNT || s.holder != me || !secrets::Still_True(s)) continue;
+                any = true;
+                ImGui::PushID(3000 + i);
+                const std::string kind = Say_((std::string("actions.secrets.kind.") + k_secret_kind_keys[s.kind]).c_str(),
+                    {{"victim", Empire_Name_(s.victim)}});
+                Wrapped_(Say_("actions.secrets.line", {{"owner", Empire_Name_(s.owner)}, {"kind", kind}, {"age", Num_(MOX::stardate - s.learned)}}));
+                for (uint8_t op = 0; op < orders::SECRET_OP_COUNT; ++op) Draw_Secret_Action_(me, i, op);
+                ImGui::PopID();
+            }
+            if (!any) Wrapped_(texts::Get_Utf8("actions.secrets.none"));
+        }
+
         void Draw_Own_Mode_(int16_t me) {
             if (!espionage::counterintelligence) return;
             if (ImGui::CollapsingHeader(Label_("actions.spy.own_header", "spy_h_own").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -177,12 +238,17 @@ namespace mentat {
             int32_t cancel = -1;
             for (int32_t n = 0; const orders::s_order* order = orders::Nth(me, n); ++n) {
                 ImGui::PushID(1000 + n);
-                Bullet_(Say_("actions.spy.order_line", {{"name", Order_Name_(order->kind, order->op)}, {"target", Empire_Name_(order->target)},
-                    {"cost", Num_(orders::Cost(order->kind, order->op))}}));
+                if (order->kind == orders::KIND_SECRET) {
+                    Bullet_(Say_("actions.secrets.order_line", {{"name", Order_Name_(order->kind, order->op)},
+                        {"owner", Empire_Name_(secrets::Slots()[order->target].owner)}}));
+                } else {
+                    Bullet_(Say_("actions.spy.order_line", {{"name", Order_Name_(order->kind, order->op)}, {"target", Empire_Name_(order->target)},
+                        {"cost", Num_(orders::Cost(order->kind, order->op))}}));
+                }
                 ImGui::SameLine();
                 if (ImGui::SmallButton(Label_("actions.spy.button_cancel", "cancel").c_str())) cancel = n;
                 ImGui::PopID();
-                if (order->target >= 0 && order->target < 8) seen[order->target] = true;
+                if (order->kind != orders::KIND_SECRET && order->target >= 0 && order->target < 8) seen[order->target] = true;
             }
             for (int16_t t = 0; t < 8; ++t) {
                 if (!seen[t]) continue;
@@ -214,6 +280,7 @@ namespace mentat {
             }
             if (!met) Wrapped_(texts::Get_Utf8("actions.spy.none"));
             ImGui::TextDisabled("%s", texts::Get_Utf8("actions.spy.estimate_note"));
+            Draw_Secrets_(me);
             Draw_Orders_(me);
         }
 

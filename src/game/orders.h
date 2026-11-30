@@ -12,7 +12,8 @@ namespace SERIAL {
 // only when events human_actions is on, and only through the same functions and checks a computer uses
 // (spy_ops::Execute, secrets::Smear, espionage::Set_Mode). An action with a dice check is an order: it is queued
 // (this module's save section), and executed in the turn, after the computers act, in the order given
-// (spy_ops::Turn for the spy operations, secrets::Turn for the smear campaigns). An order that is impossible when
+// (spy_ops::Turn for the spy operations, secrets::Turn for the smear campaigns and for the uses of secrets, on the
+// turn where the computers use theirs). An order that is impossible when
 // its turn comes (the spies are gone, too few points) is removed with a log line and no effect. Nothing is queued,
 // kept or executed with the setting off, and nothing here draws from game_random itself: the dice are thrown by the
 // functions the orders call, and only for a human's order, so a game without a human plays and draws as before.
@@ -29,7 +30,21 @@ namespace orders {
         KIND_NONE = 0,
         KIND_SPY_OP = 1,  // op = spy_ops::e_op, target = the empire, third = the empire to blame (false flag)
         KIND_SMEAR = 2,   // target = the empire to smear
-        KIND_LAST = 2,
+        KIND_SECRET = 3,  // a use of a secret the human holds: target = its slot, op = e_secret_op, value = the stamp
+        KIND_LAST = 3,
+    };
+
+    // The slots of the secrets module (secrets.h MAX_SECRETS, checked in orders.cpp).
+    constexpr int32_t SECRET_SLOTS = 32;
+    // What a human does with a secret: the actions a computer holder takes (secrets.cpp Use_All_).
+    enum e_secret_op : uint8_t {
+        SECRET_SELL = 0,             // to the victim
+        SECRET_SELL_THIRD = 1,       // to a third empire
+        SECRET_BLACKMAIL_TRIBUTE = 2,
+        SECRET_BLACKMAIL_TECH = 3,
+        SECRET_BLACKMAIL_VOTE = 4,   // the owner's council vote (a session due, the human a nominee)
+        SECRET_PUBLIC = 5,
+        SECRET_OP_COUNT = 6,
     };
 
     struct s_order {
@@ -39,6 +54,7 @@ namespace orders {
         uint8_t op = 0;
         int8_t third = -1;
         int32_t issued = 0;  // the stardate it was given
+        int32_t value = 0;   // KIND_SECRET: the stardate the secret was learned (it tells the same secret from a new one in the slot)
     };
 
     struct s_state {
@@ -63,6 +79,11 @@ namespace orders {
         WHY_POINTS = 5,       // too few network points (those the earlier orders keep are not counted)
         WHY_NEEDS_THIRD = 6,  // a false flag needs a third empire to blame
         WHY_SMEAR_WAIT = 7,   // a campaign was run or ordered within SMEAR_PERIOD turns
+        WHY_STALE = 8,        // a secret: gone, too old, or no longer true
+        WHY_NO_BUYER = 9,     // a secret: nobody can buy it
+        WHY_NO_VOTE = 10,     // a secret: no council session is due, or the human is not a nominee, or the module is off
+        WHY_ORDERED = 11,     // a secret: an order for it is already given
+        WHY_WAITING = 12,     // a secret: kept for the council vote
     };
     // The text key (data/base/texts, actions.spy.why.*) of a reason.
     const char* Why_Key(e_why why);
@@ -70,6 +91,11 @@ namespace orders {
     // Can `player` give this action now. `count_pending`: the points of the orders already given are kept.
     // Only the checks a computer's call goes through before the dice (the subject of an operation is found when it runs).
     e_why Why_Not(uint8_t kind, int16_t player, int16_t target, uint8_t op, int16_t third, bool count_pending);
+
+    // Can `player` give `op` on the secret in `slot` now (the checks of the computers' Use_All_ and of the function the
+    // op calls, before their own treasury tests). `stamp` >= 0: the secret must be the one learned on that stardate.
+    // `count_pending`: an order already given for the slot counts. No points are spent on secrets.
+    e_why Secret_Why(int16_t player, int32_t slot, uint8_t op, int32_t stamp, bool count_pending);
 
     // The cost in network points of an order of this kind.
     int32_t Cost(uint8_t kind, uint8_t op);
@@ -92,13 +118,15 @@ namespace orders {
     void Run_Spy_Ops();
     // Executes (and removes) the smear campaigns ordered: secrets::Turn, after the computers' campaigns.
     void Run_Smears();
+    // Executes (and removes) the uses of secrets ordered: secrets::Turn, on the turn the computers use theirs, after them.
+    void Run_Secrets();
 
     void Clear();
     bool Empty();
 
-    // Save section 'ORDR' (game/rules_sections.h): payload version 1, then the count (uint8), per record kind
-    // (uint8), player (int8), target (int8), op (uint8), third (int8), issued (int32); then per player the
-    // stardate of its last smear campaign (int32 x 8).
+    // Save section 'ORDR' (game/rules_sections.h): payload version 2, then the count (uint8), per record kind
+    // (uint8), player (int8), target (int8), op (uint8), third (int8), issued (int32), value (int32); then per
+    // player the stardate of its last smear campaign (int32 x 8). Version 1 (records without `value`) is still read.
     uint32_t Save_Size();
     void Write_Save(SERIAL::Writer_* writer);
     bool Parse_Save(SERIAL::Reader_* reader, std::string* error);

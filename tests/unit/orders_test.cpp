@@ -380,9 +380,9 @@ DOCTEST_TEST_CASE("save: round trip, only with the setting on, bad payloads refu
         SERIAL::Reader_ r2(bad.get(), size, "test underflow", true);
         return !orders::Parse_Save(&r2, &error);
     };
-    // version (2 bytes), count, then 9 bytes a record: kind, player, target, op, third, issued (4)
+    // version (2 bytes), count, then 13 bytes a record: kind, player, target, op, third, issued (4), value (4)
     DOCTEST_CHECK(refuse(3, 0));      // kind
-    DOCTEST_CHECK(refuse(3, 3));
+    DOCTEST_CHECK(refuse(3, 4));
     DOCTEST_CHECK(refuse(4, 9));      // player
     DOCTEST_CHECK(refuse(4, 0xFF));
     DOCTEST_CHECK(refuse(5, 0));      // target = player
@@ -391,12 +391,93 @@ DOCTEST_TEST_CASE("save: round trip, only with the setting on, bad payloads refu
     DOCTEST_CHECK(refuse(7, 9));      // third
     DOCTEST_CHECK(refuse(7, 0xFE));
     DOCTEST_CHECK(refuse(11, 0x80));  // issued: negative
+    DOCTEST_CHECK(refuse(15, 0x80));  // value: negative
     DOCTEST_CHECK(refuse(2, 33));     // too many records
     DOCTEST_CHECK(refuse(0, 7));      // the version
     DOCTEST_CHECK(refuse(size - 1, 0x80));  // the last smear: negative
     SERIAL::Reader_ r4(buffer.get(), size - 1, "test underflow", true);
     DOCTEST_CHECK_FALSE(orders::Parse_Save(&r4, &error));
     DOCTEST_CHECK(orders::State()->count == 2);  // the failed parses left the state alone
+}
+
+// R3, piece B: the orders on secrets are saved with the stamp of the secret; the version 1 payload is still read.
+DOCTEST_TEST_CASE("secret orders: add, save round trip, bad values, version 1 payload") {
+    s_orders_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    secrets::enabled = true;
+    state.players[1].sneak_attack_planet = 5;  // player 1 plans to attack player 2: player 0 learns it
+    state.players[1].sneak_attack_player = 2;
+    DOCTEST_REQUIRE(secrets::Learn(0, secrets::KIND_PLAN, 1, 2, -1));
+    orders::s_order o;
+    o.kind = orders::KIND_SECRET;
+    o.player = 0;
+    o.target = 0;  // the slot
+    o.op = orders::SECRET_PUBLIC;
+    DOCTEST_CHECK(orders::Secret_Why(0, 0, orders::SECRET_PUBLIC, -1, true) == orders::WHY_OK);
+    DOCTEST_CHECK(orders::Secret_Why(0, 0, orders::SECRET_PUBLIC, 12345, true) == orders::WHY_STALE);  // another secret
+    DOCTEST_CHECK(orders::Secret_Why(0, 3, orders::SECRET_PUBLIC, -1, true) == orders::WHY_STALE);     // an empty slot
+    DOCTEST_CHECK(orders::Secret_Why(1, 0, orders::SECRET_PUBLIC, -1, true) == orders::WHY_NOT_HUMAN);
+    DOCTEST_CHECK(orders::Secret_Why(0, 0, orders::SECRET_OP_COUNT, -1, true) == orders::WHY_OFF);
+    DOCTEST_CHECK(orders::Secret_Why(0, 0, orders::SECRET_BLACKMAIL_VOTE, -1, true) == orders::WHY_NO_VOTE);  // no session
+    DOCTEST_REQUIRE(orders::Add(o));
+    DOCTEST_CHECK(orders::State()->order[0].value == 35001);  // the stamp of the secret
+    DOCTEST_CHECK(orders::Secret_Why(0, 0, orders::SECRET_SELL, -1, true) == orders::WHY_ORDERED);
+    DOCTEST_CHECK_FALSE(orders::Add(o));                      // one order for a secret
+    DOCTEST_CHECK(orders::Cost(orders::KIND_SECRET, orders::SECRET_PUBLIC) == 0);
+
+    const uint32_t size = orders::Save_Size();
+    auto buffer = std::make_unique<uint8_t[]>(size);
+    SERIAL::Writer_ writer(buffer.get(), size, "test overflow");
+    orders::Write_Save(&writer);
+    DOCTEST_REQUIRE(writer.Length() == size);
+    orders::Clear();
+    SERIAL::Reader_ reader(buffer.get(), size, "test underflow", true);
+    std::string error;
+    DOCTEST_REQUIRE(orders::Parse_Save(&reader, &error));
+    orders::Commit_Save();
+    DOCTEST_REQUIRE(orders::State()->count == 1);
+    const orders::s_order& r = orders::State()->order[0];
+    DOCTEST_CHECK(r.kind == orders::KIND_SECRET);
+    DOCTEST_CHECK(r.player == 0);
+    DOCTEST_CHECK(r.target == 0);
+    DOCTEST_CHECK(r.op == orders::SECRET_PUBLIC);
+    DOCTEST_CHECK(r.value == 35001);
+
+    const auto refuse = [&](uint32_t offset, uint8_t value) {
+        auto bad = std::make_unique<uint8_t[]>(size);
+        std::copy(buffer.get(), buffer.get() + size, bad.get());
+        bad[offset] = value;
+        SERIAL::Reader_ r2(bad.get(), size, "test underflow", true);
+        return !orders::Parse_Save(&r2, &error);
+    };
+    DOCTEST_CHECK(refuse(5, 32));   // the slot out of range
+    DOCTEST_CHECK(refuse(5, 0xFF));
+    DOCTEST_CHECK(refuse(6, 6));    // the action out of range
+    DOCTEST_CHECK_FALSE(refuse(5, 31));
+
+    // A version 1 payload: one spy operation, no `value`.
+    constexpr uint32_t v1_size = 2 + 1 + 9 + 8 * 4;
+    uint8_t v1[v1_size] = {};
+    SERIAL::Writer_ w1(v1, v1_size, "test overflow");
+    w1.Write_Uint16(1);
+    w1.Write_Uint8(1);
+    w1.Write_Uint8(orders::KIND_SPY_OP);
+    w1.Write_Int8(0);
+    w1.Write_Int8(1);
+    w1.Write_Uint8(spy_ops::OP_UNREST);
+    w1.Write_Int8(-1);
+    w1.Write_Int32(35000);
+    for (int i = 0; i < 8; ++i) w1.Write_Int32(0);
+    DOCTEST_REQUIRE(w1.Length() == v1_size);
+    orders::Clear();
+    SERIAL::Reader_ r1(v1, v1_size, "test underflow", true);
+    DOCTEST_REQUIRE(orders::Parse_Save(&r1, &error));
+    orders::Commit_Save();
+    DOCTEST_REQUIRE(orders::State()->count == 1);
+    DOCTEST_CHECK(orders::State()->order[0].op == spy_ops::OP_UNREST);
+    DOCTEST_CHECK(orders::State()->order[0].issued == 35000);
+    DOCTEST_CHECK(orders::State()->order[0].value == 0);
 }
 
 } // DOCTEST_TEST_SUITE
