@@ -12,7 +12,7 @@ namespace SERIAL {
 // scope). A secret clause: guarantor A promises protected B to go to war with C if C attacks B; kept
 // secret until C's spies learn of it or it is called on. A dynastic marriage: two friendly computer
 // empires at peace marry; the bond keeps their opinion up and breaking it costs the breaker dearly.
-// Only computer empires for now. Both flags off by default; with them off nothing here draws from
+// Computer empires among themselves; a human proposes through orders.h (R4-B). Both flags off by default; with them off nothing here draws from
 // game_random and nothing is kept.
 namespace covenants {
 
@@ -75,6 +75,37 @@ namespace covenants {
     bool Marry(int16_t a, int16_t b);               // false when either is not free
     // Ends the marriage; `breaker` >= 0 is the side that broke it (the other is wronged), -1 for none.
     void Divorce(int16_t a, int16_t b, int16_t breaker, const char* why);
+
+    // A human's proposals (docs/LocalLLM/human-ui.md section 6, R4-B). The computer answers by the rule it uses for a
+    // computer partner (Can_Sign: its opinion of the proposer at SIGN_FRIENDSHIP and of the third at SIGN_HATRED, not at
+    // war, no alliance; Can_Marry: contact, peace or a trade treaty, its opinion at MARRY_FRIENDSHIP); the human's own side
+    // of the rule counts as willing. A clause is signed at once; a marriage has the computer's dice (MARRY_PERCENT) and is
+    // rolled in the turn (orders.h, run in Turn after the computers' matches).
+    enum e_check : uint8_t {
+        CHECK_OK = 0,
+        CHECK_OFF = 1,
+        CHECK_NOT_COMPUTER = 2,  // the partner must be a computer, the proposer a living empire
+        CHECK_NO_CONTACT = 3,
+        CHECK_AT_WAR = 4,
+        CHECK_ALLIED = 5,        // clause: an alliance between the parties or with the third
+        CHECK_OPINION = 6,       // the computer thinks too ill of the proposer
+        CHECK_NO_HATRED = 7,     // clause: the computer does not think ill enough of the third
+        CHECK_EXISTS = 8,        // clause: the pair already guards against the third
+        CHECK_NO_SLOT = 9,       // clause: no room for another pair
+        CHECK_MARRIED = 10,      // a marriage: either is married
+        CHECK_NO_TREATY = 11,    // a marriage: neither a peace nor a trade treaty
+        CHECK_DICE = 12,         // a marriage: the computer's dice said no
+    };
+    e_check Clause_Check(int16_t human, int16_t computer, int16_t third);
+    // Signs the pair (the human and the computer guard each other against `third`) when the check passes.
+    e_check Propose_Clause(int16_t human, int16_t computer, int16_t third);
+    // Ends the pair `human`/`computer` against `third` (both clauses); false when there is none.
+    bool End_Clause_Pair(int16_t human, int16_t computer, int16_t third, const char* why);
+    e_check Marriage_Check(int16_t human, int16_t computer);
+    // Rolls the computer's dice (game_random::Random(100) < MARRY_PERCENT, only when the check passes) and marries on a
+    // success; CHECK_DICE when the roll fails. `roll` (0-99) is the dice for tests.
+    e_check Propose_Marriage(int16_t human, int16_t computer);
+    e_check Propose_Marriage_With_Roll(int16_t human, int16_t computer, int32_t roll);
 
     // `aggressor` attacked `victim` (pacts.cpp On_Aggression, after the vassals): guarantors of clauses
     // aimed at the aggressor answer, and a marriage between them is broken.

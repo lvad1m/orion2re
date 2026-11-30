@@ -113,6 +113,33 @@ namespace vassals {
             (int)MOX::stardate, (int)vassal, (int)overlord, why != nullptr ? why : "");
     }
 
+    e_ask Ask_Check(int16_t human, int16_t computer) {
+        if (!enabled) return ASK_OFF;
+        if (human == computer || !Alive_(human) || !Computer_(computer)) return ASK_NOT_COMPUTER;
+        const s_player& po = MOX::player[computer];
+        if (po.contact[human] == 0 || MOX::player[human].contact[computer] == 0 || po.within_range[human] != 1) return ASK_NO_CONTACT;
+        const s_state* s = State();
+        if (s->overlord[human] >= 0 || s->overlord[computer] >= 0 || Has_Vassal_(human)) return ASK_BUSY;
+        if (At_War_(computer, human)) return ASK_AT_WAR;
+        if (opinion::Relations(computer, human) < 0) return ASK_OPINION;
+        if (Strength_(human, computer) * 100 > Strength_(computer, human) * WEAK_PERCENT) return ASK_NOT_WEAK;
+        return ASK_OK;
+    }
+
+    e_ask Ask_Protection(int16_t human, int16_t computer) {
+        const e_ask check = Ask_Check(human, computer);
+        if (check != ASK_OK) return check;
+        return Bind(human, computer) ? ASK_OK : ASK_BUSY;
+    }
+
+    bool Break_Away(int16_t vassal) {
+        const int16_t overlord = Overlord(vassal);
+        if (overlord < 0) return false;
+        if (Alive_(overlord)) opinion::Add(overlord, vassal, opinion::REASON_OVERLORD, FAILED_OPINION);
+        Free(vassal, "it broke away");
+        return true;
+    }
+
     void On_Aggression(int16_t aggressor, int16_t victim) {
         if (!enabled || defending || !Alive_(aggressor) || !Alive_(victim) || aggressor == victim) return;
         const int16_t overlord = Overlord(victim);

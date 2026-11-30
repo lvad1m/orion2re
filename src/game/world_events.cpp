@@ -13,6 +13,7 @@
 #include "game/invasion.h"
 #include "game/officer.h"
 #include "game/opinion.h"
+#include "game/orders.h"
 #include "game/random.h"
 #include "game/reputation.h"
 #include "game/spy.h"
@@ -908,24 +909,32 @@ namespace world_events {
         return Hire_Pirates_With_Dice(hirer, target, how, nullptr);
     }
 
-    e_hire_result Hire_Pirates_With_Dice(int16_t hirer, int16_t target, e_hire how, const int32_t* dice_values) {
-        if (!hired_pirates || !Alive_(hirer) || !Alive_(target) || hirer == target) return HIRE_NOT_POSSIBLE;
-        const int32_t spies = BILL::Get_Their_Spy_Number(hirer, target);
-        if (spies == 0 && !Knows_Pirate_Cache_(hirer)) return HIRE_NOT_POSSIBLE;
-        s_player& payer = MOX::player[hirer];
-        int16_t star = -1;
-        int32_t price = RAID_PRICE;
+    e_hire_check Hire_Check(int16_t hirer, int16_t target, e_hire how, int32_t* price) {
+        if (price != nullptr) *price = RAID_PRICE;
+        if (!hired_pirates || !Alive_(hirer) || !Alive_(target) || hirer == target) return HIRE_CHECK_OFF;
+        if (BILL::Get_Their_Spy_Number(hirer, target) == 0 && !Knows_Pirate_Cache_(hirer)) return HIRE_CHECK_NO_SPIES;
+        const s_player& payer = MOX::player[hirer];
+        int32_t cost = RAID_PRICE;
         if (how == HIRE_ARM) {
-            star = Pirate_Star_(hirer, target);
-            if (star < 0) return HIRE_NOT_POSSIBLE;
+            if (Pirate_Star_(hirer, target) < 0) return HIRE_CHECK_NO_STAR;
             int32_t free_slots = 0;
             for (int32_t i = 0; i < MAX_ENTRIES; ++i) free_slots += Entry_Slots()[i].kind == KIND_NONE ? 1 : 0;
-            if (free_slots == 0) return HIRE_NOT_POSSIBLE;
-            price = std::clamp<int32_t>(payer.bc * ARM_PERCENT / 100, ARM_PRICE, ARM_PRICE_MAX);
+            if (free_slots == 0) return HIRE_CHECK_NO_SLOT;
+            cost = std::clamp<int32_t>(payer.bc * ARM_PERCENT / 100, ARM_PRICE, ARM_PRICE_MAX);
         } else if (MOX::player[target].bc < RAID_MIN_BC) {
-            return HIRE_NOT_POSSIBLE;
+            return HIRE_CHECK_POOR;
         }
-        if (payer.bc < price) return HIRE_NOT_POSSIBLE;
+        if (price != nullptr) *price = cost;
+        if (payer.bc < cost) return HIRE_CHECK_NO_MONEY;
+        return HIRE_CHECK_OK;
+    }
+
+    e_hire_result Hire_Pirates_With_Dice(int16_t hirer, int16_t target, e_hire how, const int32_t* dice_values) {
+        int32_t price = RAID_PRICE;
+        if (Hire_Check(hirer, target, how, &price) != HIRE_CHECK_OK) return HIRE_NOT_POSSIBLE;
+        const int32_t spies = BILL::Get_Their_Spy_Number(hirer, target);
+        s_player& payer = MOX::player[hirer];
+        const int16_t star = how == HIRE_ARM ? Pirate_Star_(hirer, target) : int16_t(-1);
         payer.bc -= price;
 
         int16_t offense = 0;
@@ -975,7 +984,10 @@ namespace world_events {
         // Hired pirates (spy hired_pirates) work with or without the other new events.
         if (hired_pirates) {
             Hired_Pirates_Turn_();
-            if (MOX::stardate % HIRE_PERIOD == 4) Hire_All_();
+            if (MOX::stardate % HIRE_PERIOD == 4) {
+                Hire_All_();
+                orders::Run_Hires();  // a human's hires (events human_actions), after the computers'
+            }
         }
         if (!enabled) return;
         Pay_Modifiers_();

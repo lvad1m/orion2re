@@ -2,9 +2,12 @@
 
 #include "game/orders.h"
 
+#include "game/covenants.h"
 #include "game/embargo.h"
 #include "game/pacts.h"
 #include "game/rivalry.h"
+#include "game/vassals.h"
+#include "game/world_events.h"
 
 #include <algorithm>
 
@@ -23,6 +26,62 @@ namespace orders {
                 case rivalry::CHECK_FRIENDS: return DIP_FRIENDS;
                 default: return DIP_NO_CONTACT;
             }
+        }
+
+        e_dip_why From_Covenants_(covenants::e_check check) {
+            switch (check) {
+                case covenants::CHECK_OK: return DIP_OK;
+                case covenants::CHECK_OFF: return DIP_OFF;
+                case covenants::CHECK_NOT_COMPUTER: return DIP_NOT_COMPUTER;
+                case covenants::CHECK_NO_CONTACT: return DIP_NO_CONTACT;
+                case covenants::CHECK_AT_WAR: return DIP_AT_WAR;
+                case covenants::CHECK_ALLIED: return DIP_ALLIED;
+                case covenants::CHECK_OPINION: return DIP_REFUSE_OPINION;
+                case covenants::CHECK_NO_HATRED: return DIP_NO_HATRED;
+                case covenants::CHECK_EXISTS: return DIP_ALREADY;
+                case covenants::CHECK_NO_SLOT: return DIP_NO_ROOM;
+                case covenants::CHECK_MARRIED: return DIP_MARRIED;
+                case covenants::CHECK_NO_TREATY: return DIP_NO_TREATY;
+                case covenants::CHECK_DICE: return DIP_REFUSE_DICE;
+            }
+            return DIP_OFF;
+        }
+
+        e_dip_why From_Ask_(vassals::e_ask ask) {
+            switch (ask) {
+                case vassals::ASK_OK: return DIP_OK;
+                case vassals::ASK_OFF: return DIP_OFF;
+                case vassals::ASK_NOT_COMPUTER: return DIP_NOT_COMPUTER;
+                case vassals::ASK_NO_CONTACT: return DIP_NO_RANGE;
+                case vassals::ASK_BUSY: return DIP_BUSY;
+                case vassals::ASK_AT_WAR: return DIP_AT_WAR;
+                case vassals::ASK_OPINION: return DIP_REFUSE_OPINION;
+                case vassals::ASK_NOT_WEAK: return DIP_REFUSE_STRONG;
+            }
+            return DIP_OFF;
+        }
+
+        e_dip_why From_Hire_(world_events::e_hire_check check) {
+            switch (check) {
+                case world_events::HIRE_CHECK_OK: return DIP_OK;
+                case world_events::HIRE_CHECK_OFF: return DIP_OFF;
+                case world_events::HIRE_CHECK_NO_SPIES: return DIP_NO_SPIES;
+                case world_events::HIRE_CHECK_NO_STAR: return DIP_NO_STAR;
+                case world_events::HIRE_CHECK_NO_SLOT: return DIP_NO_ROOM;
+                case world_events::HIRE_CHECK_POOR: return DIP_POOR;
+                case world_events::HIRE_CHECK_NO_MONEY: return DIP_NO_MONEY;
+            }
+            return DIP_OFF;
+        }
+
+        // An order of this kind for this target (and hire kind) is already given.
+        bool Ordered_(uint8_t kind, int16_t player, int16_t target, uint8_t op) {
+            const s_state* s = State();
+            for (int32_t i = 0; i < s->count; ++i) {
+                const s_order& o = s->order[i];
+                if (o.kind == kind && o.player == player && o.target == target && (kind != KIND_HIRE || o.op == op)) return true;
+            }
+            return false;
         }
 
         e_dip_why From_Pacts_(pacts::e_answer answer) {
@@ -82,11 +141,32 @@ namespace orders {
             case DIP_REFUSE_OPINION: return "actions.diplomacy.why.refuse_opinion";
             case DIP_REFUSE_ADVISOR: return "actions.diplomacy.why.refuse_advisor";
             case DIP_REFUSE_FAITH: return "actions.diplomacy.why.refuse_faith";
+            case DIP_MARRIED: return "actions.diplomacy.why.married";
+            case DIP_NO_TREATY: return "actions.diplomacy.why.no_treaty";
+            case DIP_REFUSE_DICE: return "actions.diplomacy.why.refuse_dice";
+            case DIP_ALLIED: return "actions.diplomacy.why.allied";
+            case DIP_NO_HATRED: return "actions.diplomacy.why.no_hatred";
+            case DIP_NO_ROOM: return "actions.diplomacy.why.no_room";
+            case DIP_BUSY: return "actions.diplomacy.why.busy";
+            case DIP_REFUSE_STRONG: return "actions.diplomacy.why.refuse_strong";
+            case DIP_NO_SPIES: return "actions.diplomacy.why.no_spies";
+            case DIP_NO_MONEY: return "actions.diplomacy.why.no_money";
+            case DIP_NO_STAR: return "actions.diplomacy.why.no_star";
+            case DIP_POOR: return "actions.diplomacy.why.poor";
+            case DIP_ORDERED: return "actions.diplomacy.why.ordered";
+            case DIP_NOT_AT_WAR: return "actions.diplomacy.why.not_at_war";
+            case DIP_QUEUED: return "actions.diplomacy.why.queued";
             default: return "";
         }
     }
 
-    e_dip_why Dip_Why(uint8_t act, int16_t player, int16_t target) {
+    int32_t Hire_Price(int16_t player, int16_t target, bool arm) {
+        int32_t price = 0;
+        world_events::Hire_Check(player, target, arm ? world_events::HIRE_ARM : world_events::HIRE_RAID, &price);
+        return price;
+    }
+
+    e_dip_why Dip_Why(uint8_t act, int16_t player, int16_t target, int16_t third) {
         if (!Human_Acts(player)) return DIP_NOT_HUMAN;
         if (act >= DIP_ACT_COUNT) return DIP_OFF;
         if (target < 0 || target >= std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS) || target == player ||
@@ -114,12 +194,41 @@ namespace orders {
             case DIP_EMBARGO: return From_Embargo_(embargo::Can_Declare(player, target));
             case DIP_EMBARGO_JOIN: return From_Embargo_(embargo::Can_Join(player, target));
             case DIP_EMBARGO_LEAVE: return From_Embargo_(embargo::Can_Leave(player, target));
+            case DIP_MARRY:
+                if (Ordered_(KIND_MARRY, player, target, 0)) return DIP_ORDERED;
+                return From_Covenants_(covenants::Marriage_Check(player, target));
+            case DIP_DIVORCE:
+                if (!covenants::marriages) return DIP_OFF;
+                return covenants::Spouse(player) == target ? DIP_OK : DIP_NOTHING;
+            case DIP_CLAUSE:
+            case DIP_CLAUSE_END: {
+                if (!covenants::secret_clauses) return DIP_OFF;
+                if (third < 0 || third >= std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS) || third == player || third == target) return DIP_NO_CONTACT;
+                if (act == DIP_CLAUSE) return From_Covenants_(covenants::Clause_Check(player, target, third));
+                return covenants::Find_Clause(player, target, third) >= 0 || covenants::Find_Clause(target, player, third) >= 0 ? DIP_OK : DIP_NOTHING;
+            }
+            case DIP_VASSAL_ASK: {
+                const e_dip_why why = From_Ask_(vassals::Ask_Check(player, target));
+                // Only what keeps the request from being made; the computer's own reasons come with its answer.
+                return why == DIP_REFUSE_OPINION || why == DIP_REFUSE_STRONG ? DIP_OK : why;
+            }
+            case DIP_VASSAL_FREE:
+                if (!vassals::enabled) return DIP_OFF;
+                return vassals::Is_Vassal_Of(player, target) ? DIP_OK : DIP_NOTHING;
+            case DIP_HIRE_RAID:
+            case DIP_HIRE_ARM: {
+                if (!world_events::hired_pirates) return DIP_OFF;
+                if (MOX::player[player].treaty[target] < 4) return DIP_NOT_AT_WAR;  // a computer hires at war or at -30; a human only at war
+                const bool arm = act == DIP_HIRE_ARM;
+                if (Ordered_(KIND_HIRE, player, target, arm ? world_events::HIRE_ARM : world_events::HIRE_RAID)) return DIP_ORDERED;
+                return From_Hire_(world_events::Hire_Check(player, target, arm ? world_events::HIRE_ARM : world_events::HIRE_RAID, nullptr));
+            }
             default: return DIP_OFF;
         }
     }
 
-    e_dip_why Dip_Do(uint8_t act, int16_t player, int16_t target) {
-        const e_dip_why why = Dip_Why(act, player, target);
+    e_dip_why Dip_Do(uint8_t act, int16_t player, int16_t target, int16_t third) {
+        const e_dip_why why = Dip_Why(act, player, target, third);
         if (why != DIP_OK) return why;
         switch (act) {
             case DIP_RIVAL:
@@ -145,6 +254,27 @@ namespace orders {
                 return DIP_OK;
             case DIP_EMBARGO_LEAVE:
                 embargo::Leave(player, target, "left by the human");
+                return DIP_OK;
+            case DIP_MARRY:
+            case DIP_HIRE_RAID:
+            case DIP_HIRE_ARM: {
+                s_order order;
+                order.kind = act == DIP_MARRY ? KIND_MARRY : KIND_HIRE;
+                order.player = static_cast<int8_t>(player);
+                order.target = static_cast<int8_t>(target);
+                order.op = act == DIP_HIRE_ARM ? world_events::HIRE_ARM : world_events::HIRE_RAID;
+                return Add(order) ? DIP_QUEUED : DIP_ORDERED;
+            }
+            case DIP_DIVORCE:
+                covenants::Divorce(player, target, player, "broken by the human");
+                return DIP_OK;
+            case DIP_CLAUSE: return From_Covenants_(covenants::Propose_Clause(player, target, third));
+            case DIP_CLAUSE_END:
+                covenants::End_Clause_Pair(player, target, third, "ended by the human");
+                return DIP_OK;
+            case DIP_VASSAL_ASK: return From_Ask_(vassals::Ask_Protection(player, target));
+            case DIP_VASSAL_FREE:
+                vassals::Break_Away(player);
                 return DIP_OK;
             default: return DIP_OFF;
         }

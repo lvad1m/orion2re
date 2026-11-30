@@ -5,10 +5,12 @@
 #include "game/ambition.h"
 #include "game/bill.h"
 #include "game/council.h"
+#include "game/covenants.h"
 #include "game/dice.h"
 #include "game/espionage.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
+#include "game/world_events.h"
 
 #include <algorithm>
 
@@ -56,7 +58,13 @@ namespace orders {
         }
 
         const char* What_(const s_order& o) {
-            return o.kind == KIND_SMEAR ? "a smear campaign" : o.kind == KIND_SECRET ? "a use of a secret" : "a spy operation";
+            switch (o.kind) {
+                case KIND_SMEAR: return "a smear campaign";
+                case KIND_SECRET: return "a use of a secret";
+                case KIND_MARRY: return "a marriage proposal";
+                case KIND_HIRE: return "hired pirates";
+                default: return "a spy operation";
+            }
         }
 
         void Remove_(int32_t index) {
@@ -89,6 +97,23 @@ namespace orders {
             }
         }
 
+        // A marriage proposal or a hire (R4-B): re-checked as a computer's call is, then made through the module's function.
+        void Run_Diplomacy_(const s_order& o) {
+            const uint8_t act = o.kind == KIND_MARRY ? DIP_MARRY : o.op == world_events::HIRE_ARM ? DIP_HIRE_ARM : DIP_HIRE_RAID;
+            const e_dip_why why = Dip_Why(act, o.player, o.target);
+            if (why != DIP_OK) {
+                Log_Dropped_(o, "it is no longer possible");
+                return;
+            }
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d carries out its order (%s %d against player %d)",
+                (int)MOX::stardate, (int)o.player, What_(o), (int)o.op, (int)o.target);
+            if (o.kind == KIND_MARRY) {
+                covenants::Propose_Marriage(o.player, o.target);
+            } else if (world_events::Hire_Pirates(o.player, o.target, static_cast<world_events::e_hire>(o.op)) == world_events::HIRE_NOT_POSSIBLE) {
+                Log_Dropped_(o, "it is no longer possible");
+            }
+        }
+
         // Executes the orders of `kind` in the order given; each is removed whatever comes of it.
         void Run_(uint8_t kind) {
             s_state* s = State();
@@ -100,6 +125,10 @@ namespace orders {
                 }
                 const s_order o = s->order[i];
                 Remove_(i);
+                if (o.kind == KIND_MARRY || o.kind == KIND_HIRE) {
+                    Run_Diplomacy_(o);
+                    continue;
+                }
                 const e_why why = o.kind == KIND_SECRET ? Secret_Why(o.player, o.target, o.op, o.value, false)
                                                         : Why_Not(o.kind, o.player, o.target, o.op, o.third, false);
                 if (why != WHY_OK) {
@@ -242,6 +271,20 @@ namespace orders {
                 (int)MOX::stardate, (int)order.player, (int)order.op, (int)order.target);
             return true;
         }
+        if (order.kind == KIND_MARRY || order.kind == KIND_HIRE) {
+            if (order.target < 0 || order.target == order.player || !Alive_(order.target)) return false;
+            if (order.kind == KIND_HIRE && order.op > world_events::HIRE_ARM) return false;
+            const uint8_t act = order.kind == KIND_MARRY ? DIP_MARRY : order.op == world_events::HIRE_ARM ? DIP_HIRE_ARM : DIP_HIRE_RAID;
+            if (Dip_Why(act, order.player, order.target) != DIP_OK) return false;
+            s_order& slot = s->order[s->count++];
+            slot = order;
+            slot.third = -1;
+            slot.issued = MOX::stardate;
+            slot.value = 0;
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d orders %s (%d) against player %d",
+                (int)MOX::stardate, (int)order.player, What_(order), (int)order.op, (int)order.target);
+            return true;
+        }
         if (order.kind != KIND_SPY_OP && order.kind != KIND_SMEAR) return false;
         if (order.target < 0 || order.target == order.player || !Alive_(order.target)) return false;
         if (order.kind == KIND_SPY_OP && order.op >= spy_ops::OP_COUNT) return false;
@@ -287,6 +330,16 @@ namespace orders {
     void Run_Secrets() {
         if (!enabled || State()->count == 0) return;
         Run_(KIND_SECRET);
+    }
+
+    void Run_Marriages() {
+        if (!enabled || State()->count == 0) return;
+        Run_(KIND_MARRY);
+    }
+
+    void Run_Hires() {
+        if (!enabled || State()->count == 0) return;
+        Run_(KIND_HIRE);
     }
 
 } // namespace orders

@@ -15,8 +15,7 @@ namespace SERIAL {
 // (Start_Tribute_Treaty), and when anyone else attacks it, the overlord goes to war with the
 // aggressor - or, too weary or bound to the aggressor, fails it and the vassal goes free. The
 // vassal goes free too when it grows to two thirds of the overlord's fleet, when they fight, or
-// when the overlord attacks it. Only computer empires for now; the human gets it with the diplomacy
-// screen. Off by default; nothing here draws from game_random (Declare_War does when it runs).
+// when the overlord attacks it. Computer empires among themselves; a human asks through orders.h (R4-B). Off by default; nothing here draws from game_random (Declare_War does when it runs).
 namespace vassals {
 
     extern bool enabled;   // diplomacy vassals
@@ -42,6 +41,27 @@ namespace vassals {
     bool Bind(int16_t vassal, int16_t overlord);
     // Ends `vassal`'s vassalage (the tribute stops) with a reason for the log.
     void Free(int16_t vassal, const char* why);
+
+    // A human asks a computer for protection (docs/LocalLLM/human-ui.md section 6, R4-B). The computer answers by the rule
+    // it applies to a computer that asks (Review_: in contact and in range, not at war, free of any bond, its opinion of
+    // the asker not ill, the asker's fleet at most WEAK_PERCENT of its own); the human's own side counts as willing, and
+    // the human need not be in danger. The answer is at once: yes binds the human as the computer's vassal (Bind: the
+    // tribute starts). A computer never offers protection, so a human does not either.
+    enum e_ask : uint8_t {
+        ASK_OK = 0,
+        ASK_OFF = 1,
+        ASK_NOT_COMPUTER = 2,  // the overlord must be a computer, the asker a living empire
+        ASK_NO_CONTACT = 3,    // not in contact, or out of the computer's range
+        ASK_BUSY = 4,          // either is a vassal already, or the asker has a vassal
+        ASK_AT_WAR = 5,
+        ASK_OPINION = 6,       // it thinks ill of the asker
+        ASK_NOT_WEAK = 7,      // the asker is too strong to need protection
+    };
+    e_ask Ask_Check(int16_t human, int16_t computer);
+    e_ask Ask_Protection(int16_t human, int16_t computer);
+    // A human vassal breaks away: the tribute stops (Free) and the overlord thinks the worse of it (FAILED_OPINION, as for
+    // an overlord that failed its vassal). False when it is nobody's vassal.
+    bool Break_Away(int16_t vassal);
 
     // `aggressor` attacked `victim` (pacts.cpp On_Aggression, before the pacts answer): an overlord
     // defends its vassal or fails it; an overlord that attacks its own vassal frees it.

@@ -4,6 +4,7 @@
 #include "game/mentat.h"
 #include "game/texts.h"
 
+#include "game/covenants.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
 #include "game/orders.h"
@@ -13,6 +14,8 @@
 #include "game/secrets.h"
 #include "game/spy_ops.h"
 #include "game/text_language.h"
+#include "game/vassals.h"
+#include "game/world_events.h"
 
 #if defined(ORION2RE_ENABLE_DEBUG_OVERLAY)
 #include <imgui.h>
@@ -240,6 +243,7 @@ namespace mentat {
             bool seen[8] = {};
             int32_t cancel = -1;
             for (int32_t n = 0; const orders::s_order* order = orders::Nth(me, n); ++n) {
+                if (order->kind == orders::KIND_MARRY || order->kind == orders::KIND_HIRE) continue;  // the Diplomacy tab lists them
                 ImGui::PushID(1000 + n);
                 if (order->kind == orders::KIND_SECRET) {
                     Bullet_(Say_("actions.secrets.order_line", {{"name", Order_Name_(order->kind, order->op)},
@@ -290,20 +294,23 @@ namespace mentat {
         // ---- the Diplomacy tab (docs/LocalLLM/human-ui.md section 6, R4-A) ----
 
         constexpr const char* k_dip_keys[orders::DIP_ACT_COUNT] = {"rival", "rival_drop", "pact", "pact_end", "guarantee",
-            "guarantee_end", "embargo", "embargo_join", "embargo_leave"};
-        // The last answer to an act of the human, per target (-1 none); shown under the act.
+            "guarantee_end", "embargo", "embargo_join", "embargo_leave", "marry", "divorce", "clause", "clause_end",
+            "vassal_ask", "vassal_free", "hire_raid", "hire_arm"};
+        // The last answer to an act of the human, per target (-1 none); shown under the act. A clause's answer is kept
+        // with the empire it was aimed at.
         int16_t g_dip_answer[8][orders::DIP_ACT_COUNT] = {};
+        int16_t g_dip_third[8][orders::DIP_ACT_COUNT] = {};
         bool g_dip_answer_ready = false;
 
         std::string Yes_No_(int32_t value) {
             return std::string(texts::Get_Utf8(value != 0 ? "actions.diplomacy.yes" : "actions.diplomacy.no"));
         }
 
-        void Draw_Dip_Act_(int16_t me, int16_t target, uint8_t act) {
-            const orders::e_dip_why why = orders::Dip_Why(act, me, target);
+        void Draw_Dip_Act_(int16_t me, int16_t target, uint8_t act, int16_t third = -1) {
+            const orders::e_dip_why why = orders::Dip_Why(act, me, target, third);
             const std::string base = std::string("actions.diplomacy.") + k_dip_keys[act];
-            ImGui::PushID(5000 + act);
-            std::string line = std::string(texts::Get_Utf8((base + ".name").c_str()));
+            ImGui::PushID(5000 + act * 16 + (third + 1));
+            std::string line = Say_((base + ".name").c_str(), {{"third", Empire_Name_(third)}});
             if (why != orders::DIP_OK) line += " (" + std::string(texts::Get_Utf8(orders::Dip_Key(why))) + ")";
             if (why == orders::DIP_OK) {
                 Bullet_(line);
@@ -313,21 +320,36 @@ namespace mentat {
             }
             ImGui::Indent();
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            Wrapped_(Say_((base + ".desc").c_str(), {{"percent", Num_(act == orders::DIP_RIVAL ? rivalry::strength_percent : embargo::penalty_percent)},
-                {"opinion", Num_(act == orders::DIP_PACT ? pacts::opinion_min : act == orders::DIP_RIVAL ? rivalry::opinion_value : embargo::opinion_value)},
-                {"max", Num_(pacts::guarantees_max)}, {"turns", Num_(embargo::min_turns)}}));
+            const bool is_marry = act == orders::DIP_MARRY;
+            const bool is_clause = act == orders::DIP_CLAUSE || act == orders::DIP_CLAUSE_END;
+            const int32_t percent = act == orders::DIP_RIVAL ? rivalry::strength_percent : is_marry ? covenants::MARRY_PERCENT
+                : act == orders::DIP_VASSAL_ASK ? vassals::WEAK_PERCENT : embargo::penalty_percent;
+            const int32_t opinion_value = act == orders::DIP_PACT ? pacts::opinion_min : act == orders::DIP_RIVAL ? rivalry::opinion_value
+                : is_marry ? covenants::MARRY_FRIENDSHIP : is_clause ? covenants::SIGN_FRIENDSHIP : act == orders::DIP_VASSAL_FREE ? vassals::FAILED_OPINION
+                : act == orders::DIP_DIVORCE ? covenants::BROKEN_OPINION : embargo::opinion_value;
+            const bool is_hire = act == orders::DIP_HIRE_RAID || act == orders::DIP_HIRE_ARM;
+            Wrapped_(Say_((base + ".desc").c_str(), {{"percent", Num_(percent)}, {"opinion", Num_(opinion_value)},
+                {"max", Num_(pacts::guarantees_max)}, {"turns", Num_(is_clause ? covenants::CLAUSE_TURNS : is_hire ? world_events::HIRED_PIRATE_TURNS : embargo::min_turns)},
+                {"hatred", Num_(covenants::SIGN_HATRED)}, {"tribute", Num_(vassals::VASSAL_TRIBUTE)},
+                {"rumour", Num_(covenants::RUMOUR_OPINION)}, {"family", Num_(covenants::FAMILY_OPINION)},
+                {"price", Num_(is_hire ? orders::Hire_Price(me, target, act == orders::DIP_HIRE_ARM) : 0)},
+                {"third", Empire_Name_(third)}}));
             ImGui::PopStyleColor();
             ImGui::BeginDisabled(why != orders::DIP_OK);
             if (ImGui::Button(Label_("actions.diplomacy.button_do", "do").c_str())) {
                 for (int16_t& old_answer : g_dip_answer[target]) old_answer = -1;
-                g_dip_answer[target][act] = static_cast<int16_t>(orders::Dip_Do(act, me, target));
+                g_dip_answer[target][act] = static_cast<int16_t>(orders::Dip_Do(act, me, target, third));
+                g_dip_third[target][act] = third;
             }
             ImGui::EndDisabled();
-            const int16_t answer = g_dip_answer[target][act];
+            const int16_t answer = g_dip_third[target][act] == third ? g_dip_answer[target][act] : int16_t(-1);
             if (answer >= 0) {
                 ImGui::SameLine();
-                if (answer == orders::DIP_OK) {
-                    Wrapped_(texts::Get_Utf8(act == orders::DIP_PACT ? "actions.diplomacy.answer.ok" : "actions.diplomacy.answer.done"));
+                if (answer == orders::DIP_QUEUED) {
+                    Wrapped_(texts::Get_Utf8("actions.diplomacy.answer.queued"));
+                } else if (answer == orders::DIP_OK) {
+                    Wrapped_(texts::Get_Utf8(act == orders::DIP_PACT ? "actions.diplomacy.answer.ok" : act == orders::DIP_VASSAL_ASK ? "actions.diplomacy.answer.vassal"
+                        : act == orders::DIP_CLAUSE ? "actions.diplomacy.answer.clause" : "actions.diplomacy.answer.done"));
                 } else {
                     Wrapped_(Say_("actions.diplomacy.answer.refused", {{"why", std::string(texts::Get_Utf8(orders::Dip_Key(static_cast<orders::e_dip_why>(answer))))}}));
                 }
@@ -343,6 +365,15 @@ namespace mentat {
             if (pacts::Has_Pact(me, t)) Bullet_(Say_("actions.diplomacy.status.pact"));
             if (pacts::Guarantees(me, t)) Bullet_(Say_("actions.diplomacy.status.guard_yours"));
             if (pacts::Guarantees(t, me)) Bullet_(Say_("actions.diplomacy.status.guard_theirs"));
+            if (covenants::Spouse(me) == t) Bullet_(Say_("actions.diplomacy.status.spouse"));
+            if (covenants::secret_clauses) {
+                for (int32_t i = 0; i < covenants::State()->count; ++i) {
+                    const covenants::s_clause& c = covenants::State()->clauses[i];
+                    if (c.guarantor == me && c.protege == t) Bullet_(Say_("actions.diplomacy.status.clause", {{"third", Empire_Name_(c.target)}}));
+                }
+            }
+            if (vassals::Is_Vassal_Of(me, t)) Bullet_(Say_("actions.diplomacy.status.overlord"));
+            if (vassals::Is_Vassal_Of(t, me)) Bullet_(Say_("actions.diplomacy.status.vassal"));
             if (embargo::Active(t)) {
                 std::string holders;
                 for (int16_t k = 0; k < MAX_PLAYERS && k < MOX::NUM_PLAYERS; ++k) {
@@ -358,9 +389,34 @@ namespace mentat {
             }
         }
 
+        // The human's pending proposals and hires (carried out in the turn, after the computers act).
+        void Draw_Dip_Orders_(int16_t me) {
+            int32_t cancel = -1;
+            bool any = false;
+            for (int32_t n = 0; const orders::s_order* order = orders::Nth(me, n); ++n) {
+                if (order->kind != orders::KIND_MARRY && order->kind != orders::KIND_HIRE) continue;
+                if (!any) {
+                    ImGui::Separator();
+                    Wrapped_(texts::Get_Utf8("actions.diplomacy.orders_header"));
+                    any = true;
+                }
+                ImGui::PushID(6000 + n);
+                const char* key = order->kind == orders::KIND_MARRY ? "actions.diplomacy.order_marry" : order->op == 1 ? "actions.diplomacy.order_hire_arm"
+                    : "actions.diplomacy.order_hire_raid";
+                Bullet_(Say_(key, {{"target", Empire_Name_(order->target)}}));
+                ImGui::SameLine();
+                if (ImGui::SmallButton(Label_("actions.spy.button_cancel", "cancel").c_str())) cancel = n;
+                ImGui::PopID();
+            }
+            if (cancel >= 0) orders::Cancel(me, cancel);  // after the list is drawn
+        }
+
         void Draw_Diplomacy_Tab_(int16_t me) {
             if (!g_dip_answer_ready) {
                 for (auto& row : g_dip_answer) {
+                    for (int16_t& value : row) value = -1;
+                }
+                for (auto& row : g_dip_third) {
                     for (int16_t& value : row) value = -1;
                 }
                 g_dip_answer_ready = true;
@@ -389,10 +445,33 @@ namespace mentat {
                         Draw_Dip_Act_(me, t, orders::DIP_EMBARGO_JOIN);
                         Draw_Dip_Act_(me, t, orders::DIP_EMBARGO_LEAVE);
                     }
+                    if (covenants::marriages) {
+                        Draw_Dip_Act_(me, t, orders::DIP_MARRY);
+                        Draw_Dip_Act_(me, t, orders::DIP_DIVORCE);
+                    }
+                    if (covenants::secret_clauses) {
+                        // The clauses with this empire, to end; and every empire it could be aimed at under the computer's terms.
+                        for (int32_t i = 0; i < covenants::State()->count; ++i) {
+                            const covenants::s_clause& c = covenants::State()->clauses[i];
+                            if (c.guarantor == me && c.protege == t) Draw_Dip_Act_(me, t, orders::DIP_CLAUSE_END, c.target);
+                        }
+                        for (int16_t k = 0; k < MAX_PLAYERS && k < MOX::NUM_PLAYERS; ++k) {
+                            if (orders::Dip_Why(orders::DIP_CLAUSE, me, t, k) == orders::DIP_OK) Draw_Dip_Act_(me, t, orders::DIP_CLAUSE, k);
+                        }
+                    }
+                    if (vassals::enabled) {
+                        Draw_Dip_Act_(me, t, orders::DIP_VASSAL_ASK);
+                        Draw_Dip_Act_(me, t, orders::DIP_VASSAL_FREE);
+                    }
+                    if (world_events::hired_pirates && MOX::player[me].treaty[t] >= 4) {
+                        Draw_Dip_Act_(me, t, orders::DIP_HIRE_RAID);
+                        Draw_Dip_Act_(me, t, orders::DIP_HIRE_ARM);
+                    }
                 }
                 ImGui::PopID();
             }
             if (!met) Wrapped_(texts::Get_Utf8("actions.diplomacy.none"));
+            Draw_Dip_Orders_(me);
         }
 
         // The panel's player: the one whose screen is shown, when it is a human who may act.

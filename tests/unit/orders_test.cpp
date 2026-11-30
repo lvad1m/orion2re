@@ -2,6 +2,7 @@
 
 #include "doctest/doctest.h"
 #include "../fixtures/game_state.h"
+#include "game/covenants.h"
 #include "game/dice.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
@@ -13,6 +14,7 @@
 #include "game/secrets.h"
 #include "game/serialization.h"
 #include "game/spy_ops.h"
+#include "game/vassals.h"
 
 #include <algorithm>
 #include <memory>
@@ -385,7 +387,7 @@ DOCTEST_TEST_CASE("save: round trip, only with the setting on, bad payloads refu
     };
     // version (2 bytes), count, then 13 bytes a record: kind, player, target, op, third, issued (4), value (4)
     DOCTEST_CHECK(refuse(3, 0));      // kind
-    DOCTEST_CHECK(refuse(3, 4));
+    DOCTEST_CHECK(refuse(3, 6));
     DOCTEST_CHECK(refuse(4, 9));      // player
     DOCTEST_CHECK(refuse(4, 0xFF));
     DOCTEST_CHECK(refuse(5, 0));      // target = player
@@ -656,6 +658,209 @@ DOCTEST_TEST_CASE("the acts are for a human who may act: a computer, the setting
     DOCTEST_CHECK(rivalry::Empty());
     DOCTEST_CHECK(pacts::Empty());
     DOCTEST_CHECK(embargo::Empty());
+}
+
+} // DOCTEST_TEST_SUITE
+
+namespace {
+    // The R4-B acts: marriage and secret clauses, vassalage.
+    struct s_dip2_scope {
+        test::s_saved_value<bool> marriages{covenants::marriages};
+        test::s_saved_value<bool> clauses{covenants::secret_clauses};
+        test::s_saved_value<bool> vassals_on{vassals::enabled};
+
+        s_dip2_scope() {
+            covenants::Clear();
+            vassals::Clear();
+            covenants::marriages = true;
+            covenants::secret_clauses = true;
+            vassals::enabled = true;
+        }
+        ~s_dip2_scope() {
+            covenants::Clear();
+            vassals::Clear();
+        }
+    };
+
+    // The human (0) proposes to computer 1 at peace; returns whether they are married after the review turn, and what the
+    // computer's own dice say for that seed.
+    void Marriage_Run_(uint32_t seed, bool* married, bool* expected) {
+        s_orders_scope scope;
+        s_dip2_scope dip2;
+        test::s_game_state state;
+        Setup_Range_(&state);
+        state.players[0].treaty[1] = state.players[1].treaty[0] = 1;
+        state.players[1].relations[0] = 40;
+        const uint32_t before = game_random::Get_Random_Seed();
+        DOCTEST_CHECK(orders::Dip_Do(orders::DIP_MARRY, 0, 1) == orders::DIP_QUEUED);
+        DOCTEST_CHECK(game_random::Get_Random_Seed() == before);  // the order itself draws nothing
+        DOCTEST_CHECK(covenants::Spouse(0) == -1);
+        DOCTEST_CHECK(orders::Count(0) == 1);
+        DOCTEST_CHECK(orders::Dip_Why(orders::DIP_MARRY, 0, 1) == orders::DIP_ORDERED);
+        game_random::Set_Random_Seed(seed);
+        *expected = static_cast<int32_t>(game_random::Random(100)) < covenants::MARRY_PERCENT;
+        game_random::Set_Random_Seed(seed);
+        MOX::stardate = 35004;
+        covenants::Turn();
+        DOCTEST_CHECK(orders::Count(0) == 1);  // not the review phase: the order waits
+        MOX::stardate = 35003;
+        covenants::Turn();
+        DOCTEST_CHECK(orders::Empty());
+        *married = covenants::Spouse(0) == 1;
+    }
+} // namespace
+
+DOCTEST_TEST_SUITE("human diplomacy acts R4-B") {
+
+DOCTEST_TEST_CASE("marriage: the conditions are the computer's, the proposal is an order, its dice are rolled in the review turn") {
+    {
+        s_orders_scope scope;
+        s_dip2_scope dip2;
+        test::s_game_state state;
+        Setup_Range_(&state);
+        DOCTEST_CHECK(orders::Dip_Why(orders::DIP_MARRY, 0, 1) == orders::DIP_NO_TREATY);
+        state.players[0].treaty[1] = state.players[1].treaty[0] = 1;
+        DOCTEST_CHECK(orders::Dip_Why(orders::DIP_MARRY, 0, 1) == orders::DIP_REFUSE_OPINION);  // it must think well of the human
+        state.players[1].relations[0] = 40;
+        DOCTEST_CHECK(orders::Dip_Why(orders::DIP_MARRY, 0, 1) == orders::DIP_OK);
+        state.players[1].treaty[0] = 4;
+        DOCTEST_CHECK(orders::Dip_Why(orders::DIP_MARRY, 0, 1) == orders::DIP_AT_WAR);
+        state.players[1].treaty[0] = 1;
+        DOCTEST_CHECK(covenants::Marry(1, 2));  // computers marry among themselves
+        DOCTEST_CHECK(orders::Dip_Why(orders::DIP_MARRY, 0, 1) == orders::DIP_MARRIED);
+        covenants::Clear();
+        covenants::marriages = false;
+        DOCTEST_CHECK(orders::Dip_Why(orders::DIP_MARRY, 0, 1) == orders::DIP_OFF);
+        DOCTEST_CHECK(orders::Dip_Do(orders::DIP_MARRY, 0, 1) == orders::DIP_OFF);
+        DOCTEST_CHECK(orders::Empty());
+    }
+    int32_t yes = 0;
+    int32_t no = 0;
+    for (uint32_t seed = 1; seed <= 12; ++seed) {
+        bool married = false;
+        bool expected = false;
+        Marriage_Run_(seed, &married, &expected);
+        DOCTEST_CHECK(married == expected);  // the computer's dice (MARRY_PERCENT), one roll
+        (expected ? yes : no) += 1;
+    }
+    DOCTEST_CHECK(yes > 0);
+    DOCTEST_CHECK(no > 0);
+}
+
+DOCTEST_TEST_CASE("marriage: a married human breaks it, the wronged side and the others remember") {
+    s_orders_scope scope;
+    s_dip2_scope dip2;
+    test::s_game_state state;
+    Setup_Range_(&state);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_DIVORCE, 0, 1) == orders::DIP_NOTHING);
+    DOCTEST_REQUIRE(covenants::Marry(0, 1));
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_DIVORCE, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_DIVORCE, 0, 2) == orders::DIP_NOTHING);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_DIVORCE, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(covenants::Spouse(0) == -1);
+    DOCTEST_CHECK(covenants::Spouse(1) == -1);
+    DOCTEST_CHECK(opinion::Modifier(1, 0, opinion::REASON_BROKE_ITS_WORD) == covenants::BROKEN_OPINION);
+    DOCTEST_CHECK(opinion::Modifier(2, 0, opinion::REASON_BAD_RUMOURS) == covenants::RUMOUR_OPINION);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_DIVORCE, 0, 1) == orders::DIP_NOTHING);
+}
+
+DOCTEST_TEST_CASE("secret clause: signed at once under the computer's terms, ended by the human; a human guarantor is not dragged to war") {
+    s_orders_scope scope;
+    s_dip2_scope dip2;
+    test::s_game_state state;
+    Setup_Range_(&state);
+    state.players[1].relations[0] = 30;
+    state.players[1].relations[2] = -30;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE, 0, 1, 2) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE, 0, 1, 1) == orders::DIP_NO_CONTACT);  // the third must be another empire
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE_END, 0, 1, 2) == orders::DIP_NOTHING);
+    state.players[1].relations[0] = 10;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE, 0, 1, 2) == orders::DIP_REFUSE_OPINION);
+    state.players[1].relations[0] = 30;
+    state.players[1].relations[2] = 0;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE, 0, 1, 2) == orders::DIP_NO_HATRED);
+    state.players[1].relations[2] = -30;
+    state.players[0].treaty[2] = 2;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE, 0, 1, 2) == orders::DIP_ALLIED);
+    state.players[0].treaty[2] = 0;
+    state.players[0].treaty[1] = 4;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE, 0, 1, 2) == orders::DIP_AT_WAR);
+    state.players[0].treaty[1] = 0;
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_CLAUSE, 0, 1, 2) == orders::DIP_OK);
+    DOCTEST_CHECK(covenants::State()->count == 2);
+    const int32_t a = covenants::Find_Clause(0, 1, 2);
+    const int32_t b = covenants::Find_Clause(1, 0, 2);
+    DOCTEST_REQUIRE((a >= 0 && b >= 0));
+    DOCTEST_CHECK(covenants::State()->clauses[a].since == MOX::stardate);  // the same record Sign makes
+    DOCTEST_CHECK(covenants::State()->clauses[a].revealed == 0);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE, 0, 1, 2) == orders::DIP_ALREADY);
+    // 2 attacks 1: the human guarantor is not forced into a war; 2 attacks the human: computer 1 answers by its clause.
+    covenants::On_Aggression(2, 1);
+    DOCTEST_CHECK(state.players[0].treaty[2] < 4);
+    DOCTEST_CHECK(covenants::State()->count == 2);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_CLAUSE_END, 0, 1, 2) == orders::DIP_OK);
+    DOCTEST_CHECK(covenants::Empty());
+    covenants::secret_clauses = false;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE, 0, 1, 2) == orders::DIP_OFF);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_CLAUSE_END, 0, 1, 2) == orders::DIP_OFF);
+}
+
+DOCTEST_TEST_CASE("vassalage: the computer answers by the rule it applies to a computer that asks; breaking away costs opinion") {
+    s_orders_scope scope;
+    s_dip2_scope dip2;
+    test::s_game_state state;
+    Setup_Range_(&state);
+    state.players[0].total_ship_strength[1] = 600;
+    state.players[1].total_ship_strength[0] = 1000;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_VASSAL_ASK, 0, 1) == orders::DIP_OK);  // the request may be made
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_VASSAL_ASK, 0, 1) == orders::DIP_REFUSE_STRONG);  // 60 % of its fleet: no need
+    DOCTEST_CHECK(vassals::Overlord(0) == -1);
+    state.players[0].total_ship_strength[1] = 400;
+    state.players[1].relations[0] = -5;
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_VASSAL_ASK, 0, 1) == orders::DIP_REFUSE_OPINION);
+    state.players[1].relations[0] = 0;
+    state.players[1].treaty[0] = 4;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_VASSAL_ASK, 0, 1) == orders::DIP_AT_WAR);
+    state.players[1].treaty[0] = 0;
+    state.players[1].within_range[0] = 0;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_VASSAL_ASK, 0, 1) == orders::DIP_NO_RANGE);
+    state.players[1].within_range[0] = 1;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_VASSAL_FREE, 0, 1) == orders::DIP_NOTHING);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_VASSAL_ASK, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(vassals::Overlord(0) == 1);  // the same change as vassals::Bind
+    DOCTEST_CHECK(state.players[0].tribute_treaty[1] == vassals::VASSAL_TRIBUTE);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_VASSAL_ASK, 0, 2) == orders::DIP_BUSY);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_VASSAL_FREE, 0, 2) == orders::DIP_NOTHING);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_VASSAL_FREE, 0, 1) == orders::DIP_OK);
+    DOCTEST_CHECK(vassals::Overlord(0) == -1);
+    DOCTEST_CHECK(state.players[0].tribute_treaty[1] == 0);
+    DOCTEST_CHECK(opinion::Modifier(1, 0, opinion::REASON_OVERLORD) == vassals::FAILED_OPINION);
+    vassals::enabled = false;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_VASSAL_ASK, 0, 1) == orders::DIP_OFF);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_VASSAL_FREE, 0, 1) == orders::DIP_OFF);
+}
+
+DOCTEST_TEST_CASE("a game without a human draws and plays as before with the setting on: the computers marry and sign alone") {
+    uint32_t seeds[2] = {};
+    int16_t spouse[2] = {};
+    for (const bool on : {false, true}) {
+        s_orders_scope scope;
+        s_dip2_scope dip2;
+        orders::enabled = on;
+        test::s_game_state state;
+        Setup_Range_(&state);
+        state.players[0].objectives = PLAYER_OBJECTIVE_MILITARIST;
+        state.players[1].treaty[2] = state.players[2].treaty[1] = 1;
+        state.players[1].relations[2] = state.players[2].relations[1] = 40;
+        game_random::Set_Random_Seed(5);
+        MOX::stardate = 35003;
+        covenants::Turn();
+        seeds[on ? 1 : 0] = game_random::Get_Random_Seed();
+        spouse[on ? 1 : 0] = covenants::Spouse(1);
+        DOCTEST_CHECK(orders::Empty());
+    }
+    DOCTEST_CHECK(seeds[0] == seeds[1]);
+    DOCTEST_CHECK(spouse[0] == spouse[1]);
 }
 
 } // DOCTEST_TEST_SUITE

@@ -109,6 +109,7 @@ namespace orders {
             if (o.third < -1 || o.third >= MAX_PLAYERS) return fail("orders save has a bad third empire");
             if (o.issued < 0 || o.value < 0) return fail("orders save has a bad stardate");
             if (o.kind == KIND_SPY_OP && o.op >= 14) return fail("orders save has a bad operation");  // spy_ops::OP_COUNT
+            if (o.kind == KIND_HIRE && o.op > 1) return fail("orders save has a bad hire");  // world_events::e_hire
         }
         for (int32_t i = 0; i < SMEAR_SLOTS; ++i) {
             pending.last_smear[i] = reader->Read_Int32();

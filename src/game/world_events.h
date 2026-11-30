@@ -182,6 +182,18 @@ namespace world_events {
     // keep the money; exposed - the target learns who paid (raided us, -20) and a spy is caught.
     enum e_hire : uint8_t { HIRE_RAID = 0, HIRE_ARM = 1 };
     enum e_hire_result : uint8_t { HIRE_NOT_POSSIBLE = 0, HIRE_FAILED = 1, HIRE_EXPOSED = 2, HIRE_DONE = 3 };
+    // Why a hire cannot be made now (the checks Hire_Pirates goes through before it pays); `price` gets what it would cost.
+    // A human's order (orders.h, R4-B) goes through the same call as a computer's and is run in Turn after the computers hire.
+    enum e_hire_check : uint8_t {
+        HIRE_CHECK_OK = 0,
+        HIRE_CHECK_OFF = 1,       // the mechanic is off, or the target is not another living empire
+        HIRE_CHECK_NO_SPIES = 2,  // no spies in the target and no known pirate cache
+        HIRE_CHECK_NO_STAR = 3,   // arming: no colony of the target to arm pirates at
+        HIRE_CHECK_NO_SLOT = 4,   // arming: no room for another event
+        HIRE_CHECK_POOR = 5,      // a raid: the target has too little to take
+        HIRE_CHECK_NO_MONEY = 6,
+    };
+    e_hire_check Hire_Check(int16_t hirer, int16_t target, e_hire how, int32_t* price);
     e_hire_result Hire_Pirates(int16_t hirer, int16_t target, e_hire how);
     e_hire_result Hire_Pirates_With_Dice(int16_t hirer, int16_t target, e_hire how, const int32_t* dice_values);
     // True while hired pirates sit at a star where `player` has a colony (EVENTS::Event_Check_Pirate_Activity).

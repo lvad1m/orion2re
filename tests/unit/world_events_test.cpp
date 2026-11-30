@@ -8,6 +8,7 @@
 #include "game/events.h"
 #include "game/intrigue.h"
 #include "game/opinion.h"
+#include "game/orders.h"
 #include "game/serialization.h"
 #include "game/techdata.h"
 #include "game/world_events.h"
@@ -349,6 +350,53 @@ DOCTEST_TEST_CASE("hired pirates: a paid raid costs the target; an exposed hire 
     DOCTEST_CHECK(world_events::Hire_Pirates_With_Dice(1, 0, world_events::HIRE_RAID, PIRATE_CATASTROPHE) == world_events::HIRE_EXPOSED);
     DOCTEST_CHECK(state.players[1].spies[0] == 1);
     DOCTEST_CHECK(opinion::Modifier(0, 1, opinion::REASON_RAIDED_US) == opinion::RAIDED_OPINION);
+}
+
+DOCTEST_TEST_CASE("a human's hire of pirates is an order run in the turn the computers hire, through Hire_Pirates") {
+    s_pirates_scope scope;
+    test::s_saved_value<bool> orders_on{orders::enabled};
+    test::s_saved_value<int8_t> game_type{MOX::game_type};
+    test::s_saved_value<decltype(NETMOX::net.is_network_active)> net_active{NETMOX::net.is_network_active};
+    test::s_game_state state;
+    Pirate_Setup_(&state);
+    orders::Clear();
+    orders::enabled = true;
+    MOX::game_type = 0;
+    NETMOX::net.is_network_active = 0;
+    state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;  // the human hires against player 0, which is not rich enough to hire itself
+    state.players[0].bc = 100;
+    state.players[1].spies[0] = 2;
+    MOX::stardate = 35001;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_HIRE_RAID, 1, 0) == orders::DIP_NOT_AT_WAR);
+    state.players[1].treaty[0] = 4;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_HIRE_RAID, 1, 0) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_HIRE_ARM, 1, 0) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Hire_Price(1, 0, false) == world_events::RAID_PRICE);
+    DOCTEST_CHECK(orders::Hire_Price(1, 0, true) == 1000 * world_events::ARM_PERCENT / 100);
+    state.players[1].spies[0] = 0;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_HIRE_RAID, 1, 0) == orders::DIP_NO_SPIES);
+    state.players[1].spies[0] = 2;
+    state.players[1].bc = 10;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_HIRE_RAID, 1, 0) == orders::DIP_NO_MONEY);
+    state.players[1].bc = 1000;
+    state.players[0].bc = 50;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_HIRE_RAID, 1, 0) == orders::DIP_POOR);
+    state.players[0].bc = 100;
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_HIRE_RAID, 1, 0) == orders::DIP_QUEUED);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_HIRE_RAID, 1, 0) == orders::DIP_ORDERED);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_HIRE_ARM, 1, 0) == orders::DIP_OK);  // another kind of hire may be ordered too
+    DOCTEST_CHECK(state.players[1].bc == 1000);  // nothing is paid until the turn
+    MOX::stardate = 35005;
+    world_events::Turn();
+    DOCTEST_CHECK(orders::Count(1) == 1);  // not the computers' hiring turn
+    state.players[0].bc = 1000;
+    MOX::stardate = 35004;
+    world_events::Turn();
+    DOCTEST_CHECK(orders::Empty());
+    DOCTEST_CHECK(state.players[1].bc == 1000 - world_events::RAID_PRICE);  // paid by Hire_Pirates, the dice's outcome aside
+    world_events::hired_pirates = false;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_HIRE_RAID, 1, 0) == orders::DIP_OFF);
+    orders::Clear();
 }
 
 DOCTEST_TEST_CASE("hired pirates: armed pirates sit at the target's biggest colony, harass its trade, leave in time") {

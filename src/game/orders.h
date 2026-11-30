@@ -31,7 +31,9 @@ namespace orders {
         KIND_SPY_OP = 1,  // op = spy_ops::e_op, target = the empire, third = the empire to blame (false flag)
         KIND_SMEAR = 2,   // target = the empire to smear
         KIND_SECRET = 3,  // a use of a secret the human holds: target = its slot, op = e_secret_op, value = the stamp
-        KIND_LAST = 3,
+        KIND_MARRY = 4,   // a marriage proposal (R4-B): target = the computer, rolled with its dice in covenants::Turn
+        KIND_HIRE = 5,    // hired pirates (R4-B): target = the empire at war, op = world_events::e_hire, run in the turn computers hire
+        KIND_LAST = 5,
     };
 
     // The slots of the secrets module (secrets.h MAX_SECRETS, checked in orders.cpp).
@@ -120,6 +122,11 @@ namespace orders {
     void Run_Smears();
     // Executes (and removes) the uses of secrets ordered: secrets::Turn, on the turn the computers use theirs, after them.
     void Run_Secrets();
+    // Executes (and removes) the marriage proposals: covenants::Turn on the computers' review turn, after their matches
+    // (the computer's dice are rolled there, for a human's proposal only).
+    void Run_Marriages();
+    // Executes (and removes) the hires of pirates: world_events::Turn on the turn the computers hire, after them.
+    void Run_Hires();
 
     // ---- the Diplomacy tab (piece R4-A, orders_diplomacy.cpp) ----
     // Plain acts that apply at once, through the modules' own functions (rivalry::Declare, pacts::Propose_Pact, embargo::Join,
@@ -135,7 +142,16 @@ namespace orders {
         DIP_EMBARGO = 6,      // declare an embargo on the empire
         DIP_EMBARGO_JOIN = 7,
         DIP_EMBARGO_LEAVE = 8,
-        DIP_ACT_COUNT = 9,
+        // R4-B: marriage and secret clauses, vassalage, hired pirates.
+        DIP_MARRY = 9,        // propose a marriage: an order, the computer's dice are rolled in the turn
+        DIP_DIVORCE = 10,     // break the marriage (the breaker bears the consequences)
+        DIP_CLAUSE = 11,      // a secret clause with this empire against `third`
+        DIP_CLAUSE_END = 12,  // end the clause with this empire against `third`
+        DIP_VASSAL_ASK = 13,  // ask this (stronger) empire for protection: it answers by its rule, the tribute starts
+        DIP_VASSAL_FREE = 14, // break away from this overlord
+        DIP_HIRE_RAID = 15,   // pay pirates to raid this empire at war with you: an order, the dice are thrown in the turn
+        DIP_HIRE_ARM = 16,    // arm pirates at one of its stars
+        DIP_ACT_COUNT = 17,
     };
     enum e_dip_why : uint8_t {
         DIP_OK = 0,
@@ -158,14 +174,34 @@ namespace orders {
         DIP_REFUSE_OPINION = 17,  // the computer's answer: it thinks too ill of you
         DIP_REFUSE_ADVISOR = 18,
         DIP_REFUSE_FAITH = 19,    // it does not believe you keep your word
+        DIP_MARRIED = 20,         // a marriage: either is married already
+        DIP_NO_TREATY = 21,       // a marriage: neither a peace nor a trade treaty
+        DIP_REFUSE_DICE = 22,     // a marriage: the computer's dice said no (the order's outcome)
+        DIP_ALLIED = 23,          // a clause: an alliance is in the way
+        DIP_NO_HATRED = 24,       // a clause: it does not think ill enough of the third
+        DIP_NO_ROOM = 25,         // a clause or a hire: no room for another
+        DIP_BUSY = 26,            // vassalage: either is bound already
+        DIP_REFUSE_STRONG = 27,   // vassalage, the computer's answer: you are too strong to need protection
+        DIP_NO_SPIES = 28,        // a hire: no spies there and no known pirate cache
+        DIP_NO_MONEY = 29,
+        DIP_NO_STAR = 30,         // a hire: nowhere to arm pirates
+        DIP_POOR = 31,            // a hire: it has too little to take
+        DIP_ORDERED = 32,         // an order for it is already given
+        DIP_NOT_AT_WAR = 33,      // a hire: only against an empire at war with you
+        DIP_QUEUED = 34,          // the answer of an act that is an order: it is carried out in the turn
     };
     // The text key (actions.diplomacy.why.*) of a reason.
     const char* Dip_Key(e_dip_why why);
     // Can `player` do this act to `target` now. For DIP_PACT it only says the proposal may be made (the computer's
     // answer comes with the proposal).
-    e_dip_why Dip_Why(uint8_t act, int16_t player, int16_t target);
+    // `third` is the empire a clause is aimed at (DIP_CLAUSE, DIP_CLAUSE_END), else ignored.
+    // The acts that are orders (DIP_MARRY, DIP_HIRE_*) say DIP_ORDERED while one is given.
+    e_dip_why Dip_Why(uint8_t act, int16_t player, int16_t target, int16_t third = -1);
     // Does it: DIP_OK when done; for DIP_PACT a refusal is the computer's answer (DIP_REFUSE_*, DIP_NO_THREAT, ...).
-    e_dip_why Dip_Do(uint8_t act, int16_t player, int16_t target);
+    // An act that is an order is queued (Add) and answers DIP_QUEUED.
+    e_dip_why Dip_Do(uint8_t act, int16_t player, int16_t target, int16_t third = -1);
+    // The price a hire would cost now (world_events::Hire_Check).
+    int32_t Hire_Price(int16_t player, int16_t target, bool arm);
 
     void Clear();
     bool Empty();
