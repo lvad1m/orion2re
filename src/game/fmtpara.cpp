@@ -412,7 +412,7 @@ namespace FMTPARA {
         para_p->y_origin = 480 - style_p->font_height_px;
 
         while (true) {
-            char cmd = toupper(*para_p->str);
+            char cmd = (char)toupper((unsigned char)*para_p->str);  // a Cyrillic byte is negative as char: the debug CRT asserts
             if (strchr(legal_functions, cmd) == NULL) {
                 break;
             }
@@ -1968,7 +1968,7 @@ namespace FMTPARA {
 
     void __cdecl Set_Max_Min_X(short current_x, s_fmtpara_char* char_info) {
         if (FMTPARA::first_char_p->x_advance < current_x) {
-            int16_t glyph_offset = (int16_t)(((char_info->font_id & 0x7F) << 8) + char_info->ch);
+            int16_t glyph_offset = (int16_t)(((char_info->font_id & 0x7F) << 8) + (uint8_t)char_info->ch);
             current_x += (&fonts::font_header.font_glyph_widths[0][0])[glyph_offset];
         }
 

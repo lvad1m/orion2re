@@ -374,19 +374,19 @@ namespace fonts {
     }
 
     int16_t __cdecl Print_Character(int16_t x, int16_t y, int8_t c) {
-        const int16_t advance = x + (int16_t)font_header.font_style_widths[(int16_t)c] + font_header.font_style_spacing;
+        const int16_t advance = x + (int16_t)font_header.font_style_widths[(uint8_t)c] + font_header.font_style_spacing;
         uint32_t res_x = (uint32_t)platform::Lock_Appropriate_Render_Buffer();
         video::g_screen_res_x = (int32_t)res_x;
 
         if (x < 0 ||
             y < 0 ||
-            x + font_header.font_style_widths[(int16_t)c] > video::g_screen_res_x ||
+            x + font_header.font_style_widths[(uint8_t)c] > video::g_screen_res_x ||
             y + font_header.font_style_height > video::g_screen_res_y) {
             platform::Unlock_Appropriate_Render_Buffer();
 
             if (x >= video::g_screen_res_x ||
                 y >= video::g_screen_res_y ||
-                x + font_header.font_style_widths[(int16_t)c] <= 0 ||
+                x + font_header.font_style_widths[(uint8_t)c] <= 0 ||
                 y + font_header.font_style_height <= 0) {
                 return advance;
             }
@@ -397,7 +397,7 @@ namespace fonts {
 
         uint8_t* dest_ptr = (uint8_t*)video::current_video_page + ((int32_t)y * res_x) + x;
 
-        uint32_t offset = font_header.font_style_offsets[(int16_t)c];
+        uint32_t offset = font_header.font_style_offsets[(uint8_t)c];
         uint8_t* glyph_ptr = (uint8_t*)font_data + offset;
 
         Print_Character_ASM(dest_ptr, glyph_ptr, font_header.selected_colors.colors, (uint32_t)font_header.current_height);
@@ -408,10 +408,10 @@ namespace fonts {
     }
 
     int16_t __cdecl Print_Character_No_Alias(int16_t x, int16_t y, char character) {
-        const int16_t advance = x + (int16_t)font_header.font_style_widths[(int32_t)character] + font_header.font_style_spacing;
+        const int16_t advance = x + (int16_t)font_header.font_style_widths[(uint8_t)character] + font_header.font_style_spacing;
         video::g_screen_res_x = (int32_t)platform::Lock_Appropriate_Render_Buffer();
 
-        int32_t char_idx = (int32_t)character;
+        int32_t char_idx = (uint8_t)character;  // a byte 0..255: MSVC's char is signed (Cyrillic CP866 is >= 0x80)
 
         if (x < 0 ||
             y < 0 ||
@@ -601,7 +601,7 @@ namespace fonts {
         }
 
         int16_t font_h = font_header.font_style_height;
-        int16_t glyph_w = (int16_t)font_header.font_style_widths[(int16_t)(int8_t)ch];
+        int16_t glyph_w = (int16_t)font_header.font_style_widths[(uint8_t)ch];
 
         int16_t anim_w = animate::Get_Width(bitmap);
         int16_t anim_h = animate::Get_Height(bitmap);
@@ -920,7 +920,7 @@ namespace fonts {
         int16_t width = bitmap->width;
         int32_t dest_offset = x + y * width - clip_x;
 
-        int16_t font_offset = (int16_t)font_header.font_style_offsets[(int8_t)letter];
+        int32_t font_offset = (int32_t)font_header.font_style_offsets[(uint8_t)letter];  // 32 bits: a larger font's glyphs lie past 32767
 
         if ((int16_t)font_header.current_height < (int16_t)clip_height) {
             clip_height = font_header.current_height;
@@ -973,7 +973,7 @@ namespace fonts {
             end_y = (int16_t)font_header.current_height;
         }
 
-        int16_t offset = (int16_t)font_header.font_style_offsets[(int16_t)letter];
+        int32_t offset = (int32_t)font_header.font_style_offsets[(uint8_t)letter];  // 32 bits: a larger font's glyphs lie past 32767
 
         for (int i = 0; i < start_y; ++i) {
             while (font_data[offset] != 0x80) {
@@ -1019,7 +1019,7 @@ namespace fonts {
             return x;
         }
 
-        int16_t char_width = (int16_t)font_header.font_style_widths[(int16_t)c];
+        int16_t char_width = (int16_t)font_header.font_style_widths[(uint8_t)c];
 
         if (x >= video::screen_window_x1 &&
             x + char_width <= video::screen_window_x2 &&
