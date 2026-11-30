@@ -2,6 +2,7 @@
 
 #include "game/debug_overlay.h"
 #include "game/mentat.h"
+#include "game/mentat_review.h"
 #include "game/texts.h"
 
 #include "game/covenants.h"
@@ -42,9 +43,21 @@ namespace mentat {
             return Available() || orders::Panel_Available();
         }
 
+        // M3: the game ended: the panel opens once on the review tab.
+        bool g_select_review = false;
+        review::s_review g_review;
+        int32_t g_review_revision = -1;
+
         bool Take_Open_() {
-            if (!Available() || !Take_Open_Request()) {
+            if (!Available()) {
                 return false;
+            }
+            const bool review_request = review::Take_Request();
+            if (!Take_Open_Request() && !review_request) {
+                return false;
+            }
+            if (review_request) {
+                g_select_review = true;
             }
             g_collapsed = false;  // a situation that calls for attention opens the whole window
             g_switch_place = true;
@@ -584,6 +597,41 @@ namespace mentat {
             }
         }
 
+        // ---- the Review tab (M3): the turning points of the game so far, with what was done before them ----
+
+        void Draw_Review_Tab_() {
+            if (g_review_revision != review::Revision()) {
+                review::Build_Review(&g_review);
+                g_review_revision = review::Revision();
+            }
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            Wrapped_(texts::Get_Utf8("mentat.review.intro"));
+            ImGui::PopStyleColor();
+            if (g_review.ended != review::END_NONE) {
+                ImGui::PushStyleColor(ImGuiCol_Text, g_review.ended == review::END_WON ? k_head_color : k_threat_color);
+                Wrapped_(texts::Get_Utf8(g_review.ended == review::END_WON ? "mentat.review.won" : "mentat.review.lost"));
+                ImGui::PopStyleColor();
+            }
+            if (g_review.records == 0) {
+                Wrapped_(texts::Get_Utf8("mentat.review.empty"));
+                return;
+            }
+            Wrapped_(texts::Expand("mentat.review.count",
+                {{"n", std::to_string(g_review.records)}, {"from", std::to_string(g_review.first_turn)}, {"to", std::to_string(g_review.last_turn)}}, true));
+            if (g_review.entries.empty()) {
+                Wrapped_(texts::Get_Utf8("mentat.review.no_points"));
+                return;
+            }
+            for (const review::s_entry& entry : g_review.entries) {
+                ImGui::Spacing();
+                ImGui::PushStyleColor(ImGuiCol_Text, k_head_color);
+                Wrapped_(texts::Expand("mentat.review.entry", {{"turn", std::to_string(entry.turn)}, {"what", Utf8(entry.what)}}, true));
+                ImGui::PopStyleColor();
+                Bullet_(Utf8(entry.changed));
+                Bullet_(Utf8(entry.done));
+            }
+        }
+
         // ---- the Help tab (M2c): the new mechanics that are on in this game, by category, each a collapsible title ----
 
         void Draw_Help_Tab_() {
@@ -675,6 +723,13 @@ namespace mentat {
                         } else {
                             Wrapped_(texts::Get_Utf8("actions.no_human"));
                         }
+                        ImGui::EndTabItem();
+                    }
+                    // M3: the review of the game; it opens by itself once when the game ends.
+                    if (Available() && ImGui::BeginTabItem(Label_("mentat.review.tab", "tab_review").c_str(),
+                            nullptr, g_select_review ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None)) {
+                        g_select_review = false;
+                        Draw_Review_Tab_();
                         ImGui::EndTabItem();
                     }
                     // M2c: the Help tab is always there; a click on a "?" brings it to the front at its mechanic.

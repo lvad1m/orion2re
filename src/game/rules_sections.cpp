@@ -28,6 +28,8 @@
 #include "game/beasts.h"
 #include "game/discoveries.h"
 #include "game/heroes.h"
+#include "game/mentat.h"
+#include "game/mentat_review.h"
 #include "game/moo_world.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
@@ -170,6 +172,10 @@ namespace SAVEGAME {
             return orders::enabled && !orders::Empty();
         }
 
+        bool Mentat_History_Has_State_() {
+            return mentat::mode != mentat::MODE_OFF && !mentat::review::Empty();
+        }
+
         bool Moo_World_Has_State_() {
             return moo_world::enabled && !moo_world::Empty();
         }
@@ -244,6 +250,9 @@ namespace SAVEGAME {
                 moo_world::Parse_Save, moo_world::Commit_Save, moo_world::Discard_Save, moo_world::Clear},
             {SECTION_TYPE_ORDERS, 1, "orders", Orders_Has_State_, orders::Save_Size, orders::Write_Save,
                 orders::Parse_Save, orders::Commit_Save, orders::Discard_Save, orders::Clear},
+            {SECTION_TYPE_MENTAT_HISTORY, 1, "mentat history", Mentat_History_Has_State_, mentat::review::Save_Size,
+                mentat::review::Write_Save, mentat::review::Parse_Save, mentat::review::Commit_Save, mentat::review::Discard_Save,
+                mentat::review::Clear},
         };
     } // namespace
 

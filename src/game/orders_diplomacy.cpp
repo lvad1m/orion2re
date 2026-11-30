@@ -4,6 +4,7 @@
 
 #include "game/covenants.h"
 #include "game/embargo.h"
+#include "game/mentat_review.h"
 #include "game/pacts.h"
 #include "game/rivalry.h"
 #include "game/vassals.h"
@@ -227,7 +228,15 @@ namespace orders {
         }
     }
 
+    static e_dip_why Dip_Do_Run_(uint8_t act, int16_t player, int16_t target, int16_t third);
+
     e_dip_why Dip_Do(uint8_t act, int16_t player, int16_t target, int16_t third) {
+        const e_dip_why result = Dip_Do_Run_(act, player, target, third);
+        if (result == DIP_OK) mentat::review::Note(player, mentat::review::NOTE_ORDER_DIP);  // the mentat's history (M3)
+        return result;
+    }
+
+    static e_dip_why Dip_Do_Run_(uint8_t act, int16_t player, int16_t target, int16_t third) {
         const e_dip_why why = Dip_Why(act, player, target, third);
         if (why != DIP_OK) return why;
         switch (act) {

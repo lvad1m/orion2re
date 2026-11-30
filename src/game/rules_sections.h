@@ -95,6 +95,8 @@ namespace SAVEGAME {
     inline constexpr uint32_t SECTION_TYPE_MOO_WORLD = 0x574F4F4D;
     // 'ORDR': the human's orders - spy operations and smear campaigns (game/orders.h).
     inline constexpr uint32_t SECTION_TYPE_ORDERS = 0x5244524F;
+    // 'MHST': the mentat's history of the human's turns, for the game review (game/mentat_review.h).
+    inline constexpr uint32_t SECTION_TYPE_MENTAT_HISTORY = 0x5453484D;
 
     // The registered sections, in the order they are written.
     const s_rules_section* Rules_Sections(uint32_t* count);

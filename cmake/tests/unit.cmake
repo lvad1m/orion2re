@@ -1110,6 +1110,10 @@ orion2re_add_game_test(test_mentat
     tests/unit/mentat_test.cpp
 )
 
+orion2re_add_game_test(test_mentat_review
+    tests/unit/mentat_review_test.cpp
+)
+
 orion2re_add_game_test(test_overtures
     tests/unit/overtures_test.cpp
 )
@@ -1549,6 +1553,7 @@ orion2re_add_unit_test(test_savegame
         src/game/reputation_state.cpp
         src/game/vassals_state.cpp
         src/game/secrets_state.cpp
+        src/game/mentat_review_state.cpp
         src/game/counterspy_state.cpp
         src/game/covenants_state.cpp
         src/game/hostages_state.cpp

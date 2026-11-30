@@ -2,6 +2,8 @@
 
 #include "legacy_world.h"
 
+#include "game/mentat_review.h"
+
 namespace NEXTTURN {
     int16_t Get_Winner() {
         if (diplodef::council_winner != -1) {
@@ -49,6 +51,7 @@ namespace NEXTTURN {
 
         if (MOX::game_type != 2 && MOX::game_type != 3 && RUSS::all_ai_game == 0) {
             if (COLCALC::N_Living_Human_Players() < 1) {
+                mentat::review::Game_Over(-1);  // the mentat's review opens (M3)
                 ERIC::Fast_Fade_Out();
                 video::Set_Page_Off();
                 graphics::Fill(0, 0, 0x27f, 0x1df, 0);
@@ -61,11 +64,13 @@ namespace NEXTTURN {
             } else {
                 if (COLCALC::N_Living_Players() < 2) {
                     int16_t winner = Get_Winner();
+                    mentat::review::Game_Over(winner);
                     ERIC::Fast_Fade_Out();
                     ERIC::Play_Normal_Win_Flic();
                     SCORE::End_Of_Game_Hi_Score(winner);
                     MOX::current_screen = SCREEN_MAIN_MENU;
                 } else if (diplodef::council_winner != -1) {
+                    mentat::review::Game_Over(diplodef::council_winner);
                     if (MOX::PLAYER_NUM != diplodef::council_winner) {
                         ERIC::Play_Loose_Flic();
                     }
@@ -74,6 +79,7 @@ namespace NEXTTURN {
                 } else {
                     for (int i = 0; i < MOX::NUM_PLAYERS; ++i) {
                         if (MOX::player[i].captured_antares != 0) {
+                            mentat::review::Game_Over(static_cast<int16_t>(i));
                             fields::Deactivate_Auto_Function();
                             ERIC::Play_All_Flics();
                             SCORE::End_Of_Game_Hi_Score((int16_t)i);

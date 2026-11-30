@@ -6,6 +6,7 @@
 #include "game/crises.h"
 #include "game/discoveries.h"
 #include "game/hostages.h"
+#include "game/mentat_review.h"
 #include "game/incidents.h"
 #include "game/intrigue.h"
 #include "game/moo_world.h"
@@ -48,6 +49,7 @@ namespace choices {
         }
 
         void Apply_(const s_choice& c, int32_t option) {
+            mentat::review::Note(c.player, mentat::review::NOTE_CHOICE);  // the mentat's history (M3)
             switch (c.module) {
                 case MODULE_INCIDENTS: incidents::Choice_Apply(c, option); break;
                 case MODULE_OVERTURES: overtures::Choice_Apply(c, option); break;

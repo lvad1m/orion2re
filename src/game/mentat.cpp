@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/mentat.h"
+#include "game/mentat_review.h"
 #include "game/texts.h"
 
 #include "game/choices.h"
@@ -873,6 +874,7 @@ namespace mentat {
             return;
         }
         if (current.stardate == MOX::stardate && current.player == player) return;
+        review::Record_Turn(player);  // M3: the history of the human's turns (the only thing the mentat writes)
         Build_Summary(player, detail <= DETAIL_DETAILED ? detail : DETAIL_BRIEF, &current);
         alert_shown = false;
         seen = false;

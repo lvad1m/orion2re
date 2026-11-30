@@ -8,6 +8,7 @@
 #include "game/covenants.h"
 #include "game/dice.h"
 #include "game/espionage.h"
+#include "game/mentat_review.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
 #include "game/world_events.h"
@@ -269,6 +270,7 @@ namespace orders {
             slot.value = secrets::Slots()[order.target].learned;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d orders action %d on secret slot %d",
                 (int)MOX::stardate, (int)order.player, (int)order.op, (int)order.target);
+            mentat::review::Note(order.player, mentat::review::NOTE_ORDER_SPY);
             return true;
         }
         if (order.kind == KIND_MARRY || order.kind == KIND_HIRE) {
@@ -283,6 +285,7 @@ namespace orders {
             slot.value = 0;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d orders %s (%d) against player %d",
                 (int)MOX::stardate, (int)order.player, What_(order), (int)order.op, (int)order.target);
+            mentat::review::Note(order.player, mentat::review::NOTE_ORDER_DIP);
             return true;
         }
         if (order.kind != KIND_SPY_OP && order.kind != KIND_SMEAR) return false;
@@ -301,6 +304,7 @@ namespace orders {
         slot.issued = MOX::stardate;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d orders %s (%d) against player %d",
             (int)MOX::stardate, (int)order.player, What_(order), (int)order.op, (int)order.target);
+        mentat::review::Note(order.player, mentat::review::NOTE_ORDER_SPY);
         return true;
     }
 
