@@ -1660,6 +1660,7 @@ namespace COMBFIND {
         tacbattle::last_rounds = 0;
         tacbattle::last_retreated[0] = 0;
         tacbattle::last_retreated[1] = 0;
+        tacbattle::Reset_Counters();
 
         // Force strategic combat if no human players are involved - unless the experiment setting
         // lets the computers fight it out in tactical combat (single player, and only in a game with no
@@ -1744,6 +1745,11 @@ namespace COMBFIND {
         battle_line.attacker_retreated = tacbattle::last_retreated[0];
         battle_line.defender_retreated = tacbattle::last_retreated[1];
         battle_line.rounds = tacbattle::last_rounds;
+        battle_line.improved = tacbattle::Improvement_Counters_On();
+        battle_line.finish_changes = tacbattle::finish_changes;
+        battle_line.focus_changes = tacbattle::focus_changes;
+        battle_line.keep_range_moves = tacbattle::keep_range_moves;
+        battle_line.close_range_moves = tacbattle::close_range_moves;
         tacbattle::Log_Battle(battle_line);
 
         MAINSCR::Update_Ship_Icons_In_Between_Turns();

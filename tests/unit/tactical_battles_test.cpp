@@ -120,4 +120,83 @@ DOCTEST_TEST_CASE("the focus target is kept per side and reset") {
     DOCTEST_CHECK(tacbattle::Get_Focus(1) == -1);
 }
 
+DOCTEST_TEST_CASE("keep range: the preferred range is the largest probe within 75 percent of the best") {
+    DOCTEST_CHECK_FALSE(tacbattle::ai_keep_range);
+    // probes at 1, 3, 5, 8, 12
+    const int32_t flat[5] = {40, 40, 40, 40, 40};           // loses nothing: stays far
+    DOCTEST_CHECK(tacbattle::Preferred_Range(flat) == 12);
+    const int32_t brawler[5] = {100, 60, 30, 10, 0};        // only close
+    DOCTEST_CHECK(tacbattle::Preferred_Range(brawler) == 1);
+    const int32_t fading[5] = {100, 90, 80, 74, 50};        // 75 % of 100 = 75: 5 is the last that holds
+    DOCTEST_CHECK(tacbattle::Preferred_Range(fading) == 5);
+    const int32_t exact[5] = {100, 100, 75, 74, 0};
+    DOCTEST_CHECK(tacbattle::Preferred_Range(exact) == 5);
+    const int32_t rising[5] = {10, 20, 50, 90, 100};
+    DOCTEST_CHECK(tacbattle::Preferred_Range(rising) == 12);
+    const int32_t none[5] = {0, 0, 0, 0, 0};
+    DOCTEST_CHECK(tacbattle::Preferred_Range(none) == 0);
+}
+
+DOCTEST_TEST_CASE("keep range: step back only from an enemy that gains from closeness") {
+    DOCTEST_CHECK(tacbattle::Wants_Step_Back(3, 12, 80, 20));
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(3, 12, 20, 20));    // no gain from closeness
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(3, 12, 10, 20));
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(12, 12, 80, 20));   // already at the range
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(15, 12, 80, 20));
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(3, 0, 80, 20));     // no preference
+}
+
+DOCTEST_TEST_CASE("keep range: a long-range ship that cannot reach closes to its range") {
+    DOCTEST_CHECK(tacbattle::Wants_Close_Range(2, 0, 30, 12));
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Close_Range(2, 5, 30, 12));   // already hits
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Close_Range(1, 0, 30, 12));   // the original rule handles it
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Close_Range(2, 0, 12, 12));
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Close_Range(2, 0, 30, 0));
+}
+
+DOCTEST_TEST_CASE("the improvement counters ride on the battle line only with a setting on") {
+    tacbattle::s_battle_line line;
+    line.stardate = 5;
+    line.finish_changes = 3;
+    line.focus_changes = 2;
+    line.keep_range_moves = 4;
+    line.close_range_moves = 1;
+    char plain[512];
+    tacbattle::Format_Battle_Line(plain, sizeof(plain), line);
+    DOCTEST_CHECK(std::string(plain).find("improved") == std::string::npos);
+
+    line.improved = true;
+    char text[512];
+    tacbattle::Format_Battle_Line(text, sizeof(text), line);
+    const std::string suffix = ", improved: finish 3, focus 2, keep-range 4, close-range 1";
+    const std::string full = text;
+    DOCTEST_CHECK(full.size() == std::string(plain).size() + suffix.size());
+    DOCTEST_CHECK(full.compare(full.size() - suffix.size(), suffix.size(), suffix) == 0);
+    DOCTEST_CHECK(full.compare(0, std::string(plain).size(), plain) == 0);
+
+    DOCTEST_CHECK_FALSE(tacbattle::Improvement_Counters_On());
+    tacbattle::ai_keep_range = true;
+    DOCTEST_CHECK(tacbattle::Improvement_Counters_On());
+    tacbattle::ai_keep_range = false;
+    tacbattle::ai_focus_fire = true;
+    DOCTEST_CHECK(tacbattle::Improvement_Counters_On());
+    tacbattle::ai_focus_fire = false;
+
+    tacbattle::finish_changes = 9;
+    tacbattle::close_range_moves = 9;
+    tacbattle::Reset_Counters();
+    DOCTEST_CHECK(tacbattle::finish_changes == 0);
+    DOCTEST_CHECK(tacbattle::focus_changes == 0);
+    DOCTEST_CHECK(tacbattle::keep_range_moves == 0);
+    DOCTEST_CHECK(tacbattle::close_range_moves == 0);
+}
+
+DOCTEST_TEST_CASE("improvements stay off for monsters and outside the scope") {
+    tacbattle::ai_tactics_scope = 2;
+    DOCTEST_CHECK_FALSE(tacbattle::Improved(0));
+    DOCTEST_CHECK(tacbattle::Improved(1));
+    DOCTEST_CHECK_FALSE(tacbattle::Improved(MAX_PLAYERS));
+    tacbattle::ai_tactics_scope = 0;
+}
+
 } // DOCTEST_TEST_SUITE

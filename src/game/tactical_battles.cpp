@@ -6,6 +6,10 @@ namespace tacbattle {
 
     int16_t last_rounds = 0;
     int16_t last_retreated[2] = {0, 0};
+    int32_t finish_changes = 0;
+    int32_t focus_changes = 0;
+    int32_t keep_range_moves = 0;
+    int32_t close_range_moves = 0;
 
     s_fleet Count_Warships(const int16_t* ship_idx, int16_t count) {
         s_fleet fleet;
@@ -78,8 +82,40 @@ namespace tacbattle {
         for (int16_t i = 0; i < FOCUS_SLOTS; ++i) focus_target[i] = -1;
     }
 
+    int32_t Preferred_Range(const int32_t* damage) {
+        int32_t best = 0;
+        for (int32_t i = 0; i < PROBE_COUNT; ++i) {
+            if (damage[i] > best) best = damage[i];
+        }
+        if (best <= 0) return 0;
+        int32_t preferred = 0;
+        for (int32_t i = 0; i < PROBE_COUNT; ++i) {
+            if ((int64_t)damage[i] * 100 >= (int64_t)best * KEEP_RANGE_PERCENT) preferred = PROBE_RANGES[i];
+        }
+        return preferred;
+    }
+
+    bool Wants_Step_Back(int32_t distance, int32_t preferred, int32_t enemy_now, int32_t enemy_at_preferred) {
+        return preferred > 0 && distance < preferred && enemy_now > enemy_at_preferred;
+    }
+
+    bool Wants_Close_Range(int32_t movement_class, int32_t own_now, int32_t distance, int32_t preferred) {
+        return movement_class == 2 && preferred > 0 && own_now <= 0 && distance > preferred;
+    }
+
+    void Reset_Counters() {
+        finish_changes = 0;
+        focus_changes = 0;
+        keep_range_moves = 0;
+        close_range_moves = 0;
+    }
+
+    bool Improvement_Counters_On() {
+        return ai_focus_fire || ai_keep_range;
+    }
+
     int Format_Battle_Line(char* buffer, size_t size, const s_battle_line& line) {
-        return snprintf(buffer, size,
+        const int base = snprintf(buffer, size,
             "battle: stardate %d, star %d, attacker %d (%d ships, cost %d) vs defender %d (%d ships, cost %d), "
             "colony %d, mode %s, result %d, attacker left %d ships (cost %d), defender left %d ships (cost %d), "
             "attacker retreated %d, defender retreated %d, rounds %d",
@@ -90,6 +126,11 @@ namespace tacbattle {
             (int)line.attacker_left.ships, (int)line.attacker_left.cost,
             (int)line.defender_left.ships, (int)line.defender_left.cost,
             (int)line.attacker_retreated, (int)line.defender_retreated, (int)line.rounds);
+        if (!line.improved || base < 0 || (size_t)base >= size) return base;
+        const int extra = snprintf(buffer + base, size - (size_t)base,
+            ", improved: finish %d, focus %d, keep-range %d, close-range %d",
+            (int)line.finish_changes, (int)line.focus_changes, (int)line.keep_range_moves, (int)line.close_range_moves);
+        return extra < 0 ? base : base + extra;
     }
 
     void Log_Battle(const s_battle_line& line) {

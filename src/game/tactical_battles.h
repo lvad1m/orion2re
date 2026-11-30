@@ -19,6 +19,7 @@ namespace tacbattle {
 
     extern bool ai_tactical_battles;   // combat ai_tactical_battles
     extern bool ai_focus_fire;         // combat ai_focus_fire
+    extern bool ai_keep_range;         // combat ai_keep_range
     extern int32_t ai_tactics_scope;   // combat ai_tactics_scope: 0 = all, 1 = even players, 2 = odd players
 
     // The warships of one side: how many, and the sum of their design costs.
@@ -55,6 +56,14 @@ namespace tacbattle {
         int32_t attacker_retreated = 0;
         int32_t defender_retreated = 0;
         int32_t rounds = 0;
+        // Written only when an improvement setting is on (Improvement_Counters_On): how often the
+        // finish bonus / the focus bonus changed a ship's chosen target, and the step-back and
+        // close-to-range moves made.
+        bool improved = false;
+        int32_t finish_changes = 0;
+        int32_t focus_changes = 0;
+        int32_t keep_range_moves = 0;
+        int32_t close_range_moves = 0;
     };
 
     // The text of the log line (without a trailing newline); returns what snprintf returns.
@@ -87,5 +96,32 @@ namespace tacbattle {
     int16_t Get_Focus(int16_t owner);
     void Set_Focus(int16_t owner, int16_t target);
     void Reset_Focus();
+
+    // ---- Keep range (piece tac3) ----
+
+    // The ranges (in hexes, special::Range) at which a ship's expected damage against its target is probed.
+    constexpr int32_t PROBE_COUNT = 5;
+    constexpr int32_t PROBE_RANGES[PROBE_COUNT] = {1, 3, 5, 8, 12};
+    // A range is "good enough" when the ship's damage there is at least this share of its best over the probes.
+    constexpr int32_t KEEP_RANGE_PERCENT = 75;
+
+    // The largest probe range whose damage (damage[i] at PROBE_RANGES[i]) is at least KEEP_RANGE_PERCENT of
+    // the best; 0 when there is no damage at all (no preference).
+    int32_t Preferred_Range(const int32_t* damage);
+    // Step back: the target is closer than the preferred range and does more damage to this ship there
+    // than at the preferred range (it gains from closeness).
+    bool Wants_Step_Back(int32_t distance, int32_t preferred, int32_t enemy_now, int32_t enemy_at_preferred);
+    // Close to range: a long-range ship (movement class 2) that cannot hit the target from where it is
+    // and is farther than the preferred range.
+    bool Wants_Close_Range(int32_t movement_class, int32_t own_now, int32_t distance, int32_t preferred);
+
+    // Per-battle counters of the improvements, reset with the other battle counters in Russ_Combat.
+    extern int32_t finish_changes;
+    extern int32_t focus_changes;
+    extern int32_t keep_range_moves;
+    extern int32_t close_range_moves;
+    void Reset_Counters();
+    // Whether an improvement setting is on, so the battle line carries the counters.
+    bool Improvement_Counters_On();
 
 } // namespace tacbattle

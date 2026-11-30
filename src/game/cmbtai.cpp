@@ -749,6 +749,79 @@ namespace CMBTAI {
         return has_incoming;
     }
 
+    // Keep range (tacbattle::ai_keep_range): the shooter's expected damage against the target at a range.
+    static int32_t Own_Damage_At(int16_t ship_idx, int16_t target_idx, int16_t range) {
+        int32_t total = 0;
+        for (int16_t w = 0; w < 8; ++w) {
+            total += CMBTAI::Expected_Weapon_Damage(ship_idx, w, target_idx, 0, range);
+        }
+        return total;
+    }
+
+    // The target's expected damage against the ship at a range (nothing from a captured ship).
+    static int32_t Enemy_Damage_At(int16_t ship_idx, int16_t target_idx, int16_t range) {
+        if (MOX::combat_data[target_idx].is_captured != 0) {
+            return 0;
+        }
+        return Own_Damage_At(target_idx, ship_idx, range);
+    }
+
+    // 0 = the original movement, 1 = step back, 2 = close to range. No game_random.
+    static int16_t Keep_Range_Decision(int16_t ship_idx, int16_t target_idx, int8_t movement_tactic, int16_t dist, int16_t* preferred_out) {
+        int32_t damage[tacbattle::PROBE_COUNT];
+        for (int32_t i = 0; i < tacbattle::PROBE_COUNT; ++i) {
+            damage[i] = Own_Damage_At(ship_idx, target_idx, (int16_t)tacbattle::PROBE_RANGES[i]);
+        }
+        const int32_t preferred = tacbattle::Preferred_Range(damage);
+        *preferred_out = (int16_t)preferred;
+        if (preferred <= 0) {
+            return 0;
+        }
+        // A short-range ship (class 0) still closes in by the original rule.
+        if (movement_tactic >= 1 &&
+            tacbattle::Wants_Step_Back(dist, preferred, Enemy_Damage_At(ship_idx, target_idx, dist < 1 ? (int16_t)1 : dist),
+                Enemy_Damage_At(ship_idx, target_idx, (int16_t)preferred))) {
+            return 1;
+        }
+        if (tacbattle::Wants_Close_Range(movement_tactic, Own_Damage_At(ship_idx, target_idx, dist < 1 ? (int16_t)1 : dist), dist, preferred)) {
+            return 2;
+        }
+        return 0;
+    }
+
+    // Candidate hexes of a keep-range move: the reachable hex whose distance to the target is closest to
+    // the preferred one (step back: not below the current distance, farther than it; close to range: from
+    // above, closer than now). Ties up to 20, like Evaluate_Possible_Move.
+    static void Keep_Range_Candidates(int16_t kind, int16_t dist, int16_t preferred, int16_t target_idx,
+        int16_t* count, int16_t* xs, int16_t* ys) {
+        int16_t best = 32000;
+        for (int16_t gx = 0; gx < MOX::combat_grid_width; ++gx) {
+            for (int16_t gy = 0; gy < MOX::combat_grid_height; ++gy) {
+                if (MOX::combat_grid[gx][gy] != 2000) {
+                    continue;
+                }
+                const int16_t d = special::Range(gx, gy, (int16_t)MOX::combat_data[target_idx].x, (int16_t)MOX::combat_data[target_idx].y);
+                int16_t score;
+                if (kind == 1) {
+                    if (d <= dist) continue;
+                    score = (int16_t)(d > preferred ? d - preferred : preferred - d);
+                } else {
+                    if (d < preferred || d >= dist) continue;
+                    score = (int16_t)(d - preferred);
+                }
+                if (score < best) {
+                    best = score;
+                    *count = 0;
+                }
+                if (score == best && *count < 20) {
+                    xs[*count] = gx;
+                    ys[*count] = gy;
+                    ++*count;
+                }
+            }
+        }
+    }
+
     int16_t __cdecl Auto_Move_Ship(int16_t ship_idx, int16_t target_idx) {
         int16_t moved = 0;
         int16_t num_possible_moves = 0;
@@ -798,7 +871,17 @@ namespace CMBTAI {
                 score_limit = dist - 50;
             }
 
-            if (score_limit > 0) {
+            int16_t keep_range_kind = 0;
+            if (tacbattle::ai_keep_range && tacbattle::Improved(cur_ship->owner) &&
+                cur_ship->target_type_flag == TARGET_TYPE_SHIP && target_idx != 0) {
+                int16_t preferred = 0;
+                keep_range_kind = Keep_Range_Decision(cur_ship_idx, target_idx, movement_tactic, dist, &preferred);
+                if (keep_range_kind != 0) {
+                    Keep_Range_Candidates(keep_range_kind, dist, preferred, target_idx, &num_possible_moves, move_x_coords, move_y_coords);
+                }
+            }
+
+            if (keep_range_kind == 0 && score_limit > 0) {
                 for (int16_t gx = 0; gx < MOX::combat_grid_width; ++gx) {
                     for (int16_t gy = 0; gy < MOX::combat_grid_height; ++gy) {
                         if (MOX::combat_grid[gx][gy] == 2000) {
@@ -831,6 +914,11 @@ namespace CMBTAI {
                 int16_t movement_used = CMBTMOV1::Move_Ship(cur_ship_idx, mx, my, move_cost);
 
                 if (movement_used > 0) {
+                    if (keep_range_kind == 1) {
+                        ++tacbattle::keep_range_moves;
+                    } else if (keep_range_kind == 2) {
+                        ++tacbattle::close_range_moves;
+                    }
                     moved = 1;
                     cur_ship->movement_left -= movement_used;
                     if (cur_ship->movement_left < 0) {
@@ -1120,6 +1208,10 @@ namespace CMBTAI {
     int16_t __cdecl Get_Current_Ship_Target(int16_t current_ship_idx, int16_t reference_target_idx, int32_t* out_value) {
         int16_t best_target_idx = -1;
         int32_t best_value = -5000;
+        int16_t plain_target_idx = -1;     // the choice without the focus-fire bonuses (counters only)
+        int32_t plain_value = -5000;
+        bool best_finish = false;
+        bool best_focus = false;
 
         int16_t start_idx = (CMBTFIRE::Does_Combat_Planet_Have_Defenses() == 0) ? 1 : 0;
 
@@ -1149,21 +1241,41 @@ namespace CMBTAI {
                         }
                     }
 
+                    if (value > plain_value) {
+                        plain_target_idx = target_idx;
+                        plain_value = value;
+                    }
+
                     // Focus fire: a ship this shot finishes, then the side's focus target.
+                    bool finish_bonus = false;
+                    bool focus_bonus = false;
                     if (focus_fire && target_idx != 0 && value > 0) {
                         if (tacbattle::Can_Finish(Expected_Damage_Now(current_ship_idx, target_idx), CMBTAI::Get_Total_Hits(target_idx))) {
                             value = tacbattle::Boost_Score(value, tacbattle::FINISH_FACTOR);
+                            finish_bonus = true;
                         }
                         if (target_idx == focus_idx) {
                             value = tacbattle::Boost_Score(value, tacbattle::FOCUS_FACTOR);
+                            focus_bonus = true;
                         }
                     }
 
                     if (value > best_value) {
                         best_target_idx = target_idx;
                         best_value = value;
+                        best_finish = finish_bonus;
+                        best_focus = focus_bonus;
                     }
                 }
+            }
+        }
+
+        // Counters: a bonus changed the choice when the plain best would have been another target.
+        if (focus_fire && best_target_idx != -1 && best_target_idx != plain_target_idx) {
+            if (best_finish) {
+                ++tacbattle::finish_changes;
+            } else if (best_focus) {
+                ++tacbattle::focus_changes;
             }
         }
 

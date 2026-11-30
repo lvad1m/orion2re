@@ -4850,6 +4850,18 @@
       bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_focus_fire" },
     },
 
+    ai_keep_range: {
+      title: "Tactical AI keeps its range",
+      description: "Smarter tactical AI: a ship whose weapons lose little with distance keeps the range it shoots best from and steps back from an enemy that hurts it more up close, and a long-range ship that cannot reach its target closes only to its best range. Short-range ships still close in. Applies to the sides chosen by the tactics scope; firing, retreat and missiles are as before.",
+      remarks: "Smarter tactical AI: a ship whose weapons lose little with distance keeps its best range and steps back from an enemy that is stronger up close; short-range ships still close in. False preserves classic behavior.",
+      examples: ["combat ai_keep_range = true;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "bool",
+      default: false,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_keep_range" },
+    },
+
     ai_tactics_scope: {
       title: "Tactical AI improvements scope",
       description: "Which sides the tactical AI improvements apply to: every computer-controlled side, only the players with an even index, or only those with an odd index. Monsters and the Antarans are never improved, whatever the scope.",
