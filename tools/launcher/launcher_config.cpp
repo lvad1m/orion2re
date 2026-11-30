@@ -12,6 +12,27 @@ namespace launcher {
 
     namespace {
         const char* const PRESET_IDS[PRESET_COUNT] = {"classic", "v150", "living_rivals", "all_new", "custom"};
+        // The values of interface mentat, mentat_detail and mentat_open (specs/config/main.json5).
+        const char* const MENTAT_MODE_IDS[MENTAT_MODE_COUNT] = {"off", "summary", "advice"};
+        const char* const MENTAT_DETAIL_IDS[MENTAT_DETAIL_COUNT] = {"brief", "medium", "detailed"};
+        const char* const MENTAT_OPEN_IDS[MENTAT_OPEN_COUNT] = {"turn", "period", "critical", "key"};
+
+        template <typename T, int N>
+        T Mentat_From_Id_(const std::string& id, const char* const (&ids)[N], T fallback) {
+            for (int i = 0; i < N; ++i) {
+                if (id == ids[i]) return static_cast<T>(i);
+            }
+            return fallback;
+        }
+
+        s_mentat Clamped_Mentat_(s_mentat m) {
+            if (m.mode < MENTAT_OFF || m.mode >= MENTAT_MODE_COUNT) m.mode = MENTAT_OFF;
+            if (m.detail < MENTAT_BRIEF || m.detail >= MENTAT_DETAIL_COUNT) m.detail = MENTAT_BRIEF;
+            if (m.open < MENTAT_OPEN_TURN || m.open >= MENTAT_OPEN_COUNT) m.open = MENTAT_OPEN_CRITICAL;
+            if (m.period < MENTAT_PERIOD_MIN) m.period = MENTAT_PERIOD_MIN;
+            if (m.period > MENTAT_PERIOD_MAX) m.period = MENTAT_PERIOD_MAX;
+            return m;
+        }
         // Boxes the preset "All new mechanics" leaves off: tools of the computer-only benches and logs, not
         // mechanics of a game with a human (the author's playtest configuration of 27.11.2026 leaves out the
         // all-computer council on purpose). They stay on the mechanics page for a custom setup.
@@ -506,14 +527,22 @@ namespace launcher {
         if (preset == PRESET_ALL_NEW && list != nullptr) {
             // The numbers of the author's playtest configuration (27.11.2026, the benches' "all"): every spy
             // operation, the spy network's growth by the target's size, the weariness that stops a computer's
-            // new wars, the advisor's full journal (the chronicle reads it), the mentat's turn summary (the author's
-            // answer of 28.11.2026: "ментат: F9, сводка"; the panel is local to the player). The mechanics page has no
-            // number boxes yet, so the preset writes them itself.
+            // new wars, the advisor's full journal (the chronicle reads it). The mechanics page has no number
+            // boxes yet, so the preset writes them itself. The mentat has its own combos (below, any preset).
             Line_(&out, "spy operations = 16383;");
             Line_(&out, "spy network_size_step = 8;");
             Line_(&out, "diplomacy memory_weary_limit = 30;");
             Line_(&out, "advisor journal = full;");
-            Line_(&out, "interface mentat = summary;");
+        }
+        // The mentat (local to the player, any preset): the launcher's combos.
+        const s_mentat mentat = Clamped_Mentat_(settings.mentat);
+        Line_(&out, std::string("# mentat: ") + MENTAT_MODE_IDS[mentat.mode] + "," + MENTAT_DETAIL_IDS[mentat.detail] + "," +
+            MENTAT_OPEN_IDS[mentat.open] + "," + std::to_string(mentat.period));
+        if (mentat.mode != MENTAT_OFF) {
+            Line_(&out, std::string("interface mentat = ") + MENTAT_MODE_IDS[mentat.mode] + ";");
+            Line_(&out, std::string("interface mentat_detail = ") + MENTAT_DETAIL_IDS[mentat.detail] + ";");
+            Line_(&out, std::string("interface mentat_open = ") + MENTAT_OPEN_IDS[mentat.open] + ";");
+            if (mentat.open == MENTAT_OPEN_PERIOD) Line_(&out, "interface mentat_period = " + std::to_string(mentat.period) + ";");
         }
         if (settings.language == LANGUAGE_RUSSIAN) Line_(&out, "interface language = ru;");
         return out;
@@ -536,6 +565,14 @@ namespace launcher {
                 Read_Mechanics_(rest, &read.mechanics);
             } else if (Starts_With_(line, "# language:", &rest)) {
                 read.language = rest == "ru" ? LANGUAGE_RUSSIAN : LANGUAGE_ENGLISH;
+            } else if (Starts_With_(line, "# mentat:", &rest)) {
+                const std::vector<std::string> parts = Split_(rest);
+                s_mentat m = read.mentat;
+                if (parts.size() > 0) m.mode = Mentat_From_Id_(parts[0], MENTAT_MODE_IDS, m.mode);
+                if (parts.size() > 1) m.detail = Mentat_From_Id_(parts[1], MENTAT_DETAIL_IDS, m.detail);
+                if (parts.size() > 2) m.open = Mentat_From_Id_(parts[2], MENTAT_OPEN_IDS, m.open);
+                if (parts.size() > 3) m.period = std::atoi(parts[3].c_str());
+                read.mentat = Clamped_Mentat_(m);
             } else if (Starts_With_(line, "# new_mechanics:", &rest)) {
                 read.new_mechanics.clear();
                 for (const std::string& key : Split_(rest)) {

@@ -196,8 +196,9 @@ DOCTEST_TEST_CASE("the preset All new mechanics is Living rivals plus every box 
     DOCTEST_CHECK(Has_(all, "\nspy network_size_step = 8;\n"));
     DOCTEST_CHECK(Has_(all, "\ndiplomacy memory_weary_limit = 30;\n"));
     DOCTEST_CHECK(Has_(all, "\nadvisor journal = full;\n"));
-    DOCTEST_CHECK(Has_(all, "\ninterface mentat = summary;\n"));
-    DOCTEST_CHECK(!Has_(launcher::Build_User_Cfg(Settings_(launcher::PRESET_LIVING_RIVALS), &list), "interface mentat"));
+    // The mentat comes from the combos for every preset (defaults: advice, medium, critical).
+    DOCTEST_CHECK(Has_(all, "\ninterface mentat = advice;\n"));
+    DOCTEST_CHECK(Has_(launcher::Build_User_Cfg(Settings_(launcher::PRESET_LIVING_RIVALS), &list), "\ninterface mentat = advice;\n"));
     for (const launcher::s_mechanic_category& category : list.categories) {
         for (const launcher::s_mechanic_ref& ref : category.settings) {
             DOCTEST_INFO("box " << ref.name_space << " " << ref.name);
@@ -324,3 +325,36 @@ DOCTEST_TEST_CASE("launcher.ini keeps the language, folders and preset") {
 }
 
 } // DOCTEST_TEST_SUITE
+
+DOCTEST_TEST_CASE("the mentat combos are written and read back") {
+    launcher::s_settings settings = Settings_(launcher::PRESET_CLASSIC);
+    settings.mentat.mode = launcher::MENTAT_SUMMARY;
+    settings.mentat.detail = launcher::MENTAT_DETAILED;
+    settings.mentat.open = launcher::MENTAT_OPEN_PERIOD;
+    settings.mentat.period = 7;
+    const std::string text = launcher::Build_User_Cfg(settings);
+    DOCTEST_CHECK(Has_(text, "\ninterface mentat = summary;\n"));
+    DOCTEST_CHECK(Has_(text, "\ninterface mentat_detail = detailed;\n"));
+    DOCTEST_CHECK(Has_(text, "\ninterface mentat_open = period;\n"));
+    DOCTEST_CHECK(Has_(text, "\ninterface mentat_period = 7;\n"));
+    launcher::s_settings read;
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(text, &read));
+    DOCTEST_CHECK(read.mentat.mode == launcher::MENTAT_SUMMARY);
+    DOCTEST_CHECK(read.mentat.detail == launcher::MENTAT_DETAILED);
+    DOCTEST_CHECK(read.mentat.open == launcher::MENTAT_OPEN_PERIOD);
+    DOCTEST_CHECK(read.mentat.period == 7);
+
+    // Off writes no interface line; the period line only with the period trigger.
+    settings.mentat.mode = launcher::MENTAT_OFF;
+    DOCTEST_CHECK(!Has_(launcher::Build_User_Cfg(settings), "interface mentat"));
+    settings.mentat.mode = launcher::MENTAT_ADVICE;
+    settings.mentat.open = launcher::MENTAT_OPEN_KEY;
+    const std::string key_only = launcher::Build_User_Cfg(settings);
+    DOCTEST_CHECK(Has_(key_only, "\ninterface mentat_open = key;\n"));
+    DOCTEST_CHECK(!Has_(key_only, "mentat_period"));
+
+    // Out-of-range values are clamped.
+    settings.mentat.period = 999;
+    settings.mentat.open = launcher::MENTAT_OPEN_PERIOD;
+    DOCTEST_CHECK(Has_(launcher::Build_User_Cfg(settings), "\ninterface mentat_period = 50;\n"));
+}

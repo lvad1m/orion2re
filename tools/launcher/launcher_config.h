@@ -37,6 +37,27 @@ namespace launcher {
         bool memory = true;        // diplomacy memory: trust heals, grievances fade, war weariness (every empire)
     };
 
+    // The mentat panel (interface mentat, mentat_detail, mentat_open, mentat_period; docs/LocalLLM/mentat.md),
+    // chosen with the launcher's combos for any preset (the author, 30.11.2026: "в ланчере ... в комбоксе выбрать
+    // уровень ментата"). The defaults are the author's playtest choice of 30.11.2026: advice at the medium level.
+    enum e_mentat_mode : int { MENTAT_OFF = 0, MENTAT_SUMMARY = 1, MENTAT_ADVICE = 2, MENTAT_MODE_COUNT = 3 };
+    enum e_mentat_detail : int { MENTAT_BRIEF = 0, MENTAT_MEDIUM = 1, MENTAT_DETAILED = 2, MENTAT_DETAIL_COUNT = 3 };
+    enum e_mentat_open : int {
+        MENTAT_OPEN_TURN = 0,
+        MENTAT_OPEN_PERIOD = 1,
+        MENTAT_OPEN_CRITICAL = 2,
+        MENTAT_OPEN_KEY = 3,
+        MENTAT_OPEN_COUNT = 4,
+    };
+    constexpr int MENTAT_PERIOD_MIN = 1;
+    constexpr int MENTAT_PERIOD_MAX = 50;
+    struct s_mentat {
+        e_mentat_mode mode = MENTAT_ADVICE;
+        e_mentat_detail detail = MENTAT_MEDIUM;
+        e_mentat_open open = MENTAT_OPEN_CRITICAL;
+        int period = 5;  // turns, used with MENTAT_OPEN_PERIOD
+    };
+
     struct s_settings {
         e_preset preset = PRESET_LIVING_RIVALS;
         e_language language = LANGUAGE_ENGLISH;
@@ -44,6 +65,7 @@ namespace launcher {
         s_mechanics mechanics;                 // used by PRESET_CUSTOM
         std::vector<std::string> mods;         // extra `enable <id>;` for PRESET_CUSTOM
         std::vector<std::string> new_mechanics;  // checked boxes of the mechanics page, "namespace.name"
+        s_mentat mentat;                         // the mentat's combos (every preset)
     };
 
     // One setting of the settings catalog (settings_catalog.json, written by `config-tool catalog`).

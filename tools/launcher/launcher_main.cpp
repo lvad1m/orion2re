@@ -75,6 +75,17 @@ namespace {
     const s_text TEXT_RESET = {"Reset to the main config", "Сбросить к основному конфигу"};
     const s_text TEXT_FOREIGN = {"data/user.cfg was written by hand; it is kept as user.cfg.bak when you save.",
         "data/user.cfg написан вручную; при сохранении он останется как user.cfg.bak."};
+    const s_text TEXT_MENTAT = {"Mentat (the advisor panel, F11 in the game)", "Ментат (панель советника, F11 в игре)"};
+    const s_text TEXT_MENTAT_MODE = {"Mode", "Режим"};
+    const s_text TEXT_MENTAT_DETAIL = {"Detail", "Подробность"};
+    const s_text TEXT_MENTAT_OPEN = {"Opens by itself", "Открывается сам"};
+    const s_text TEXT_MENTAT_PERIOD = {"Every N turns", "Раз в N ходов"};
+    const s_text TEXT_MENTAT_MODES[launcher::MENTAT_MODE_COUNT] = {
+        {"Off", "Выключен"}, {"Turn summary", "Сводка хода"}, {"Summary and advice", "Сводка и советы"}};
+    const s_text TEXT_MENTAT_DETAILS[launcher::MENTAT_DETAIL_COUNT] = {
+        {"Brief", "Кратко"}, {"Medium", "Средне"}, {"Detailed (with other empires' reckoning)", "Подробно (с расчетами других империй)"}};
+    const s_text TEXT_MENTAT_OPENS[launcher::MENTAT_OPEN_COUNT] = {{"Every turn", "Каждый ход"}, {"Every N turns", "Раз в N ходов"},
+        {"On a critical situation", "При критической ситуации"}, {"Never: only the F11 key", "Никогда: только по клавише F11"}};
     const s_text TEXT_NO_GAME = {"The game executable is not next to the launcher.", "Рядом с лаунчером нет исполняемого файла игры."};
     const s_text TEXT_STARTED = {"The game has been started.", "Игра запущена."};
     const s_text TEXT_SAVED = {"Saved.", "Сохранено."};
@@ -276,6 +287,38 @@ namespace {
         ImGui::TextUnformatted(T(*app, TEXT_FOLDER));
         ImGui::SetNextItemWidth(-FLT_MIN);
         ImGui::InputTextWithHint("##folder", T(*app, TEXT_FOLDER_HINT), app->folder[language], sizeof(app->folder[language]));
+
+        ImGui::Separator();
+        ImGui::TextUnformatted(T(*app, TEXT_MENTAT));
+        {
+            launcher::s_mentat& mentat = app->settings.mentat;
+            const float combo_width = ImGui::GetFontSize() * 18.0f;
+            const auto Combo = [&](const char* label, int* value, const s_text* items, int count) {
+                ImGui::SetNextItemWidth(combo_width);
+                if (ImGui::BeginCombo(label, T(*app, items[*value]))) {
+                    for (int i = 0; i < count; ++i) {
+                        if (ImGui::Selectable(T(*app, items[i]), *value == i)) *value = i;
+                    }
+                    ImGui::EndCombo();
+                }
+            };
+            int mode = mentat.mode;
+            Combo(T(*app, TEXT_MENTAT_MODE), &mode, TEXT_MENTAT_MODES, launcher::MENTAT_MODE_COUNT);
+            mentat.mode = static_cast<launcher::e_mentat_mode>(mode);
+            ImGui::BeginDisabled(mentat.mode == launcher::MENTAT_OFF);
+            int detail = mentat.detail;
+            Combo(T(*app, TEXT_MENTAT_DETAIL), &detail, TEXT_MENTAT_DETAILS, launcher::MENTAT_DETAIL_COUNT);
+            mentat.detail = static_cast<launcher::e_mentat_detail>(detail);
+            int open = mentat.open;
+            Combo(T(*app, TEXT_MENTAT_OPEN), &open, TEXT_MENTAT_OPENS, launcher::MENTAT_OPEN_COUNT);
+            mentat.open = static_cast<launcher::e_mentat_open>(open);
+            if (mentat.open == launcher::MENTAT_OPEN_PERIOD) {
+                ImGui::SetNextItemWidth(combo_width);
+                ImGui::SliderInt(T(*app, TEXT_MENTAT_PERIOD), &mentat.period, launcher::MENTAT_PERIOD_MIN, launcher::MENTAT_PERIOD_MAX,
+                    "%d", ImGuiSliderFlags_AlwaysClamp);
+            }
+            ImGui::EndDisabled();
+        }
 
         ImGui::Separator();
         ImGui::TextUnformatted(T(*app, TEXT_RULES));
