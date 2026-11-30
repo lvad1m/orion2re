@@ -15,6 +15,8 @@
 namespace tacbattle {
 
     extern bool ai_tactical_battles;   // combat ai_tactical_battles
+    extern bool ai_focus_fire;         // combat ai_focus_fire
+    extern int32_t ai_tactics_scope;   // combat ai_tactics_scope: 0 = all, 1 = even players, 2 = odd players
 
     // The warships of one side: how many, and the sum of their design costs.
     struct s_fleet {
@@ -56,5 +58,31 @@ namespace tacbattle {
     int Format_Battle_Line(char* buffer, size_t size, const s_battle_line& line);
     // Writes the line to the log.
     void Log_Battle(const s_battle_line& line);
+
+    // ---- Tactical AI improvements (piece tac2) ----
+
+    // Whether the tactical AI improvements apply to the ships of `owner`: never to monsters and the
+    // Antarans (owner outside the players), otherwise by the scope setting and the owner's parity.
+    bool Improved(int16_t owner);
+    // The same decision for a given scope and player count (pure, for tests).
+    bool Scope_Allows(int32_t scope, int16_t owner, int16_t max_players);
+
+    // Focus fire, the firing choice only. Multipliers of the target score (programmer's choice, tuned later).
+    constexpr int32_t FINISH_FACTOR = 4;   // a ship this shot can finish
+    constexpr int32_t FOCUS_FACTOR = 3;    // the side's focus target
+    constexpr int32_t SCORE_CAP = 60000;   // the cap the AI already uses for its boosted targets
+
+    // The shot finishes the target: expected damage at the current range reaches its remaining hits.
+    bool Can_Finish(int32_t expected_damage, int32_t remaining_hits);
+    // The focus score of an enemy: its expected damage against the side per 1000 remaining hits.
+    int32_t Focus_Score(int32_t damage_against_side, int32_t remaining_hits);
+    // Multiplies a positive target score by `factor`, capped; zero and negative scores are untouched.
+    int32_t Boost_Score(int32_t value, int32_t factor);
+
+    // The focus target (combat ship index) of each side, by owner; -1 = none. Reset at the start of
+    // every combat turn, where CMBTAI::fleet_target is reset.
+    int16_t Get_Focus(int16_t owner);
+    void Set_Focus(int16_t owner, int16_t target);
+    void Reset_Focus();
 
 } // namespace tacbattle

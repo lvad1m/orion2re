@@ -7,5 +7,7 @@
 namespace tacbattle {
 
     bool ai_tactical_battles = false;
+    bool ai_focus_fire = false;
+    int32_t ai_tactics_scope = 0;
 
 } // namespace tacbattle

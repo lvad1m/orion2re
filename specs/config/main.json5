@@ -4838,6 +4838,31 @@
       bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_tactical_battles" },
     },
 
+    ai_focus_fire: {
+      title: "Tactical AI focus fire",
+      description: "Smarter tactical AI: the ships of a side concentrate fire - first on a ship they can finish with this shot, then on the side's chosen target, the enemy with the most firepower per remaining hit point - instead of each ship picking its own best target. Only the firing choice changes; movement, retreat and missiles are as before. Applies to the sides chosen by the tactics scope.",
+      remarks: "Smarter tactical AI: the ships of a side concentrate fire - first on a ship they can finish this shot, then on the side's chosen target, the enemy with the most firepower per remaining hit point. False preserves classic behavior.",
+      examples: ["combat ai_focus_fire = true;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "bool",
+      default: false,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_focus_fire" },
+    },
+
+    ai_tactics_scope: {
+      title: "Tactical AI improvements scope",
+      description: "Which sides the tactical AI improvements apply to: every computer-controlled side, only the players with an even index, or only those with an odd index. Monsters and the Antarans are never improved, whatever the scope.",
+      remarks: "For benches: 0 = every computer-controlled side, 1 = only players with an even index, 2 = only odd. Applies to every tactical AI improvement setting.",
+      examples: ["combat ai_tactics_scope = 1;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_tactics_scope" },
+    },
+
     combat_crits: {
       title: "Critical hits",
       description: "A natural 96-100 on a beam shot that hits a ship (the original's critical, which only gave the most damage) also knocks out one system of the struck ship for the rest of the turn, at random: its shields drop to zero (they recharge as usual), its drive has no movement left, or its computer readies no more weapons.",

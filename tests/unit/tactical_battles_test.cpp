@@ -68,4 +68,56 @@ DOCTEST_TEST_CASE("the battle line carries every number") {
         "attacker retreated 1, defender retreated 2, rounds 6");
 }
 
+DOCTEST_TEST_CASE("the tactics scope picks the players by index; monsters never") {
+    DOCTEST_CHECK_FALSE(tacbattle::ai_focus_fire);
+    DOCTEST_CHECK(tacbattle::ai_tactics_scope == 0);
+    DOCTEST_CHECK(tacbattle::Scope_Allows(0, 0, 8));
+    DOCTEST_CHECK(tacbattle::Scope_Allows(0, 7, 8));
+    DOCTEST_CHECK(tacbattle::Scope_Allows(1, 2, 8));
+    DOCTEST_CHECK_FALSE(tacbattle::Scope_Allows(1, 3, 8));
+    DOCTEST_CHECK(tacbattle::Scope_Allows(2, 3, 8));
+    DOCTEST_CHECK_FALSE(tacbattle::Scope_Allows(2, 0, 8));
+    for (int32_t scope = 0; scope <= 2; ++scope) {
+        DOCTEST_CHECK_FALSE(tacbattle::Scope_Allows(scope, 8, 8));    // monsters, Antarans
+        DOCTEST_CHECK_FALSE(tacbattle::Scope_Allows(scope, -1, 8));
+    }
+    tacbattle::ai_tactics_scope = 1;
+    DOCTEST_CHECK(tacbattle::Improved(0));
+    DOCTEST_CHECK_FALSE(tacbattle::Improved(1));
+    DOCTEST_CHECK_FALSE(tacbattle::Improved(MAX_PLAYERS));
+    tacbattle::ai_tactics_scope = 0;
+    DOCTEST_CHECK(tacbattle::Improved(1));
+}
+
+DOCTEST_TEST_CASE("focus fire helpers: finish test, focus score order, capped boost") {
+    DOCTEST_CHECK(tacbattle::Can_Finish(100, 100));
+    DOCTEST_CHECK_FALSE(tacbattle::Can_Finish(99, 100));
+    DOCTEST_CHECK_FALSE(tacbattle::Can_Finish(0, 0));
+    DOCTEST_CHECK_FALSE(tacbattle::Can_Finish(50, 0));
+
+    // more firepower per remaining hit point ranks higher
+    DOCTEST_CHECK(tacbattle::Focus_Score(60, 100) > tacbattle::Focus_Score(60, 200));
+    DOCTEST_CHECK(tacbattle::Focus_Score(90, 300) > tacbattle::Focus_Score(60, 300));
+    DOCTEST_CHECK(tacbattle::Focus_Score(0, 50) == 0);
+    DOCTEST_CHECK(tacbattle::Focus_Score(10, 0) == 10000);
+
+    DOCTEST_CHECK(tacbattle::Boost_Score(100, tacbattle::FINISH_FACTOR) == 400);
+    DOCTEST_CHECK(tacbattle::Boost_Score(100, tacbattle::FOCUS_FACTOR) == 300);
+    DOCTEST_CHECK(tacbattle::Boost_Score(30000, 4) == tacbattle::SCORE_CAP);
+    DOCTEST_CHECK(tacbattle::Boost_Score(0, 4) == 0);
+    DOCTEST_CHECK(tacbattle::Boost_Score(-50, 4) == -50);
+}
+
+DOCTEST_TEST_CASE("the focus target is kept per side and reset") {
+    tacbattle::Reset_Focus();
+    DOCTEST_CHECK(tacbattle::Get_Focus(1) == -1);
+    tacbattle::Set_Focus(1, 5);
+    tacbattle::Set_Focus(2, 7);
+    DOCTEST_CHECK(tacbattle::Get_Focus(1) == 5);
+    DOCTEST_CHECK(tacbattle::Get_Focus(2) == 7);
+    DOCTEST_CHECK(tacbattle::Get_Focus(99) == -1);
+    tacbattle::Reset_Focus();
+    DOCTEST_CHECK(tacbattle::Get_Focus(1) == -1);
+}
+
 } // DOCTEST_TEST_SUITE

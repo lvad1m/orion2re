@@ -3,6 +3,7 @@
 #include "game/struct.h"
 
 #include "game/boarding.h"
+#include "game/tactical_battles.h"
 
 namespace CMBTAI {
 
@@ -1027,50 +1028,107 @@ namespace CMBTAI {
  * Finds the best target for the current ship based on distance, ship values, and weapon availability.
  * Returns the target ship index and updates out_value with the target's relative priority score.
  */
+    // Whether some weapon of the ship can fire at the target now (arc, ammo, shots, range).
+    static bool Can_Fire_At_Now(int16_t current_ship_idx, int16_t target_idx) {
+        for (int16_t weapon_idx = 0; weapon_idx < 8; ++weapon_idx) {
+            s_combat_weapon_slot* weapon = &MOX::combat_data[current_ship_idx].weapons[weapon_idx];
+
+            if (weapon->weapon_id != 0) {
+                int16_t bearing = CMBTDRW1::Relative_Bearing(current_ship_idx, target_idx);
+                int8_t arc_mask = CMBTDRW1::Get_Weapon_Arc(bearing);
+
+                int8_t weapon_type_class = TECHDATA::weapons[weapon->weapon_id].type;
+
+                if (COMBAT1::Weapon_Is_On(current_ship_idx, weapon_idx) != 0) {
+                    if (weapon->shots_left > 0) {
+                        if ((arc_mask & weapon->arc) != 0) {
+                            if (weapon_type_class == WEAPON_TYPE_TORPEDO) {
+                                if (weapon->ammo != 0) {
+                                    continue;
+                                }
+                            } else {
+                                if (weapon->ammo == 0) {
+                                    continue;
+                                }
+                            }
+
+                            if (CMBTFIRE::Weapon_In_Range(weapon_idx, current_ship_idx, target_idx, 0, 0) != 0) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    // An enemy ship the shooter's side may fire at (the same filter as the target loop).
+    static bool Is_Fire_Candidate(int16_t current_ship_idx, int16_t target_idx) {
+        return MOX::combat_data[target_idx].unit_status == 0 &&
+            MOX::combat_data[current_ship_idx].owner != MOX::combat_data[target_idx].owner &&
+            MOX::combat_data[target_idx].special_status_flag != 4 &&
+            CMBTMOV1::Ship_Is_In_Stasis(target_idx) == 0;
+    }
+
+    // Focus fire (tacbattle::ai_focus_fire): the side's focus target. Kept while it is still an enemy
+    // ship in the fight; otherwise the enemy ship the shooter can fire at now with the largest
+    // (its expected damage against the shooter, at range 0, per remaining hit point). The shooter's
+    // own reach stands for the side's reach (a proxy); no game_random.
+    static int16_t Side_Focus_Target(int16_t current_ship_idx) {
+        const int16_t owner = MOX::combat_data[current_ship_idx].owner;
+        const int16_t kept = tacbattle::Get_Focus(owner);
+        if (kept >= 1 && kept < MOX::combat_total_ship_count && Is_Fire_Candidate(current_ship_idx, kept)) {
+            return kept;
+        }
+
+        int16_t best_idx = -1;
+        int32_t best_score = 0;
+        for (int16_t target_idx = 1; target_idx < MOX::combat_total_ship_count; ++target_idx) {
+            if (!Is_Fire_Candidate(current_ship_idx, target_idx) || !Can_Fire_At_Now(current_ship_idx, target_idx)) {
+                continue;
+            }
+            int32_t damage_against = 0;
+            if (MOX::combat_data[target_idx].is_captured == 0) {
+                for (int16_t w = 0; w < 8; ++w) {
+                    damage_against += CMBTAI::Expected_Weapon_Damage(target_idx, w, current_ship_idx, 0, 0);
+                }
+            }
+            const int32_t score = tacbattle::Focus_Score(damage_against, CMBTAI::Get_Total_Hits(target_idx));
+            if (score > best_score) {
+                best_idx = target_idx;
+                best_score = score;
+            }
+        }
+        tacbattle::Set_Focus(owner, best_idx);
+        return best_idx;
+    }
+
+    // The shooter's expected damage against the target at the current range (as Target_Ship_Value sums it).
+    static int32_t Expected_Damage_Now(int16_t current_ship_idx, int16_t target_idx) {
+        int16_t range = CMBTAI::Range_To_Ship(current_ship_idx, target_idx);
+        if (range < 1) {
+            range = 1;
+        }
+        int32_t total = 0;
+        for (int16_t w = 0; w < 8; ++w) {
+            total += CMBTAI::Expected_Weapon_Damage(current_ship_idx, w, target_idx, 0, range);
+        }
+        return total;
+    }
+
     int16_t __cdecl Get_Current_Ship_Target(int16_t current_ship_idx, int16_t reference_target_idx, int32_t* out_value) {
         int16_t best_target_idx = -1;
         int32_t best_value = -5000;
 
         int16_t start_idx = (CMBTFIRE::Does_Combat_Planet_Have_Defenses() == 0) ? 1 : 0;
 
+        const bool focus_fire = tacbattle::ai_focus_fire && tacbattle::Improved(MOX::combat_data[current_ship_idx].owner);
+        const int16_t focus_idx = focus_fire ? Side_Focus_Target(current_ship_idx) : (int16_t)-1;
+
         for (int16_t target_idx = start_idx; target_idx < MOX::combat_total_ship_count; ++target_idx) {
-            if (MOX::combat_data[target_idx].unit_status == 0 &&
-                MOX::combat_data[current_ship_idx].owner != MOX::combat_data[target_idx].owner &&
-                MOX::combat_data[target_idx].special_status_flag != 4 &&
-                CMBTMOV1::Ship_Is_In_Stasis(target_idx) == 0) {
-                bool weapon_found = false;
-
-                for (int16_t weapon_idx = 0; weapon_idx < 8; ++weapon_idx) {
-                    s_combat_weapon_slot* weapon = &MOX::combat_data[current_ship_idx].weapons[weapon_idx];
-
-                    if (weapon->weapon_id != 0) {
-                        int16_t bearing = CMBTDRW1::Relative_Bearing(current_ship_idx, target_idx);
-                        int8_t arc_mask = CMBTDRW1::Get_Weapon_Arc(bearing);
-
-                        int8_t weapon_type_class = TECHDATA::weapons[weapon->weapon_id].type;
-
-                        if (COMBAT1::Weapon_Is_On(current_ship_idx, weapon_idx) != 0) {
-                            if (weapon->shots_left > 0) {
-                                if ((arc_mask & weapon->arc) != 0) {
-                                    if (weapon_type_class == WEAPON_TYPE_TORPEDO) {
-                                        if (weapon->ammo != 0) {
-                                            continue;
-                                        }
-                                    } else {
-                                        if (weapon->ammo == 0) {
-                                            continue;
-                                        }
-                                    }
-
-                                    if (CMBTFIRE::Weapon_In_Range(weapon_idx, current_ship_idx, target_idx, 0, 0) != 0) {
-                                        weapon_found = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            if (Is_Fire_Candidate(current_ship_idx, target_idx)) {
+                const bool weapon_found = Can_Fire_At_Now(current_ship_idx, target_idx);
 
                 if (weapon_found) {
                     int32_t value = CMBTAI::Target_Ship_Value(current_ship_idx, target_idx, 1);
@@ -1088,6 +1146,16 @@ namespace CMBTAI {
                         value *= 5;
                         if (old_value > 12000) {
                             value = 60000;
+                        }
+                    }
+
+                    // Focus fire: a ship this shot finishes, then the side's focus target.
+                    if (focus_fire && target_idx != 0 && value > 0) {
+                        if (tacbattle::Can_Finish(Expected_Damage_Now(current_ship_idx, target_idx), CMBTAI::Get_Total_Hits(target_idx))) {
+                            value = tacbattle::Boost_Score(value, tacbattle::FINISH_FACTOR);
+                        }
+                        if (target_idx == focus_idx) {
+                            value = tacbattle::Boost_Score(value, tacbattle::FOCUS_FACTOR);
                         }
                     }
 

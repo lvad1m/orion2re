@@ -931,6 +931,7 @@ namespace COMBINIT {
                 RUSS::Mox_Update();
 
                 CMBTAI::fleet_target = -1;
+                tacbattle::Reset_Focus();
 
                 if (MOX::combat_init == 0) {
                     COMBAT1::Do_Combat_Turn(turn_plr1, 0);
@@ -941,6 +942,7 @@ namespace COMBINIT {
                     combat_winner = COMBAT1::Check_For_Winner();
                     if (combat_winner == 0) {
                         CMBTAI::fleet_target = -1;
+                        tacbattle::Reset_Focus();
                         COMBAT1::Do_Combat_Turn(turn_plr2, 0);
                         COMBAT1::Check_For_Winner();
                     }
@@ -951,6 +953,7 @@ namespace COMBINIT {
                     combat_winner = COMBAT1::Check_For_Winner();
                     if (combat_winner == 0) {
                         CMBTAI::fleet_target = -1;
+                        tacbattle::Reset_Focus();
                         COMBAT1::Do_Combat_Turn(turn_plr1, 1);
                         COMBAT1::Check_For_Winner();
                         Increment_Bhg(turn_plr1, true);
@@ -961,6 +964,7 @@ namespace COMBINIT {
                     combat_winner = COMBAT1::Check_For_Winner();
                     if (combat_winner == 0) {
                         CMBTAI::fleet_target = -1;
+                        tacbattle::Reset_Focus();
                         COMBAT1::Do_Combat_Turn(turn_plr2, 1);
                         COMBAT1::Check_For_Winner();
                         Increment_Bhg(turn_plr2, true);

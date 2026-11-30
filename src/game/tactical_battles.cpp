@@ -34,6 +34,50 @@ namespace tacbattle {
         return fleet;
     }
 
+    namespace {
+        constexpr int16_t FOCUS_SLOTS = 16;
+        int16_t focus_target[FOCUS_SLOTS] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    } // namespace
+
+    bool Scope_Allows(int32_t scope, int16_t owner, int16_t max_players) {
+        if (owner < 0 || owner >= max_players) return false;
+        if (scope == 1) return owner % 2 == 0;
+        if (scope == 2) return owner % 2 == 1;
+        return true;
+    }
+
+    bool Improved(int16_t owner) {
+        return Scope_Allows(ai_tactics_scope, owner, MAX_PLAYERS);
+    }
+
+    bool Can_Finish(int32_t expected_damage, int32_t remaining_hits) {
+        return expected_damage > 0 && remaining_hits > 0 && expected_damage >= remaining_hits;
+    }
+
+    int32_t Focus_Score(int32_t damage_against_side, int32_t remaining_hits) {
+        if (damage_against_side <= 0) return 0;
+        if (remaining_hits < 1) remaining_hits = 1;
+        return (int32_t)((int64_t)damage_against_side * 1000 / remaining_hits);
+    }
+
+    int32_t Boost_Score(int32_t value, int32_t factor) {
+        if (value <= 0) return value;
+        const int64_t boosted = (int64_t)value * factor;
+        return boosted > SCORE_CAP ? (value > SCORE_CAP ? value : SCORE_CAP) : (int32_t)boosted;
+    }
+
+    int16_t Get_Focus(int16_t owner) {
+        return owner >= 0 && owner < FOCUS_SLOTS ? focus_target[owner] : (int16_t)-1;
+    }
+
+    void Set_Focus(int16_t owner, int16_t target) {
+        if (owner >= 0 && owner < FOCUS_SLOTS) focus_target[owner] = target;
+    }
+
+    void Reset_Focus() {
+        for (int16_t i = 0; i < FOCUS_SLOTS; ++i) focus_target[i] = -1;
+    }
+
     int Format_Battle_Line(char* buffer, size_t size, const s_battle_line& line) {
         return snprintf(buffer, size,
             "battle: stardate %d, star %d, attacker %d (%d ships, cost %d) vs defender %d (%d ships, cost %d), "
