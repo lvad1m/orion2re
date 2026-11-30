@@ -401,6 +401,10 @@ namespace COMBINIT {
         MOX::draw_active_missiles = 1;
         MOX::order_info_flag = 1;
         MOX::super_fast_flag = 0;
+        // A battle nobody watches (timer::headless): the original's super-fast auto mode throughout.
+        if (timer::headless) {
+            MOX::super_fast_flag = 1;
+        }
         COMBINIT::real_attack_flag = 0;
 
         MOX::shields_flag = (uint8_t)MOX::settings.combat_shields_arc_flag;

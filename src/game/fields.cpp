@@ -208,6 +208,12 @@ namespace fields {
     int16_t __cdecl Get_Input() {
         platform::Check_Exit();
 
+        // A battle between computers nobody watches (timer::headless): no input, and no auto function (the
+        // combat loop's is a full redraw of the combat screen).
+        if (timer::headless) {
+            return 0;
+        }
+
         if (input_delay > 0) {
             input_delay--;
             return 0;

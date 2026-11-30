@@ -1222,6 +1222,9 @@ namespace CMBTDRW1 {
     }
 
     void __cdecl Draw_Super_Fast_Screen() {
+        if (timer::headless) {
+            return;  // nobody watches: no redraw after each action
+        }
         MOX::super_fast_flag = 0;
         video::Set_Page_Off();
         CMBTDRW1::Full_Draw_Combat_Screen();

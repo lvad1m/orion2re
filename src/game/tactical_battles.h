@@ -8,10 +8,13 @@
 // computers is always settled by the strategic formula (combfind.cpp Russ_Combat) and the
 // tactical AI (cmbtai.cpp) plays only against a human, so no bench has ever measured it. With
 // ai_tactical_battles on, in a game with no human at all (benches), such a battle is fought in
-// tactical combat by the computers' own tactical AI, its presentation and waiting skipped
-// (timer::headless: no timers, no page flips, no message boxes) - the battle's logic and its
-// game_random draws are those of the tactical combat a human fights. Off by default; nothing
-// here draws from game_random or changes state. The battle line is written for every battle.
+// tactical combat by the computers' own tactical AI in the original's super-fast auto mode (no
+// animations, the mode of a human's super-fast Auto), with nothing shown, waited for or polled
+// (timer::headless): a 400-turn bench game with 129 tactical battles takes about 30 s. The
+// super-fast mode skips the effects code, which draws from game_random too, so the draws are
+// those of a super-fast battle, not of a watched one; the same seed still gives the same
+// battles. Off by default; nothing here draws from game_random or changes state. The battle
+// line is written for every battle.
 namespace tacbattle {
 
     extern bool ai_tactical_battles;   // combat ai_tactical_battles

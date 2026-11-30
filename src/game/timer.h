@@ -6,7 +6,8 @@ namespace timer {
     extern uint32_t time_mark;
 
     /** True during a tactical battle between computers in a game with no human (tactical_battles.h):
-     *  Release_Time does not wait, nothing is published to the screen, message boxes are skipped. */
+     *  the battle runs in super-fast auto mode (combinit.cpp), Release_Time does not wait, nothing is
+     *  published or redrawn, fields::Get_Input returns no input, message boxes are skipped. */
     extern bool headless;
 
     /** Stores the current tick count as the baseline for later elapsed-time queries. */

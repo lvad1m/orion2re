@@ -4828,7 +4828,7 @@
 
     ai_tactical_battles: {
       title: "Tactical battles between computers",
-      description: "A battle between two computer empires (no human in it) is fought in tactical combat by the computers' own tactical AI instead of the strategic formula, which the original always applied to such battles. Only in a game with no human player at all (benches, self-play), single-player, between empires (not monsters or the Antaran home); nothing of the battle is shown and nothing is waited for, the battle itself is the same as a tactical battle a human fights. A game with a human keeps the formula for battles between computers.",
+      description: "A battle between two computer empires (no human in it) is fought in tactical combat by the computers' own tactical AI instead of the strategic formula, which the original always applied to such battles. Only in a game with no human player at all (benches, self-play), single-player, between empires (not monsters or the Antaran home); the battle is fought in the original's super-fast auto mode (no animations), nothing is shown, waited for or polled, so a battle takes a fraction of a second. A game with a human keeps the formula for battles between computers.",
       remarks: "For experiments and benches: battles between computers are fought in tactical combat by the computers' own tactical AI instead of the strategic formula; slower turns. False preserves classic behavior. Every battle writes a \"battle:\" line to the log either way.",
       examples: ["combat ai_tactical_battles = true;"],
       group: "gameplay",
