@@ -58,6 +58,8 @@ namespace {
     const s_text TEXT_RESEARCH_FIX = {"Fix the original AI research estimate", "Исправить ошибку оригинала в выборе исследований ИИ"};
     const s_text TEXT_MEMORY = {"Diplomatic memory: trust heals, grievances fade, empires tire of costly wars",
         "Дипломатическая память: доверие восстанавливается, обиды забываются, дорогие войны утомляют"};
+    const s_text TEXT_DEFENCE = {"Stubborn defence: computer empires hold their systems instead of fleeing early",
+        "Упорная оборона: компьютерные империи держат свои системы, а не бегут при первой угрозе"};
     const s_text TEXT_MECHANICS = {"New mechanics", "Новые механики"};
     const s_text TEXT_ALL_ON = {"all on", "все вкл."};
     const s_text TEXT_ALL_OFF = {"all off", "все выкл."};
@@ -350,6 +352,7 @@ namespace {
             ImGui::EndDisabled();
             ImGui::Checkbox(T(*app, TEXT_RESEARCH_FIX), &m.research_fix);
             ImGui::Checkbox(T(*app, TEXT_MEMORY), &m.memory);
+            ImGui::Checkbox(T(*app, TEXT_DEFENCE), &m.stubborn_defence);
             if (ImGui::CollapsingHeader(T(*app, TEXT_MECHANICS))) Draw_Mechanics_(app);
             if (!app->available_mods.empty()) {
                 ImGui::TextUnformatted(T(*app, TEXT_MODS));

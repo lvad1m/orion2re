@@ -240,6 +240,7 @@ DOCTEST_TEST_CASE("presets choose the mechanics") {
     DOCTEST_CHECK(!Has_(classic, "enable "));
     DOCTEST_CHECK(!Has_(classic, "research_uses_own_output"));
     DOCTEST_CHECK(!Has_(classic, "diplomacy memory"));
+    DOCTEST_CHECK(!Has_(classic, "ai_retreat_ratio"));
 
     const std::string v150 = launcher::Build_User_Cfg(Settings_(launcher::PRESET_V150));
     DOCTEST_CHECK(Has_(v150, "\nenable v150;\n"));
@@ -253,6 +254,8 @@ DOCTEST_TEST_CASE("presets choose the mechanics") {
     DOCTEST_CHECK(Has_(rivals, "ai research_uses_own_output = true;"));
     DOCTEST_CHECK(Has_(rivals, "\ndiplomacy memory = true;\n"));
     DOCTEST_CHECK(Has_(rivals, "\nadvisor rules_phases = true;\n"));
+    DOCTEST_CHECK(Has_(rivals, "\ncombat ai_retreat_ratio = 20;\n"));
+    DOCTEST_CHECK(Has_(rivals, "\ncombat ai_retreat_ratio_role = 1;\n"));
 }
 
 DOCTEST_TEST_CASE("custom settings and mods round-trip through user.cfg") {
@@ -265,6 +268,7 @@ DOCTEST_TEST_CASE("custom settings and mods round-trip through user.cfg") {
     settings.mechanics.research_fix = false;
     settings.mechanics.memory = false;
     settings.mechanics.phases = false;
+    settings.mechanics.stubborn_defence = false;
     settings.mods = {"v150", "bad mod;", "extra_rules"};
     const std::string text = launcher::Build_User_Cfg(settings);
     DOCTEST_CHECK(!Has_(text, "diplomacy memory"));
@@ -276,6 +280,7 @@ DOCTEST_TEST_CASE("custom settings and mods round-trip through user.cfg") {
     DOCTEST_CHECK(Has_(text, "advisor rules_lanchester = false;"));
     DOCTEST_CHECK(Has_(text, "advisor rules_phases = false;"));
     DOCTEST_CHECK(!Has_(text, "misc_costs"));
+    DOCTEST_CHECK(!Has_(text, "ai_retreat_ratio"));
 
     launcher::s_settings read;
     DOCTEST_REQUIRE(launcher::Read_User_Cfg(text, &read));
@@ -287,6 +292,7 @@ DOCTEST_TEST_CASE("custom settings and mods round-trip through user.cfg") {
     DOCTEST_CHECK(!read.mechanics.research_fix);
     DOCTEST_CHECK(!read.mechanics.memory);
     DOCTEST_CHECK(!read.mechanics.phases);
+    DOCTEST_CHECK(!read.mechanics.stubborn_defence);
     DOCTEST_REQUIRE(read.mods.size() == 2);
     DOCTEST_CHECK(read.mods[0] == "v150");
     DOCTEST_CHECK(read.mods[1] == "extra_rules");

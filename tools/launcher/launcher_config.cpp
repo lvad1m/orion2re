@@ -86,10 +86,10 @@ namespace launcher {
         }
 
         std::string Mechanics_Text_(const s_mechanics& m) {
-            char buffer[160];
-            std::snprintf(buffer, sizeof(buffer), "advisor=%d espionage=%d expansion=%d rivals_adapt=%d diplomacy=%d phases=%d research_fix=%d memory=%d",
+            char buffer[192];
+            std::snprintf(buffer, sizeof(buffer), "advisor=%d espionage=%d expansion=%d rivals_adapt=%d diplomacy=%d phases=%d research_fix=%d memory=%d defence=%d",
                 m.advisor ? 1 : 0, m.espionage, m.expansion, m.rivals_adapt ? 1 : 0, m.diplomacy ? 1 : 0,
-                m.phases ? 1 : 0, m.research_fix ? 1 : 0, m.memory ? 1 : 0);
+                m.phases ? 1 : 0, m.research_fix ? 1 : 0, m.memory ? 1 : 0, m.stubborn_defence ? 1 : 0);
             return buffer;
         }
 
@@ -109,6 +109,7 @@ namespace launcher {
                 else if (key == "phases") m->phases = value != 0;
                 else if (key == "research_fix") m->research_fix = value != 0;
                 else if (key == "memory") m->memory = value != 0;
+                else if (key == "defence") m->stubborn_defence = value != 0;
             }
         }
 
@@ -368,6 +369,7 @@ namespace launcher {
                 m.phases = false;
                 m.research_fix = false;
                 m.memory = false;
+                m.stubborn_defence = false;
                 break;
             case PRESET_LIVING_RIVALS:
             case PRESET_ALL_NEW:
@@ -379,6 +381,7 @@ namespace launcher {
                 m.phases = true;  // README 10.7: a leader plays for victory, coalitions resist it (decided 21.11.2026)
                 m.research_fix = true;
                 m.memory = true;  // README 10.4.4: wars end sooner, galaxies grow more
+                m.stubborn_defence = true;  // tactical.md 6, bench tace3: defenders keep the colonies
                 break;
             default:
                 break;
@@ -525,6 +528,10 @@ namespace launcher {
         if (m.espionage > 1) Line_(&out, "colony misc_costs spy = 60;");
         if (m.research_fix) Line_(&out, "ai research_uses_own_output = true;");
         if (m.memory) Line_(&out, "diplomacy memory = true;");
+        if (m.stubborn_defence) {
+            Line_(&out, "combat ai_retreat_ratio = 20;");
+            Line_(&out, "combat ai_retreat_ratio_role = 1;");
+        }
         for (const auto& box : boxes) Line_(&out, box.first + " " + box.second + " = true;");
         if (preset == PRESET_ALL_NEW && list != nullptr) {
             // The numbers of the author's playtest configuration (27.11.2026, the benches' "all"): every spy

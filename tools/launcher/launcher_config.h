@@ -35,6 +35,7 @@ namespace launcher {
         bool phases = true;        // advisor rules_phases: leaders conquer, everyone resists a would-be winner
         bool research_fix = true;  // ai research_uses_own_output
         bool memory = true;        // diplomacy memory: trust heals, grievances fade, war weariness (every empire)
+        bool stubborn_defence = true;  // combat ai_retreat_ratio 20 for a defending computer side (tactical.md 6)
     };
 
     // The mentat panel (interface mentat, mentat_detail, mentat_open, mentat_period; docs/LocalLLM/mentat.md),
