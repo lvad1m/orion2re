@@ -4874,6 +4874,19 @@
       bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_withdraw_damaged" },
     },
 
+    ai_retreat_ratio: {
+      title: "Tactical AI retreat ratio",
+      description: "Smarter tactical AI: a computer-controlled side retreats from a tactical battle when the enemy destroys this many times a larger share of its strength each round than it destroys of the enemy's. The original game uses 5; a larger number makes the side fight on longer, a smaller one makes it leave sooner. Applies to the sides chosen by the tactics scope.",
+      remarks: "Smarter tactical AI: how much stronger the enemy must be before a side retreats from a tactical battle. 5 preserves classic behavior.",
+      examples: ["combat ai_retreat_ratio = 10;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "int32",
+      constraints: { min: 1, max: 100 },
+      default: 5,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_retreat_ratio" },
+    },
+
     ai_tactics_scope: {
       title: "Tactical AI improvements scope",
       description: "Which sides the tactical AI improvements apply to: every computer-controlled side, only the players with an even index, or only those with an odd index. Monsters and the Antarans are never improved, whatever the scope.",

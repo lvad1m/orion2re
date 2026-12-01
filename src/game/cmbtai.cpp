@@ -432,7 +432,13 @@ namespace CMBTAI {
                 for (int16_t i = 1; i < MOX::combat_total_ship_count; ++i) {
                     if (MOX::combat_data[i].owner == player_idx && MOX::combat_data[i].officer_idx >= 0) leader_aboard = true;
                 }
-                const int32_t ratio = advisor::Retreat_Ratio(static_cast<uint8_t>(player_idx), leader_aboard);
+                int32_t ratio = advisor::Retreat_Ratio(static_cast<uint8_t>(player_idx), leader_aboard);
+                // Tactical AI retreat ratio (tacbattle::ai_retreat_ratio, 5 = the original): for the computer sides
+                // the improvements apply to, it replaces the ratio (a human's auto-retreat keeps its own).
+                if (tacbattle::ai_retreat_ratio != 5 && tacbattle::Improved(player_idx) &&
+                    MOX::player[player_idx].objectives != PLAYER_OBJECTIVE_HUMAN) {
+                    ratio = tacbattle::ai_retreat_ratio;
+                }
                 const bool retreat = ratio == 5 ? player_threat * 5 < enemy_threat
                                                 : static_cast<uint64_t>(player_threat) * static_cast<uint64_t>(ratio) < enemy_threat;
                 if (retreat) {

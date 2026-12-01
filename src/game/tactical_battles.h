@@ -22,6 +22,7 @@ namespace tacbattle {
     extern bool ai_keep_range;         // combat ai_keep_range
     extern bool ai_withdraw_damaged;   // combat ai_withdraw_damaged
     extern int32_t ai_tactics_scope;   // combat ai_tactics_scope: 0 = all, 1 = even players, 2 = odd players
+    extern int32_t ai_retreat_ratio;   // combat ai_retreat_ratio: the original 1 to 5 by default
 
     // The warships of one side: how many, and the sum of their design costs.
     struct s_fleet {
