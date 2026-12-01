@@ -4887,6 +4887,18 @@
       bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_retreat_ratio" },
     },
 
+    ai_value_retreat: {
+      title: "Tactical AI fights or leaves by value",
+      description: "Smarter tactical AI: when a computer-controlled side would retreat from a tactical battle, it first estimates the rest of the battle by the value of the ships each side would lose (design cost, higher for veteran crews) and stays if it trades at least evenly, or if it defends a populated colony against enemy transports and can survive the battle's rounds. The last fleet that defends no populated colony still retreats as before. A side that stays fires at the enemy ships with the most value for their hits. The rule only cancels a retreat, it never forces one. Applies to the sides chosen by the tactics scope.",
+      remarks: "Smarter tactical AI: a side weighs the value of the ships each side would lose, its crews' experience and what it defends before it retreats. False preserves classic behavior.",
+      examples: ["combat ai_value_retreat = true;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "bool",
+      default: false,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_value_retreat" },
+    },
+
     ai_tactics_scope: {
       title: "Tactical AI improvements scope",
       description: "Which sides the tactical AI improvements apply to: every computer-controlled side, only the players with an even index, or only those with an odd index. Monsters and the Antarans are never improved, whatever the scope.",

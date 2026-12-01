@@ -1751,6 +1751,9 @@ namespace COMBFIND {
         battle_line.keep_range_moves = tacbattle::keep_range_moves;
         battle_line.close_range_moves = tacbattle::close_range_moves;
         battle_line.withdrawn = tacbattle::withdrawn;
+        battle_line.stayed = tacbattle::stayed;
+        battle_line.held = tacbattle::held;
+        battle_line.value_targets = tacbattle::value_targets;
         tacbattle::Log_Battle(battle_line);
 
         MAINSCR::Update_Ship_Icons_In_Between_Turns();

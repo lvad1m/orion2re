@@ -2,6 +2,9 @@
 
 #include "game/tactical_battles.h"
 
+#include <algorithm>
+#include <vector>
+
 namespace tacbattle {
 
     int16_t last_rounds = 0;
@@ -11,6 +14,9 @@ namespace tacbattle {
     int32_t keep_range_moves = 0;
     int32_t close_range_moves = 0;
     int32_t withdrawn = 0;
+    int32_t stayed = 0;
+    int32_t held = 0;
+    int32_t value_targets = 0;
 
     s_fleet Count_Warships(const int16_t* ship_idx, int16_t count) {
         s_fleet fleet;
@@ -43,6 +49,9 @@ namespace tacbattle {
         constexpr int16_t FOCUS_SLOTS = 16;
         int16_t focus_target[FOCUS_SLOTS] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
         int32_t start_durability[MAX_COMBAT_SHIPS] = {};
+        bool value_stay[FOCUS_SLOTS] = {};
+        int16_t site_star = -1;
+        int16_t site_colony = -1;
     } // namespace
 
     bool Scope_Allows(int32_t scope, int16_t owner, int16_t max_players) {
@@ -88,7 +97,10 @@ namespace tacbattle {
     }
 
     void Reset_Focus() {
-        for (int16_t i = 0; i < FOCUS_SLOTS; ++i) focus_target[i] = -1;
+        for (int16_t i = 0; i < FOCUS_SLOTS; ++i) {
+            focus_target[i] = -1;
+            value_stay[i] = false;
+        }
     }
 
     int32_t Preferred_Range(const int32_t* damage) {
@@ -118,10 +130,13 @@ namespace tacbattle {
         keep_range_moves = 0;
         close_range_moves = 0;
         withdrawn = 0;
+        stayed = 0;
+        held = 0;
+        value_targets = 0;
     }
 
     bool Improvement_Counters_On() {
-        return ai_focus_fire || ai_keep_range || ai_withdraw_damaged;
+        return ai_focus_fire || ai_keep_range || ai_withdraw_damaged || ai_value_retreat;
     }
 
     int Format_Battle_Line(char* buffer, size_t size, const s_battle_line& line) {
@@ -138,9 +153,9 @@ namespace tacbattle {
             (int)line.attacker_retreated, (int)line.defender_retreated, (int)line.rounds);
         if (!line.improved || base < 0 || (size_t)base >= size) return base;
         const int extra = snprintf(buffer + base, size - (size_t)base,
-            ", improved: finish %d, focus %d, keep-range %d, close-range %d, withdrawn %d",
+            ", improved: finish %d, focus %d, keep-range %d, close-range %d, withdrawn %d, stayed %d, held %d, value-target %d",
             (int)line.finish_changes, (int)line.focus_changes, (int)line.keep_range_moves, (int)line.close_range_moves,
-            (int)line.withdrawn);
+            (int)line.withdrawn, (int)line.stayed, (int)line.held, (int)line.value_targets);
         return extra < 0 ? base : base + extra;
     }
 
@@ -189,8 +204,140 @@ namespace tacbattle {
         return Should_Withdraw(start, Current_Durability(combat_idx), others_staying);
     }
 
+    int32_t Ship_Value(int32_t cost, int32_t crew_quality) {
+        if (cost <= 0) return 0;
+        const int32_t quality = crew_quality < 0 ? 0 : (crew_quality > 4 ? 4 : crew_quality);
+        return (int32_t)((int64_t)cost * (100 + (int64_t)VETERAN_PERCENT * quality) / 100);
+    }
+
+    int32_t Combat_Ship_Value(int16_t combat_idx) {
+        if (combat_idx <= 0 || combat_idx >= MOX::combat_total_ship_count) return 0;
+        const s_combat_data& slot = MOX::combat_data[combat_idx];
+        if (slot.ship_idx < 0 || slot.ship_idx >= MOX::NUM_SHIPS) return 0;
+        return Ship_Value(MOX::ship[slot.ship_idx].d.cost, slot.crew_quality);
+    }
+
+    int32_t Value_Density(int32_t value, int32_t durability) {
+        if (value <= 0) return 0;
+        const int64_t density = (int64_t)value * 1000 / (durability < 1 ? 1 : durability);
+        return density > INT32_MAX ? INT32_MAX : (int32_t)density;
+    }
+
+    s_sim_result Simulate_Battle(const s_sim_ship* ships, int32_t count, const int32_t* damage, int32_t rounds) {
+        s_sim_result result;
+        if (count <= 0) return result;
+        std::vector<int32_t> remaining(count);
+        std::vector<int32_t> pending(count);
+        std::vector<char> alive(count);
+        for (int32_t i = 0; i < count; ++i) {
+            remaining[i] = ships[i].durability;
+            alive[i] = ships[i].durability > 0;
+        }
+        for (int32_t round = 0; round < rounds; ++round) {
+            std::fill(pending.begin(), pending.end(), 0);
+            bool any = false;
+            for (int32_t i = 0; i < count; ++i) {
+                if (!alive[i]) continue;
+                int32_t best = -1;
+                int64_t best_score = -1;
+                int32_t best_damage = 0;
+                for (int32_t j = 0; j < count; ++j) {
+                    if (!alive[j] || ships[j].side == ships[i].side) continue;
+                    const int32_t raw = damage[(size_t)i * count + j];
+                    const int32_t capped = raw < remaining[j] ? raw : remaining[j];
+                    if (capped <= 0) continue;
+                    const int64_t score = ships[i].side == 0
+                        ? (int64_t)capped * ships[j].value / (remaining[j] < 1 ? 1 : remaining[j])
+                        : capped;
+                    if (best < 0 || score > best_score || (score == best_score && capped > best_damage)) {
+                        best = j;
+                        best_score = score;
+                        best_damage = capped;
+                    }
+                }
+                if (best >= 0) {
+                    pending[best] += best_damage;
+                    any = true;
+                }
+            }
+            if (!any) break;
+            for (int32_t j = 0; j < count; ++j) {
+                if (!alive[j] || pending[j] <= 0) continue;
+                remaining[j] -= pending[j];
+                if (remaining[j] <= 0) {
+                    alive[j] = 0;
+                    if (ships[j].side == 0) result.own_lost += ships[j].value;
+                    else result.enemy_lost += ships[j].value;
+                }
+            }
+        }
+        for (int32_t i = 0; i < count; ++i) {
+            if (!alive[i] || ships[i].planet) continue;
+            if (ships[i].side == 0) ++result.own_alive;
+            else ++result.enemy_alive;
+        }
+        return result;
+    }
+
+    int32_t Value_Decision(const s_sim_result& result, bool defends_colony, bool enemy_transports,
+        bool warships_elsewhere) {
+        if (defends_colony && enemy_transports && result.own_alive > 0) return STAY_HOLD;
+        if (result.enemy_lost > 0 &&
+            (int64_t)result.enemy_lost * 100 >= (int64_t)result.own_lost * EXCHANGE_PERCENT) {
+            if (!warships_elsewhere && !defends_colony) return STAY_NO;   // the last fleet leaves as before
+            return STAY_TRADE;
+        }
+        return STAY_NO;
+    }
+
+    void Record_Battle_Site(int16_t star_idx, int16_t colony_idx) {
+        site_star = star_idx;
+        site_colony = colony_idx;
+    }
+
+    bool Defends_Populated_Colony(int16_t owner) {
+        if (site_colony < 0 || site_colony >= MOX::NUM_COLONIES) return false;
+        const s_colony& colony = MOX::colony[site_colony];
+        return colony.owner == owner && colony.n_pops > 0;
+    }
+
+    bool Enemy_Transports_Here(int16_t owner) {
+        if (site_star < 0) return false;
+        for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+            const s_ship_data& ship = MOX::ship[i];
+            if (ship.owner != owner && ship.d.ship_type == SHIP_TYPE_TRANSPORT && ship.status == 0 &&
+                ship.location == site_star) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool Warships_Elsewhere(int16_t owner) {
+        for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+            const s_ship_data& ship = MOX::ship[i];
+            if (ship.owner != owner || ship.d.ship_type != SHIP_TYPE_COMBAT || (ship.status != 0 && ship.status != 1)) {
+                continue;
+            }
+            bool in_battle = false;
+            for (int16_t c = 1; c < MOX::combat_total_ship_count && !in_battle; ++c) {
+                in_battle = MOX::combat_data[c].ship_idx == i;
+            }
+            if (!in_battle) return true;
+        }
+        return false;
+    }
+
+    bool Get_Value_Stay(int16_t owner) {
+        return owner >= 0 && owner < FOCUS_SLOTS && value_stay[owner];
+    }
+
+    void Set_Value_Stay(int16_t owner, bool stay) {
+        if (owner >= 0 && owner < FOCUS_SLOTS) value_stay[owner] = stay;
+    }
+
     void Log_Battle(const s_battle_line& line) {
-        char text[448];
+        char text[512];
         Format_Battle_Line(text, sizeof(text), line);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "%s", text);
     }

@@ -172,6 +172,9 @@ DOCTEST_TEST_CASE("the improvement counters ride on the battle line only with a 
     line.keep_range_moves = 4;
     line.close_range_moves = 1;
     line.withdrawn = 5;
+    line.stayed = 6;
+    line.held = 7;
+    line.value_targets = 8;
     char plain[512];
     tacbattle::Format_Battle_Line(plain, sizeof(plain), line);
     DOCTEST_CHECK(std::string(plain).find("improved") == std::string::npos);
@@ -179,7 +182,7 @@ DOCTEST_TEST_CASE("the improvement counters ride on the battle line only with a 
     line.improved = true;
     char text[512];
     tacbattle::Format_Battle_Line(text, sizeof(text), line);
-    const std::string suffix = ", improved: finish 3, focus 2, keep-range 4, close-range 1, withdrawn 5";
+    const std::string suffix = ", improved: finish 3, focus 2, keep-range 4, close-range 1, withdrawn 5, stayed 6, held 7, value-target 8";
     const std::string full = text;
     DOCTEST_CHECK(full.size() == std::string(plain).size() + suffix.size());
     DOCTEST_CHECK(full.compare(full.size() - suffix.size(), suffix.size(), suffix) == 0);
@@ -195,8 +198,14 @@ DOCTEST_TEST_CASE("the improvement counters ride on the battle line only with a 
     tacbattle::ai_withdraw_damaged = true;
     DOCTEST_CHECK(tacbattle::Improvement_Counters_On());
     tacbattle::ai_withdraw_damaged = false;
+    tacbattle::ai_value_retreat = true;
+    DOCTEST_CHECK(tacbattle::Improvement_Counters_On());
+    tacbattle::ai_value_retreat = false;
 
     tacbattle::finish_changes = 9;
+    tacbattle::stayed = 9;
+    tacbattle::held = 9;
+    tacbattle::value_targets = 9;
     tacbattle::withdrawn = 9;
     tacbattle::close_range_moves = 9;
     tacbattle::Reset_Counters();
@@ -205,6 +214,9 @@ DOCTEST_TEST_CASE("the improvement counters ride on the battle line only with a 
     DOCTEST_CHECK(tacbattle::keep_range_moves == 0);
     DOCTEST_CHECK(tacbattle::close_range_moves == 0);
     DOCTEST_CHECK(tacbattle::withdrawn == 0);
+    DOCTEST_CHECK(tacbattle::stayed == 0);
+    DOCTEST_CHECK(tacbattle::held == 0);
+    DOCTEST_CHECK(tacbattle::value_targets == 0);
 }
 
 DOCTEST_TEST_CASE("withdraw: below 30 percent of the start durability, only while others stay") {
@@ -251,6 +263,183 @@ DOCTEST_TEST_CASE("withdraw: durability is armor left plus structure left, recor
     MOX::combat_data = saved_data;
     MOX::combat_total_ship_count = saved_total;
     tacbattle::Record_Start_Durability();
+}
+
+namespace {
+    // A fighter of the estimate: side, value, durability.
+    tacbattle::s_sim_ship F_(int side, int value, int durability, bool planet = false) {
+        tacbattle::s_sim_ship f;
+        f.side = side;
+        f.planet = planet;
+        f.value = value;
+        f.durability = durability;
+        return f;
+    }
+} // namespace
+
+DOCTEST_TEST_CASE("value: a ship costs more with a veteran crew, the quality is clamped") {
+    DOCTEST_CHECK_FALSE(tacbattle::ai_value_retreat);
+    DOCTEST_CHECK(tacbattle::Ship_Value(400, 0) == 400);
+    DOCTEST_CHECK(tacbattle::Ship_Value(400, 2) == 600);
+    DOCTEST_CHECK(tacbattle::Ship_Value(400, 4) == 800);
+    DOCTEST_CHECK(tacbattle::Ship_Value(400, 9) == 800);
+    DOCTEST_CHECK(tacbattle::Ship_Value(400, -3) == 400);
+    DOCTEST_CHECK(tacbattle::Ship_Value(0, 4) == 0);
+    DOCTEST_CHECK(tacbattle::Value_Density(500, 100) == 5000);
+    DOCTEST_CHECK(tacbattle::Value_Density(500, 0) == 500000);   // durability below 1 counts as 1
+    DOCTEST_CHECK(tacbattle::Value_Density(0, 100) == 0);
+}
+
+DOCTEST_TEST_CASE("estimate: a one-sided wipe") {
+    const tacbattle::s_sim_ship ships[3] = {F_(0, 100, 50), F_(0, 100, 50), F_(1, 300, 40)};
+    const int32_t damage[9] = {0, 0, 60,
+                               0, 0, 60,
+                               0, 0, 0};
+    const tacbattle::s_sim_result r = tacbattle::Simulate_Battle(ships, 3, damage, tacbattle::SIM_ROUNDS);
+    DOCTEST_CHECK(r.enemy_lost == 300);
+    DOCTEST_CHECK(r.own_lost == 0);
+    DOCTEST_CHECK(r.own_alive == 2);
+    DOCTEST_CHECK(r.enemy_alive == 0);
+}
+
+DOCTEST_TEST_CASE("estimate: a mutual kill, simultaneous within a round") {
+    const tacbattle::s_sim_ship ships[2] = {F_(0, 100, 50), F_(1, 200, 50)};
+    const int32_t damage[4] = {0, 50,
+                               50, 0};
+    const tacbattle::s_sim_result r = tacbattle::Simulate_Battle(ships, 2, damage, 10);
+    DOCTEST_CHECK(r.own_lost == 100);
+    DOCTEST_CHECK(r.enemy_lost == 200);
+    DOCTEST_CHECK(r.own_alive == 0);
+    DOCTEST_CHECK(r.enemy_alive == 0);
+}
+
+DOCTEST_TEST_CASE("estimate: this side goes for the expensive ship, the enemy for the one it hurts most") {
+    // Ship 0 (side 0) can hit 2 (cheap) and 3 (expensive) for 30 each, both have 30 durability.
+    // Ship 2 hurts ship 0 most (80), ship 3 hurts ship 1 most (80); both own ships have 100 durability.
+    const tacbattle::s_sim_ship ships[4] = {F_(0, 100, 100), F_(0, 400, 100), F_(1, 50, 30), F_(1, 500, 30)};
+    const int32_t damage[16] = {0, 0, 30, 30,
+                                0, 0, 0, 0,
+                                80, 5, 0, 0,
+                                5, 80, 0, 0};
+    const tacbattle::s_sim_result one = tacbattle::Simulate_Battle(ships, 4, damage, 1);
+    DOCTEST_CHECK(one.enemy_lost == 500);      // ship 0 chose the 500 one
+    DOCTEST_CHECK(one.own_lost == 0);          // 80 against 100: both of ours survive round 1
+    const tacbattle::s_sim_result two = tacbattle::Simulate_Battle(ships, 4, damage, 2);
+    DOCTEST_CHECK(two.enemy_lost == 550);      // round 2: ship 0 finishes ship 2 ...
+    DOCTEST_CHECK(two.own_lost == 100);        // ... while ship 2 still kills ship 0 (ship 3 died in round 1)
+    DOCTEST_CHECK(two.own_alive == 1);
+    DOCTEST_CHECK(two.enemy_alive == 0);
+}
+
+DOCTEST_TEST_CASE("estimate: a veteran is worth more, the planet is worth nothing and is not a ship") {
+    const int32_t veteran = tacbattle::Ship_Value(100, 4);
+    const tacbattle::s_sim_ship ships[3] = {F_(0, 100, 30), F_(1, veteran, 30), F_(1, 0, 100, true)};
+    const int32_t damage[9] = {0, 40, 40,
+                               0, 0, 0,
+                               50, 0, 0};
+    const tacbattle::s_sim_result r = tacbattle::Simulate_Battle(ships, 3, damage, 10);
+    DOCTEST_CHECK(r.enemy_lost == veteran);    // the planet (value 0) is hit afterwards but adds nothing
+    DOCTEST_CHECK(r.own_lost == 100);
+    DOCTEST_CHECK(r.enemy_alive == 0);         // a planet is not counted among the ships alive
+    DOCTEST_CHECK(r.own_alive == 0);
+    // Nothing can hurt anybody: nothing changes.
+    const int32_t none[9] = {};
+    const tacbattle::s_sim_result idle = tacbattle::Simulate_Battle(ships, 3, none, 10);
+    DOCTEST_CHECK(idle.own_alive == 1);
+    DOCTEST_CHECK(idle.own_lost == 0);
+    DOCTEST_CHECK(tacbattle::Simulate_Battle(ships, 0, none, 10).own_alive == 0);
+}
+
+DOCTEST_TEST_CASE("decision: hold the orbit, trade, the last fleet, otherwise leave") {
+    tacbattle::s_sim_result r;
+    r.own_lost = 100;
+    r.own_alive = 1;
+    // hold: populated colony + transports + ships alive, whatever the trade
+    r.enemy_lost = 0;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, true, true, false) == tacbattle::STAY_HOLD);
+    r.own_alive = 0;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, true, true, false) == tacbattle::STAY_NO);     // wiped out: no hold, no trade
+    r.own_alive = 1;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, true, false, true) == tacbattle::STAY_NO);     // no transports
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, true, true) == tacbattle::STAY_NO);     // not a colony of ours
+    // trade: enemy value lost x 100 >= own value lost x 100, enemy lost > 0
+    r.enemy_lost = 100;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, true) == tacbattle::STAY_TRADE);
+    r.enemy_lost = 99;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, true) == tacbattle::STAY_NO);
+    r.enemy_lost = 300;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, true) == tacbattle::STAY_TRADE);
+    // the last fleet: no warships elsewhere and no populated colony -> leave as before
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, false) == tacbattle::STAY_NO);
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, true, false, false) == tacbattle::STAY_TRADE);  // defends a colony
+    // nothing destroyed on the enemy's side: no trade
+    r.own_lost = 0;
+    r.enemy_lost = 0;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, true) == tacbattle::STAY_NO);
+}
+
+DOCTEST_TEST_CASE("value: the side flag is per owner and reset with the focus state; Improved gates it") {
+    tacbattle::Set_Value_Stay(3, true);
+    DOCTEST_CHECK(tacbattle::Get_Value_Stay(3));
+    DOCTEST_CHECK_FALSE(tacbattle::Get_Value_Stay(2));
+    DOCTEST_CHECK_FALSE(tacbattle::Get_Value_Stay(-1));
+    tacbattle::Reset_Focus();
+    DOCTEST_CHECK_FALSE(tacbattle::Get_Value_Stay(3));
+    tacbattle::ai_tactics_scope = 1;
+    DOCTEST_CHECK(tacbattle::Improved(2));
+    DOCTEST_CHECK_FALSE(tacbattle::Improved(3));
+    DOCTEST_CHECK_FALSE(tacbattle::Improved(MAX_PLAYERS));
+    tacbattle::ai_tactics_scope = 0;
+}
+
+DOCTEST_TEST_CASE("value: the battle site tells a populated colony, enemy transports and warships elsewhere") {
+    test::s_game_state state;
+    MOX::NUM_COLONIES = 2;
+    state.colonies[1].owner = 4;
+    state.colonies[1].n_pops = 3;
+    tacbattle::Record_Battle_Site(7, 1);
+    DOCTEST_CHECK(tacbattle::Defends_Populated_Colony(4));
+    DOCTEST_CHECK_FALSE(tacbattle::Defends_Populated_Colony(5));
+    state.colonies[1].n_pops = 0;
+    DOCTEST_CHECK_FALSE(tacbattle::Defends_Populated_Colony(4));
+    tacbattle::Record_Battle_Site(7, -1);
+    DOCTEST_CHECK_FALSE(tacbattle::Defends_Populated_Colony(4));
+
+    MOX::NUM_SHIPS = 5;
+    Ship_(&state, 0, 5, SHIP_TYPE_TRANSPORT, 50);
+    Ship_(&state, 1, 4, SHIP_TYPE_COMBAT, 100);
+    Ship_(&state, 2, 4, SHIP_TYPE_COMBAT, 100);
+    Ship_(&state, 3, 4, SHIP_TYPE_TRANSPORT, 50);
+    tacbattle::Record_Battle_Site(7, -1);
+    DOCTEST_CHECK(tacbattle::Enemy_Transports_Here(4));         // ship 0 of player 5, waiting at star 7
+    DOCTEST_CHECK(tacbattle::Enemy_Transports_Here(5));         // ship 3, a transport of player 4
+    state.ships[0].status = 1;                                  // a moving transport does not count
+    DOCTEST_CHECK_FALSE(tacbattle::Enemy_Transports_Here(4));
+    state.ships[0].status = 0;
+    state.ships[0].location = 9;                                // another star
+    DOCTEST_CHECK_FALSE(tacbattle::Enemy_Transports_Here(4));
+    state.ships[0].location = 7;
+    tacbattle::Record_Battle_Site(8, -1);
+    DOCTEST_CHECK_FALSE(tacbattle::Enemy_Transports_Here(4));
+
+    const int16_t saved_total = MOX::combat_total_ship_count;
+    static s_combat_data local[3];
+    s_combat_data* const saved_data = MOX::combat_data;
+    MOX::combat_data = local;
+    MOX::combat_total_ship_count = 3;
+    memset(local, 0, sizeof(local));
+    local[0].ship_idx = -1;
+    local[1].ship_idx = 1;
+    local[2].ship_idx = 2;
+    DOCTEST_CHECK_FALSE(tacbattle::Warships_Elsewhere(4));      // both warships fight here
+    state.ships[2].status = 1;
+    local[2].ship_idx = 3;                                      // ship 2 is not in the battle, and it is moving
+    DOCTEST_CHECK(tacbattle::Warships_Elsewhere(4));
+    state.ships[2].status = 5;                                  // destroyed
+    DOCTEST_CHECK_FALSE(tacbattle::Warships_Elsewhere(4));
+    MOX::combat_data = saved_data;
+    MOX::combat_total_ship_count = saved_total;
+    tacbattle::Record_Battle_Site(-1, -1);
 }
 
 DOCTEST_TEST_CASE("strategic designs get a combat speed only in an unwatched computers' battle") {

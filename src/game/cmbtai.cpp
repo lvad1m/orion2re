@@ -335,6 +335,38 @@ namespace CMBTAI {
         }
     }
 
+    // Fight or leave by value (tacbattle::ai_value_retreat): the original said retreat; a forward estimate of
+    // the rest of the battle on the Retreat_Check damage model, with the ships' value, decides whether the side
+    // stays instead (tacbattle::Value_Decision). No game_random; reads the game state only.
+    static int32_t Value_Stay_Decision(int16_t player_idx) {
+        std::vector<int16_t> slot;
+        std::vector<tacbattle::s_sim_ship> fighters;
+        for (int16_t i = 0; i < MOX::combat_total_ship_count; ++i) {
+            if (i == 0 && CMBTFIRE::Does_Combat_Planet_Have_Defenses() == 0) continue;
+            if (MOX::combat_data[i].unit_status != 0 || MOX::combat_data[i].is_captured != 0) continue;
+            tacbattle::s_sim_ship fighter;
+            fighter.side = MOX::combat_data[i].owner == player_idx ? 0 : 1;
+            fighter.planet = i == 0;
+            fighter.value = tacbattle::Combat_Ship_Value(i);
+            fighter.durability = i == 0 ? CMBTAI::Get_Total_Hits(0) : tacbattle::Current_Durability(i);
+            slot.push_back(i);
+            fighters.push_back(fighter);
+        }
+        const int32_t n = (int32_t)slot.size();
+        std::vector<int32_t> damage((size_t)n * n, 0);
+        for (int32_t a = 0; a < n; ++a) {
+            for (int32_t b = 0; b < n; ++b) {
+                if (fighters[a].side == fighters[b].side) continue;
+                int32_t sum = 0;
+                for (int16_t w = 0; w < 8; ++w) sum += CMBTAI::Expected_Weapon_Damage(slot[a], w, slot[b], 0, 0);
+                damage[(size_t)a * n + b] = sum;
+            }
+        }
+        const tacbattle::s_sim_result result = tacbattle::Simulate_Battle(fighters.data(), n, damage.data(), tacbattle::SIM_ROUNDS);
+        return tacbattle::Value_Decision(result, tacbattle::Defends_Populated_Colony(player_idx),
+            tacbattle::Enemy_Transports_Here(player_idx), tacbattle::Warships_Elsewhere(player_idx));
+    }
+
     int16_t __cdecl Retreat_Check(int16_t player_idx) {
         static const uint32_t kThreatSentinel = 3000000000u;
         static const int32_t kThreatPercentScale = 100;
@@ -441,7 +473,23 @@ namespace CMBTAI {
                 }
                 const bool retreat = ratio == 5 ? player_threat * 5 < enemy_threat
                                                 : static_cast<uint64_t>(player_threat) * static_cast<uint64_t>(ratio) < enemy_threat;
-                if (retreat) {
+                bool leaves = retreat;
+                if (retreat && tacbattle::ai_value_retreat && tacbattle::Improved(player_idx) &&
+                    MOX::player[player_idx].objectives != PLAYER_OBJECTIVE_HUMAN) {
+                    // The rule only cancels a retreat the original (or the ratio setting) decided.
+                    const int32_t stay = Value_Stay_Decision(player_idx);
+                    if (stay != tacbattle::STAY_NO) {
+                        leaves = false;
+                        if (!tacbattle::Get_Value_Stay(player_idx)) {
+                            if (stay == tacbattle::STAY_HOLD) ++tacbattle::held;
+                            else ++tacbattle::stayed;
+                        }
+                        tacbattle::Set_Value_Stay(player_idx, true);
+                    } else {
+                        tacbattle::Set_Value_Stay(player_idx, false);
+                    }
+                }
+                if (leaves) {
                     retreat_result = 1;
                 }
             }
@@ -1270,11 +1318,30 @@ namespace CMBTAI {
         int32_t plain_value = -5000;
         bool best_finish = false;
         bool best_focus = false;
+        bool best_by_value = false;
 
         int16_t start_idx = (CMBTFIRE::Does_Combat_Planet_Have_Defenses() == 0) ? 1 : 0;
 
         const bool focus_fire = tacbattle::ai_focus_fire && tacbattle::Improved(MOX::combat_data[current_ship_idx].owner);
         const int16_t focus_idx = focus_fire ? Side_Focus_Target(current_ship_idx) : (int16_t)-1;
+
+        // Fire at value (tacbattle::ai_value_retreat): a side that stayed on that rule this combat turn goes for
+        // the target with the most value per durability among those this ship can fire at now.
+        int16_t value_idx = -1;
+        if (tacbattle::ai_value_retreat && tacbattle::Get_Value_Stay(MOX::combat_data[current_ship_idx].owner)) {
+            int32_t best_density = 0;
+            for (int16_t target_idx = 1; target_idx < MOX::combat_total_ship_count; ++target_idx) {
+                if (!Is_Fire_Candidate(current_ship_idx, target_idx) || !Can_Fire_At_Now(current_ship_idx, target_idx)) {
+                    continue;
+                }
+                const int32_t density = tacbattle::Value_Density(tacbattle::Combat_Ship_Value(target_idx),
+                    tacbattle::Current_Durability(target_idx));
+                if (density > best_density) {
+                    best_density = density;
+                    value_idx = target_idx;
+                }
+            }
+        }
 
         for (int16_t target_idx = start_idx; target_idx < MOX::combat_total_ship_count; ++target_idx) {
             if (Is_Fire_Candidate(current_ship_idx, target_idx)) {
@@ -1324,22 +1391,31 @@ namespace CMBTAI {
                         }
                     }
 
+                    bool value_bonus = false;
+                    if (target_idx == value_idx && value > 0) {
+                        value = tacbattle::Boost_Score(value, tacbattle::VALUE_TARGET_PERCENT);
+                        value_bonus = true;
+                    }
+
                     if (value > best_value) {
                         best_target_idx = target_idx;
                         best_value = value;
                         best_finish = finish_bonus;
                         best_focus = focus_bonus;
+                        best_by_value = value_bonus;
                     }
                 }
             }
         }
 
         // Counters: a bonus changed the choice when the plain best would have been another target.
-        if (focus_fire && best_target_idx != -1 && best_target_idx != plain_target_idx) {
+        if (best_target_idx != -1 && best_target_idx != plain_target_idx) {
             if (best_finish) {
                 ++tacbattle::finish_changes;
             } else if (best_focus) {
                 ++tacbattle::focus_changes;
+            } else if (best_by_value) {
+                ++tacbattle::value_targets;
             }
         }
 

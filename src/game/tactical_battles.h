@@ -21,6 +21,7 @@ namespace tacbattle {
     extern bool ai_focus_fire;         // combat ai_focus_fire
     extern bool ai_keep_range;         // combat ai_keep_range
     extern bool ai_withdraw_damaged;   // combat ai_withdraw_damaged
+    extern bool ai_value_retreat;      // combat ai_value_retreat
     extern int32_t ai_tactics_scope;   // combat ai_tactics_scope: 0 = all, 1 = even players, 2 = odd players
     extern int32_t ai_retreat_ratio;   // combat ai_retreat_ratio: the original 1 to 5 by default
 
@@ -67,6 +68,9 @@ namespace tacbattle {
         int32_t keep_range_moves = 0;
         int32_t close_range_moves = 0;
         int32_t withdrawn = 0;
+        int32_t stayed = 0;
+        int32_t held = 0;
+        int32_t value_targets = 0;
     };
 
     // The text of the log line (without a trailing newline); returns what snprintf returns.
@@ -132,6 +136,9 @@ namespace tacbattle {
     extern int32_t keep_range_moves;
     extern int32_t close_range_moves;
     extern int32_t withdrawn;
+    extern int32_t stayed;         // combat turns a side stayed on the trade rule (piece tac5)
+    extern int32_t held;           // combat turns a side stayed to hold the orbit
+    extern int32_t value_targets;  // target changes by the value rule
     void Reset_Counters();
     // Whether an improvement setting is on, so the battle line carries the counters.
     bool Improvement_Counters_On();
@@ -164,5 +171,62 @@ namespace tacbattle {
     // Whether the ship in the combat slot should leave now: the rule above on the game state (the engine's
     // own guards - a working drive, no enemy Dissipator, a player's ship - are the caller's).
     bool Wants_Withdraw(int16_t combat_idx);
+
+    // ---- Fight or leave by value (piece tac5) ----
+
+    // Programmer's choices, tuned later on the big bench.
+    constexpr int32_t VETERAN_PERCENT = 25;        // value of a ship grows by this per crew quality step (0..4)
+    constexpr int32_t SIM_ROUNDS = 10;             // rounds of the forward estimate
+    constexpr int32_t EXCHANGE_PERCENT = 100;      // stay when enemy value lost >= own value lost x this / 100
+    constexpr int32_t VALUE_TARGET_PERCENT = 150;  // bonus of the target with the most value per durability
+
+    // Design cost x (100 + VETERAN_PERCENT x crew_quality) / 100; the quality is clamped to 0..4.
+    int32_t Ship_Value(int32_t cost, int32_t crew_quality);
+    // The value of a combat slot (0 for the planet and for a slot with no ship of the ship table).
+    int32_t Combat_Ship_Value(int16_t combat_idx);
+    // Value per durability, scaled by 1000 (the order of targets "expensive for their hits").
+    int32_t Value_Density(int32_t value, int32_t durability);
+
+    // One fighter of the forward estimate: side 0 is the side deciding, side 1 the enemy.
+    struct s_sim_ship {
+        int32_t side = 0;
+        bool planet = false;   // the colony's defenses: value 0, not counted among the ships alive
+        int32_t value = 0;
+        int32_t durability = 0;
+    };
+    struct s_sim_result {
+        int32_t own_lost = 0;      // value of side 0 destroyed
+        int32_t enemy_lost = 0;    // value of side 1 destroyed
+        int32_t own_alive = 0;     // ships (not planets) of side 0 alive at the end
+        int32_t enemy_alive = 0;
+    };
+    // Forward estimate on plain arrays (no game state). damage[i * count + j] is the expected damage of
+    // fighter i to fighter j in one round. Every round each live fighter fires at one live enemy: side 1
+    // takes the target it hurts most (damage capped at what is left), side 0 the one with the largest
+    // capped damage x value / durability (ties by the capped damage, then the lower index); the damage of a
+    // round is applied at once, a fighter at 0 or less is destroyed. Stops early when nobody can hurt anybody.
+    s_sim_result Simulate_Battle(const s_sim_ship* ships, int32_t count, const int32_t* damage, int32_t rounds);
+
+    enum e_value_stay : int32_t { STAY_NO = 0, STAY_TRADE = 1, STAY_HOLD = 2 };
+    // The decision after the original said retreat, on the numbers: hold the orbit (a populated colony of
+    // the side, enemy transports at the star, ships alive after the estimate), or trade (enemy value lost
+    // > 0 and x 100 >= own value lost x EXCHANGE_PERCENT) unless this is the last fleet (no warships elsewhere
+    // and no populated colony to defend); otherwise leave.
+    int32_t Value_Decision(const s_sim_result& result, bool defends_colony, bool enemy_transports,
+        bool warships_elsewhere);
+
+    // The battle's star and colony, recorded at the battle's start (combinit.cpp Tactical_Combat).
+    void Record_Battle_Site(int16_t star_idx, int16_t colony_idx);
+    // The battle's colony exists, belongs to `owner` and has population.
+    bool Defends_Populated_Colony(int16_t owner);
+    // A transport of another player waits at the battle's star (status 0).
+    bool Enemy_Transports_Here(int16_t owner);
+    // `owner` has a warship (status 0 or moving) that is not among this battle's ships.
+    bool Warships_Elsewhere(int16_t owner);
+
+    // A side that stayed on the value rule this combat turn (set by Retreat_Check, cleared with the focus
+    // state at the start of every combat turn); its fire goes for value per durability.
+    bool Get_Value_Stay(int16_t owner);
+    void Set_Value_Stay(int16_t owner, bool stay);
 
 } // namespace tacbattle
