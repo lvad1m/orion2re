@@ -104,7 +104,10 @@ namespace tacbattle {
 
     // ---- Keep range (piece tac3) ----
 
-    // The ranges (in hexes, special::Range) at which a ship's expected damage against its target is probed.
+    // The ranges at which a ship's expected damage against its target is probed, in weapon range units
+    // (CMBTAI::Range_To_Ship = (squares + 2) / 3, the unit of Expected_Weapon_Damage and Weapon_In_Range).
+    // Movement distances (special::Range on the combat grid) are squares, three to a range unit. Every
+    // distance and range below is in range units.
     constexpr int32_t PROBE_COUNT = 5;
     constexpr int32_t PROBE_RANGES[PROBE_COUNT] = {1, 3, 5, 8, 12};
     // A range is "good enough" when the ship's damage there is at least this share of its best over the probes.

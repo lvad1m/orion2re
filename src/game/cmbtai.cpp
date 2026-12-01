@@ -766,8 +766,23 @@ namespace CMBTAI {
         return Own_Damage_At(target_idx, ship_idx, range);
     }
 
-    // 0 = the original movement, 1 = step back, 2 = close to range. No game_random.
-    static int16_t Keep_Range_Decision(int16_t ship_idx, int16_t target_idx, int8_t movement_tactic, int16_t dist, int16_t* preferred_out) {
+    // The weapon range (Range_To_Ship: (squares + 2) / 3, ship sizes counted) to the target if the ship stood
+    // at (gx, gy); its position is restored at once. No game_random, nothing else changes.
+    static int16_t Range_From_Hex(int16_t ship_idx, int16_t gx, int16_t gy, int16_t target_idx) {
+        s_combat_data* ship = &MOX::combat_data[ship_idx];
+        const auto saved_x = ship->x;
+        const auto saved_y = ship->y;
+        ship->x = (decltype(ship->x))gx;
+        ship->y = (decltype(ship->y))gy;
+        const int16_t range = CMBTAI::Range_To_Ship(ship_idx, target_idx);
+        ship->x = saved_x;
+        ship->y = saved_y;
+        return range;
+    }
+
+    // 0 = the original movement, 1 = step back, 2 = close to range. range_now is in weapon range units
+    // (Range_To_Ship), like the probes. No game_random.
+    static int16_t Keep_Range_Decision(int16_t ship_idx, int16_t target_idx, int8_t movement_tactic, int16_t range_now, int16_t* preferred_out) {
         int32_t damage[tacbattle::PROBE_COUNT];
         for (int32_t i = 0; i < tacbattle::PROBE_COUNT; ++i) {
             damage[i] = Own_Damage_At(ship_idx, target_idx, (int16_t)tacbattle::PROBE_RANGES[i]);
@@ -779,36 +794,39 @@ namespace CMBTAI {
         }
         // A short-range ship (class 0) still closes in by the original rule.
         if (movement_tactic >= 1 &&
-            tacbattle::Wants_Step_Back(dist, preferred, Enemy_Damage_At(ship_idx, target_idx, dist < 1 ? (int16_t)1 : dist),
+            tacbattle::Wants_Step_Back(range_now, preferred, Enemy_Damage_At(ship_idx, target_idx, range_now < 1 ? (int16_t)1 : range_now),
                 Enemy_Damage_At(ship_idx, target_idx, (int16_t)preferred))) {
             return 1;
         }
-        if (tacbattle::Wants_Close_Range(movement_tactic, Own_Damage_At(ship_idx, target_idx, dist < 1 ? (int16_t)1 : dist), dist, preferred)) {
+        if (tacbattle::Wants_Close_Range(movement_tactic, Own_Damage_At(ship_idx, target_idx, range_now < 1 ? (int16_t)1 : range_now), range_now, preferred)) {
             return 2;
         }
         return 0;
     }
 
-    // Candidate hexes of a keep-range move: the reachable hex whose distance to the target is closest to
-    // the preferred one (step back: not below the current distance, farther than it; close to range: from
-    // above, closer than now). Ties up to 20, like Evaluate_Possible_Move.
-    static void Keep_Range_Candidates(int16_t kind, int16_t dist, int16_t preferred, int16_t target_idx,
+    // Candidate hexes of a keep-range move: the reachable hex whose weapon range to the target is closest to
+    // the preferred one (step back: farther than now; close to range: from above, closer than now), then the
+    // one nearest the middle square of that range (3 x range - 1 squares). Ties up to 20, like
+    // Evaluate_Possible_Move.
+    static void Keep_Range_Candidates(int16_t kind, int16_t range_now, int16_t preferred, int16_t ship_idx, int16_t target_idx,
         int16_t* count, int16_t* xs, int16_t* ys) {
         int16_t best = 32000;
+        const int16_t middle = (int16_t)(3 * preferred - 1);
         for (int16_t gx = 0; gx < MOX::combat_grid_width; ++gx) {
             for (int16_t gy = 0; gy < MOX::combat_grid_height; ++gy) {
                 if (MOX::combat_grid[gx][gy] != 2000) {
                     continue;
                 }
-                const int16_t d = special::Range(gx, gy, (int16_t)MOX::combat_data[target_idx].x, (int16_t)MOX::combat_data[target_idx].y);
-                int16_t score;
+                const int16_t r = Range_From_Hex(ship_idx, gx, gy, target_idx);
                 if (kind == 1) {
-                    if (d <= dist) continue;
-                    score = (int16_t)(d > preferred ? d - preferred : preferred - d);
+                    if (r <= range_now) continue;
                 } else {
-                    if (d < preferred || d >= dist) continue;
-                    score = (int16_t)(d - preferred);
+                    if (r < preferred || r >= range_now) continue;
                 }
+                const int16_t d = special::Range(gx, gy, (int16_t)MOX::combat_data[target_idx].x, (int16_t)MOX::combat_data[target_idx].y);
+                const int16_t band = (int16_t)(r > preferred ? r - preferred : preferred - r);
+                const int16_t off = (int16_t)(d > middle ? d - middle : middle - d);
+                const int16_t score = (int16_t)(band * 100 + off);
                 if (score < best) {
                     best = score;
                     *count = 0;
@@ -875,9 +893,12 @@ namespace CMBTAI {
             if (tacbattle::ai_keep_range && tacbattle::Improved(cur_ship->owner) &&
                 cur_ship->target_type_flag == TARGET_TYPE_SHIP && target_idx != 0) {
                 int16_t preferred = 0;
-                keep_range_kind = Keep_Range_Decision(cur_ship_idx, target_idx, movement_tactic, dist, &preferred);
+                // Weapon range units, not the squares of dist (bench tacg: comparing those, no ship ever
+                // stepped back).
+                const int16_t range_now = CMBTAI::Range_To_Ship(cur_ship_idx, target_idx);
+                keep_range_kind = Keep_Range_Decision(cur_ship_idx, target_idx, movement_tactic, range_now, &preferred);
                 if (keep_range_kind != 0) {
-                    Keep_Range_Candidates(keep_range_kind, dist, preferred, target_idx, &num_possible_moves, move_x_coords, move_y_coords);
+                    Keep_Range_Candidates(keep_range_kind, range_now, preferred, cur_ship_idx, target_idx, &num_possible_moves, move_x_coords, move_y_coords);
                 }
             }
 
