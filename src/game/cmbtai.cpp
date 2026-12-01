@@ -760,11 +760,24 @@ namespace CMBTAI {
         return has_incoming;
     }
 
-    // Keep range (tacbattle::ai_keep_range): the shooter's expected damage against the target at a range.
+    // Expected_Weapon_Damage with the weapon's full shots. Shots are refilled only at the start of the owner's
+    // pass (Init_Ship_For_Start_Of_Turn), so between its passes a ship that has fired shows shots_left 0 and the
+    // original estimate at a range sees it unarmed. The slot is restored at once; no game_random.
+    static int16_t Full_Shots_Damage(int16_t source_idx, int16_t weapon_slot, int16_t target_idx, int16_t range) {
+        s_combat_weapon_slot* slot = &MOX::combat_data[source_idx].weapons[weapon_slot];
+        const uint8_t saved = slot->shots_left;
+        slot->shots_left = slot->count;
+        const int16_t damage = CMBTAI::Expected_Weapon_Damage(source_idx, weapon_slot, target_idx, 0, range);
+        slot->shots_left = saved;
+        return damage;
+    }
+
+    // Keep range (tacbattle::ai_keep_range): the shooter's expected damage against the target at a range, with
+    // full shots (an enemy's threat is what it fires in its next pass).
     static int32_t Own_Damage_At(int16_t ship_idx, int16_t target_idx, int16_t range) {
         int32_t total = 0;
         for (int16_t w = 0; w < 8; ++w) {
-            total += CMBTAI::Expected_Weapon_Damage(ship_idx, w, target_idx, 0, range);
+            total += Full_Shots_Damage(ship_idx, w, target_idx, range);
         }
         return total;
     }
