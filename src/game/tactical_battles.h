@@ -80,16 +80,21 @@ namespace tacbattle {
     bool Scope_Allows(int32_t scope, int16_t owner, int16_t max_players);
 
     // Focus fire, the firing choice only. Multipliers of the target score (programmer's choice, tuned later).
-    constexpr int32_t FINISH_FACTOR = 4;   // a ship this shot can finish
-    constexpr int32_t FOCUS_FACTOR = 3;    // the side's focus target
+    // Percent bonuses (focus fire v2, 30.11.2026; v1 had x4 and x3 and gained nothing on bench tacf).
+    constexpr int32_t FINISH_PERCENT = 150;  // a ship this shot can finish (after Overkill_Scale)
+    constexpr int32_t FOCUS_PERCENT = 200;   // the side's focus target
     constexpr int32_t SCORE_CAP = 60000;   // the cap the AI already uses for its boosted targets
 
     // The shot finishes the target: expected damage at the current range reaches its remaining hits.
     bool Can_Finish(int32_t expected_damage, int32_t remaining_hits);
-    // The focus score of an enemy: its expected damage against the side per 1000 remaining hits.
-    int32_t Focus_Score(int32_t damage_against_side, int32_t remaining_hits);
-    // Multiplies a positive target score by `factor`, capped; zero and negative scores are untouched.
-    int32_t Boost_Score(int32_t value, int32_t factor);
+    // The side focus score: the target's threat (its expected damage against the side) times the share of its
+    // remaining hits the shooter can destroy (own_damage capped at the hits), in percent of that threat.
+    int32_t Focus_Score(int32_t damage_against_side, int32_t remaining_hits, int32_t own_damage);
+    // No credit for overkill: a positive score of a target the shot more than destroys is scaled by
+    // remaining_hits / expected_damage (at least 1).
+    int32_t Overkill_Scale(int32_t value, int32_t expected_damage, int32_t remaining_hits);
+    // Multiplies a positive target score by `percent` / 100, capped; zero and negative scores are untouched.
+    int32_t Boost_Score(int32_t value, int32_t percent);
 
     // The focus target (combat ship index) of each side, by owner; -1 = none. Reset at the start of
     // every combat turn, where CMBTAI::fleet_target is reset.

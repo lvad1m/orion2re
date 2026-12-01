@@ -95,17 +95,27 @@ DOCTEST_TEST_CASE("focus fire helpers: finish test, focus score order, capped bo
     DOCTEST_CHECK_FALSE(tacbattle::Can_Finish(0, 0));
     DOCTEST_CHECK_FALSE(tacbattle::Can_Finish(50, 0));
 
-    // more firepower per remaining hit point ranks higher
-    DOCTEST_CHECK(tacbattle::Focus_Score(60, 100) > tacbattle::Focus_Score(60, 200));
-    DOCTEST_CHECK(tacbattle::Focus_Score(90, 300) > tacbattle::Focus_Score(60, 300));
-    DOCTEST_CHECK(tacbattle::Focus_Score(0, 50) == 0);
-    DOCTEST_CHECK(tacbattle::Focus_Score(10, 0) == 10000);
+    // Threat x the share of the hits this ship can destroy: a big dangerous ship beats a small one
+    // once the share is fair; with full destruction possible the bigger threat wins.
+    DOCTEST_CHECK(tacbattle::Focus_Score(60, 100, 100) == 6000);
+    DOCTEST_CHECK(tacbattle::Focus_Score(60, 100, 500) == 6000);  // overkill earns nothing more
+    DOCTEST_CHECK(tacbattle::Focus_Score(60, 200, 100) == 3000);
+    DOCTEST_CHECK(tacbattle::Focus_Score(100, 400, 200) > tacbattle::Focus_Score(10, 20, 200));
+    DOCTEST_CHECK(tacbattle::Focus_Score(0, 50, 50) == 0);
+    DOCTEST_CHECK(tacbattle::Focus_Score(10, 50, 0) == 0);
+    DOCTEST_CHECK(tacbattle::Focus_Score(10, 0, 5) == 1000);
+    // No credit for overkill.
+    DOCTEST_CHECK(tacbattle::Overkill_Scale(300, 30, 10) == 100);
+    DOCTEST_CHECK(tacbattle::Overkill_Scale(300, 10, 10) == 300);
+    DOCTEST_CHECK(tacbattle::Overkill_Scale(300, 5, 10) == 300);
+    DOCTEST_CHECK(tacbattle::Overkill_Scale(2, 1000, 1) == 1);
+    DOCTEST_CHECK(tacbattle::Overkill_Scale(-5, 30, 10) == -5);
 
-    DOCTEST_CHECK(tacbattle::Boost_Score(100, tacbattle::FINISH_FACTOR) == 400);
-    DOCTEST_CHECK(tacbattle::Boost_Score(100, tacbattle::FOCUS_FACTOR) == 300);
-    DOCTEST_CHECK(tacbattle::Boost_Score(30000, 4) == tacbattle::SCORE_CAP);
-    DOCTEST_CHECK(tacbattle::Boost_Score(0, 4) == 0);
-    DOCTEST_CHECK(tacbattle::Boost_Score(-50, 4) == -50);
+    DOCTEST_CHECK(tacbattle::Boost_Score(100, tacbattle::FINISH_PERCENT) == 150);
+    DOCTEST_CHECK(tacbattle::Boost_Score(100, tacbattle::FOCUS_PERCENT) == 200);
+    DOCTEST_CHECK(tacbattle::Boost_Score(30000, 400) == tacbattle::SCORE_CAP);
+    DOCTEST_CHECK(tacbattle::Boost_Score(0, 400) == 0);
+    DOCTEST_CHECK(tacbattle::Boost_Score(-50, 400) == -50);
 }
 
 DOCTEST_TEST_CASE("the focus target is kept per side and reset") {

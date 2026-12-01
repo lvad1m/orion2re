@@ -58,15 +58,22 @@ namespace tacbattle {
         return expected_damage > 0 && remaining_hits > 0 && expected_damage >= remaining_hits;
     }
 
-    int32_t Focus_Score(int32_t damage_against_side, int32_t remaining_hits) {
-        if (damage_against_side <= 0) return 0;
+    int32_t Focus_Score(int32_t damage_against_side, int32_t remaining_hits, int32_t own_damage) {
+        if (damage_against_side <= 0 || own_damage <= 0) return 0;
         if (remaining_hits < 1) remaining_hits = 1;
-        return (int32_t)((int64_t)damage_against_side * 1000 / remaining_hits);
+        const int64_t destroyable = own_damage < remaining_hits ? own_damage : remaining_hits;
+        return (int32_t)((int64_t)damage_against_side * destroyable * 100 / remaining_hits);
     }
 
-    int32_t Boost_Score(int32_t value, int32_t factor) {
+    int32_t Overkill_Scale(int32_t value, int32_t expected_damage, int32_t remaining_hits) {
+        if (value <= 0 || remaining_hits <= 0 || expected_damage <= remaining_hits) return value;
+        const int64_t scaled = (int64_t)value * remaining_hits / expected_damage;
+        return scaled < 1 ? 1 : (int32_t)scaled;
+    }
+
+    int32_t Boost_Score(int32_t value, int32_t percent) {
         if (value <= 0) return value;
-        const int64_t boosted = (int64_t)value * factor;
+        const int64_t boosted = (int64_t)value * percent / 100;
         return boosted > SCORE_CAP ? (value > SCORE_CAP ? value : SCORE_CAP) : (int32_t)boosted;
     }
 

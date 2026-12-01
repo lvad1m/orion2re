@@ -4840,8 +4840,8 @@
 
     ai_focus_fire: {
       title: "Tactical AI focus fire",
-      description: "Smarter tactical AI: the ships of a side concentrate fire - first on a ship they can finish with this shot, then on the side's chosen target, the enemy with the most firepower per remaining hit point - instead of each ship picking its own best target. Only the firing choice changes; movement, retreat and missiles are as before. Applies to the sides chosen by the tactics scope.",
-      remarks: "Smarter tactical AI: the ships of a side concentrate fire - first on a ship they can finish this shot, then on the side's chosen target, the enemy with the most firepower per remaining hit point. False preserves classic behavior.",
+      description: "Smarter tactical AI: the ships of a side concentrate fire - first on a ship they can finish with this shot (with no credit for damage beyond what it takes), then on the side's chosen target, the enemy whose firepower they can remove the most of - instead of each ship picking its own best target. Only the firing choice changes; movement, retreat and missiles are as before. Applies to the sides chosen by the tactics scope.",
+      remarks: "Smarter tactical AI: the ships of a side concentrate fire - first on a ship they can finish this shot (no credit for overkill), then on the side's chosen target, the enemy whose firepower they can remove the most of. False preserves classic behavior.",
       examples: ["combat ai_focus_fire = true;"],
       group: "gameplay",
       namespace: "combat",

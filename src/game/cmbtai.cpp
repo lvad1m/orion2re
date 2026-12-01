@@ -1177,12 +1177,17 @@ namespace CMBTAI {
                 continue;
             }
             int32_t damage_against = 0;
+            int32_t own_damage = 0;
             if (MOX::combat_data[target_idx].is_captured == 0) {
                 for (int16_t w = 0; w < 8; ++w) {
                     damage_against += CMBTAI::Expected_Weapon_Damage(target_idx, w, current_ship_idx, 0, 0);
                 }
             }
-            const int32_t score = tacbattle::Focus_Score(damage_against, CMBTAI::Get_Total_Hits(target_idx));
+            // Range 0: the whole ship's weapons, every slot (the probe the AI uses for its movement target).
+            for (int16_t w = 0; w < 8; ++w) {
+                own_damage += CMBTAI::Expected_Weapon_Damage(current_ship_idx, w, target_idx, 0, 0);
+            }
+            const int32_t score = tacbattle::Focus_Score(damage_against, CMBTAI::Get_Total_Hits(target_idx), own_damage);
             if (score > best_score) {
                 best_idx = target_idx;
                 best_score = score;
@@ -1250,12 +1255,16 @@ namespace CMBTAI {
                     bool finish_bonus = false;
                     bool focus_bonus = false;
                     if (focus_fire && target_idx != 0 && value > 0) {
-                        if (tacbattle::Can_Finish(Expected_Damage_Now(current_ship_idx, target_idx), CMBTAI::Get_Total_Hits(target_idx))) {
-                            value = tacbattle::Boost_Score(value, tacbattle::FINISH_FACTOR);
+                        // The active slot's damage at the current range (only the slot being fired is on).
+                        const int32_t dealt_now = Expected_Damage_Now(current_ship_idx, target_idx);
+                        const int32_t hits_left = CMBTAI::Get_Total_Hits(target_idx);
+                        if (tacbattle::Can_Finish(dealt_now, hits_left)) {
+                            value = tacbattle::Overkill_Scale(value, dealt_now, hits_left);
+                            value = tacbattle::Boost_Score(value, tacbattle::FINISH_PERCENT);
                             finish_bonus = true;
                         }
                         if (target_idx == focus_idx) {
-                            value = tacbattle::Boost_Score(value, tacbattle::FOCUS_FACTOR);
+                            value = tacbattle::Boost_Score(value, tacbattle::FOCUS_PERCENT);
                             focus_bonus = true;
                         }
                     }
