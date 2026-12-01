@@ -24,6 +24,10 @@ namespace tacbattle {
     extern bool ai_value_retreat;      // combat ai_value_retreat
     extern int32_t ai_tactics_scope;   // combat ai_tactics_scope: 0 = all, 1 = even players, 2 = odd players
     extern int32_t ai_retreat_ratio;   // combat ai_retreat_ratio: the original 1 to 5 by default
+    extern int32_t ai_retreat_ratio_role;  // combat ai_retreat_ratio_role: 0 both, 1 defender, 2 attacker
+
+    // Whether the retreat ratio setting applies to a side in this role (pure).
+    bool Ratio_Role_Allows(int32_t role_setting, bool side_is_attacker);
 
     // The warships of one side: how many, and the sum of their design costs.
     struct s_fleet {

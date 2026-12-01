@@ -451,6 +451,15 @@ DOCTEST_TEST_CASE("strategic designs get a combat speed only in an unwatched com
     DOCTEST_CHECK_FALSE(tacbattle::Needs_Design_Combat_Speed(true, -1, MAX_PLAYERS, 0, true));
 }
 
+DOCTEST_TEST_CASE("the retreat ratio applies to the chosen role") {
+    DOCTEST_CHECK(tacbattle::Ratio_Role_Allows(0, true));
+    DOCTEST_CHECK(tacbattle::Ratio_Role_Allows(0, false));
+    DOCTEST_CHECK(tacbattle::Ratio_Role_Allows(1, false));
+    DOCTEST_CHECK_FALSE(tacbattle::Ratio_Role_Allows(1, true));
+    DOCTEST_CHECK(tacbattle::Ratio_Role_Allows(2, true));
+    DOCTEST_CHECK_FALSE(tacbattle::Ratio_Role_Allows(2, false));
+}
+
 DOCTEST_TEST_CASE("improvements stay off for monsters and outside the scope") {
     tacbattle::ai_tactics_scope = 2;
     DOCTEST_CHECK_FALSE(tacbattle::Improved(0));

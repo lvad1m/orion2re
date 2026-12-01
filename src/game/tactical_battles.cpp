@@ -159,6 +159,10 @@ namespace tacbattle {
         return extra < 0 ? base : base + extra;
     }
 
+    bool Ratio_Role_Allows(int32_t role_setting, bool side_is_attacker) {
+        return role_setting == 0 || (role_setting == 1 && !side_is_attacker) || (role_setting == 2 && side_is_attacker);
+    }
+
     bool Needs_Design_Combat_Speed(bool headless_battle, int16_t owner, int16_t max_players, int32_t design_speed,
         bool has_drive) {
         return headless_battle && owner >= 0 && owner < max_players && design_speed == 0 && has_drive;

@@ -4899,6 +4899,19 @@
       bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_value_retreat" },
     },
 
+    ai_retreat_ratio_role: {
+      title: "Tactical AI retreat ratio role",
+      description: "Which role of a computer-controlled side the tactical AI retreat ratio applies to: both, only when the side defends the system, or only when it attacks. In the other role the side keeps the original ratio.",
+      remarks: "For benches: 0 = both roles, 1 = only the defender, 2 = only the attacker. Matters only when combat ai_retreat_ratio is not 5.",
+      examples: ["combat ai_retreat_ratio_role = 1;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_retreat_ratio_role" },
+    },
+
     ai_tactics_scope: {
       title: "Tactical AI improvements scope",
       description: "Which sides the tactical AI improvements apply to: every computer-controlled side, only the players with an even index, or only those with an odd index. Monsters and the Antarans are never improved, whatever the scope.",

@@ -468,7 +468,8 @@ namespace CMBTAI {
                 // Tactical AI retreat ratio (tacbattle::ai_retreat_ratio, 5 = the original): for the computer sides
                 // the improvements apply to, it replaces the ratio (a human's auto-retreat keeps its own).
                 if (tacbattle::ai_retreat_ratio != 5 && tacbattle::Improved(player_idx) &&
-                    MOX::player[player_idx].objectives != PLAYER_OBJECTIVE_HUMAN) {
+                    MOX::player[player_idx].objectives != PLAYER_OBJECTIVE_HUMAN &&
+                    tacbattle::Ratio_Role_Allows(tacbattle::ai_retreat_ratio_role, player_idx == MOX::combat_attacker_player)) {
                     ratio = tacbattle::ai_retreat_ratio;
                 }
                 const bool retreat = ratio == 5 ? player_threat * 5 < enemy_threat
