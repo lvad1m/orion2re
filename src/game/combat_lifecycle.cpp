@@ -3,6 +3,7 @@
 #include "game/reputation.h"
 #include "game/resolutions.h"
 #include "game/secrets.h"
+#include "game/tactical_battles.h"
 
 namespace {
     COMBINIT::s_satellite_capture_state satellite_capture_state;
@@ -57,6 +58,17 @@ namespace COMBINIT {
             (drive_max_hits - half_drive_hits));
     }
 
+    namespace {
+        // The combat speed a design has in a tactical game (DESIGN::Calculate_Design on a copy: it saves and
+        // restores MOX::design and MOX::PLAYER_NUM; no game_random).
+        int8_t Tactical_Design_Combat_Speed(int16_t owner, const s_ship_design& design) {
+            s_ship_design copy = design;
+            uint8_t speed = 0;
+            DESIGN::Calculate_Design(owner, &copy, &speed);
+            return (int8_t)speed;
+        }
+    } // namespace
+
     void __cdecl Load_Combat_Ship(int16_t ship_idx, int16_t combat_idx) {
         s_ship_data* ship = &MOX::ship[ship_idx];
         s_combat_data* combat = &MOX::combat_data[combat_idx];
@@ -75,6 +87,12 @@ namespace COMBINIT {
         }
 
         combat->combat_speed_base = ship->d.combat_speed;
+        // Computers' tactical battles in a strategic-combat game (tacbattle::Needs_Design_Combat_Speed): the
+        // strategic designer leaves combat_speed 0, and the ship would never move.
+        if (tacbattle::Needs_Design_Combat_Speed(timer::headless, ship->owner, MAX_PLAYERS, ship->d.combat_speed,
+                ship->d.ftl_type != DRIVE_NO_DRIVE)) {
+            combat->combat_speed_base = Tactical_Design_Combat_Speed(ship->owner, ship->d);
+        }
         combat->size_class = ship->d.size;
         combat->unit_status = 0;
 

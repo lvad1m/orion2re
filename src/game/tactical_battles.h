@@ -145,6 +145,15 @@ namespace tacbattle {
     // keeps another ship in the fight (the last ship of a side does not leave on this rule).
     bool Should_Withdraw(int32_t start_durability, int32_t current_durability, bool others_staying);
 
+    // ---- Combat speed of strategic designs (fix of tac1) ----
+
+    // A strategic-combat game designs its ships without a combat speed (INITSHIP::Auto_Strategic_Design_Ship
+    // never sets it), and the original never fights a tactical battle there. In a battle between computers
+    // nobody watches (timer::headless, only with combat ai_tactical_battles) a player's ship with a drive and
+    // design speed 0 gets the speed its design would have in a tactical game (combat_lifecycle.cpp).
+    bool Needs_Design_Combat_Speed(bool headless_battle, int16_t owner, int16_t max_players, int32_t design_speed,
+        bool has_drive);
+
     // Records the durability (armor_remaining + structure_max - structure_damage) of every combat ship of the
     // tactical battle (MOX::combat_data), once combinit has set the ships up; clears the record of the rest.
     void Record_Start_Durability();

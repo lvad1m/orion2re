@@ -253,6 +253,15 @@ DOCTEST_TEST_CASE("withdraw: durability is armor left plus structure left, recor
     tacbattle::Record_Start_Durability();
 }
 
+DOCTEST_TEST_CASE("strategic designs get a combat speed only in an unwatched computers' battle") {
+    DOCTEST_CHECK(tacbattle::Needs_Design_Combat_Speed(true, 0, MAX_PLAYERS, 0, true));
+    DOCTEST_CHECK_FALSE(tacbattle::Needs_Design_Combat_Speed(false, 0, MAX_PLAYERS, 0, true));  // watched or off
+    DOCTEST_CHECK_FALSE(tacbattle::Needs_Design_Combat_Speed(true, 0, MAX_PLAYERS, 12, true));  // has a speed
+    DOCTEST_CHECK_FALSE(tacbattle::Needs_Design_Combat_Speed(true, 0, MAX_PLAYERS, 0, false));  // no drive
+    DOCTEST_CHECK_FALSE(tacbattle::Needs_Design_Combat_Speed(true, MAX_PLAYERS, MAX_PLAYERS, 0, true));  // monster
+    DOCTEST_CHECK_FALSE(tacbattle::Needs_Design_Combat_Speed(true, -1, MAX_PLAYERS, 0, true));
+}
+
 DOCTEST_TEST_CASE("improvements stay off for monsters and outside the scope") {
     tacbattle::ai_tactics_scope = 2;
     DOCTEST_CHECK_FALSE(tacbattle::Improved(0));

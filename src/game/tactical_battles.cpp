@@ -144,6 +144,11 @@ namespace tacbattle {
         return extra < 0 ? base : base + extra;
     }
 
+    bool Needs_Design_Combat_Speed(bool headless_battle, int16_t owner, int16_t max_players, int32_t design_speed,
+        bool has_drive) {
+        return headless_battle && owner >= 0 && owner < max_players && design_speed == 0 && has_drive;
+    }
+
     bool Should_Withdraw(int32_t start_durability, int32_t current_durability, bool others_staying) {
         return start_durability > 0 && others_staying &&
                (int64_t)current_durability * 100 < (int64_t)start_durability * WITHDRAW_PERCENT;
