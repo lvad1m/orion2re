@@ -160,6 +160,17 @@ namespace CMBTAI {
                 ship->is_retreating = 1;
                 ship->field40_0x47 = -1;
             }
+        } else if (tacbattle::ai_withdraw_damaged && ship->ftl_type != 0 && ship->owner < MAX_PLAYERS &&
+                   tacbattle::Improved(ship->owner) && tacbattle::Wants_Withdraw(MOX::cur_ship)) {
+            // Withdraw a badly damaged ship alone (tacbattle::WITHDRAW_PERCENT); the guards are the side rule's.
+            // A ship that carries troops is not told apart: its boarding is decided later and rarely matters here.
+            // A drive that is shot up (speed 0) cannot retreat: the engine would cancel it at once.
+            if (COMBAT1::Enemy_Dissipator_Exists(ship->owner) == 0 && MOX::ai_retreat_flag == 1 &&
+                COMBAT1::Calc_Current_Speed(MOX::cur_ship) > 0) {
+                ship->is_retreating = 1;
+                ship->field40_0x47 = -1;
+                ++tacbattle::withdrawn;
+            }
         }
 
         Ai_Stasis_Check(ship->owner);

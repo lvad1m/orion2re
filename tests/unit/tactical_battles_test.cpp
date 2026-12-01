@@ -171,6 +171,7 @@ DOCTEST_TEST_CASE("the improvement counters ride on the battle line only with a 
     line.focus_changes = 2;
     line.keep_range_moves = 4;
     line.close_range_moves = 1;
+    line.withdrawn = 5;
     char plain[512];
     tacbattle::Format_Battle_Line(plain, sizeof(plain), line);
     DOCTEST_CHECK(std::string(plain).find("improved") == std::string::npos);
@@ -178,7 +179,7 @@ DOCTEST_TEST_CASE("the improvement counters ride on the battle line only with a 
     line.improved = true;
     char text[512];
     tacbattle::Format_Battle_Line(text, sizeof(text), line);
-    const std::string suffix = ", improved: finish 3, focus 2, keep-range 4, close-range 1";
+    const std::string suffix = ", improved: finish 3, focus 2, keep-range 4, close-range 1, withdrawn 5";
     const std::string full = text;
     DOCTEST_CHECK(full.size() == std::string(plain).size() + suffix.size());
     DOCTEST_CHECK(full.compare(full.size() - suffix.size(), suffix.size(), suffix) == 0);
@@ -191,14 +192,65 @@ DOCTEST_TEST_CASE("the improvement counters ride on the battle line only with a 
     tacbattle::ai_focus_fire = true;
     DOCTEST_CHECK(tacbattle::Improvement_Counters_On());
     tacbattle::ai_focus_fire = false;
+    tacbattle::ai_withdraw_damaged = true;
+    DOCTEST_CHECK(tacbattle::Improvement_Counters_On());
+    tacbattle::ai_withdraw_damaged = false;
 
     tacbattle::finish_changes = 9;
+    tacbattle::withdrawn = 9;
     tacbattle::close_range_moves = 9;
     tacbattle::Reset_Counters();
     DOCTEST_CHECK(tacbattle::finish_changes == 0);
     DOCTEST_CHECK(tacbattle::focus_changes == 0);
     DOCTEST_CHECK(tacbattle::keep_range_moves == 0);
     DOCTEST_CHECK(tacbattle::close_range_moves == 0);
+    DOCTEST_CHECK(tacbattle::withdrawn == 0);
+}
+
+DOCTEST_TEST_CASE("withdraw: below 30 percent of the start durability, only while others stay") {
+    DOCTEST_CHECK_FALSE(tacbattle::ai_withdraw_damaged);
+    DOCTEST_CHECK(tacbattle::Should_Withdraw(100, 29, true));
+    DOCTEST_CHECK_FALSE(tacbattle::Should_Withdraw(100, 30, true));   // the boundary: 30 percent stays
+    DOCTEST_CHECK_FALSE(tacbattle::Should_Withdraw(100, 80, true));
+    DOCTEST_CHECK(tacbattle::Should_Withdraw(100, 0, true));
+    DOCTEST_CHECK_FALSE(tacbattle::Should_Withdraw(100, 10, false));  // the last ship of a side never
+    DOCTEST_CHECK_FALSE(tacbattle::Should_Withdraw(0, 0, true));      // start not recorded: no withdrawal
+    DOCTEST_CHECK_FALSE(tacbattle::Should_Withdraw(-5, -9, true));
+}
+
+DOCTEST_TEST_CASE("withdraw: durability is armor left plus structure left, recorded at the start") {
+    const int16_t saved_total = MOX::combat_total_ship_count;
+    static s_combat_data local[4];
+    s_combat_data* const saved_data = MOX::combat_data;
+    MOX::combat_data = local;
+    MOX::combat_total_ship_count = 4;
+    for (int i = 0; i < 4; ++i) {
+        s_combat_data& s = MOX::combat_data[i];
+        memset(&s, 0, sizeof(s));
+        s.ship_idx = (int16_t)(i == 0 ? -1 : i);
+        s.owner = (int8_t)(i == 3 ? 2 : 1);
+        s.structure_max = 60;
+        s.armor_remaining = 40;
+    }
+    tacbattle::Record_Start_Durability();
+    DOCTEST_CHECK(tacbattle::Start_Durability(1) == 100);
+    DOCTEST_CHECK(tacbattle::Start_Durability(0) == 0);
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Withdraw(1));
+    MOX::combat_data[1].armor_remaining = 0;
+    MOX::combat_data[1].structure_damage = 40;          // 0 + 60 - 40 = 20 < 30
+    DOCTEST_CHECK(tacbattle::Current_Durability(1) == 20);
+    DOCTEST_CHECK(tacbattle::Wants_Withdraw(1));         // ship 2 of the same owner stays
+    MOX::combat_data[2].is_retreating = 1;
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Withdraw(1));   // the only other one is leaving; the enemy does not count
+    MOX::combat_data[2].is_retreating = 0;
+    MOX::combat_data[1].is_retreating = 1;
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Withdraw(1));   // already leaving
+    MOX::combat_data[1].is_retreating = 0;
+    tacbattle::Record_Start_Durability();                // recorded again from the damaged state: 20 is the start
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Withdraw(1));
+    MOX::combat_data = saved_data;
+    MOX::combat_total_ship_count = saved_total;
+    tacbattle::Record_Start_Durability();
 }
 
 DOCTEST_TEST_CASE("improvements stay off for monsters and outside the scope") {

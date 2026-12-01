@@ -892,6 +892,8 @@ namespace COMBINIT {
             COMBAT1::Add_Tactical_Combat_Fields();
             RUSS::Mox_Update();
 
+            if (tacbattle::ai_withdraw_damaged) tacbattle::Record_Start_Durability();
+
             combat_winner = COMBAT1::Check_For_Winner();
             fields::Assign_Auto_Function(CMBTDRW1::Draw_Main_Combat_Screen, 1);
             mouse::Set_Mouse_List(&MOX::mouse_list_arrow, 1);

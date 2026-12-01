@@ -20,6 +20,7 @@ namespace tacbattle {
     extern bool ai_tactical_battles;   // combat ai_tactical_battles
     extern bool ai_focus_fire;         // combat ai_focus_fire
     extern bool ai_keep_range;         // combat ai_keep_range
+    extern bool ai_withdraw_damaged;   // combat ai_withdraw_damaged
     extern int32_t ai_tactics_scope;   // combat ai_tactics_scope: 0 = all, 1 = even players, 2 = odd players
 
     // The warships of one side: how many, and the sum of their design costs.
@@ -64,6 +65,7 @@ namespace tacbattle {
         int32_t focus_changes = 0;
         int32_t keep_range_moves = 0;
         int32_t close_range_moves = 0;
+        int32_t withdrawn = 0;
     };
 
     // The text of the log line (without a trailing newline); returns what snprintf returns.
@@ -128,8 +130,29 @@ namespace tacbattle {
     extern int32_t focus_changes;
     extern int32_t keep_range_moves;
     extern int32_t close_range_moves;
+    extern int32_t withdrawn;
     void Reset_Counters();
     // Whether an improvement setting is on, so the battle line carries the counters.
     bool Improvement_Counters_On();
+
+    // ---- Withdraw a damaged ship (piece tac4) ----
+
+    // A ship leaves the battle alone when what is left of its durability (armor + structure before it
+    // dies) is below this share of what it had at the start of the battle (programmer's choice, tuned later).
+    constexpr int32_t WITHDRAW_PERCENT = 30;
+
+    // The rule on numbers: the start durability was recorded (> 0), the ship is below the share, and its side
+    // keeps another ship in the fight (the last ship of a side does not leave on this rule).
+    bool Should_Withdraw(int32_t start_durability, int32_t current_durability, bool others_staying);
+
+    // Records the durability (armor_remaining + structure_max - structure_damage) of every combat ship of the
+    // tactical battle (MOX::combat_data), once combinit has set the ships up; clears the record of the rest.
+    void Record_Start_Durability();
+    // The durability of a combat slot now; the recorded start of a slot (0 = not recorded).
+    int32_t Current_Durability(int16_t combat_idx);
+    int32_t Start_Durability(int16_t combat_idx);
+    // Whether the ship in the combat slot should leave now: the rule above on the game state (the engine's
+    // own guards - a working drive, no enemy Dissipator, a player's ship - are the caller's).
+    bool Wants_Withdraw(int16_t combat_idx);
 
 } // namespace tacbattle

@@ -4862,6 +4862,18 @@
       bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_keep_range" },
     },
 
+    ai_withdraw_damaged: {
+      title: "Tactical AI withdraws damaged ships",
+      description: "Smarter tactical AI: a ship that has lost most of its strength (what is left of its armor and structure before it dies is below 30 % of what it had when the battle began) leaves the battle alone while the rest of its side fights on, if it can: a working drive and no enemy Dissipator. The last ship of a side does not leave on this rule. Applies to the sides chosen by the tactics scope.",
+      remarks: "Smarter tactical AI: a ship that has lost most of its strength leaves the battle alone while the rest of its side fights on, if it can (a working drive, no enemy Dissipator). False preserves classic behavior.",
+      examples: ["combat ai_withdraw_damaged = true;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "bool",
+      default: false,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_withdraw_damaged" },
+    },
+
     ai_tactics_scope: {
       title: "Tactical AI improvements scope",
       description: "Which sides the tactical AI improvements apply to: every computer-controlled side, only the players with an even index, or only those with an odd index. Monsters and the Antarans are never improved, whatever the scope.",

@@ -10,6 +10,7 @@ namespace tacbattle {
     int32_t focus_changes = 0;
     int32_t keep_range_moves = 0;
     int32_t close_range_moves = 0;
+    int32_t withdrawn = 0;
 
     s_fleet Count_Warships(const int16_t* ship_idx, int16_t count) {
         s_fleet fleet;
@@ -41,6 +42,7 @@ namespace tacbattle {
     namespace {
         constexpr int16_t FOCUS_SLOTS = 16;
         int16_t focus_target[FOCUS_SLOTS] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+        int32_t start_durability[MAX_COMBAT_SHIPS] = {};
     } // namespace
 
     bool Scope_Allows(int32_t scope, int16_t owner, int16_t max_players) {
@@ -115,10 +117,11 @@ namespace tacbattle {
         focus_changes = 0;
         keep_range_moves = 0;
         close_range_moves = 0;
+        withdrawn = 0;
     }
 
     bool Improvement_Counters_On() {
-        return ai_focus_fire || ai_keep_range;
+        return ai_focus_fire || ai_keep_range || ai_withdraw_damaged;
     }
 
     int Format_Battle_Line(char* buffer, size_t size, const s_battle_line& line) {
@@ -135,13 +138,54 @@ namespace tacbattle {
             (int)line.attacker_retreated, (int)line.defender_retreated, (int)line.rounds);
         if (!line.improved || base < 0 || (size_t)base >= size) return base;
         const int extra = snprintf(buffer + base, size - (size_t)base,
-            ", improved: finish %d, focus %d, keep-range %d, close-range %d",
-            (int)line.finish_changes, (int)line.focus_changes, (int)line.keep_range_moves, (int)line.close_range_moves);
+            ", improved: finish %d, focus %d, keep-range %d, close-range %d, withdrawn %d",
+            (int)line.finish_changes, (int)line.focus_changes, (int)line.keep_range_moves, (int)line.close_range_moves,
+            (int)line.withdrawn);
         return extra < 0 ? base : base + extra;
     }
 
+    bool Should_Withdraw(int32_t start_durability, int32_t current_durability, bool others_staying) {
+        return start_durability > 0 && others_staying &&
+               (int64_t)current_durability * 100 < (int64_t)start_durability * WITHDRAW_PERCENT;
+    }
+
+    int32_t Current_Durability(int16_t combat_idx) {
+        const s_combat_data& ship = MOX::combat_data[combat_idx];
+        return (int32_t)ship.armor_remaining + ship.structure_max - ship.structure_damage;
+    }
+
+    int32_t Start_Durability(int16_t combat_idx) {
+        return combat_idx >= 0 && combat_idx < MAX_COMBAT_SHIPS ? start_durability[combat_idx] : 0;
+    }
+
+    void Record_Start_Durability() {
+        for (int16_t i = 0; i < MAX_COMBAT_SHIPS; ++i) start_durability[i] = 0;
+        for (int16_t i = 1; i < MOX::combat_total_ship_count && i < MAX_COMBAT_SHIPS; ++i) {
+            if (MOX::combat_data[i].ship_idx == -1) continue;
+            const int32_t durability = Current_Durability(i);
+            start_durability[i] = durability > 0 ? durability : 0;
+        }
+    }
+
+    bool Wants_Withdraw(int16_t combat_idx) {
+        const int32_t start = Start_Durability(combat_idx);
+        if (start <= 0) return false;
+        const s_combat_data& self = MOX::combat_data[combat_idx];
+        if (self.unit_status != 0 || self.is_captured != 0 || self.is_retreating != 0) return false;
+        bool others_staying = false;
+        for (int16_t i = 1; i < MOX::combat_total_ship_count && !others_staying; ++i) {
+            if (i == combat_idx) continue;
+            const s_combat_data& other = MOX::combat_data[i];
+            if (other.ship_idx == -1 || other.owner != self.owner) continue;
+            if (other.unit_status != 0 || other.is_captured != 0 || other.is_retreating != 0) continue;
+            if (Current_Durability(i) <= 0) continue;
+            others_staying = true;
+        }
+        return Should_Withdraw(start, Current_Durability(combat_idx), others_staying);
+    }
+
     void Log_Battle(const s_battle_line& line) {
-        char text[384];
+        char text[448];
         Format_Battle_Line(text, sizeof(text), line);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "%s", text);
     }

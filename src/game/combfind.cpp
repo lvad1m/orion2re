@@ -1750,6 +1750,7 @@ namespace COMBFIND {
         battle_line.focus_changes = tacbattle::focus_changes;
         battle_line.keep_range_moves = tacbattle::keep_range_moves;
         battle_line.close_range_moves = tacbattle::close_range_moves;
+        battle_line.withdrawn = tacbattle::withdrawn;
         tacbattle::Log_Battle(battle_line);
 
         MAINSCR::Update_Ship_Icons_In_Between_Turns();
