@@ -327,7 +327,7 @@ namespace tacbattle {
 
     int32_t Colony_Value(int16_t owner) {
         if (!Defends_Populated_Colony(owner)) return 0;
-        return (int32_t)MOX::colony[site_colony].n_pops * COLONY_POP_VALUE;
+        return (int32_t)MOX::colony[site_colony].n_pops * ai_value_colony_pop;
     }
 
     bool Enemy_Transports_Here(int16_t owner) {

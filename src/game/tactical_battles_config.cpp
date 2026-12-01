@@ -11,6 +11,7 @@ namespace tacbattle {
     bool ai_keep_range = false;
     bool ai_withdraw_damaged = false;
     bool ai_value_retreat = false;
+    int32_t ai_value_colony_pop = 1000;
     int32_t ai_tactics_scope = 0;
     int32_t ai_retreat_ratio = 5;
     int32_t ai_retreat_ratio_role = 0;

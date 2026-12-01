@@ -4899,6 +4899,19 @@
       bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_value_retreat" },
     },
 
+    ai_value_colony_pop: {
+      title: "Tactical AI colony value",
+      description: "For the tactical AI that fights or leaves by value: what one population unit of the colony a computer-controlled side defends is worth, on the scale of ship costs. A higher value makes the side stay longer to protect its colonies.",
+      remarks: "Used only with combat ai_value_retreat. 1000 was the best of 50, 200 and 1000 on the benches.",
+      examples: ["combat ai_value_colony_pop = 200;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "int32",
+      constraints: { min: 0, max: 100000 },
+      default: 1000,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_value_colony_pop" },
+    },
+
     ai_retreat_ratio_role: {
       title: "Tactical AI retreat ratio role",
       description: "Which role of a computer-controlled side the tactical AI retreat ratio applies to: both, only when the side defends the system, or only when it attacks. In the other role the side keeps the original ratio.",

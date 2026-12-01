@@ -22,6 +22,7 @@ namespace tacbattle {
     extern bool ai_keep_range;         // combat ai_keep_range
     extern bool ai_withdraw_damaged;   // combat ai_withdraw_damaged
     extern bool ai_value_retreat;      // combat ai_value_retreat
+    extern int32_t ai_value_colony_pop;  // combat ai_value_colony_pop: value of one population unit (1000)
     extern int32_t ai_tactics_scope;   // combat ai_tactics_scope: 0 = all, 1 = even players, 2 = odd players
     extern int32_t ai_retreat_ratio;   // combat ai_retreat_ratio: the original 1 to 5 by default
     extern int32_t ai_retreat_ratio_role;  // combat ai_retreat_ratio_role: 0 both, 1 defender, 2 attacker
@@ -183,7 +184,6 @@ namespace tacbattle {
     constexpr int32_t SIM_ROUNDS = 10;             // rounds of the forward estimate
     constexpr int32_t EXCHANGE_PERCENT = 100;      // stay when enemy value lost >= own value lost x this / 100
     constexpr int32_t VALUE_TARGET_PERCENT = 150;  // bonus of the target with the most value per durability
-    constexpr int32_t COLONY_POP_VALUE = 50;       // value of one population unit of the colony defended
     constexpr int32_t COLONY_EXPOSED_PERCENT = 50; // share of it a retreat exposes when no enemy transports wait
 
     // Design cost x (100 + VETERAN_PERCENT x crew_quality) / 100; the quality is clamped to 0..4.
@@ -233,7 +233,7 @@ namespace tacbattle {
     void Record_Battle_Site(int16_t star_idx, int16_t colony_idx);
     // The battle's colony exists, belongs to `owner` and has population.
     bool Defends_Populated_Colony(int16_t owner);
-    // Its population x COLONY_POP_VALUE when `owner` defends it; else 0.
+    // Its population x ai_value_colony_pop when `owner` defends it; else 0.
     int32_t Colony_Value(int16_t owner);
     // A transport of another player waits at the battle's star (status 0).
     bool Enemy_Transports_Here(int16_t owner);
