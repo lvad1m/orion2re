@@ -1232,7 +1232,9 @@ namespace CMBTAI {
             for (int16_t w = 0; w < 8; ++w) {
                 own_damage += CMBTAI::Expected_Weapon_Damage(current_ship_idx, w, target_idx, 0, 0);
             }
-            const int32_t score = tacbattle::Focus_Score(damage_against, CMBTAI::Get_Total_Hits(target_idx), own_damage);
+            // Durability (armor + structure left, what the ship takes before it dies; focus fire v3): Get_Total_Hits
+            // also counts shield max and internal systems, which a dying ship still has.
+            const int32_t score = tacbattle::Focus_Score(damage_against, tacbattle::Current_Durability(target_idx), own_damage);
             if (score > best_score) {
                 best_idx = target_idx;
                 best_score = score;
@@ -1302,7 +1304,9 @@ namespace CMBTAI {
                     if (focus_fire && target_idx != 0 && value > 0) {
                         // The active slot's damage at the current range (only the slot being fired is on).
                         const int32_t dealt_now = Expected_Damage_Now(current_ship_idx, target_idx);
-                        const int32_t hits_left = CMBTAI::Get_Total_Hits(target_idx);
+                        // What it takes to destroy the target (focus fire v3; Get_Total_Hits made the test
+                        // nearly never true: 6 finishes in 128 games of bench tacg).
+                        const int32_t hits_left = tacbattle::Current_Durability(target_idx);
                         if (tacbattle::Can_Finish(dealt_now, hits_left)) {
                             value = tacbattle::Overkill_Scale(value, dealt_now, hits_left);
                             value = tacbattle::Boost_Score(value, tacbattle::FINISH_PERCENT);
