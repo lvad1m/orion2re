@@ -4889,8 +4889,8 @@
 
     ai_value_retreat: {
       title: "Tactical AI fights or leaves by value",
-      description: "Smarter tactical AI: when a computer-controlled side would retreat from a tactical battle, it first estimates the rest of the battle by the value of the ships each side would lose (design cost, higher for veteran crews) and stays if it trades at least evenly, or if it defends a populated colony against enemy transports and can survive the battle's rounds. The last fleet that defends no populated colony still retreats as before. A side that stays fires at the enemy ships with the most value for their hits. The rule only cancels a retreat, it never forces one. Applies to the sides chosen by the tactics scope.",
-      remarks: "Smarter tactical AI: a side weighs the value of the ships each side would lose, its crews' experience and what it defends before it retreats. False preserves classic behavior.",
+      description: "Smarter tactical AI: when a computer-controlled side would retreat from a tactical battle, it first estimates the rest of the battle by the value each side would lose - destroyed or damaged ships, priced by design cost and higher for veteran crews - and by the colony it defends: a retreat exposes a populated colony (all of it to waiting enemy transports, half of it otherwise), and staying saves it if the side survives, or in part by weakening the attacker. It stays when what it inflicts and saves is worth at least what it loses. The last fleet that defends no colony leaves as before. Applies to the sides chosen by the tactics scope.",
+      remarks: "Smarter tactical AI: a side weighs the ships each side would lose or see damaged, its crews' experience and the colony it defends before it retreats. False preserves classic behavior.",
       examples: ["combat ai_value_retreat = true;"],
       group: "gameplay",
       namespace: "combat",

@@ -350,32 +350,52 @@ DOCTEST_TEST_CASE("estimate: a veteran is worth more, the planet is worth nothin
     DOCTEST_CHECK(tacbattle::Simulate_Battle(ships, 0, none, 10).own_alive == 0);
 }
 
-DOCTEST_TEST_CASE("decision: hold the orbit, trade, the last fleet, otherwise leave") {
+DOCTEST_TEST_CASE("estimate: damage is value lost in proportion to the hits") {
+    tacbattle::s_sim_ship ships[2];
+    ships[0].side = 0; ships[0].value = 74; ships[0].durability = 12;
+    ships[1].side = 1; ships[1].value = 179; ships[1].durability = 41;
+    const int32_t damage[4] = {0, 6, 6, 0};   // 6 a round each way: ours dies in round 2 (12 hits)
+    const tacbattle::s_sim_result r = tacbattle::Simulate_Battle(ships, 2, damage, tacbattle::SIM_ROUNDS);
+    DOCTEST_CHECK(r.own_lost == 74);
+    DOCTEST_CHECK(r.own_damaged == 74);
+    DOCTEST_CHECK(r.enemy_lost == 0);
+    DOCTEST_CHECK(r.enemy_hits_start == 41);
+    DOCTEST_CHECK(r.enemy_hits_taken == 12);
+    DOCTEST_CHECK(r.enemy_damaged == 179 * 12 / 41);
+    DOCTEST_CHECK(r.own_alive == 0);
+}
+
+DOCTEST_TEST_CASE("decision: damage, the colony, the last fleet, otherwise leave") {
     tacbattle::s_sim_result r;
-    r.own_lost = 100;
-    r.own_alive = 1;
-    // hold: populated colony + transports + ships alive, whatever the trade
-    r.enemy_lost = 0;
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, true, true, false) == tacbattle::STAY_HOLD);
+    r.own_damaged = 100;
     r.own_alive = 0;
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, true, true, false) == tacbattle::STAY_NO);     // wiped out: no hold, no trade
+    r.enemy_damaged = 60;
+    r.enemy_hits_start = 40;
+    r.enemy_hits_taken = 10;            // a quarter of the attacker's hits
+    // no colony: 60 against 100 -> leave
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, 0, false, true) == tacbattle::STAY_NO);
+    // colony 250, no transports: exposed 125, saved a quarter = 31 -> 91 < 100 -> leave
+    DOCTEST_CHECK(tacbattle::Colony_Saved(r, 250, false) == 31);
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, 250, false, false) == tacbattle::STAY_NO);
+    // with transports: exposed 250, saved 62 -> 122 >= 100 -> stay for the colony
+    DOCTEST_CHECK(tacbattle::Colony_Saved(r, 250, true) == 62);
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, 250, true, false) == tacbattle::STAY_HOLD);
+    // ships alive at the end: the whole exposed colony is saved
     r.own_alive = 1;
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, true, false, true) == tacbattle::STAY_NO);     // no transports
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, true, true) == tacbattle::STAY_NO);     // not a colony of ours
-    // trade: enemy value lost x 100 >= own value lost x 100, enemy lost > 0
-    r.enemy_lost = 100;
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, true) == tacbattle::STAY_TRADE);
-    r.enemy_lost = 99;
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, true) == tacbattle::STAY_NO);
-    r.enemy_lost = 300;
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, true) == tacbattle::STAY_TRADE);
-    // the last fleet: no warships elsewhere and no populated colony -> leave as before
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, false) == tacbattle::STAY_NO);
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, true, false, false) == tacbattle::STAY_TRADE);  // defends a colony
-    // nothing destroyed on the enemy's side: no trade
-    r.own_lost = 0;
-    r.enemy_lost = 0;
-    DOCTEST_CHECK(tacbattle::Value_Decision(r, false, false, true) == tacbattle::STAY_NO);
+    DOCTEST_CHECK(tacbattle::Colony_Saved(r, 250, false) == 125);
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, 250, false, false) == tacbattle::STAY_HOLD);
+    // the damage alone pays: trade (but not for the last fleet without a colony)
+    r.enemy_damaged = 100;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, 0, false, true) == tacbattle::STAY_TRADE);
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, 0, false, false) == tacbattle::STAY_NO);
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, 250, false, false) == tacbattle::STAY_TRADE);
+    r.enemy_damaged = 99;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, 0, false, true) == tacbattle::STAY_NO);
+    // nothing inflicted and nothing to defend: leave
+    r.own_damaged = 0;
+    r.enemy_damaged = 0;
+    DOCTEST_CHECK(tacbattle::Value_Decision(r, 0, false, true) == tacbattle::STAY_NO);
+    DOCTEST_CHECK(tacbattle::Colony_Saved(r, 0, true) == 0);
 }
 
 DOCTEST_TEST_CASE("value: the side flag is per owner and reset with the focus state; Improved gates it") {

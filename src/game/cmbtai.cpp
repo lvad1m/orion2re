@@ -363,7 +363,7 @@ namespace CMBTAI {
             }
         }
         const tacbattle::s_sim_result result = tacbattle::Simulate_Battle(fighters.data(), n, damage.data(), tacbattle::SIM_ROUNDS);
-        return tacbattle::Value_Decision(result, tacbattle::Defends_Populated_Colony(player_idx),
+        return tacbattle::Value_Decision(result, tacbattle::Colony_Value(player_idx),
             tacbattle::Enemy_Transports_Here(player_idx), tacbattle::Warships_Elsewhere(player_idx));
     }
 

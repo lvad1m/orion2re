@@ -183,6 +183,8 @@ namespace tacbattle {
     constexpr int32_t SIM_ROUNDS = 10;             // rounds of the forward estimate
     constexpr int32_t EXCHANGE_PERCENT = 100;      // stay when enemy value lost >= own value lost x this / 100
     constexpr int32_t VALUE_TARGET_PERCENT = 150;  // bonus of the target with the most value per durability
+    constexpr int32_t COLONY_POP_VALUE = 50;       // value of one population unit of the colony defended
+    constexpr int32_t COLONY_EXPOSED_PERCENT = 50; // share of it a retreat exposes when no enemy transports wait
 
     // Design cost x (100 + VETERAN_PERCENT x crew_quality) / 100; the quality is clamped to 0..4.
     int32_t Ship_Value(int32_t cost, int32_t crew_quality);
@@ -203,6 +205,10 @@ namespace tacbattle {
         int32_t enemy_lost = 0;    // value of side 1 destroyed
         int32_t own_alive = 0;     // ships (not planets) of side 0 alive at the end
         int32_t enemy_alive = 0;
+        int32_t own_damaged = 0;   // value of side 0 lost to damage: value x hits lost / starting hits, all if destroyed
+        int32_t enemy_damaged = 0;
+        int32_t enemy_hits_start = 0;  // hits of side 1's ships (not planets) at the start
+        int32_t enemy_hits_taken = 0;  // of them, taken in the estimate
     };
     // Forward estimate on plain arrays (no game state). damage[i * count + j] is the expected damage of
     // fighter i to fighter j in one round. Every round each live fighter fires at one live enemy: side 1
@@ -212,17 +218,23 @@ namespace tacbattle {
     s_sim_result Simulate_Battle(const s_sim_ship* ships, int32_t count, const int32_t* damage, int32_t rounds);
 
     enum e_value_stay : int32_t { STAY_NO = 0, STAY_TRADE = 1, STAY_HOLD = 2 };
-    // The decision after the original said retreat, on the numbers: hold the orbit (a populated colony of
-    // the side, enemy transports at the star, ships alive after the estimate), or trade (enemy value lost
-    // > 0 and x 100 >= own value lost x EXCHANGE_PERCENT) unless this is the last fleet (no warships elsewhere
-    // and no populated colony to defend); otherwise leave.
-    int32_t Value_Decision(const s_sim_result& result, bool defends_colony, bool enemy_transports,
+    // The colony value staying saves: colony_value x the share a retreat exposes (100 with enemy transports at
+    // the star, else COLONY_EXPOSED_PERCENT) x the share staying saves (all of it when the side's ships live
+    // through the estimate, else the share of the enemy ships' hits taken). 0 without a colony to defend.
+    int32_t Colony_Saved(const s_sim_result& result, int32_t colony_value, bool enemy_transports);
+    // The decision after the original said retreat, on the numbers: stay when enemy value damaged + the
+    // colony saved is > 0 and x 100 >= own value damaged x EXCHANGE_PERCENT - STAY_HOLD when the colony was
+    // needed for it, STAY_TRADE when the damage alone pays; the last fleet (no warships elsewhere and no
+    // colony to defend) leaves as before; otherwise leave.
+    int32_t Value_Decision(const s_sim_result& result, int32_t colony_value, bool enemy_transports,
         bool warships_elsewhere);
 
     // The battle's star and colony, recorded at the battle's start (combinit.cpp Tactical_Combat).
     void Record_Battle_Site(int16_t star_idx, int16_t colony_idx);
     // The battle's colony exists, belongs to `owner` and has population.
     bool Defends_Populated_Colony(int16_t owner);
+    // Its population x COLONY_POP_VALUE when `owner` defends it; else 0.
+    int32_t Colony_Value(int16_t owner);
     // A transport of another player waits at the battle's star (status 0).
     bool Enemy_Transports_Here(int16_t owner);
     // `owner` has a warship (status 0 or moving) that is not among this battle's ships.

@@ -232,10 +232,14 @@ namespace tacbattle {
         if (count <= 0) return result;
         std::vector<int32_t> remaining(count);
         std::vector<int32_t> pending(count);
+        std::vector<int32_t> charged(count, 0);   // value already counted as damage
         std::vector<char> alive(count);
         for (int32_t i = 0; i < count; ++i) {
             remaining[i] = ships[i].durability;
             alive[i] = ships[i].durability > 0;
+            if (ships[i].side == 1 && !ships[i].planet && ships[i].durability > 0) {
+                result.enemy_hits_start += ships[i].durability;
+            }
         }
         for (int32_t round = 0; round < rounds; ++round) {
             std::fill(pending.begin(), pending.end(), 0);
@@ -267,7 +271,16 @@ namespace tacbattle {
             if (!any) break;
             for (int32_t j = 0; j < count; ++j) {
                 if (!alive[j] || pending[j] <= 0) continue;
+                const int32_t taken = pending[j] < remaining[j] ? pending[j] : remaining[j];
                 remaining[j] -= pending[j];
+                if (ships[j].side == 1 && !ships[j].planet) result.enemy_hits_taken += taken;
+                // Damage is value lost in proportion to the hits lost; a destroyed fighter's whole value.
+                int32_t share = remaining[j] <= 0 ? ships[j].value - charged[j]
+                    : (int32_t)((int64_t)ships[j].value * (ships[j].durability - remaining[j]) / ships[j].durability) - charged[j];
+                if (share < 0) share = 0;
+                charged[j] += share;
+                if (ships[j].side == 0) result.own_damaged += share;
+                else result.enemy_damaged += share;
                 if (remaining[j] <= 0) {
                     alive[j] = 0;
                     if (ships[j].side == 0) result.own_lost += ships[j].value;
@@ -283,15 +296,22 @@ namespace tacbattle {
         return result;
     }
 
-    int32_t Value_Decision(const s_sim_result& result, bool defends_colony, bool enemy_transports,
+    int32_t Colony_Saved(const s_sim_result& result, int32_t colony_value, bool enemy_transports) {
+        if (colony_value <= 0) return 0;
+        const int64_t exposed = (int64_t)colony_value * (enemy_transports ? 100 : COLONY_EXPOSED_PERCENT) / 100;
+        if (result.own_alive > 0) return (int32_t)exposed;
+        if (result.enemy_hits_start <= 0) return 0;
+        return (int32_t)(exposed * result.enemy_hits_taken / result.enemy_hits_start);
+    }
+
+    int32_t Value_Decision(const s_sim_result& result, int32_t colony_value, bool enemy_transports,
         bool warships_elsewhere) {
-        if (defends_colony && enemy_transports && result.own_alive > 0) return STAY_HOLD;
-        if (result.enemy_lost > 0 &&
-            (int64_t)result.enemy_lost * 100 >= (int64_t)result.own_lost * EXCHANGE_PERCENT) {
-            if (!warships_elsewhere && !defends_colony) return STAY_NO;   // the last fleet leaves as before
-            return STAY_TRADE;
-        }
-        return STAY_NO;
+        const int64_t colony = Colony_Saved(result, colony_value, enemy_transports);
+        const int64_t gain = (int64_t)result.enemy_damaged + colony;
+        if (gain <= 0 || gain * 100 < (int64_t)result.own_damaged * EXCHANGE_PERCENT) return STAY_NO;
+        if (colony_value <= 0 && !warships_elsewhere) return STAY_NO;   // the last fleet leaves as before
+        return (int64_t)result.enemy_damaged * 100 >= (int64_t)result.own_damaged * EXCHANGE_PERCENT && result.enemy_damaged > 0
+            ? STAY_TRADE : STAY_HOLD;
     }
 
     void Record_Battle_Site(int16_t star_idx, int16_t colony_idx) {
@@ -303,6 +323,11 @@ namespace tacbattle {
         if (site_colony < 0 || site_colony >= MOX::NUM_COLONIES) return false;
         const s_colony& colony = MOX::colony[site_colony];
         return colony.owner == owner && colony.n_pops > 0;
+    }
+
+    int32_t Colony_Value(int16_t owner) {
+        if (!Defends_Populated_Colony(owner)) return 0;
+        return (int32_t)MOX::colony[site_colony].n_pops * COLONY_POP_VALUE;
     }
 
     bool Enemy_Transports_Here(int16_t owner) {
