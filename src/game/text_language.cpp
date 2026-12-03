@@ -66,6 +66,7 @@ namespace text_language {
             if (!vfs::File_Exists(twin)) return false;
             if (strlen(twin) >= out_size) return false;
             memcpy(out, twin, strlen(twin) + 1);
+            Set_Russian_Codes(true);  // a twin was opened: the texts carry the twins' placeholders
             std::lock_guard<std::mutex> lock(mutex);
             if (logged.insert(key).second) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "text_language: %s -> %s", key.c_str(), twin);
@@ -100,6 +101,7 @@ namespace text_language {
     }
 
     void Install(uint8_t language_value) {
+        Set_Russian_Codes(false);
         vfs::Set_Lbx_Name_Mapper(language_value == LANGUAGE_RU ? Map : nullptr);
     }
 
@@ -113,6 +115,7 @@ namespace text_language {
     }
 
     void Reset() {
+        Set_Russian_Codes(false);
         std::lock_guard<std::mutex> lock(mutex);
         logged.clear();
         disabled.clear();

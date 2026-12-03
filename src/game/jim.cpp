@@ -1,4 +1,6 @@
 #include "pch.h"
+
+#include "game/text_language.h"
 #include "string_overrides.h"
 
 namespace JIM {
@@ -268,10 +270,12 @@ namespace JIM {
             }
 
             char* src_ptr = nullptr;
-            if ((uint8_t)current_char >= 0x80 && (uint8_t)current_char <= 0x8A) {
+            // The placeholder code: 0x80.. in the original texts, 0xB0.. in the Russian twins (text_language.h).
+            const uint8_t code = text_language::Placeholder((uint8_t)current_char);
+            if (code >= 0x80 && code <= 0x8A) {
                 dest_buf[dest_len] = '\0';
 
-                switch ((uint8_t)current_char) {
+                switch (code) {
                     case 0x80:
                         src_ptr = MOX::player[player1_id].name;
                         break;

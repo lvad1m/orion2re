@@ -1,4 +1,6 @@
 #include "pch.h"
+
+#include "game/text_language.h"
 #include "game/pacts.h"
 #include "game/ultimatums.h"
 
@@ -559,10 +561,11 @@ namespace DIP_SCRN {
         char* record = reinterpret_cast<char*>(buf) + 2 + rnd_idx * 200;
 
         for (int i = 0; record[i] != '\0'; ++i) {
-            uint8_t c = record[i];
+            // The placeholder code: 0x80.. in the original texts, 0xB0.. in the Russian twins (text_language.h).
+            const uint8_t c = text_language::Placeholder(static_cast<uint8_t>(record[i]));
             if (c < 0x80 || c > 0x95) {
                 char text_char[2];
-                text_char[0] = static_cast<char>(c);
+                text_char[0] = record[i];
                 text_char[1] = '\0';
 
                 if (strlcat(out_text, text_char, out_text_size) >= out_text_size) {

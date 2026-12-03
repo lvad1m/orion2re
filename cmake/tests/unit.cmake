@@ -926,6 +926,7 @@ orion2re_add_unit_test(test_events
     PRODUCTION_SOURCES
         src/game/events.cpp
         src/game/struct.cpp
+        src/game/text_language_codes.cpp
     FAKE_SOURCES
         tests/fakes/fake_events_runtime.cpp
         tests/fakes/fake_string_message_loader.cpp
@@ -1674,6 +1675,7 @@ orion2re_add_unit_test(test_text_language
         tests/unit/text_language_test.cpp
     PRODUCTION_SOURCES
         src/game/text_language.cpp
+        src/game/text_language_codes.cpp
         src/game/compat.cpp
         src/game/vfs.cpp
         src/game/vfs_file.cpp
@@ -1732,6 +1734,7 @@ orion2re_add_unit_test(test_farload_buffer_vfs
         src/game/farload.cpp
         src/game/string_overrides.cpp
         src/game/text_language.cpp
+        src/game/text_language_codes.cpp
         src/config/text_encoding.cpp
         ${ORION2RE_YYJSON_SOURCES}
         src/game/vfs.cpp

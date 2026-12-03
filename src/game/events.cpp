@@ -1,4 +1,6 @@
 #include "pch.h"
+
+#include "game/text_language.h"
 #include "string_overrides.h"
 #include "game/world_events.h"
 
@@ -2453,11 +2455,19 @@ namespace EVENTS {
             }
         };
 
+        const bool russian = text_language::Russian_Codes();
         for (int16_t i = 0; i < (int16_t)sizeof(buffer); ++i) {
-            char c = buffer[i];
-            if (c == '\0') {
+            if (buffer[i] == '\0') {
                 break;
             }
+            // The placeholder code: 0x80.. in the original texts, 0xB0.. in the Russian twins (text_language.h); a
+            // plain character (a Cyrillic letter is a byte from 0x80 up) goes as it is.
+            const uint8_t code = text_language::Placeholder_Code(static_cast<uint8_t>(buffer[i]), russian);
+            if (code == 0) {
+                append_char(buffer[i]);
+                continue;
+            }
+            const char c = static_cast<char>(code);
 
             const char* append_str = nullptr;
             int16_t fetch_player = -1;
@@ -2542,7 +2552,7 @@ namespace EVENTS {
                     continue;
                 }
             } else {
-                append_char(c);
+                append_char(buffer[i]);  // a code with no meaning here stays the byte it was
                 continue;
             }
 
@@ -2555,9 +2565,9 @@ namespace EVENTS {
 
             if (old_out_len == 0 && out_len > 0) {
                 if (c == '\x8F') {
-                    out_str[1] -= 0x20;
+                    out_str[1] = russian ? text_language::Capital(out_str[1], true) : static_cast<char>(out_str[1] - 0x20);
                 } else if (c == '\x90') {
-                    out_str[0] -= 0x20;
+                    out_str[0] = russian ? text_language::Capital(out_str[0], true) : static_cast<char>(out_str[0] - 0x20);
                 }
             }
         }

@@ -67,3 +67,37 @@ DOCTEST_TEST_CASE("Cp866_From_Codepoint covers the full Russian alphabet") {
     DOCTEST_CHECK_FALSE(text_language::Cp866_From_Codepoint(0x0402, &byte));
     DOCTEST_CHECK_FALSE(text_language::Cp866_From_Codepoint(0x00E9, &byte));
 }
+
+DOCTEST_TEST_CASE("placeholders: 0x80 + n in the original texts, 0xB0 + n in the Russian twins; letters stay letters") {
+    // The original rule: 0x80..0x9F are codes.
+    DOCTEST_CHECK(text_language::Placeholder_Code(0x80, false) == 0x80);
+    DOCTEST_CHECK(text_language::Placeholder_Code(0x95, false) == 0x95);
+    DOCTEST_CHECK(text_language::Placeholder_Code(0xB2, false) == 0);
+    DOCTEST_CHECK(text_language::Placeholder_Code('A', false) == 0);
+    // The twins: the same codes moved by 0x30; the Cyrillic capitals A..Ja (0x80..0x9F) are letters.
+    DOCTEST_CHECK(text_language::Placeholder_Code(0xB0, true) == 0x80);
+    DOCTEST_CHECK(text_language::Placeholder_Code(0xB2, true) == 0x82);
+    DOCTEST_CHECK(text_language::Placeholder_Code(0xC5, true) == 0x95);
+    DOCTEST_CHECK(text_language::Placeholder_Code(0xCF, true) == 0x9F);
+    DOCTEST_CHECK(text_language::Placeholder_Code(0x8C, true) == 0);  // the letter M of "Mogushchestvennaja"
+    DOCTEST_CHECK(text_language::Placeholder_Code(0x80, true) == 0);
+    DOCTEST_CHECK(text_language::Placeholder_Code(0xAE, true) == 0);
+    DOCTEST_CHECK(text_language::Placeholder_Code(0xD0, true) == 0);
+    // Before any twin is opened the texts are the originals.
+    text_language::Reset();
+    DOCTEST_CHECK_FALSE(text_language::Russian_Codes());
+    DOCTEST_CHECK(text_language::Placeholder(0x80) == 0x80);
+}
+
+DOCTEST_TEST_CASE("Capital: ASCII always, CP866 Cyrillic only with the Russian rule") {
+    DOCTEST_CHECK(text_language::Capital('t', false) == 'T');
+    DOCTEST_CHECK(text_language::Capital('T', false) == 'T');
+    DOCTEST_CHECK(text_language::Capital(static_cast<char>(0xA8), false) == static_cast<char>(0xA8));
+    DOCTEST_CHECK(text_language::Capital(static_cast<char>(0xA0), true) == static_cast<char>(0x80));  // a
+    DOCTEST_CHECK(text_language::Capital(static_cast<char>(0xAF), true) == static_cast<char>(0x8F));  // p
+    DOCTEST_CHECK(text_language::Capital(static_cast<char>(0xE0), true) == static_cast<char>(0x90));  // r
+    DOCTEST_CHECK(text_language::Capital(static_cast<char>(0xEF), true) == static_cast<char>(0x9F));  // ja
+    DOCTEST_CHECK(text_language::Capital(static_cast<char>(0xF1), true) == static_cast<char>(0xF0));  // jo
+    DOCTEST_CHECK(text_language::Capital(static_cast<char>(0x8C), true) == static_cast<char>(0x8C));  // already capital
+    DOCTEST_CHECK(text_language::Capital(' ', true) == ' ');
+}
