@@ -12,7 +12,9 @@ namespace SERIAL {
 
 // Counter-intelligence (docs/LocalLLM/mechanics.md 3.5.5 and 3.2.3; README.md 10.9, wave 2): a mole
 // hunt, a canary trap, the interrogation of a caught spy and the guarding of key leaders. Computer
-// empires only (the human gets it with the spy screen). Four flags, all off by default; with them
+// empires decide by themselves; a human who acts through the F11 panel (events human_actions) orders its
+// mole hunts and keeps guards from the Espionage tab (Human_Hunt, Set_Human_Guards; no canary trap or
+// interrogation for a human). Four flags, all off by default; with them
 // off nothing here draws from game_random, keeps state or changes a return value of the hooks.
 // - Mole hunt: every PERIOD turns (phase 6) an empire that suspects a mole - a spy caught in it, or a
 //   secret of it sold or made public, within SUSPECT_TURNS, or heightened or witch-hunt
@@ -108,6 +110,19 @@ namespace counterspy {
     // theft or a destroyed building (spy.cpp). Nothing with the flag off or for a human victim.
     void On_Harm(int16_t victim, spy_ops::e_op op = spy_ops::OP_COUNT);
     void On_Attempt(int16_t target, spy_ops::e_op op);
+    // A human who acts through the F11 panel (events human_actions, R3): it suspects a mole by the computer's rule
+    // (a leak or a visible harm within SUSPECT_TURNS, or heightened counter-intelligence).
+    bool Human_Suspects(int16_t player);
+    // The human's mole hunt, ordered from the panel (orders::KIND_MOLE_HUNT, run by counterspy::Turn after the
+    // computers'): the computer's hunt with its dice, and a chronicle line with the outcome. HUNT_NONE when the
+    // flag is off or `hunter` is not a human who acts.
+    e_hunt Human_Hunt(int16_t hunter, const int32_t* dice_values = nullptr);
+    // The chance in percent that a mole hunt's dice check succeeds for `hunter` (the panel's estimate, no dice).
+    int32_t Hunt_Chance_Percent(int16_t hunter);
+    // The human's guards: switched on (the fee for this turn is paid at once; false without the money) or off.
+    // counterspy::Turn pays guard_fee each turn for the next one and sends the guards away when it cannot.
+    bool Set_Human_Guards(int16_t player, bool on);
+
     // Whether `player` guards its leaders now.
     bool Guarded(int16_t player);
     // What guards add to the difficulty of `op` against `target` (0 with the flag off).

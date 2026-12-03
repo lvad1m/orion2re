@@ -99,9 +99,14 @@ namespace beasts {
             } else if (r.other != -1) {
                 return fail("beasts save has a stray party");
             }
-            if (r.kind == KIND_AMBUSH ? (r.option < 0 || r.option > 1) : r.option != 0) return fail("beasts save has a bad option");
+            // A swallowing ambush; a human's wormhole ordered to send a ship (beasts.h).
+            if (r.kind == KIND_AMBUSH || r.kind == KIND_WORMHOLE ? (r.option < 0 || r.option > 1) : r.option != 0) {
+                return fail("beasts save has a bad option");
+            }
             if (r.value < 0) return fail("beasts save has a bad value");
-            if (r.kind == KIND_BASE ? (r.extra < 0 || r.extra > COUNTER_MAX_LEVEL) : r.extra != 0) return fail("beasts save has a bad extra");
+            // The base's level; the turns before a human's wormhole asks again.
+            const int32_t extra_max = r.kind == KIND_BASE ? COUNTER_MAX_LEVEL : r.kind == KIND_WORMHOLE ? WORM_TURNS : 0;
+            if (r.extra < 0 || r.extra > extra_max) return fail("beasts save has a bad extra");
             if (r.started < 0 || r.ends < 0) return fail("beasts save has a bad stardate");
         }
         if (reader->Failed()) return fail("beasts save is truncated");

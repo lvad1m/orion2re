@@ -3,6 +3,7 @@
 #include "game/choices.h"
 
 #include "game/ambition.h"
+#include "game/beasts.h"
 #include "game/crises.h"
 #include "game/discoveries.h"
 #include "game/hostages.h"
@@ -46,6 +47,7 @@ namespace choices {
                 case MODULE_PACTS: return pacts::Choice_Text(c, text);
                 case MODULE_AMBITION: return ambition::Choice_Text(c, text);
                 case MODULE_COUNCIL: return resolutions::Choice_Text(c, text);
+                case MODULE_BEASTS: return beasts::Choice_Text(c, text);
                 default: return false;
             }
         }
@@ -67,6 +69,7 @@ namespace choices {
                 case MODULE_PACTS: pacts::Choice_Apply(c, option); break;
                 case MODULE_AMBITION: ambition::Choice_Apply(c, option); break;
                 case MODULE_COUNCIL: resolutions::Choice_Apply(c, option); break;
+                case MODULE_BEASTS: beasts::Choice_Apply(c, option); break;
                 default: break;
             }
         }

@@ -7,6 +7,7 @@
 #include "game/texts.h"
 
 #include "game/council.h"
+#include "game/counterspy.h"
 #include "game/covenants.h"
 #include "game/embargo.h"
 #include "game/haccess.h"
@@ -280,6 +281,53 @@ namespace mentat {
             }
         }
 
+        // Guards and the mole hunt (counterspy.h, R3): the guards are a switch that pays its first turn at once; the hunt is
+        // an order whose dice are thrown at the end of the turn, after the computers' hunts.
+        void Draw_Guards_And_Hunt_(int16_t me) {
+            if (!counterspy::guards && !counterspy::mole_hunt) return;
+            if (!ImGui::CollapsingHeader(Label_("actions.spy.guard_header", "spy_h_guard").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
+            const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+            if (counterspy::guards) {
+                ImGui::PushStyleColor(ImGuiCol_Text, grey);
+                Wrapped_(Say_("actions.spy.guard_help", {{"level", Num_(counterspy::GUARD_LEVEL)},
+                    {"difficulty", Num_(counterspy::GUARD_DIFFICULTY)}}));
+                ImGui::PopStyleColor();
+                bool on = counterspy::Guarded(me);
+                const bool can_switch = on || MOX::player[me].bc >= counterspy::guard_fee;
+                ImGui::BeginDisabled(!can_switch);
+                const std::string label = Say_("actions.spy.guard_option", {{"fee", Num_(counterspy::guard_fee)}}) + "###guard";
+                if (ImGui::Checkbox(label.c_str(), &on)) counterspy::Set_Human_Guards(me, on);
+                ImGui::EndDisabled();
+                if (!can_switch) ImGui::TextDisabled("%s", texts::Get_Utf8("actions.spy.guard_no_money"));
+            }
+            if (counterspy::mole_hunt) {
+                ImGui::Spacing();
+                Wrapped_(counterspy::Human_Suspects(me) ? Say_("actions.spy.hunt_suspicion", {{"turns", Num_(counterspy::SUSPECT_TURNS)}})
+                                                        : Say_("actions.spy.hunt_no_suspicion"));
+                const orders::e_why why = orders::Why_Not(orders::KIND_MOLE_HUNT, me, me, 0, -1, true);
+                std::string line = Say_("actions.spy.hunt_line", {{"name", std::string(texts::Get_Utf8("actions.spy.hunt_name"))},
+                    {"chance", Num_(counterspy::Hunt_Chance_Percent(me))}});
+                if (why != orders::WHY_OK) line += " (" + std::string(texts::Get_Utf8(orders::Why_Key(why))) + ")";
+                Bullet_(line, why == orders::WHY_OK ? nullptr : &grey);
+                ImGui::Indent();
+                const int16_t suspect = counterspy::Suspect_Leader(me);
+                ImGui::PushStyleColor(ImGuiCol_Text, grey);
+                Wrapped_(Say_("actions.spy.hunt_desc", {{"leader", suspect >= 0 ? text_language::To_Utf8(chronicle::Leader(suspect))
+                    : std::string(texts::Get_Utf8("actions.spy.hunt_suspect_none"))}, {"turns", Num_(counterspy::HUNT_COOLDOWN)}}));
+                ImGui::PopStyleColor();
+                ImGui::BeginDisabled(why != orders::WHY_OK);
+                if (ImGui::Button(Label_("actions.spy.button_order", "hunt_order").c_str())) {
+                    orders::s_order order;
+                    order.kind = orders::KIND_MOLE_HUNT;
+                    order.player = static_cast<int8_t>(me);
+                    order.target = static_cast<int8_t>(me);
+                    orders::Add(order);
+                }
+                ImGui::EndDisabled();
+                ImGui::Unindent();
+            }
+        }
+
         void Draw_Orders_(int16_t me) {
             if (!ImGui::CollapsingHeader(Label_("actions.spy.orders_header", "spy_h_orders").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
             if (orders::Count(me) == 0) {
@@ -292,7 +340,9 @@ namespace mentat {
             for (int32_t n = 0; const orders::s_order* order = orders::Nth(me, n); ++n) {
                 if (order->kind == orders::KIND_MARRY || order->kind == orders::KIND_HIRE) continue;  // the Diplomacy tab lists them
                 ImGui::PushID(1000 + n);
-                if (order->kind == orders::KIND_SECRET) {
+                if (order->kind == orders::KIND_MOLE_HUNT) {
+                    Bullet_(Say_("actions.spy.hunt_order_line", {{"name", std::string(texts::Get_Utf8("actions.spy.hunt_name"))}}));
+                } else if (order->kind == orders::KIND_SECRET) {
                     Bullet_(Say_("actions.secrets.order_line", {{"name", Order_Name_(order->kind, order->op)},
                         {"owner", Empire_Name_(secrets::Slots()[order->target].owner)}}));
                 } else {
@@ -302,7 +352,9 @@ namespace mentat {
                 ImGui::SameLine();
                 if (ImGui::SmallButton(Label_("actions.spy.button_cancel", "cancel").c_str())) cancel = n;
                 ImGui::PopID();
-                if (order->kind != orders::KIND_SECRET && order->target >= 0 && order->target < 8) seen[order->target] = true;
+                if (order->kind != orders::KIND_SECRET && order->kind != orders::KIND_MOLE_HUNT && order->target >= 0 && order->target < 8) {
+                    seen[order->target] = true;
+                }
             }
             for (int16_t t = 0; t < 8; ++t) {
                 if (!seen[t]) continue;
@@ -313,6 +365,7 @@ namespace mentat {
 
         void Draw_Spy_Tab_(int16_t me) {
             Draw_Own_Mode_(me);
+            Draw_Guards_And_Hunt_(me);
             bool met = false;
             for (int16_t t = 0; t < MAX_PLAYERS && t < MOX::NUM_PLAYERS; ++t) {
                 if (t == me || MOX::player[t].eliminated != 0 || MOX::player[me].contact[t] == 0) continue;

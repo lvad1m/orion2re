@@ -103,6 +103,8 @@ namespace orders {
             if (o.kind == KIND_SECRET) {
                 if (o.target < 0 || o.target >= SECRET_SLOTS) return fail("orders save has a bad secret");
                 if (o.op >= SECRET_OP_COUNT) return fail("orders save has a bad secret action");
+            } else if (o.kind == KIND_MOLE_HUNT) {
+                if (o.target != o.player || o.op != 0) return fail("orders save has a bad mole hunt");  // aimed at its own empire
             } else if (o.target < 0 || o.target >= MAX_PLAYERS || o.target == o.player) {
                 return fail("orders save has a bad target");
             }

@@ -33,7 +33,8 @@ namespace orders {
         KIND_SECRET = 3,  // a use of a secret the human holds: target = its slot, op = e_secret_op, value = the stamp
         KIND_MARRY = 4,   // a marriage proposal (R4-B): target = the computer, rolled with its dice in covenants::Turn
         KIND_HIRE = 5,    // hired pirates (R4-B): target = the empire at war, op = world_events::e_hire, run in the turn computers hire
-        KIND_LAST = 5,
+        KIND_MOLE_HUNT = 6,  // a mole hunt (counterspy.h): target = the player itself, rolled in counterspy::Turn after the computers
+        KIND_LAST = 6,
     };
 
     // The slots of the secrets module (secrets.h MAX_SECRETS, checked in orders.cpp).
@@ -86,6 +87,9 @@ namespace orders {
         WHY_NO_VOTE = 10,     // a secret: no council session is due, or the human is not a nominee, or the module is off
         WHY_ORDERED = 11,     // a secret: an order for it is already given
         WHY_WAITING = 12,     // a secret: kept for the council vote
+        WHY_NO_SUSPICION = 13,  // a mole hunt: nothing makes the empire suspect a mole (counterspy::Human_Suspects)
+        WHY_HUNT_WAIT = 14,     // a mole hunt: the last one is less than counterspy::HUNT_COOLDOWN turns old
+        WHY_NO_SUSPECT = 15,    // a mole hunt: no assigned leader to check
     };
     // The text key (data/base/texts, actions.spy.why.*) of a reason.
     const char* Why_Key(e_why why);
@@ -127,6 +131,9 @@ namespace orders {
     void Run_Marriages();
     // Executes (and removes) the hires of pirates: world_events::Turn on the turn the computers hire, after them.
     void Run_Hires();
+    // Executes (and removes) the mole hunts: counterspy::Turn, every turn, after the computers' hunts (the dice are
+    // rolled there, for a human's order only).
+    void Run_Mole_Hunts();
 
     // ---- the Diplomacy tab (piece R4-A, orders_diplomacy.cpp) ----
     // Plain acts that apply at once, through the modules' own functions (rivalry::Declare, pacts::Propose_Pact, embargo::Join,

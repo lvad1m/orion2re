@@ -387,7 +387,7 @@ DOCTEST_TEST_CASE("save: round trip, only with the setting on, bad payloads refu
     };
     // version (2 bytes), count, then 13 bytes a record: kind, player, target, op, third, issued (4), value (4)
     DOCTEST_CHECK(refuse(3, 0));      // kind
-    DOCTEST_CHECK(refuse(3, 6));
+    DOCTEST_CHECK(refuse(3, 7));      // kind: unknown (6 is a mole hunt)
     DOCTEST_CHECK(refuse(4, 9));      // player
     DOCTEST_CHECK(refuse(4, 0xFF));
     DOCTEST_CHECK(refuse(5, 0));      // target = player

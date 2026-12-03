@@ -2,11 +2,13 @@
 
 #include "game/beasts.h"
 
+#include "game/choices.h"
 #include "game/chronicle.h"
 #include "game/events.h"
 #include "game/opinion.h"
 #include "game/random.h"
 #include "game/ships.h"
+#include "game/texts.h"
 
 #include <algorithm>
 #include <climits>
@@ -472,7 +474,11 @@ namespace beasts {
         // Wormhole -----------------------------------------------------------------------------------------
 
         bool Start_Wormhole_(int16_t player) {
-            if (!Computer_(player) || Has_Player_Record_(KIND_WORMHOLE, player) || State()->count >= MAX_RECORDS) return false;
+            // A human only when it answers in the choice window (beasts.h).
+            if (!(Computer_(player) || choices::Ask_Human(player)) || Has_Player_Record_(KIND_WORMHOLE, player) ||
+                State()->count >= MAX_RECORDS) {
+                return false;
+            }
             int16_t entrances[MAX_STARS];
             int32_t ne = 0;
             int16_t exits[MAX_STARS];
@@ -518,6 +524,35 @@ namespace beasts {
             if (best >= 0) MOX::star[best].visited = static_cast<uint8_t>(MOX::star[best].visited | bit);
         }
 
+        // A human's wormhole (beasts.h): the record of `player`, nullptr if none.
+        s_record* Wormhole_Of_(int16_t player) {
+            s_state* s = State();
+            for (int32_t i = 0; i < s->count; ++i) {
+                if (s->record[i].kind == KIND_WORMHOLE && s->record[i].player == player) return &s->record[i];
+            }
+            return nullptr;
+        }
+
+        // The ship a wormhole would take: the most expensive idle one of the empire at the entrance, -1 if none.
+        int16_t Wormhole_Ship_(const s_record& r) {
+            int16_t ship = -1;
+            for (int16_t s = 0; s < MOX::NUM_SHIPS && s < MAX_SHIPS; ++s) {
+                if (!Idle_Ship_(s, r.player) || MOX::ship[s].location != r.target) continue;
+                if (ship < 0 || MOX::ship[s].d.cost > MOX::ship[ship].d.cost) ship = s;
+            }
+            return ship;
+        }
+
+        // The human is asked once: a question of this wormhole already waits.
+        bool Wormhole_Asked_(const s_record& r) {
+            const choices::s_state* s = choices::State();
+            for (int32_t i = 0; i < s->count; ++i) {
+                const choices::s_choice& c = s->choice[i];
+                if (c.module == choices::MODULE_BEASTS && c.kind == CHOICE_WORMHOLE && c.player == r.player) return true;
+            }
+            return false;
+        }
+
         // One turn of a wormhole; true when it collapses.
         bool Run_Wormhole_(s_record& r) {
             const int16_t player = r.player;
@@ -526,12 +561,31 @@ namespace beasts {
                 chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.beasts.wormhole_collapsed", {{"star", chronicle::Star(r.target)}});
                 return true;
             }
-            int16_t ship = -1;
-            for (int16_t s = 0; s < MOX::NUM_SHIPS && s < MAX_SHIPS; ++s) {
-                if (!Idle_Ship_(s, player) || MOX::ship[s].location != r.target) continue;
-                if (ship < 0 || MOX::ship[s].d.cost > MOX::ship[ship].d.cost) ship = s;
+            const int16_t ship = Wormhole_Ship_(r);
+            if (MOX::player[player].objectives == PLAYER_OBJECTIVE_HUMAN) {
+                // The human decides (beasts.h): no chance by personality; without the window nothing happens.
+                if (r.option != 1) {
+                    if (ship >= 0 && MOX::stardate >= r.started + r.extra && choices::Ask_Human(player) && !Wormhole_Asked_(r)) {
+                        choices::s_choice c;
+                        c.module = choices::MODULE_BEASTS;
+                        c.kind = CHOICE_WORMHOLE;
+                        c.player = static_cast<int8_t>(player);
+                        c.target = r.target;
+                        c.other = ship;
+                        c.value = r.value;
+                        c.asked = MOX::stardate;
+                        choices::Add(c);
+                    }
+                    return false;
+                }
+                r.option = 0;
+                if (ship < 0) {
+                    Log_Player_(player, r.target, "no ship waits at the wormhole: nothing goes through");
+                    return false;
+                }
+            } else if (ship < 0 || !Chance_(Worm_Percent_(player))) {
+                return false;
             }
-            if (ship < 0 || !Chance_(Worm_Percent_(player))) return false;
             const int32_t danger = WORM_DANGER + WORM_DANGER_STEP * r.value;
             if (Chance_(danger)) {
                 SHIPS::Kill_Ship(ship);
@@ -566,6 +620,47 @@ namespace beasts {
             }
         }
     } // namespace
+
+    bool Choice_Text(const choices::s_choice& c, choices::s_text* t) {
+        if (!enabled || c.kind != CHOICE_WORMHOLE || !Alive_(c.player)) return false;
+        const s_record* r = Wormhole_Of_(c.player);
+        if (r == nullptr || r->target != c.target || r->value != c.value || r->option != 0) return false;
+        if (c.other < 0 || c.other >= MOX::NUM_SHIPS || c.other >= MAX_SHIPS || !Idle_Ship_(c.other, c.player) ||
+            MOX::ship[c.other].location != c.target) {
+            return false;
+        }
+        const s_ship_design& design = MOX::ship[c.other].d;
+        const std::initializer_list<std::pair<const char*, std::string>> args = {
+            {"star", chronicle::Star(c.target)},
+            {"ship", std::string(design.name, strnlen(design.name, sizeof(design.name)))},
+            {"danger", std::to_string(WORM_DANGER + WORM_DANGER_STEP * r->value)},
+            {"reward", std::to_string(WORM_REWARD + WORM_REWARD_STEP * r->value)},
+            {"uses", std::to_string(WORM_MAX_USES - r->value)},
+            {"turns", std::to_string(std::max(0, r->ends - MOX::stardate))},
+            {"again", std::to_string(WORM_ASK_AGAIN)}};
+        *t = choices::s_text{};
+        texts::Format(t->title, sizeof(t->title), "choices.beasts.wormhole.title", {});
+        texts::Format(t->body, sizeof(t->body), "choices.beasts.wormhole.body", args);
+        texts::Format(t->option[0], sizeof(t->option[0]), "choices.beasts.wormhole.option1", args);
+        texts::Format(t->option[1], sizeof(t->option[1]), "choices.beasts.wormhole.option2", args);
+        texts::Format(t->option[2], sizeof(t->option[2]), "choices.beasts.wormhole.option3", args);
+        t->count = 3;
+        return true;
+    }
+
+    void Choice_Apply(const choices::s_choice& c, int32_t option) {
+        choices::s_text unused;
+        if (!Choice_Text(c, &unused)) return;
+        s_record* r = Wormhole_Of_(c.player);
+        if (option == 0) {
+            r->option = 1;  // the ship goes in the coming turn (Run_Wormhole_)
+            Log_Player_(c.player, r->target, "the human sends a ship through the wormhole");
+        } else {
+            const int32_t again = option == 1 ? MOX::stardate - r->started + WORM_ASK_AGAIN : WORM_TURNS;
+            r->extra = static_cast<int16_t>(std::clamp(again, 0, WORM_TURNS));
+            Log_Player_(c.player, r->target, option == 1 ? "the human keeps its ship from the wormhole for now" : "the human leaves the wormhole alone");
+        }
+    }
 
     bool Start(e_kind kind, int16_t player) {
         if (!enabled) return false;

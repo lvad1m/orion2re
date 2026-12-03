@@ -8,10 +8,12 @@
 #include "game/hostages.h"
 #include "game/loyalty.h"
 #include "game/opinion.h"
+#include "game/orders.h"
 #include "game/secrets.h"
 #include "game/serialization.h"
 #include "game/spy_ops.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -536,6 +538,151 @@ DOCTEST_TEST_CASE("iteration 5: the suspicion list is unchanged for every kind o
             op == spy_ops::OP_FALSE_FLAG;
         DOCTEST_CHECK_MESSAGE(counterspy::Suspects(2) == !unseen, "op " << op);
     }
+}
+
+// R3 leftovers (docs/LocalLLM/human-ui.md): a human who acts through the panel keeps guards and orders mole hunts.
+namespace {
+    struct s_human_scope {
+        test::s_saved_value<bool> acts{orders::enabled};
+        test::s_saved_value<int8_t> game_type{MOX::game_type};
+        test::s_saved_value<decltype(NETMOX::net.is_network_active)> net_active{NETMOX::net.is_network_active};
+        s_human_scope() {
+            orders::Clear();
+            orders::enabled = true;
+            MOX::game_type = 0;
+            NETMOX::net.is_network_active = 0;
+        }
+        ~s_human_scope() {
+            orders::Clear();
+        }
+    };
+
+    orders::s_order Hunt_Order_(int player) {
+        orders::s_order o;
+        o.kind = orders::KIND_MOLE_HUNT;
+        o.player = static_cast<int8_t>(player);
+        o.target = static_cast<int8_t>(player);
+        return o;
+    }
+} // namespace
+
+DOCTEST_TEST_CASE("a human's guards: the first turn paid at once, each next one by the turn, no money sends them away") {
+    s_counterspy_scope scope;
+    s_human_scope human;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[2].objectives = PLAYER_OBJECTIVE_HUMAN;
+    state.players[2].bc = 12;
+    DOCTEST_REQUIRE(counterspy::Set_Human_Guards(2, true));
+    DOCTEST_CHECK(counterspy::Guarded(2));
+    DOCTEST_CHECK(state.players[2].bc == 12 - counterspy::guard_fee);
+    DOCTEST_CHECK(counterspy::Guard_Difficulty(2, spy_ops::OP_ASSASSINATION) == counterspy::GUARD_DIFFICULTY);
+    counterspy::Turn();  // pays the next turn
+    DOCTEST_CHECK(counterspy::Guarded(2));
+    DOCTEST_CHECK(state.players[2].bc == 12 - 2 * counterspy::guard_fee);
+    counterspy::Turn();  // 2 BC left: the guards go
+    DOCTEST_CHECK_FALSE(counterspy::Guarded(2));
+    DOCTEST_CHECK(state.players[2].bc == 2);
+    DOCTEST_CHECK_FALSE(counterspy::Set_Human_Guards(2, true));  // cannot pay the first turn
+    DOCTEST_CHECK_FALSE(counterspy::Guarded(2));
+    // Off is free and takes effect at once; switching on again pays again.
+    state.players[2].bc = 50;
+    DOCTEST_REQUIRE(counterspy::Set_Human_Guards(2, true));
+    DOCTEST_REQUIRE(counterspy::Set_Human_Guards(2, false));
+    DOCTEST_CHECK_FALSE(counterspy::Guarded(2));
+    DOCTEST_CHECK(state.players[2].bc == 50 - counterspy::guard_fee);
+    counterspy::Turn();
+    DOCTEST_CHECK(state.players[2].bc == 50 - counterspy::guard_fee);
+    // Only a human who acts, and only with the flag.
+    DOCTEST_CHECK_FALSE(counterspy::Set_Human_Guards(1, true));  // a computer decides by itself
+    orders::enabled = false;
+    DOCTEST_CHECK_FALSE(counterspy::Set_Human_Guards(2, true));
+    orders::enabled = true;
+    counterspy::guards = false;
+    DOCTEST_CHECK_FALSE(counterspy::Set_Human_Guards(2, true));
+    DOCTEST_CHECK(state.players[2].bc == 50 - counterspy::guard_fee);
+}
+
+DOCTEST_TEST_CASE("a human's mole hunt is an order: a suspicion, one order, the computer's dice, the cooldown") {
+    s_counterspy_scope scope;
+    s_human_scope human;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[2].objectives = PLAYER_OBJECTIVE_HUMAN;
+    DOCTEST_CHECK(orders::Why_Not(orders::KIND_MOLE_HUNT, 2, 2, 0, -1, true) == orders::WHY_NO_SUSPICION);
+    DOCTEST_CHECK_FALSE(orders::Add(Hunt_Order_(2)));
+    counterspy::On_Secret_Leaked(2);  // a secret of the human leaked
+    DOCTEST_CHECK(counterspy::Human_Suspects(2));
+    DOCTEST_CHECK_FALSE(counterspy::Suspects(2));          // the computers' turn never hunts for a human
+    DOCTEST_CHECK(counterspy::Canary_Turn(2) == 0);         // and sets no canary trap
+    DOCTEST_CHECK(orders::Why_Not(orders::KIND_MOLE_HUNT, 2, 2, 0, -1, true) == orders::WHY_OK);
+    DOCTEST_REQUIRE(orders::Add(Hunt_Order_(2)));
+    DOCTEST_CHECK_FALSE(orders::Add(Hunt_Order_(2)));       // one is enough
+    DOCTEST_CHECK(orders::Why_Not(orders::KIND_MOLE_HUNT, 2, 2, 0, -1, true) == orders::WHY_ORDERED);
+    DOCTEST_CHECK_FALSE(orders::Add(Hunt_Order_(1)));       // a computer gives no orders
+    // The hunt itself, with given dice: leader 4 is bribed by player 1.
+    DOCTEST_CHECK(counterspy::Human_Hunt(2, TRIUMPH) == counterspy::HUNT_UNCOVERED);
+    DOCTEST_CHECK(spy_ops::Bribed_By(4) == -1);
+    hostages::Clear();
+    DOCTEST_CHECK(counterspy::State()->last_hunt[2] == MOX::stardate);
+    DOCTEST_CHECK(counterspy::Human_Hunt(1, TRIUMPH) == counterspy::HUNT_NONE);  // not a human
+    // The cooldown of the computers (decision 2) holds for the human too.
+    orders::Clear();
+    counterspy::On_Secret_Leaked(2);
+    DOCTEST_CHECK(orders::Why_Not(orders::KIND_MOLE_HUNT, 2, 2, 0, -1, true) == orders::WHY_HUNT_WAIT);
+    MOX::stardate += counterspy::HUNT_COOLDOWN;
+    DOCTEST_CHECK(orders::Why_Not(orders::KIND_MOLE_HUNT, 2, 2, 0, -1, true) == orders::WHY_OK);
+    // A visible harm makes the human suspect as well; an unseen one does not.
+    counterspy::State()->suspicion[2] = 0;
+    counterspy::On_Harm(2, spy_ops::OP_DATA);
+    DOCTEST_CHECK_FALSE(counterspy::Human_Suspects(2));
+    counterspy::On_Harm(2, spy_ops::OP_SABOTAGE_SHIPYARD);
+    DOCTEST_CHECK(counterspy::Human_Suspects(2));
+    // Without the panel setting the human keeps no suspicion.
+    counterspy::State()->suspicion[2] = 0;
+    orders::enabled = false;
+    counterspy::On_Secret_Leaked(2);
+    DOCTEST_CHECK(counterspy::State()->suspicion[2] == 0);
+}
+
+DOCTEST_TEST_CASE("an ordered mole hunt runs in the counter-intelligence turn and is saved as an order") {
+    s_counterspy_scope scope;
+    s_human_scope human;
+    test::s_game_state state;
+    Setup_(&state);
+    MOX::stardate = 35001;  // not the computers' hunt phase: the order runs on any turn
+    state.players[2].objectives = PLAYER_OBJECTIVE_HUMAN;
+    counterspy::On_Secret_Leaked(2);
+    DOCTEST_REQUIRE(orders::Add(Hunt_Order_(2)));
+    // The order survives a save.
+    const uint32_t size = orders::Save_Size();
+    auto buffer = std::make_unique<uint8_t[]>(size);
+    SERIAL::Writer_ writer(buffer.get(), size, "test overflow");
+    orders::Write_Save(&writer);
+    DOCTEST_REQUIRE(writer.Length() == size);
+    orders::Clear();
+    std::string error;
+    SERIAL::Reader_ reader(buffer.get(), size, "test underflow", true);
+    DOCTEST_REQUIRE(orders::Parse_Save(&reader, &error));
+    orders::Commit_Save();
+    DOCTEST_REQUIRE(orders::Count(2) == 1);
+    DOCTEST_CHECK(orders::Nth(2, 0)->kind == orders::KIND_MOLE_HUNT);
+    DOCTEST_CHECK(orders::Nth(2, 0)->target == 2);
+    // version (2 bytes), count, then the record: kind, player, target, op ...: a hunt aims at its own empire, op 0.
+    const auto refuse = [&](uint32_t offset, uint8_t value) {
+        auto bad = std::make_unique<uint8_t[]>(size);
+        std::copy(buffer.get(), buffer.get() + size, bad.get());
+        bad[offset] = value;
+        SERIAL::Reader_ r2(bad.get(), size, "test underflow", true);
+        return !orders::Parse_Save(&r2, &error);
+    };
+    DOCTEST_CHECK(refuse(5, 1));  // target: another empire
+    DOCTEST_CHECK(refuse(6, 1));  // op
+    DOCTEST_CHECK(refuse(3, 7));  // kind: unknown
+    // The turn rolls it after the computers and removes it.
+    counterspy::Turn();
+    DOCTEST_CHECK(orders::Count(2) == 0);
+    DOCTEST_CHECK(counterspy::State()->last_hunt[2] == MOX::stardate);
 }
 
 }

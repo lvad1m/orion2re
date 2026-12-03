@@ -38,7 +38,8 @@ namespace choices {
         MODULE_PACTS = 12,     // a computer offers a defence pact or a guarantee to a human (R2, piece C)
         MODULE_AMBITION = 13,  // a computer nominee offers a human voter a bribe for the council vote
         MODULE_COUNCIL = 14,   // the human's vote on a council resolution (R5, resolutions.h)
-        MODULE_LAST = 14,
+        MODULE_BEASTS = 15,    // send a ship through the human's wormhole (beasts.h)
+        MODULE_LAST = 15,
     };
 
     // One pending choice. What target, other and value mean is the module's business (incidents: the colony,

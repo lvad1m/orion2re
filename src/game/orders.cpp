@@ -5,6 +5,7 @@
 #include "game/ambition.h"
 #include "game/bill.h"
 #include "game/chronicle.h"
+#include "game/counterspy.h"
 #include "game/council.h"
 #include "game/covenants.h"
 #include "game/dice.h"
@@ -55,6 +56,9 @@ namespace orders {
                 case WHY_NO_VOTE: return "no council vote to demand";
                 case WHY_ORDERED: return "already ordered";
                 case WHY_WAITING: return "the secret waits for the council vote";
+                case WHY_NO_SUSPICION: return "nothing to suspect";
+                case WHY_HUNT_WAIT: return "a mole hunt was held lately";
+                case WHY_NO_SUSPECT: return "no leader to check";
                 default: return "ok";
             }
         }
@@ -65,6 +69,7 @@ namespace orders {
                 case KIND_SECRET: return "a use of a secret";
                 case KIND_MARRY: return "a marriage proposal";
                 case KIND_HIRE: return "hired pirates";
+                case KIND_MOLE_HUNT: return "a mole hunt";
                 default: return "a spy operation";
             }
         }
@@ -77,6 +82,12 @@ namespace orders {
         }
 
         void Log_Dropped_(const s_order& o, const char* why) {
+            if (o.kind == KIND_MOLE_HUNT) {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d's mole hunt is dropped: %s",
+                    (int)MOX::stardate, (int)o.player, why);
+                chronicle::Add(o.player, chronicle::GROUP_YOU, "chronicle.orders.dropped_hunt");
+                return;
+            }
             if (o.kind == KIND_SECRET) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d's order (%s %d on secret slot %d) is dropped: %s",
                     (int)MOX::stardate, (int)o.player, What_(o), (int)o.op, (int)o.target, why);
@@ -141,7 +152,9 @@ namespace orders {
                 }
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d carries out its order (%s %d against player %d)",
                     (int)MOX::stardate, (int)o.player, What_(o), (int)o.op, (int)o.target);
-                if (o.kind == KIND_SECRET) {
+                if (o.kind == KIND_MOLE_HUNT) {
+                    counterspy::Human_Hunt(o.player);
+                } else if (o.kind == KIND_SECRET) {
                     if (!Execute_Secret_(o)) Log_Dropped_(o, "it did not come off (the buyer cannot pay or is gone)");
                 } else if (o.kind == KIND_SPY_OP) {
                     if (spy_ops::Execute(o.player, static_cast<spy_ops::e_op>(o.op), o.target, o.third) == spy_ops::RESULT_NOT_POSSIBLE) {
@@ -178,6 +191,9 @@ namespace orders {
             case WHY_NO_VOTE: return "actions.secrets.why.no_vote";
             case WHY_ORDERED: return "actions.secrets.why.ordered";
             case WHY_WAITING: return "actions.secrets.why.waiting";
+            case WHY_NO_SUSPICION: return "actions.spy.why.no_suspicion";
+            case WHY_HUNT_WAIT: return "actions.spy.why.hunt_wait";
+            case WHY_NO_SUSPECT: return "actions.spy.why.no_suspect";
             default: return "";
         }
     }
@@ -201,6 +217,20 @@ namespace orders {
     e_why Why_Not(uint8_t kind, int16_t player, int16_t target, uint8_t op, int16_t third, bool count_pending) {
         if (!Human_Acts(player)) return WHY_NOT_HUMAN;
         if (kind == KIND_SECRET) return Secret_Why(player, target, op, -1, count_pending);
+        if (kind == KIND_MOLE_HUNT) {
+            // The computer's conditions (counterspy::Turn): a suspicion, a leader to check, one hunt in HUNT_COOLDOWN turns.
+            if (!counterspy::mole_hunt) return WHY_OFF;
+            if (count_pending) {
+                for (int32_t i = 0; i < State()->count; ++i) {
+                    if (State()->order[i].kind == KIND_MOLE_HUNT && State()->order[i].player == player) return WHY_ORDERED;
+                }
+            }
+            if (!counterspy::Human_Suspects(player)) return WHY_NO_SUSPICION;
+            const int32_t last = counterspy::State()->last_hunt[player];
+            if (last != 0 && MOX::stardate - last < counterspy::HUNT_COOLDOWN) return WHY_HUNT_WAIT;
+            if (counterspy::Suspect_Leader(player) < 0) return WHY_NO_SUSPECT;
+            return WHY_OK;
+        }
         if (!Alive_(target) || target == player) return WHY_NO_CONTACT;
         if (!espionage::network) return WHY_OFF;
         if (kind == KIND_SPY_OP) {
@@ -291,6 +321,19 @@ namespace orders {
             mentat::review::Note(order.player, mentat::review::NOTE_ORDER_DIP);
             return true;
         }
+        if (order.kind == KIND_MOLE_HUNT) {
+            if (Why_Not(KIND_MOLE_HUNT, order.player, order.player, 0, -1, true) != WHY_OK) return false;
+            s_order& slot = s->order[s->count++];
+            slot = order;
+            slot.target = order.player;
+            slot.op = 0;
+            slot.third = -1;
+            slot.issued = MOX::stardate;
+            slot.value = 0;
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d orders a mole hunt", (int)MOX::stardate, (int)order.player);
+            mentat::review::Note(order.player, mentat::review::NOTE_ORDER_SPY);
+            return true;
+        }
         if (order.kind != KIND_SPY_OP && order.kind != KIND_SMEAR) return false;
         if (order.target < 0 || order.target == order.player || !Alive_(order.target)) return false;
         if (order.kind == KIND_SPY_OP && order.op >= spy_ops::OP_COUNT) return false;
@@ -347,6 +390,11 @@ namespace orders {
     void Run_Hires() {
         if (!enabled || State()->count == 0) return;
         Run_(KIND_HIRE);
+    }
+
+    void Run_Mole_Hunts() {
+        if (!enabled || State()->count == 0) return;
+        Run_(KIND_MOLE_HUNT);
     }
 
 } // namespace orders

@@ -285,6 +285,15 @@
         option2: "Refuse (nothing changes; they may ask again later)",
       },
     },
+    beasts: {
+      wormhole: {
+        title: "An unstable wormhole",
+        body: "Your ship {ship} waits at the unstable wormhole at {star}. Beyond it guardians destroy a ship {danger} times in a hundred; a ship that returns brings {reward} BC and the charts of the stars near the exit. Each use makes the guardians deadlier and the reward larger. The wormhole has {uses|use|uses} left and closes in {turns|turn|turns}.",
+        option1: "Send the {ship} through (it goes this turn)",
+        option2: "Not now (ask again in {again|turn|turns})",
+        option3: "Leave the wormhole alone (do not ask again)",
+      },
+    },
     ambition: {
       bribe: {
         title: "A bribe for your vote",
@@ -518,6 +527,17 @@
       orders_note: "Orders are carried out at the end of the turn, after the computers act, in the order given. An order that is no longer possible is dropped.",
       order_line: "{name} against {target}: {cost|point|points}",
       order_left: "Left at {target} after the orders: {points|point|points}",
+      guard_header: "Guards and the mole hunt",
+      guard_help: "Guarding your key leaders (level {level} and up) makes an assassination, a poisoned feast or a killed scientist against you harder by {difficulty}. Paid ahead: the first turn at once, then every turn; when the treasury cannot pay, the guards go.",
+      guard_option: "Guard the key leaders: {fee} BC a turn",
+      guard_no_money: "Not enough money for the first turn of guards.",
+      hunt_name: "Mole hunt",
+      hunt_line: "{name}: chance of the check about {chance}%",
+      hunt_desc: "Checks your assigned leader of the lowest loyalty, now {leader}. If the leader is bribed, a successful check uncovers and jails them. If innocent, a failure jails them and your other leaders lose loyalty. One hunt in {turns|turn|turns}; the dice are thrown at the end of the turn.",
+      hunt_suspect_none: "(no assigned leaders)",
+      hunt_suspicion: "You suspect a mole: a secret leaked or a hostile operation was seen within the last {turns|turn|turns}, or your watch is heightened.",
+      hunt_no_suspicion: "Nothing makes you suspect a mole: a hunt is possible after a leaked secret or a hostile operation you saw, or with a heightened watch.",
+      hunt_order_line: "{name}",
       button_cancel: "Cancel",
       why: {
         off: "not available in this game",
@@ -527,6 +547,9 @@
         points: "too few points",
         needs_third: "needs a third empire to blame",
         smear_wait: "a campaign was run or ordered lately",
+        no_suspicion: "nothing to suspect",
+        hunt_wait: "a hunt was held lately",
+        no_suspect: "no leader to check",
       },
       op: {
         unrest: {
@@ -1122,6 +1145,10 @@
     counterspy: {
       you_bribe_uncovered: "The {name} found out the leader {leader} that you had bribed.",
       plan_lost: "A caught spy gave your attack plan to the {name}; the surprise is lost.",
+      guards_unpaid: "The treasury cannot pay the guards of your leaders ({amount} BC a turn): they are dismissed.",
+      hunt_uncovered: "Mole hunt: the leader {leader} was bribed by the {name}; uncovered and jailed.",
+      hunt_nothing: "Mole hunt: checking the leader {leader} found nothing.",
+      hunt_jailed: "Mole hunt: the innocent leader {leader} was jailed; your other leaders resent it.",
     },
     covenants: {
       clause_signed: "You and the {name} signed a secret clause against the {other}.",
@@ -1329,6 +1356,7 @@
     orders: {
       dropped_secret: "Your order about a secret was dropped: it is no longer possible.",
       dropped: "Your order against the {name} was dropped: it is no longer possible.",
+      dropped_hunt: "Your mole hunt was dropped: there is nothing to suspect any more, or a hunt was held lately.",
     },
     overtures: {
       hand_accepted: "You accepted the outstretched hand: the fleet was cut and the scientists shared {amount|discovery|discoveries}.",

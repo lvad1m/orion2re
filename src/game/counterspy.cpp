@@ -10,6 +10,7 @@
 #include "game/intrigue.h"
 #include "game/loyalty.h"
 #include "game/officer.h"
+#include "game/orders.h"
 #include "game/opinion.h"
 #include "game/random.h"
 #include "game/secrets.h"
@@ -37,6 +38,12 @@ namespace counterspy {
 
         bool Computer_(int16_t player) {
             return Alive_(player) && MOX::player[player].objectives != PLAYER_OBJECTIVE_HUMAN;
+        }
+
+        // A human who acts through the F11 panel (events human_actions): its suspicion is kept, it orders its mole hunts
+        // and pays its guards itself (docs/LocalLLM/human-ui.md, R3).
+        bool Acting_Human_(int16_t player) {
+            return Alive_(player) && MOX::player[player].objectives == PLAYER_OBJECTIVE_HUMAN && orders::Human_Acts(player);
         }
 
         bool Holds_(const s_leader_data& leader, int16_t player) {
@@ -96,6 +103,17 @@ namespace counterspy {
         void Guards_Turn_() {
             for (int16_t p = 0; p < Players_(); ++p) {
                 if (!Computer_(p)) {
+                    // A human's guards (Set_Human_Guards) are paid here for the next turn, as a computer's; they go when
+                    // the treasury cannot pay.
+                    if (State()->guarded[p] != 0 && Acting_Human_(p)) {
+                        if (MOX::player[p].bc >= guard_fee) {
+                            MOX::player[p].bc -= guard_fee;
+                            continue;
+                        }
+                        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "counterspy: stardate %d, player %d cannot pay its guards",
+                            (int)MOX::stardate, (int)p);
+                        chronicle::Add(p, chronicle::GROUP_YOU, "chronicle.counterspy.guards_unpaid", {{"amount", chronicle::Num(guard_fee)}});
+                    }
                     State()->guarded[p] = 0;
                     continue;
                 }
@@ -152,11 +170,20 @@ namespace counterspy {
         }
     } // namespace
 
+    namespace {
+        bool Suspects_(int16_t player) {
+            const int32_t since = State()->suspicion[player];
+            if (since != 0 && MOX::stardate - since <= SUSPECT_TURNS) return true;
+            return espionage::Mode(player) != espionage::MODE_NORMAL;
+        }
+    } // namespace
+
     bool Suspects(int16_t player) {
-        if (!mole_hunt || !Computer_(player)) return false;
-        const int32_t since = State()->suspicion[player];
-        if (since != 0 && MOX::stardate - since <= SUSPECT_TURNS) return true;
-        return espionage::Mode(player) != espionage::MODE_NORMAL;
+        return mole_hunt && Computer_(player) && Suspects_(player);
+    }
+
+    bool Human_Suspects(int16_t player) {
+        return mole_hunt && Acting_Human_(player) && Suspects_(player);
     }
 
     int16_t Suspect_Leader(int16_t player) {
@@ -186,18 +213,58 @@ namespace counterspy {
         return Hunt_With_Dice(hunter, nullptr);
     }
 
+    namespace {
+        e_hunt Hunt_(int16_t hunter, const int32_t* dice_values);
+    } // namespace
+
     e_hunt Hunt_With_Dice(int16_t hunter, const int32_t* dice_values) {
         if (!mole_hunt || !Computer_(hunter)) return HUNT_NONE;
+        return Hunt_(hunter, dice_values);
+    }
+
+    e_hunt Human_Hunt(int16_t hunter, const int32_t* dice_values) {
+        if (!mole_hunt || !Acting_Human_(hunter)) return HUNT_NONE;
+        const int16_t suspect = Suspect_Leader(hunter);
+        const int16_t briber = suspect >= 0 ? spy_ops::Bribed_By(suspect) : int16_t(-1);  // Uncover_ clears it
+        const e_hunt result = Hunt_(hunter, dice_values);
+        if (result == HUNT_UNCOVERED) {
+            chronicle::Add(hunter, chronicle::GROUP_YOU, "chronicle.counterspy.hunt_uncovered",
+                {{"leader", chronicle::Leader(suspect)}, {"name", chronicle::Empire(briber)}});
+        } else if (result == HUNT_NOTHING) {
+            chronicle::Add(hunter, chronicle::GROUP_YOU, "chronicle.counterspy.hunt_nothing", {{"leader", chronicle::Leader(suspect)}});
+        } else if (result == HUNT_JAILED) {
+            chronicle::Add(hunter, chronicle::GROUP_YOU, "chronicle.counterspy.hunt_jailed", {{"leader", chronicle::Leader(suspect)}});
+        }
+        return result;
+    }
+
+    namespace {
+        // The hunt's bonuses: a spy master, a telepath, the counter-agents of the hunter's colonies.
+        void Hunt_Modifiers_(int16_t hunter, dice::s_modifier modifiers[3]) {
+            int32_t agents = 0;
+            for (int16_t c = 0; c < MOX::NUM_COLONIES && c < MAX_COLONIES; ++c) {
+                if (MOX::colony[c].owner == hunter) agents += spy_ranks::Counter_Agents(c);
+            }
+            modifiers[0] = {"spy master", Has_Skill_(hunter, LEADER_GENERAL_SKILL_SPY_MASTER | LEADER_GENERAL_SKILL_SPY_MASTER2) ? HUNT_SKILL_BONUS : 0};
+            modifiers[1] = {"telepath", Has_Skill_(hunter, LEADER_GENERAL_SKILL_TELEPATH | LEADER_GENERAL_SKILL_TELEPATH2) ? HUNT_SKILL_BONUS : 0};
+            modifiers[2] = {"counter-agents", std::min(HUNT_AGENTS_MAX, agents / 2)};
+        }
+    } // namespace
+
+    int32_t Hunt_Chance_Percent(int16_t hunter) {
+        if (hunter < 0 || hunter >= MAX_PLAYERS) return 0;
+        dice::s_modifier modifiers[3];
+        Hunt_Modifiers_(hunter, modifiers);
+        return dice::Success_Chance_Percent(static_cast<dice::e_roll_kind>(dice::roll_kind),
+            modifiers[0].value + modifiers[1].value + modifiers[2].value, HUNT_DIFFICULTY);
+    }
+
+    namespace {
+    e_hunt Hunt_(int16_t hunter, const int32_t* dice_values) {
         const int16_t suspect = Suspect_Leader(hunter);
         if (suspect < 0) return HUNT_NONE;
-        int32_t agents = 0;
-        for (int16_t c = 0; c < MOX::NUM_COLONIES && c < MAX_COLONIES; ++c) {
-            if (MOX::colony[c].owner == hunter) agents += spy_ranks::Counter_Agents(c);
-        }
-        const dice::s_modifier modifiers[3] = {
-            {"spy master", Has_Skill_(hunter, LEADER_GENERAL_SKILL_SPY_MASTER | LEADER_GENERAL_SKILL_SPY_MASTER2) ? HUNT_SKILL_BONUS : 0},
-            {"telepath", Has_Skill_(hunter, LEADER_GENERAL_SKILL_TELEPATH | LEADER_GENERAL_SKILL_TELEPATH2) ? HUNT_SKILL_BONUS : 0},
-            {"counter-agents", std::min(HUNT_AGENTS_MAX, agents / 2)}};
+        dice::s_modifier modifiers[3];
+        Hunt_Modifiers_(hunter, modifiers);
         const dice::s_check check = dice_values != nullptr
             ? dice::Resolve_Check(static_cast<dice::e_roll_kind>(dice::roll_kind), dice_values, modifiers, 3, HUNT_DIFFICULTY)
             : dice::Roll_Check(modifiers, 3, HUNT_DIFFICULTY);
@@ -219,9 +286,13 @@ namespace counterspy {
             (int)MOX::stardate, (int)hunter, (int)suspect);
         return HUNT_JAILED;
     }
+    } // namespace
 
     void On_Secret_Leaked(int16_t owner) {
-        if (!Computer_(owner)) return;
+        if (!Computer_(owner)) {
+            if (mole_hunt && Acting_Human_(owner)) State()->suspicion[owner] = MOX::stardate;
+            return;
+        }
         if (mole_hunt) State()->suspicion[owner] = MOX::stardate;
         if (canary_trap && State()->canary[owner] == 0) {
             State()->canary[owner] = MOX::stardate + CANARY_TURNS;
@@ -305,7 +376,7 @@ namespace counterspy {
     }
 
     void On_Harm(int16_t victim, spy_ops::e_op op) {
-        if (!mole_hunt || !Computer_(victim)) return;
+        if (!mole_hunt || !(Computer_(victim) || Acting_Human_(victim))) return;
         if (!spy_ops::Is_Visible_Harm(op)) return;  // the mole hunt's list, spy_ops.h
         State()->suspicion[victim] = MOX::stardate;
     }
@@ -317,6 +388,20 @@ namespace counterspy {
 
     bool Guarded(int16_t player) {
         return guards && player >= 0 && player < MAX_PLAYERS && State()->guarded[player] != 0;
+    }
+
+    bool Set_Human_Guards(int16_t player, bool on) {
+        if (!guards || !Acting_Human_(player)) return false;
+        uint8_t& guarded = State()->guarded[player];
+        if (on == (guarded != 0)) return true;
+        if (on) {
+            if (MOX::player[player].bc < guard_fee) return false;
+            MOX::player[player].bc -= guard_fee;  // this turn; counterspy::Turn pays each next one
+        }
+        guarded = on ? 1 : 0;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "counterspy: stardate %d, player %d %s its leaders",
+            (int)MOX::stardate, (int)player, on ? "guards" : "stops guarding");
+        return true;
     }
 
     int32_t Guard_Difficulty(int16_t target, spy_ops::e_op op) {
@@ -339,6 +424,7 @@ namespace counterspy {
                 Hunt(p);
             }
         }
+        if (mole_hunt) orders::Run_Mole_Hunts();  // a human's hunts, after the computers'
     }
 
 } // namespace counterspy

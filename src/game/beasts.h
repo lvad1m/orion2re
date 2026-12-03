@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/choices.h"
 #include "game/consts.h"
 
 #include <cstdint>
@@ -93,7 +94,13 @@ namespace beasts {
     // pacifist WORM_PERCENT_SAFE, ruthless and aggressive WORM_PERCENT_BOLD, others WORM_PERCENT). The guardians
     // sink the ship with WORM_DANGER + WORM_DANGER_STEP per earlier use percent; else the empire gets
     // WORM_REWARD + WORM_REWARD_STEP per earlier use BC and learns of the exit and of the nearest unvisited star.
-    // (The ship does not really travel: it waits at the entrance.) A human is not offered a wormhole.
+    // (The ship does not really travel: it waits at the entrance.)
+    // A human who answers in the choice window (choices::Ask_Human; docs/LocalLLM/human-ui.md section 7) gets a
+    // wormhole by the same draws. Instead of the chance by personality it is asked, at the start of each of its turns
+    // while a ship of it waits at the entrance (choices::MODULE_BEASTS), whether to send the ship: "send" sets the
+    // record's option to 1 and the ship goes in the next turn, where a computer's would, with the same roll of the
+    // guardians; "not now" asks again WORM_ASK_AGAIN turns later, "never" does not ask again (the record's extra:
+    // the turns after the opening before the next question). A computer's option and extra stay 0.
     constexpr int32_t WORM_TURNS = 40;
     constexpr int32_t WORM_MAX_USES = 4;
     constexpr int32_t WORM_PERCENT = 8;
@@ -103,6 +110,8 @@ namespace beasts {
     constexpr int32_t WORM_DANGER_STEP = 15;
     constexpr int32_t WORM_REWARD = 60;
     constexpr int32_t WORM_REWARD_STEP = 30;
+    constexpr int32_t WORM_ASK_AGAIN = 5;
+    constexpr uint8_t CHOICE_WORMHOLE = 1;  // choices::MODULE_BEASTS kind
 
     struct s_record {
         uint8_t kind = KIND_NONE;
@@ -134,6 +143,11 @@ namespace beasts {
     void Turn();
     // The first half of Turn(): the records go one turn on (no new event starts).
     void Run_Records();
+
+    // The wormhole's question to a human (choices::MODULE_BEASTS, CHOICE_WORMHOLE): the choice's player is the human,
+    // target the entrance, other the ship that would go, value the uses so far. Options: send, not now, never.
+    bool Choice_Text(const choices::s_choice& choice, choices::s_text* text);
+    void Choice_Apply(const choices::s_choice& choice, int32_t option);
 
     void Clear();
     bool Empty();

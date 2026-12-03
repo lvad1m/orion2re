@@ -7,6 +7,7 @@
 #include "game/random.h"
 #include "game/serialization.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 
@@ -343,7 +344,7 @@ DOCTEST_TEST_CASE("wormhole: reward and danger grow with each use, it collapses,
     test::s_game_state state;
     Setup_(&state);
     state.players[2].objectives = PLAYER_OBJECTIVE_HUMAN;
-    DOCTEST_CHECK_FALSE(beasts::Start(beasts::KIND_WORMHOLE, 2));  // not offered to a human
+    DOCTEST_CHECK_FALSE(beasts::Start(beasts::KIND_WORMHOLE, 2));  // not offered to a human without the choice window
     DOCTEST_REQUIRE(beasts::Start(beasts::KIND_WORMHOLE, 0));
     const beasts::s_record* r = Find_(beasts::KIND_WORMHOLE);
     DOCTEST_REQUIRE(r != nullptr);
@@ -398,6 +399,88 @@ DOCTEST_TEST_CASE("wormhole: reward and danger grow with each use, it collapses,
     DOCTEST_CHECK(beasts::Empty());
 }
 
+DOCTEST_TEST_CASE("a human's wormhole: asked in the choice window, the ship goes on the answer, the guardians roll as for a computer")
+{
+    s_beasts_scope scope;
+    test::s_saved_value<bool> choices_enabled{choices::enabled};
+    test::s_saved_value<decltype(NETMOX::net.is_network_active)> net_active{NETMOX::net.is_network_active};
+    choices::Clear();
+    choices::enabled = true;
+    NETMOX::net.is_network_active = 0;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[2].objectives = PLAYER_OBJECTIVE_HUMAN;
+    DOCTEST_REQUIRE(beasts::Start(beasts::KIND_WORMHOLE, 2));  // the human answers in the window: offered
+    const beasts::s_record* r = Find_(beasts::KIND_WORMHOLE);
+    DOCTEST_REQUIRE(r != nullptr);
+    DOCTEST_CHECK(r->target == 2);
+
+    // No ship at the entrance: no question. A ship: one question, asked once.
+    Run_(1);
+    DOCTEST_CHECK(choices::Count(2) == 0);
+    Put_Ship_(&state, 0, 2, 2, 50, 1);
+    Run_(1);
+    DOCTEST_REQUIRE(choices::Count(2) == 1);
+    Run_(1);
+    DOCTEST_CHECK(choices::Count(2) == 1);
+    const choices::s_choice asked = choices::State()->choice[0];
+    DOCTEST_CHECK(asked.module == choices::MODULE_BEASTS);
+    DOCTEST_CHECK(asked.target == 2);
+    DOCTEST_CHECK(asked.other == 0);
+    choices::s_text text;
+    DOCTEST_CHECK(beasts::Choice_Text(asked, &text));
+    DOCTEST_CHECK(text.count == 3);
+    DOCTEST_CHECK(Find_(beasts::KIND_WORMHOLE)->value == 0);  // nothing went by itself
+
+    // "Not now": asked again WORM_ASK_AGAIN turns later.
+    beasts::Choice_Apply(asked, 1);
+    choices::Clear();
+    Run_(beasts::WORM_ASK_AGAIN - 1);
+    DOCTEST_CHECK(choices::Count(2) == 0);
+    Run_(1);
+    DOCTEST_REQUIRE(choices::Count(2) == 1);
+
+    // "Send": the ship goes in the next turn, with the guardians' roll only (no chance by character).
+    beasts::Choice_Apply(choices::State()->choice[0], 0);
+    choices::Clear();
+    DOCTEST_CHECK(Find_(beasts::KIND_WORMHOLE)->option == 1);
+    Seed_For_(100);
+    Run_(1);
+    DOCTEST_CHECK(Find_(beasts::KIND_WORMHOLE)->value == 1);
+    DOCTEST_CHECK(Find_(beasts::KIND_WORMHOLE)->option == 0);
+    DOCTEST_CHECK(state.players[2].bc == 1000 + beasts::WORM_REWARD);
+    DOCTEST_CHECK(state.ships[0].status == 0);
+
+    // The next question; one made stale by a use meanwhile is dropped.
+    Run_(1);
+    DOCTEST_REQUIRE(choices::Count(2) == 1);
+    choices::s_choice stale = choices::State()->choice[0];
+    stale.value = 0;
+    DOCTEST_CHECK_FALSE(beasts::Choice_Text(stale, &text));
+    // "Never": no more questions while it lasts.
+    beasts::Choice_Apply(choices::State()->choice[0], 2);
+    choices::Clear();
+    DOCTEST_CHECK(Find_(beasts::KIND_WORMHOLE)->extra == beasts::WORM_TURNS);
+    Run_(5);
+    DOCTEST_CHECK(choices::Count(2) == 0);
+
+    // Without the window: not offered, and a human's wormhole never sends a ship or draws.
+    beasts::Clear();
+    choices::enabled = false;
+    DOCTEST_CHECK_FALSE(beasts::Start(beasts::KIND_WORMHOLE, 2));
+    Put_Record_(beasts::KIND_WORMHOLE, 2, 2, 4, 1, 0, MOX::stardate + 10);
+    game_random::Set_Random_Seed(77);
+    const uint32_t next = game_random::Random(1000);
+    game_random::Set_Random_Seed(77);
+    Run_(1);
+    DOCTEST_CHECK(Find_(beasts::KIND_WORMHOLE)->value == 1);  // the order given before still goes...
+    game_random::Set_Random_Seed(77);
+    Run_(1);
+    DOCTEST_CHECK(Find_(beasts::KIND_WORMHOLE)->value == 1);  // ...but nothing more without an answer
+    DOCTEST_CHECK(game_random::Random(1000) == next);
+    DOCTEST_CHECK(choices::Count(2) == 0);
+}
+
 DOCTEST_TEST_CASE("the save payload round-trips; bad values are refused")
 {
     s_beasts_scope scope;
@@ -406,7 +489,8 @@ DOCTEST_TEST_CASE("the save payload round-trips; bad values are refused")
     Put_Record_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, 6, 0);
     Put_Record_(beasts::KIND_AMBUSH, 1, 4, 0, 1, 3, 35041);
     Put_Record_(beasts::KIND_HIJACK, 0, 1, -1, 0, 100, 35031);
-    Put_Record_(beasts::KIND_WORMHOLE, 2, 2, 4, 0, 1, 35041);
+    Put_Record_(beasts::KIND_WORMHOLE, 2, 2, 4, 1, 1, 35041);  // a human's, ordered to send a ship
+    beasts::State()->record[3].extra = 5;                       // asked again 5 turns after the opening
     const uint32_t size = beasts::Save_Size();
     auto buffer = std::make_unique<uint8_t[]>(size);
     SERIAL::Writer_ writer(buffer.get(), size, "test overflow");
@@ -424,6 +508,8 @@ DOCTEST_TEST_CASE("the save payload round-trips; bad values are refused")
     DOCTEST_CHECK(beasts::State()->record[1].other == 0);
     DOCTEST_CHECK(beasts::State()->record[3].other == 4);
     DOCTEST_CHECK(beasts::State()->record[3].ends == 35041);
+    DOCTEST_CHECK(beasts::State()->record[3].option == 1);
+    DOCTEST_CHECK(beasts::State()->record[3].extra == 5);
 
     // Layout: version (2), count (1), then 19 bytes a record: kind 0, player 1, target 2-3, other 4-5,
     // started 6-9, ends 10-13, option 14, value 15-16, extra 17-18. Record 0 starts at 3, record 1 at 22,
@@ -442,6 +528,8 @@ DOCTEST_TEST_CASE("the save payload round-trips; bad values are refused")
     DOCTEST_CHECK(refuse(3 + 3, 0x7F));  // a star out of range
     DOCTEST_CHECK(refuse(22 + 5, 0x7F)); // ambush: a bad ship
     DOCTEST_CHECK(refuse(60 + 5, 0x7F)); // wormhole: a bad exit
+    DOCTEST_CHECK(refuse(60 + 14, 2));   // wormhole: a bad option
+    DOCTEST_CHECK(refuse(60 + 17, beasts::WORM_TURNS + 1));  // wormhole: asked again too late
     DOCTEST_CHECK(refuse(3 + 5, 0));     // harvesters: a stray party (other 0)
     DOCTEST_CHECK(refuse(3 + 14, 1));    // harvesters: a stray option
     DOCTEST_CHECK(refuse(22 + 14, 2));   // ambush: a bad option
