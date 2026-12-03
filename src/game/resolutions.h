@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <string>
 
+#include "game/choices.h"
+
 namespace SERIAL {
     class Reader_;
     class Writer_;
@@ -55,6 +57,22 @@ namespace resolutions {
     // Antaran attack since then - are weighed by the council votes for them; the one with the most
     // is voted on and passes with more than half of all votes.
     void Council_Meeting();
+
+    // R5 (docs/LocalLLM/human-ui.md section 5): a council session with a human (the classic council screen,
+    // not a network game) where no leader was elected also votes on one resolution, picked as in
+    // Council_Meeting. Human_Session_Ballot picks it (and marks the meeting) and fills the ballot for the
+    // window: false when there is no proposal. Human_Session_Vote counts it - the human's votes go as
+    // `human_vote` says (0 for, 1 against, -1 by the rule a computer would use) - enacts a passed one and
+    // returns whether it passed. Human_Council_Meeting does both: with events human_choices the human votes in
+    // the window (choices::MODULE_COUNCIL) and then sees the result; without it the human's votes go by the
+    // rule. A computer empire votes as in the council without humans. Nothing here draws from game_random.
+    bool Human_Session_Ballot(int16_t human, choices::s_choice* ballot);
+    bool Human_Session_Vote(int16_t human, int32_t human_vote, int32_t* support = nullptr, int32_t* total = nullptr);
+    void Human_Council_Meeting(int16_t human);
+    // The ballot window: target = the proposal (1 embargo, 2 ban, 3 fund), other = the embargo's target or the
+    // ban, value = the votes for it without the human's. The text is false when the ballot is not the pending one.
+    bool Choice_Text(const choices::s_choice& choice, choices::s_text* text);
+    void Choice_Apply(const choices::s_choice& choice, int32_t option);
 
     void Clear();
     bool Empty();

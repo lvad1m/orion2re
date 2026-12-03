@@ -265,6 +265,10 @@ namespace embargo {
         return true;
     }
 
+    bool Council_Votes_For(int16_t voter, int16_t target, int16_t proposer) {
+        return Votes_For_(voter, target, proposer);
+    }
+
     void Council_Enact(int16_t proposer, int16_t target) {
         Declare(proposer, target, true);
     }

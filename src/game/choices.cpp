@@ -13,6 +13,7 @@
 #include "game/overtures.h"
 #include "game/pacts.h"
 #include "game/pirate_world.h"
+#include "game/resolutions.h"
 #include "game/secrets.h"
 #include "game/wanderers.h"
 #include "game/world_events.h"
@@ -44,6 +45,7 @@ namespace choices {
                 case MODULE_HOSTAGES: return hostages::Choice_Text(c, text);
                 case MODULE_PACTS: return pacts::Choice_Text(c, text);
                 case MODULE_AMBITION: return ambition::Choice_Text(c, text);
+                case MODULE_COUNCIL: return resolutions::Choice_Text(c, text);
                 default: return false;
             }
         }
@@ -64,6 +66,7 @@ namespace choices {
                 case MODULE_HOSTAGES: hostages::Choice_Apply(c, option); break;
                 case MODULE_PACTS: pacts::Choice_Apply(c, option); break;
                 case MODULE_AMBITION: ambition::Choice_Apply(c, option); break;
+                case MODULE_COUNCIL: resolutions::Choice_Apply(c, option); break;
                 default: break;
             }
         }

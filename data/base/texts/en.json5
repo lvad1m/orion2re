@@ -293,6 +293,24 @@
         option2: "Refuse (you vote as you wish)",
       },
     },
+    council: {
+      vote: {
+        title: "Galactic council: a resolution",
+        embargo: "The council elected no one and votes on a resolution. The {race} empire proposes an embargo on the {target}: every member of the council ends its trade and research treaties with them. Votes for it without yours: {support} of {total}; you have {mine|vote|votes}. A resolution passes with more than half.",
+        embargo_you: "The council elected no one and votes on a resolution. The {race} empire proposes an embargo on you: every member of the council ends its trade and research treaties with you. Votes for it without yours: {support} of {total}; you have {mine|vote|votes}. A resolution passes with more than half.",
+        ban_bio: "The council elected no one and votes on a resolution. The {race} empire proposes to ban biological weapons for {turns|turn|turns}. Every empire will dislike a violator (opinion {opinion}), and the council will put it under an embargo. Votes for it without yours: {support} of {total}; you have {mine|vote|votes}. A resolution passes with more than half.",
+        ban_planets: "The council elected no one and votes on a resolution. The {race} empire proposes to ban destroying planets for {turns|turn|turns}. Every empire will dislike a violator (opinion {opinion}), and the council will put it under an embargo. Votes for it without yours: {support} of {total}; you have {mine|vote|votes}. A resolution passes with more than half.",
+        fund: "The council elected no one and votes on a resolution. The {race} empire proposes an Antaran defence fund for {turns|turn|turns}: each turn every empire of the council, you too, pays {percent} percent of its income into it, and an empire the Antarans attack receives half of the fund. Votes for it without yours: {support} of {total}; you have {mine|vote|votes}. A resolution passes with more than half.",
+        option1: "Vote for",
+        option2: "Vote against",
+      },
+      result: {
+        title: "Galactic council: the result",
+        passed: "The resolution passed. Votes for: {support} of {total}.",
+        failed: "The resolution failed. Votes for: {support} of {total}; it needed more than half.",
+        ok: "Understood",
+      },
+    },
     hostages: {
       owner_leader: {
         title: "A leader of yours is held",

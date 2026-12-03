@@ -96,6 +96,8 @@ namespace embargo {
     // there is none) and Council_Enact makes a passed one binding; resolutions.h weighs it against
     // the other resolutions, Council_Resolution votes on it alone.
     bool Council_Proposal(int16_t* proposer, int16_t* target, int32_t* support);
+    // Whether `voter` votes for the council embargo of `proposer` on `target` (the rule of Council_Proposal).
+    bool Council_Votes_For(int16_t voter, int16_t target, int16_t proposer);
     void Council_Enact(int16_t proposer, int16_t target);
     void Council_Resolution();
 

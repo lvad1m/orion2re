@@ -153,6 +153,15 @@ namespace council {
             }
         }
 
+        // R5 (council resolutions, off by default): with no leader elected (the two-thirds rule of
+        // Council_Finished_Voting), the council votes on one resolution, the human among the voters.
+        {
+            const int32_t threshold = (council::council_total_votes * 2 + 2) / 3;
+            if (council::council_nominee_vote_total[0] < threshold && council::council_nominee_vote_total[1] < threshold) {
+                resolutions::Human_Council_Meeting(MOX::PLAYER_NUM);
+            }
+        }
+
         fields::Deactivate_Auto_Function();
         fields::Clear_Fields();
         REPORT::something_interesting_happened[MOX::PLAYER_NUM] = 1;

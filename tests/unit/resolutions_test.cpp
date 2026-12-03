@@ -5,6 +5,7 @@
 #include "game/advisor.h"
 #include "game/embargo.h"
 #include "game/opinion.h"
+#include "game/choices.h"
 #include "game/resolutions.h"
 #include "game/serialization.h"
 
@@ -168,6 +169,89 @@ DOCTEST_TEST_CASE("the save payload round-trips; bad values are refused") {
     buffer[2] = 0xFF;  // bans byte: unknown bans
     SERIAL::Reader_ bad(buffer.get(), resolutions::Save_Size(), "test underflow", true);
     DOCTEST_CHECK_FALSE(resolutions::Parse_Save(&bad, &error));
+}
+
+DOCTEST_TEST_CASE("R5: a council session with a human votes on the resolution, and the human's votes count as cast") {
+    s_resolutions_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+    state.players[0].total_pop = 300;  // 30 of 70 votes: the human decides
+    resolutions::On_Banned_Act(3, resolutions::BAN_BIO_WEAPONS);
+    MOX::stardate = 35020;
+    DOCTEST_CHECK_FALSE(resolutions::Human_Session_Ballot(1, nullptr));  // a computer has no ballot
+    choices::s_choice ballot;
+    DOCTEST_REQUIRE(resolutions::Human_Session_Ballot(0, &ballot));
+    DOCTEST_CHECK(ballot.module == choices::MODULE_COUNCIL);
+    DOCTEST_CHECK(ballot.player == 0);
+    DOCTEST_CHECK(ballot.target == 2);  // a ban
+    DOCTEST_CHECK(ballot.other == resolutions::BAN_BIO_WEAPONS);
+    DOCTEST_CHECK(ballot.value == 30);  // 1, 2 and 4 vote for by the rule
+    DOCTEST_CHECK(resolutions::State()->last_meeting == 35020);
+    choices::s_text text;
+    DOCTEST_REQUIRE(resolutions::Choice_Text(ballot, &text));
+    DOCTEST_CHECK(text.count == 2);
+    resolutions::Choice_Apply(ballot, 1);  // the window's answer is kept for the vote, nothing is enacted yet
+    DOCTEST_CHECK_FALSE(resolutions::Ban_In_Force(resolutions::BAN_BIO_WEAPONS));
+    int32_t support = -1;
+    int32_t total = -1;
+    DOCTEST_CHECK_FALSE(resolutions::Human_Session_Vote(0, 1, &support, &total));  // against: 30 of 70
+    DOCTEST_CHECK(support == 30);
+    DOCTEST_CHECK(total == 70);
+    DOCTEST_CHECK_FALSE(resolutions::Ban_In_Force(resolutions::BAN_BIO_WEAPONS));
+    DOCTEST_CHECK_FALSE(resolutions::Choice_Text(ballot, &text));  // the session is over: the ballot is stale
+    DOCTEST_CHECK_FALSE(resolutions::Human_Session_Vote(0, 0));     // and cannot be counted twice
+
+    // Used again; the next session: for.
+    MOX::stardate = 35025;
+    resolutions::On_Banned_Act(3, resolutions::BAN_BIO_WEAPONS);
+    MOX::stardate = 35030;
+    DOCTEST_REQUIRE(resolutions::Human_Session_Ballot(0, &ballot));
+    DOCTEST_CHECK(resolutions::Human_Session_Vote(0, 0, &support, &total));
+    DOCTEST_CHECK(support == 60);
+    DOCTEST_CHECK(resolutions::Ban_In_Force(resolutions::BAN_BIO_WEAPONS));
+}
+
+DOCTEST_TEST_CASE("R5: without the window the human votes by the computer's rule; the human pays into the fund") {
+    s_resolutions_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+    state.players[4].surplus_bc = 500;  // the richest votes against
+    resolutions::On_Antaran_Attack(2);
+    MOX::stardate = 35020;
+    choices::s_choice ballot;
+    DOCTEST_REQUIRE(resolutions::Human_Session_Ballot(0, &ballot));
+    DOCTEST_CHECK(ballot.target == 3);  // the fund
+    DOCTEST_CHECK(ballot.value == 30);  // 1, 2 and 3; the human (not the richest) is for by the rule
+    DOCTEST_CHECK(resolutions::Human_Session_Vote(0, -1));  // 40 of 50
+    DOCTEST_REQUIRE(resolutions::State()->fund == 1);
+    resolutions::End_Of_Turn();
+    DOCTEST_CHECK(state.players[0].bc == 998);  // the human pays 2 % of 100 like the others
+    DOCTEST_CHECK(state.players[1].bc == 998);
+    DOCTEST_CHECK(resolutions::State()->fund_pool == 18);
+}
+
+DOCTEST_TEST_CASE("R5: no session when off, with nothing to propose, or in a game without that human") {
+    s_resolutions_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+    MOX::stardate = 35020;
+    DOCTEST_CHECK_FALSE(resolutions::Human_Session_Ballot(0, nullptr));  // nothing to propose
+    DOCTEST_CHECK_FALSE(resolutions::Human_Session_Vote(0, 0));
+    resolutions::On_Banned_Act(3, resolutions::BAN_BIO_WEAPONS);
+    embargo::council_resolutions = false;
+    DOCTEST_CHECK_FALSE(resolutions::Human_Session_Ballot(0, nullptr));  // off
+    embargo::council_resolutions = true;
+    state.players[0].eliminated = 1;
+    DOCTEST_CHECK_FALSE(resolutions::Human_Session_Ballot(0, nullptr));  // gone
+    state.players[0].eliminated = 0;
+    // The window is off (events human_choices): the meeting runs with the rule's vote and shows nothing.
+    test::s_saved_value<bool> choices_enabled{choices::enabled};
+    choices::enabled = false;
+    resolutions::Human_Council_Meeting(0);
+    DOCTEST_CHECK(resolutions::Ban_In_Force(resolutions::BAN_BIO_WEAPONS));  // 0, 1, 2 and 4: 40 of 50
 }
 
 }
