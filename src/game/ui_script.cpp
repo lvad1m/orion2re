@@ -1,0 +1,259 @@
+#include "pch.h"
+
+#include "game/ui_script.h"
+
+#if defined(ORION2RE_DEBUG_BUILD)
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <vector>
+
+namespace ui_script {
+    namespace {
+        enum e_kind { WAIT, KEY, CLICK, RCLICK, MOVE, WHEEL, SHOT, LOG, QUIT };
+
+        struct s_step {
+            e_kind kind = WAIT;
+            int32_t a = 0;  // ms, x
+            int32_t b = 0;  // y
+            int32_t c = 0;  // wheel notches
+            SDL_Keycode key = SDLK_UNKNOWN;
+            std::string text;  // shot path, log text
+            int32_t line = 0;
+        };
+
+        // Between moving the mouse and pressing a button: the F11 panel learns that the mouse is over it only when
+        // the game draws its next frame, so a press right after a jump onto the panel would reach the game.
+        constexpr Uint64 MOVE_SETTLE_MS = 250;
+        constexpr Uint64 BUTTON_HOLD_MS = 90;   // a button stays down this long; polling screens see the press
+        constexpr Uint64 AFTER_INPUT_MS = 60;   // after a key or a click, before the next command
+
+        std::vector<s_step> steps;
+        size_t next_step = 0;
+        bool enabled = false;
+        Uint64 resume_at = 0;
+        // A click in progress: 1 = moved, press next; 2 = pressed, release next; 3 = moved, turn the wheel next.
+        int32_t click_phase = 0;
+        uint8_t click_button = 0;
+        int32_t click_button_notches = 0;
+        float click_x = 0.0f;
+        float click_y = 0.0f;
+        std::string pending_shot;
+        bool finished_logged = false;
+
+        bool Parse_Line_(const std::string& line, const std::filesystem::path& directory, int32_t number, s_step* step, std::string* error) {
+            std::istringstream in(line);
+            std::string word;
+            in >> word;
+            step->line = number;
+            const auto fail = [&](const char* what) {
+                *error = "ui-script line " + std::to_string(number) + ": " + what;
+                return false;
+            };
+            if (word == "wait") {
+                step->kind = WAIT;
+                if (!(in >> step->a) || step->a < 0) return fail("wait expects milliseconds");
+            } else if (word == "key") {
+                step->kind = KEY;
+                std::string name;
+                if (!(in >> name)) return fail("key expects a key name");
+                step->key = SDL_GetKeyFromName(name.c_str());
+                if (step->key == SDLK_UNKNOWN) return fail("unknown key name");
+                step->text = name;
+            } else if (word == "click" || word == "rclick" || word == "move") {
+                step->kind = word == "click" ? CLICK : (word == "rclick" ? RCLICK : MOVE);
+                if (!(in >> step->a >> step->b) || step->a < 0 || step->b < 0) return fail("expects x y in window pixels");
+            } else if (word == "wheel") {
+                step->kind = WHEEL;
+                if (!(in >> step->a >> step->b >> step->c) || step->a < 0 || step->b < 0 || step->c == 0) return fail("wheel expects x y notches");
+            } else if (word == "shot") {
+                step->kind = SHOT;
+                std::string name;
+                if (!(in >> name)) return fail("shot expects a file name");
+                step->text = (directory / std::filesystem::path(std::u8string(name.begin(), name.end()))).string();
+            } else if (word == "log") {
+                step->kind = LOG;
+                std::getline(in >> std::ws, step->text);
+            } else if (word == "quit") {
+                step->kind = QUIT;
+            } else {
+                return fail("unknown command");
+            }
+            return true;
+        }
+
+        void Push_Key_(SDL_Window* window, SDL_Keycode key, bool down) {
+            SDL_Event event = {};
+            event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+            event.key.timestamp = SDL_GetTicksNS();
+            event.key.windowID = SDL_GetWindowID(window);
+            event.key.key = key;
+            event.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+            event.key.down = down;
+            SDL_PushEvent(&event);
+        }
+
+        void Push_Motion_(SDL_Window* window, float x, float y) {
+            SDL_Event event = {};
+            event.type = SDL_EVENT_MOUSE_MOTION;
+            event.motion.timestamp = SDL_GetTicksNS();
+            event.motion.windowID = SDL_GetWindowID(window);
+            event.motion.x = x;
+            event.motion.y = y;
+            SDL_PushEvent(&event);
+        }
+
+        void Push_Button_(SDL_Window* window, uint8_t button, bool down, float x, float y) {
+            SDL_Event event = {};
+            event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            event.button.timestamp = SDL_GetTicksNS();
+            event.button.windowID = SDL_GetWindowID(window);
+            event.button.button = button;
+            event.button.down = down;
+            event.button.clicks = 1;
+            event.button.x = x;
+            event.button.y = y;
+            SDL_PushEvent(&event);
+        }
+    } // namespace
+
+    bool Prepare(const startup::s_startup_options* options, std::string* error) {
+        enabled = false;
+        steps.clear();
+        next_step = 0;
+        if (options->ui_script.empty()) return true;
+        const std::string& name = options->ui_script;
+        const std::filesystem::path path(std::u8string(name.begin(), name.end()));
+        std::ifstream file(path);
+        if (!file) {
+            *error = "cannot read ui-script " + path.string();
+            return false;
+        }
+        std::error_code code;
+        const std::filesystem::path directory = std::filesystem::absolute(path, code).parent_path();
+        std::string line;
+        int32_t number = 0;
+        while (std::getline(file, line)) {
+            ++number;
+            const size_t comment = line.find('#');
+            if (comment != std::string::npos) line.resize(comment);
+            if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
+            s_step step;
+            if (!Parse_Line_(line, directory, number, &step, error)) return false;
+            steps.push_back(step);
+        }
+        // No window on the desktop and no sound: the run must not disturb whoever sits at the computer.
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+        enabled = true;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: %d commands from %s", (int)steps.size(), path.string().c_str());
+        return true;
+    }
+
+    bool Is_Enabled() {
+        return enabled;
+    }
+
+    bool Step(SDL_Window* window) {
+        if (!enabled || window == nullptr) return false;
+        if (!pending_shot.empty()) return true;  // keep presenting until On_Present saves it
+        const Uint64 now = SDL_GetTicks();
+        if (now < resume_at) return false;
+        if (click_phase == 1) {
+            Push_Button_(window, click_button, true, click_x, click_y);
+            click_phase = 2;
+            resume_at = now + BUTTON_HOLD_MS;
+            return true;
+        }
+        if (click_phase == 3) {
+            SDL_Event event = {};
+            event.type = SDL_EVENT_MOUSE_WHEEL;
+            event.wheel.timestamp = SDL_GetTicksNS();
+            event.wheel.windowID = SDL_GetWindowID(window);
+            event.wheel.y = (float)click_button_notches;
+            event.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
+            event.wheel.mouse_x = click_x;
+            event.wheel.mouse_y = click_y;
+            SDL_PushEvent(&event);
+            click_phase = 0;
+            resume_at = now + AFTER_INPUT_MS;
+            return true;
+        }
+        if (click_phase == 2) {
+            Push_Button_(window, click_button, false, click_x, click_y);
+            click_phase = 0;
+            resume_at = now + AFTER_INPUT_MS;
+            return true;
+        }
+        if (next_step >= steps.size()) {
+            if (!finished_logged) {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: finished");
+                finished_logged = true;
+            }
+            return false;
+        }
+        const s_step& step = steps[next_step++];
+        switch (step.kind) {
+            case WAIT:
+                resume_at = now + (Uint64)step.a;
+                return false;
+            case KEY:
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: line %d key %s", (int)step.line, step.text.c_str());
+                Push_Key_(window, step.key, true);
+                Push_Key_(window, step.key, false);
+                resume_at = now + AFTER_INPUT_MS;
+                return true;
+            case CLICK:
+            case RCLICK:
+            case MOVE:
+            case WHEEL:
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: line %d %s %d %d", (int)step.line,
+                    step.kind == CLICK ? "click" : (step.kind == RCLICK ? "rclick" : (step.kind == WHEEL ? "wheel" : "move")), (int)step.a, (int)step.b);
+                click_x = (float)step.a;
+                click_y = (float)step.b;
+                Push_Motion_(window, click_x, click_y);
+                if (step.kind == WHEEL) {
+                    click_button_notches = step.c;
+                    click_phase = 3;
+                } else if (step.kind != MOVE) {
+                    click_button = step.kind == CLICK ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+                    click_phase = 1;
+                }
+                resume_at = now + MOVE_SETTLE_MS;
+                return true;
+            case SHOT:
+                pending_shot = step.text;
+                return true;
+            case LOG:
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: %s", step.text.c_str());
+                return false;
+            case QUIT: {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: line %d quit", (int)step.line);
+                SDL_Event event = {};
+                event.type = SDL_EVENT_QUIT;
+                event.quit.timestamp = SDL_GetTicksNS();
+                SDL_PushEvent(&event);
+                return false;
+            }
+        }
+        return false;
+    }
+
+    void On_Present(SDL_Renderer* renderer) {
+        if (!enabled || pending_shot.empty() || renderer == nullptr) return;
+        SDL_Surface* surface = SDL_RenderReadPixels(renderer, nullptr);
+        if (surface == nullptr) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "ui-script: cannot read pixels for %s: %s", pending_shot.c_str(), SDL_GetError());
+        } else {
+            if (SDL_SaveBMP(surface, pending_shot.c_str())) {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: shot %s (%dx%d)", pending_shot.c_str(), surface->w, surface->h);
+            } else {
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "ui-script: cannot save %s: %s", pending_shot.c_str(), SDL_GetError());
+            }
+            SDL_DestroySurface(surface);
+        }
+        pending_shot.clear();
+        resume_at = SDL_GetTicks() + AFTER_INPUT_MS;
+    }
+} // namespace ui_script
+#endif

@@ -23,6 +23,7 @@ namespace turn_oracle {
         int32_t record_difficulty = -1;
         bool record_tactical = false;
         int32_t record_players = -1;
+        std::filesystem::path human_save;  // oracle-human-save: empty = none
         int exit_status = EXIT_FAILURE;
 
         bool Capture_(const std::filesystem::path& path, std::string* error) {
@@ -145,6 +146,15 @@ namespace turn_oracle {
                     return false;
                 }
             }
+            if (!human_save.empty()) {
+                // A mid-game save for checking the human's screens (ui_script.h): empire 0, played by the
+                // computer so far, becomes the local human player. After the history, so it never changes it.
+                MOX::PLAYER_NUM = 0;
+                MOX::player[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+                RUSS::all_ai_game = 0;
+                if (!Capture_(human_save, error)) return false;
+                printf("oracle: human save written to %s\n", human_save.string().c_str());
+            }
             return true;
         }
     } // namespace
@@ -156,6 +166,16 @@ namespace turn_oracle {
         record_difficulty = options->oracle_difficulty;
         record_tactical = options->oracle_tactical;
         record_players = options->oracle_players;
+        human_save.clear();
+        if (!options->oracle_human_save.empty()) {
+            std::error_code save_code;
+            const std::string& save = options->oracle_human_save;
+            human_save = std::filesystem::absolute(std::filesystem::path(std::u8string(save.begin(), save.end())), save_code).lexically_normal();
+            if (save_code) {
+                *error = "cannot resolve oracle-human-save: " + save_code.message();
+                return false;
+            }
+        }
         std::error_code code;
         const std::string& directory = recording ? options->oracle_record : options->oracle_replay;
         history_directory = std::filesystem::absolute(std::filesystem::path(std::u8string(directory.begin(), directory.end())), code).lexically_normal();

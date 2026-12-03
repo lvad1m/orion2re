@@ -23,6 +23,8 @@ namespace startup {
             {"oracle-difficulty", true},
             {"oracle-tactical", false},
             {"oracle-players", true},
+            {"oracle-human-save", true},
+            {"ui-script", true},
 #endif
         };
         std::vector<command_line::s_option> parsed;
@@ -96,11 +98,21 @@ namespace startup {
                     }
                     break;
                 }
+                case 11:
+                    options->oracle_human_save = option.value;
+                    break;
+                case 12:
+                    options->ui_script = option.value;
+                    break;
             }
         }
         if ((!options->oracle_record.empty() && !options->oracle_replay.empty()) ||
             (options->load_save != 0 && (!options->oracle_record.empty() || !options->oracle_replay.empty()))) {
             *error = "oracle-record, oracle-replay and load-save are mutually exclusive";
+            return false;
+        }
+        if (!options->ui_script.empty() && (!options->oracle_record.empty() || !options->oracle_replay.empty())) {
+            *error = "ui-script runs the game with its screens; it cannot be combined with the oracle";
             return false;
         }
         for (const command_line::s_option& option : parsed) {
@@ -109,9 +121,9 @@ namespace startup {
                 return false;
             }
             if ((option.definition_index == 7 || option.definition_index == 8 || option.definition_index == 9 ||
-                    option.definition_index == 10) &&
+                    option.definition_index == 10 || option.definition_index == 11) &&
                 options->oracle_record.empty()) {
-                *error = "oracle-seed, oracle-difficulty, oracle-tactical and oracle-players require oracle-record; replay uses the recorded game";
+                *error = "oracle-seed, oracle-difficulty, oracle-tactical, oracle-players and oracle-human-save require oracle-record; replay uses the recorded game";
                 return false;
             }
         }

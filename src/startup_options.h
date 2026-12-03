@@ -20,6 +20,10 @@ namespace startup {
         bool oracle_tactical = false;    // oracle-record with tactical-combat settings (AI ship designs for
                                          // tactical combat; battles between computer players stay strategic)
         int32_t oracle_players = -1;     // 2..8 empires for oracle-record; -1 keeps the configured number
+        std::string oracle_human_save;   // oracle-record: after the last turn, empire 0 becomes the human and the
+                                         // game is written to this save file (a mid-game save for UI checks)
+        std::string ui_script;           // a script of key presses, clicks and screenshots run in an offscreen
+                                         // window without sound (ui_script.h), for checking screens unattended
     };
 
     bool Parse_Startup_Options(int argc, const char* const* argv, s_startup_options* options, std::string* error, char prefix = command_line::OPTION_PREFIX);

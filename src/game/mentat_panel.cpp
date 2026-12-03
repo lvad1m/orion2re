@@ -676,6 +676,12 @@ namespace mentat {
             g_focus_mechanic.clear();  // a mechanic that is not listed (off) is not shown
         }
 
+        // A tab's content scrolls in its own region under the tab bar, so the tabs stay in view (ImGui::EndChild
+        // always follows, whatever this returns).
+        bool Begin_Tab_Content_(const char* id) {
+            return ImGui::BeginChild(id, ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_None);
+        }
+
         void Draw_Window_(const debug_overlay::s_panel_context& context) {
             const s_summary* summary = Current();
             const int32_t new_count = New_Count();
@@ -686,10 +692,11 @@ namespace mentat {
             const ImGuiIO& io = ImGui::GetIO();
             ImGui::SetNextWindowPos(g_place, g_switch_place ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
             g_switch_place = false;
-            // The first size grows with the text (the font was 18 units when these sizes were chosen).
+            // The first size grows with the text (the font was 18 units when these sizes were chosen) and with the
+            // window: the tabs and their lists need room, so a large window gets a large panel (45 % x 80 %).
             const float text_scale = std::max(1.0f, ImGui::GetFontSize() / 18.0f);
-            ImGui::SetNextWindowSize(ImVec2(std::min(380.0f * text_scale, io.DisplaySize.x - 16.0f),
-                                         std::min(320.0f * text_scale, io.DisplaySize.y - 16.0f)),
+            ImGui::SetNextWindowSize(ImVec2(std::min(std::max(380.0f * text_scale, io.DisplaySize.x * 0.45f), io.DisplaySize.x - 16.0f),
+                                         std::min(std::max(320.0f * text_scale, io.DisplaySize.y * 0.80f), io.DisplaySize.y - 16.0f)),
                 ImGuiCond_FirstUseEver);
             ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(220.0f * text_scale, io.DisplaySize.x), 80.0f),
                 ImVec2(io.DisplaySize.x, io.DisplaySize.y));
@@ -705,42 +712,53 @@ namespace mentat {
                 ImGui::Separator();
                 if (ImGui::BeginTabBar("###panel_tabs")) {
                     if (ImGui::BeginTabItem(Label_("actions.tab.mentat", "tab_mentat").c_str())) {
-                        if (Available()) {
-                            Draw_Mentat_Tab_(summary);
-                        } else {
-                            Wrapped_(texts::Get_Utf8("actions.mentat_off"));
+                        if (Begin_Tab_Content_("###content_mentat")) {
+                            if (Available()) {
+                                Draw_Mentat_Tab_(summary);
+                            } else {
+                                Wrapped_(texts::Get_Utf8("actions.mentat_off"));
+                            }
                         }
+                        ImGui::EndChild();
                         ImGui::EndTabItem();
                     }
                     if (orders::Panel_Available() && ImGui::BeginTabItem(Label_("actions.tab.spy", "tab_spy").c_str())) {
-                        const int16_t me = Acting_Human_(context);
-                        if (me >= 0) {
-                            Draw_Spy_Tab_(me);
-                        } else {
-                            Wrapped_(texts::Get_Utf8("actions.no_human"));
+                        if (Begin_Tab_Content_("###content_spy")) {
+                            const int16_t me = Acting_Human_(context);
+                            if (me >= 0) {
+                                Draw_Spy_Tab_(me);
+                            } else {
+                                Wrapped_(texts::Get_Utf8("actions.no_human"));
+                            }
                         }
+                        ImGui::EndChild();
                         ImGui::EndTabItem();
                     }
                     if (orders::Panel_Available() && ImGui::BeginTabItem(Label_("actions.tab.diplomacy", "tab_diplomacy").c_str())) {
-                        const int16_t me = Acting_Human_(context);
-                        if (me >= 0) {
-                            Draw_Diplomacy_Tab_(me);
-                        } else {
-                            Wrapped_(texts::Get_Utf8("actions.no_human"));
+                        if (Begin_Tab_Content_("###content_diplomacy")) {
+                            const int16_t me = Acting_Human_(context);
+                            if (me >= 0) {
+                                Draw_Diplomacy_Tab_(me);
+                            } else {
+                                Wrapped_(texts::Get_Utf8("actions.no_human"));
+                            }
                         }
+                        ImGui::EndChild();
                         ImGui::EndTabItem();
                     }
                     // M3: the review of the game; it opens by itself once when the game ends.
                     if (Available() && ImGui::BeginTabItem(Label_("mentat.review.tab", "tab_review").c_str(),
                             nullptr, g_select_review ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None)) {
                         g_select_review = false;
-                        Draw_Review_Tab_();
+                        if (Begin_Tab_Content_("###content_review")) Draw_Review_Tab_();
+                        ImGui::EndChild();
                         ImGui::EndTabItem();
                     }
                     // M2c: the Help tab is always there; a click on a "?" brings it to the front at its mechanic.
                     if (ImGui::BeginTabItem(Label_("mechanics.ui.tab", "tab_help").c_str(),
                             nullptr, g_focus_mechanic.empty() ? ImGuiTabItemFlags_None : ImGuiTabItemFlags_SetSelected)) {
-                        Draw_Help_Tab_();
+                        if (Begin_Tab_Content_("###content_help")) Draw_Help_Tab_();
+                        ImGui::EndChild();
                         ImGui::EndTabItem();
                     }
                     ImGui::EndTabBar();

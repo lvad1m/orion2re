@@ -2,6 +2,7 @@
 
 #include "config/config_runtime.h"
 #include "game/scalers/scaler.h"
+#include "game/ui_script.h"
 
 int16_t g_cached_mouse_x;
 int16_t g_cached_mouse_y;
@@ -488,6 +489,9 @@ namespace platform {
             SDL_RenderClear(g_sdl_renderer);
             SDL_RenderTexture(g_sdl_renderer, texture, nullptr, nullptr);
             debug_overlay::Render_Published_Frame(g_sdl_renderer, g_present_generation);
+#if defined(ORION2RE_DEBUG_BUILD)
+            ui_script::On_Present(g_sdl_renderer);
+#endif
             SDL_RenderPresent(g_sdl_renderer);
         }
 
@@ -1310,6 +1314,11 @@ namespace platform {
     }
 
     void __cdecl Service_Pending_Window_Events() {
+#if defined(ORION2RE_DEBUG_BUILD)
+        if (ui_script::Step(g_sdl_window)) {
+            Request_Present_Refresh();
+        }
+#endif
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_EVENT_QUIT ||

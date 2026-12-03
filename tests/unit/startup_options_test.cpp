@@ -165,6 +165,11 @@ DOCTEST_TEST_CASE("oracle switches are debug-only and validate conflicting modes
     DOCTEST_CHECK(options.oracle_tactical);
     DOCTEST_REQUIRE(Parse_({"/oracle-replay=some path"}, '/', &options, &error));
     DOCTEST_CHECK(options.oracle_replay == "some path");
+    DOCTEST_REQUIRE(Parse_({"-oracle-record=a", "-oracle-human-save=ui/SAVE9.GAM"}, '-', &options, &error));
+    DOCTEST_CHECK(options.oracle_human_save == "ui/SAVE9.GAM");
+    DOCTEST_REQUIRE(Parse_({"-load-save=9", "-ui-script=ui/f11.txt"}, '-', &options, &error));
+    DOCTEST_CHECK(options.ui_script == "ui/f11.txt");
+    DOCTEST_CHECK(options.load_save == 9);
     for (const auto& arguments : std::vector<std::vector<std::string>>{
              {"-oracle-record=a", "-oracle-replay=b"}, {"-oracle-record=a", "-load-save=1"},
              {"-oracle-turns=1"}, {"-oracle-replay=a", "-oracle-turns=1"},
@@ -173,7 +178,9 @@ DOCTEST_TEST_CASE("oracle switches are debug-only and validate conflicting modes
              {"-oracle-seed=5"}, {"-oracle-replay=a", "-oracle-difficulty=2"}, {"-oracle-replay=a", "-oracle-tactical"},
              {"-oracle-record=a", "-oracle-seed=0"}, {"-oracle-record=a", "-oracle-seed=2147483648"},
              {"-oracle-record=a", "-oracle-difficulty=5"}, {"-oracle-record=a", "-oracle-difficulty=-1"},
-             {"-oracle-record=a", "-oracle-players=1"}, {"-oracle-record=a", "-oracle-players=9"}, {"-oracle-replay=a", "-oracle-players=5"}}) {
+             {"-oracle-record=a", "-oracle-players=1"}, {"-oracle-record=a", "-oracle-players=9"}, {"-oracle-replay=a", "-oracle-players=5"},
+             {"-oracle-human-save=s"}, {"-oracle-replay=a", "-oracle-human-save=s"},
+             {"-oracle-record=a", "-ui-script=s"}, {"-oracle-replay=a", "-ui-script=s"}}) {
         DOCTEST_CHECK_FALSE(Parse_(arguments, '-', &options, &error));
         DOCTEST_CHECK_FALSE(error.empty());
     }
@@ -185,5 +192,7 @@ DOCTEST_TEST_CASE("oracle switches are debug-only and validate conflicting modes
     DOCTEST_CHECK_FALSE(Parse_({"-oracle-difficulty=1"}, '-', &options, &error));
     DOCTEST_CHECK_FALSE(Parse_({"-oracle-tactical"}, '-', &options, &error));
     DOCTEST_CHECK_FALSE(Parse_({"-oracle-players=5"}, '-', &options, &error));
+    DOCTEST_CHECK_FALSE(Parse_({"-oracle-human-save=s"}, '-', &options, &error));
+    DOCTEST_CHECK_FALSE(Parse_({"-ui-script=s"}, '-', &options, &error));
 #endif
 }

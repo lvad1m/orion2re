@@ -10,6 +10,7 @@
 #include "game/texts.h"
 #include "game/user_paths.h"
 #include "game/turn_oracle.h"
+#include "game/ui_script.h"
 #include "lua/lua_mod_runtime.h"
 #include "startup_directory.h"
 #include "startup_options.h"
@@ -252,6 +253,13 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
     if (turn_oracle::Is_Enabled()) MOX2::skip_intro = 1;
+    if (!ui_script::Prepare(&startup_options, &startup_error)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "main: %s", startup_error.c_str());
+        printf("%s\n", startup_error.c_str());
+        Shutdown_Game_Log_();
+        return EXIT_FAILURE;
+    }
+    if (ui_script::Is_Enabled()) MOX2::skip_intro = 1;
 #endif
 #if defined(_WIN32) && defined(_DEBUG) && defined(ORION2RE_DEBUG_BUILD)
     if (turn_oracle::Is_Enabled() || std::getenv("ORION2RE_SILENT_CRASH") != nullptr) {
