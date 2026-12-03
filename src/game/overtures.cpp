@@ -3,6 +3,7 @@
 #include "game/overtures.h"
 
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
@@ -153,6 +154,7 @@ namespace overtures {
                     const int32_t count = std::min(n, HAND_APPS);
                     for (int32_t i = 0; i < count; ++i) Give_App_(player, apps[i]);
                     Log_(player, "accepts the outstretched hand: the fleet is cut, the scientists share their work");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.hand_accepted", {{"amount", chronicle::Num(count)}});
                     break;
                 }
                 case HAND_BARGAIN:
@@ -160,6 +162,7 @@ namespace overtures {
                     Give_App_(player, apps[0]);
                     Add_Bc_(player, HAND_BARGAIN_BC);
                     Log_(player, "bargains with the scientists: one ship for one discovery and some money");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.hand_bargained", {{"amount", chronicle::Num(HAND_BARGAIN_BC)}});
                     break;
                 default:
                     Add_Bc_(player, HAND_LOOT);
@@ -167,6 +170,7 @@ namespace overtures {
                         if (o != player && Alive_(o) && Contact_(player, o)) opinion::Add(o, player, opinion::REASON_BAD_RUMOURS, HAND_SEIZE_OPINION);
                     }
                     Log_(player, "seizes the delegation of scientists");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.hand_seized", {{"amount", chronicle::Num(HAND_LOOT)}});
                     break;
             }
             return true;
@@ -230,24 +234,32 @@ namespace overtures {
                     for (int32_t i = 0; i < t && i < LEAK_MAX_SHARE; ++i) {
                         Give_App_(takers[i], app);
                         opinion::Add(takers[i], player, opinion::REASON_DID_US_A_SERVICE, LEAK_SHARE_OPINION);
+                        chronicle::Add(takers[i], chronicle::GROUP_YOU, "chronicle.overtures.leak_gift", {{"name", chronicle::Empire(player)}});
                     }
                     Log_(player, "shares a discovery that was about to leak");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.leak_shared", {{"amount", chronicle::Num(std::min<int32_t>(t, LEAK_MAX_SHARE))}});
                     break;
                 case LEAK_SELL: {
                     const int16_t buyer = Leak_Buyer_(takers, t);
                     if (buyer < 0) {
                         Log_(player, "finds no buyer for a discovery that was about to leak");
+                        chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.leak_no_buyer");
                         break;
                     }
                     Add_Bc_(buyer, -LEAK_PRICE);
                     Add_Bc_(player, LEAK_PRICE);
                     Give_App_(buyer, app);
                     Log_(player, "sells a discovery that was about to leak");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.leak_sold",
+                        {{"name", chronicle::Empire(buyer)}, {"amount", chronicle::Num(LEAK_PRICE)}});
+                    chronicle::Add(buyer, chronicle::GROUP_YOU, "chronicle.overtures.leak_bought",
+                        {{"name", chronicle::Empire(player)}, {"amount", chronicle::Num(LEAK_PRICE)}});
                     break;
                 }
                 default:
                     Add_Bc_(player, -std::min(LEAK_SUPPRESS_COST, MOX::player[player].bc));
                     Log_(player, "suppresses a discovery that was about to leak");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.leak_suppressed");
                     break;
             }
         }
@@ -290,6 +302,10 @@ namespace overtures {
                 if (!Record_(r)) return false;
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "overtures: stardate %d, player %d offers to mediate between players %d and %d",
                     (int)MOX::stardate, (int)mediator, (int)player, (int)enemy);
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.mediator_offers",
+                    {{"name", chronicle::Empire(mediator)}, {"other", chronicle::Empire(enemy)}});
+                chronicle::Add(enemy, chronicle::GROUP_YOU, "chronicle.overtures.mediator_offers",
+                    {{"name", chronicle::Empire(mediator)}, {"other", chronicle::Empire(player)}});
                 return true;
             }
             return false;
@@ -320,6 +336,8 @@ namespace overtures {
                 Add_Bc_(ally, payment);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "overtures: stardate %d, player %d pays %d BC to player %d for an offensive against player %d",
                     (int)MOX::stardate, (int)payer, (int)payment, (int)ally, (int)enemy);
+                chronicle::Add(enemy, chronicle::GROUP_YOU, "chronicle.overtures.offensive_against_you",
+                    {{"name", chronicle::Empire(ally)}, {"other", chronicle::Empire(payer)}});
                 if (!At_War_(ally, enemy)) diplomac::Declare_War(ally, enemy);
                 s_record r;
                 r.kind = KIND_OFFENSIVE;
@@ -356,11 +374,19 @@ namespace overtures {
                     intrigue::Owe(b, r.player);
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "overtures: stardate %d, the mediator, player %d, brings peace between players %d and %d; both owe it a favour",
                         (int)MOX::stardate, (int)r.player, (int)a, (int)b);
+                    chronicle::Add(a, chronicle::GROUP_YOU, "chronicle.overtures.mediator_peace",
+                        {{"name", chronicle::Empire(r.player)}, {"other", chronicle::Empire(b)}});
+                    chronicle::Add(b, chronicle::GROUP_YOU, "chronicle.overtures.mediator_peace",
+                        {{"name", chronicle::Empire(r.player)}, {"other", chronicle::Empire(a)}});
                     return true;
                 }
                 if (MOX::stardate < r.ends) return false;
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "overtures: stardate %d, the mediator, player %d, gives up on players %d and %d, the war goes on",
                     (int)MOX::stardate, (int)r.player, (int)a, (int)b);
+                chronicle::Add(a, chronicle::GROUP_YOU, "chronicle.overtures.mediator_gave_up",
+                    {{"name", chronicle::Empire(r.player)}, {"other", chronicle::Empire(b)}});
+                chronicle::Add(b, chronicle::GROUP_YOU, "chronicle.overtures.mediator_gave_up",
+                    {{"name", chronicle::Empire(r.player)}, {"other", chronicle::Empire(a)}});
                 return true;
             }
             // KIND_OFFENSIVE

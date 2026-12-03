@@ -4303,6 +4303,18 @@
       bind_root: { header: "game/mentat.h", symbol: "mentat::alerts" },
     },
 
+    chronicle: {
+      title: "Chronicle",
+      description: "Shows a window at the start of the player's turn with what happened since the last turn: what other empires did to the player, what happened in the player's colonies and to the player's ships, and the galaxy news the player may read. The F11 panel keeps the last turns on its Chronicle tab.",
+      remarks: "False shows no window and writes no lines. The lines are kept in the save, so the tab outlives a load. Local to this machine; there is no chronicle in a network game.",
+      examples: ["interface chronicle = true;"],
+      group: "interface",
+      namespace: "interface",
+      type: "bool",
+      default: false,
+      bind_root: { header: "game/chronicle.h", symbol: "chronicle::enabled" },
+    },
+
     allow_lua_source_hash_mismatch: {
       title: "Allow changed Lua sources when loading saves",
       description: "Allows a saved game to load when active mod Lua files differ from the versions recorded in the save.",
@@ -5427,8 +5439,8 @@
 
     council_resolutions: {
       title: "Council resolutions",
-      description: "Lets the galactic council vote on resolutions after the vote on the leader: computer members propose an embargo, and one that wins more than half of all council votes binds every empire but its target.",
-      remarks: "Effective only while diplomacy embargo is true. For now the council votes on resolutions only in games without a human player (gameplay council_without_humans); games with a human get them with the council screen.",
+      description: "Lets the galactic council vote on one resolution when a session elects no leader: a computer member proposes an embargo, a ban on biological weapons or on destroying planets, or an Antaran defence fund, and one that wins more than half of all council votes binds every empire. Every member of the council pays into the fund, the human too.",
+      remarks: "Effective only while diplomacy embargo is true. A human votes in a window right after the session (events human_choices; without it the human's votes follow the computers' rule). A game without a human holds the session only with gameplay council_without_humans.",
       examples: ["diplomacy council_resolutions = true;"],
       group: "gameplay",
       namespace: "diplomacy",

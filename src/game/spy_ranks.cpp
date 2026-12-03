@@ -5,6 +5,7 @@
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/bill.h"
+#include "game/chronicle.h"
 #include "game/espionage.h"
 #include "game/opinion.h"
 #include "game/random.h"
@@ -102,12 +103,16 @@ namespace spy_ranks {
                     if (static_cast<int32_t>(game_random::Random(100)) <= chance) {
                         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ranks: stardate %d, a saboteur of player %d strikes player %d",
                             (int)MOX::stardate, (int)owner, (int)target);
+                        chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ranks.saboteur_struck");
+                        chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.spy_ranks.you_saboteur_struck", {{"name", chronicle::Empire(target)}});
                         spy::Destroy_Random_Building(owner, target, owner);
                         reputation::Note_Deed(owner);  // stains and titles (off by default)
                     } else if (static_cast<int32_t>(game_random::Random(100)) <= CATCH_FOILED_PERCENT) {
                         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ranks: stardate %d, player %d catches a saboteur of player %d",
                             (int)MOX::stardate, (int)target, (int)owner);
                         opinion::Add(target, owner, opinion::REASON_SABOTAGE, SABOTEUR_OPINION);
+                        chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ranks.saboteur_caught", {{"name", chronicle::Empire(owner)}});
+                        chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.spy_ranks.you_saboteur_caught", {{"name", chronicle::Empire(target)}});
                         espionage::On_Spy_Caught(target, owner);
                     }
                 }
@@ -211,15 +216,18 @@ namespace spy_ranks {
             case PRODUCT_COUNTER_AGENT:
                 if (!counter_agents || s->counter_agents[colony] >= MAX_PER_COLONY) return false;
                 ++s->counter_agents[colony];
+                chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.spy_ranks.counter_agent_built", {{"star", chronicle::Colony(colony)}});
                 return true;
             case PRODUCT_SABOTEUR:
                 if (!ranks || s->saboteurs[owner] == 255) return false;
                 ++s->saboteurs[owner];
+                chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.spy_ranks.saboteur_built");
                 return true;
             case PRODUCT_RESIDENT: {
                 const int16_t target = ranks ? Resident_Target_(owner) : -1;
                 if (target < 0 || s->residents[owner][target] == 255) return false;
                 ++s->residents[owner][target];
+                chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.spy_ranks.resident_placed", {{"name", chronicle::Empire(target)}});
                 return true;
             }
             default: return false;
@@ -254,10 +262,14 @@ namespace spy_ranks {
         const int16_t owner = MOX::colony[colony].owner;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ranks: stardate %d, counter-agents of player %d foil a sabotage at colony %d",
             (int)MOX::stardate, (int)owner, (int)colony);
+        chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.spy_ranks.foiled", {{"star", chronicle::Colony(colony)}});
+        chronicle::Add(actor, chronicle::GROUP_YOU, "chronicle.spy_ranks.you_foiled", {{"name", chronicle::Empire(owner)}, {"star", chronicle::Colony(colony)}});
         if (static_cast<int32_t>(game_random::Random(100)) <= CATCH_FOILED_PERCENT && actor >= 0 && actor < MAX_PLAYERS && actor != owner) {
             const int32_t spies = BILL::Get_Their_Spy_Number(actor, owner);
             if (spies > 0) BILL::Set_Their_Spy_Number(actor, owner, static_cast<uint8_t>(spies - 1));
             opinion::Add(owner, actor, opinion::REASON_SABOTAGE, SABOTEUR_OPINION);
+            chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.spy_ranks.foil_caught", {{"name", chronicle::Empire(actor)}, {"star", chronicle::Colony(colony)}});
+            chronicle::Add(actor, chronicle::GROUP_YOU, "chronicle.spy_ranks.you_foil_caught", {{"name", chronicle::Empire(owner)}, {"star", chronicle::Colony(colony)}});
             espionage::On_Spy_Caught(owner, actor);
         }
         return true;

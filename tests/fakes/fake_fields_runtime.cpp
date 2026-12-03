@@ -610,6 +610,7 @@ namespace line {
 
 namespace timer {
     uint32_t time_mark = 0;
+    bool headless = false;
 
     void __cdecl Mark_Time() {
         test::fakes::g_mark_time_calls++;

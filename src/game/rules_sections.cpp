@@ -30,6 +30,7 @@
 #include "game/heroes.h"
 #include "game/mentat.h"
 #include "game/mentat_review.h"
+#include "game/chronicle.h"
 #include "game/moo_world.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
@@ -172,6 +173,10 @@ namespace SAVEGAME {
             return orders::enabled && !orders::Empty();
         }
 
+        bool Chronicle_Has_State_() {
+            return chronicle::enabled && !chronicle::Empty();
+        }
+
         bool Mentat_History_Has_State_() {
             return mentat::mode != mentat::MODE_OFF && !mentat::review::Empty();
         }
@@ -253,6 +258,8 @@ namespace SAVEGAME {
             {SECTION_TYPE_MENTAT_HISTORY, 1, "mentat history", Mentat_History_Has_State_, mentat::review::Save_Size,
                 mentat::review::Write_Save, mentat::review::Parse_Save, mentat::review::Commit_Save, mentat::review::Discard_Save,
                 mentat::review::Clear},
+            {SECTION_TYPE_CHRONICLE, 1, "chronicle", Chronicle_Has_State_, chronicle::Save_Size, chronicle::Write_Save,
+                chronicle::Parse_Save, chronicle::Commit_Save, chronicle::Discard_Save, chronicle::Clear},
         };
     } // namespace
 

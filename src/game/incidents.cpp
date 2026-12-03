@@ -4,6 +4,7 @@
 
 #include "game/bill.h"
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/dice.h"
 #include "game/events.h"
@@ -146,6 +147,7 @@ namespace incidents {
             if (ours && (MOX::ship[ship].status == 4 || MOX::ship[ship].status == 6)) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "incidents: stardate %d, player %d: the general %d stages a coup and dies, his ship %d stays in the shipyard",
                     (int)MOX::stardate, (int)player, (int)leader, (int)ship);
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.coup_ship_stays", {{"leader", chronicle::Leader(leader)}});
                 return;
             }
             const bool own_ship = ours;
@@ -155,11 +157,14 @@ namespace incidents {
                 MOX::ship[ship].officer_index = -1;
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "incidents: stardate %d, player %d: the general %d stages a coup, his ship %d goes over to player %d",
                     (int)MOX::stardate, (int)player, (int)leader, (int)ship, (int)enemy);
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.coup_ship_defects",
+                    {{"leader", chronicle::Leader(leader)}, {"name", chronicle::Empire(enemy)}});
                 return;
             }
             if (own_ship) SHIPS::Kill_Ship(ship);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "incidents: stardate %d, player %d: the general %d stages a coup, he and his ship are lost (no enemy to go over to)",
                 (int)MOX::stardate, (int)player, (int)leader);
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.coup_ship_lost", {{"leader", chronicle::Leader(leader)}});
         }
 
         void Trial_(int16_t player, int16_t leader) {
@@ -167,6 +172,7 @@ namespace incidents {
             hostages::Arrest(leader, false);  // the trial jails the general (ab-review 3.1)
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "incidents: stardate %d, player %d: the general %d is tried and jailed", (int)MOX::stardate,
                 (int)player, (int)leader);
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.general_jailed", {{"leader", chronicle::Leader(leader)}});
         }
 
         s_incident New_(e_kind kind, int16_t player, int32_t turns) {
@@ -204,6 +210,8 @@ namespace incidents {
             if (option == PAINLESS_CURE) {
                 Add_Bc_(player, -PAINLESS_CURE_COST);
                 Log_(player, "the disease is cured");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.disease_cured",
+                    {{"star", chronicle::Colony(c)}, {"amount", chronicle::Num(PAINLESS_CURE_COST)}});
                 return;
             }
             s_incident r = New_(KIND_PAINLESS, player, PAINLESS_TURNS);
@@ -211,9 +219,13 @@ namespace incidents {
             r.option = static_cast<int8_t>(option);
             if (option == PAINLESS_QUARANTINE) {
                 r.morale = PAINLESS_QUARANTINE_MORALE;
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.disease_quarantine",
+                    {{"star", chronicle::Colony(c)}, {"turns", chronicle::Num(PAINLESS_TURNS)}});
             } else {
                 r.morale = PAINLESS_RECRUIT_MORALE;
                 r.value = PAINLESS_LEVY_TURNS;
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.disease_recruit",
+                    {{"star", chronicle::Colony(c)}, {"turns", chronicle::Num(PAINLESS_TURNS)}});
             }
             Record_(r);
             COLCALC::Colony_Calculation(c);
@@ -234,11 +246,16 @@ namespace incidents {
             if (option == DRUG_TOLERATE) {
                 r.morale = DRUG_TOLERATE_MORALE;
                 r.value = static_cast<int16_t>(-pops);
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.drug_tolerated",
+                    {{"star", chronicle::Colony(c)}, {"amount", chronicle::Num(pops)}});
             } else if (option == DRUG_TAX) {
                 r.morale = DRUG_TAX_MORALE;
                 r.value = pops;
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.drug_taxed",
+                    {{"star", chronicle::Colony(c)}, {"amount", chronicle::Num(pops)}});
             } else {
                 r.morale = DRUG_BAN_MORALE;
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.drug_banned", {{"star", chronicle::Colony(c)}});
             }
             Record_(r);
             COLCALC::Colony_Calculation(c);
@@ -270,6 +287,8 @@ namespace incidents {
                 Add_Bc_(owner, amount);
                 opinion::Add(owner, player, opinion::REASON_DID_US_A_SERVICE, TREASURY_RETURN_OPINION);
                 Log_(player, "returns the treasury in full");
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.incidents.treasury_returned",
+                    {{"name", chronicle::Empire(owner)}, {"amount", chronicle::Num(amount)}});
             } else if (option == TREASURY_COMMISSION) {
                 const int32_t commission = amount * TREASURY_COMMISSION_PERCENT / 100;
                 Add_Bc_(player, commission);
@@ -277,6 +296,8 @@ namespace incidents {
                 opinion::Add(owner, player, opinion::REASON_DID_US_A_SERVICE, TREASURY_COMMISSION_OPINION);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "incidents: stardate %d, player %d: returns the treasury and keeps a commission of %d BC",
                     (int)MOX::stardate, (int)player, (int)commission);
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.incidents.treasury_commission",
+                    {{"name", chronicle::Empire(owner)}, {"amount", chronicle::Num(commission)}});
             } else {
                 Add_Bc_(player, amount);
                 s_incident r = New_(KIND_TREASURY, player, TREASURY_SECRET_TURNS);
@@ -285,6 +306,8 @@ namespace incidents {
                 r.value = static_cast<int16_t>(amount);
                 Record_(r);
                 Log_(player, "keeps the treasury hidden");
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.incidents.treasury_hidden",
+                    {{"name", chronicle::Empire(owner)}, {"amount", chronicle::Num(amount)}});
             }
         }
 
@@ -303,6 +326,7 @@ namespace incidents {
             if (option == DEPOSIT_CAREFUL) {
                 EVENTS::Enrich_Planet(MOX::colony[c].planet, 1);
                 Log_(player, "the deposit is mined with care, the planet is a class richer");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.deposit_careful", {{"star", chronicle::Colony(c)}});
                 return;
             }
             s_incident r = New_(KIND_DEPOSIT, player, option == DEPOSIT_LEAVE ? DEPOSIT_TURNS : DEPOSIT_PLUNDER_TURNS);
@@ -310,11 +334,13 @@ namespace incidents {
             r.option = static_cast<int8_t>(option);
             if (option == DEPOSIT_LEAVE) {
                 r.morale = DEPOSIT_LEAVE_MORALE;
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.deposit_left", {{"star", chronicle::Colony(c)}});
             } else {
                 r.morale = DEPOSIT_PLUNDER_MORALE;
                 r.unrest = DEPOSIT_PLUNDER_UNREST;
                 EVENTS::Enrich_Planet(MOX::colony[c].planet, 2);
                 Log_(player, "the deposit is plundered, the planet is two classes richer and the people revolt");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.deposit_plundered", {{"star", chronicle::Colony(c)}});
             }
             Record_(r);
             COLCALC::Colony_Calculation(c);
@@ -346,6 +372,8 @@ namespace incidents {
                 if (check.outcome >= dice::OUTCOME_SUCCESS) {
                     Add_Loyalty_(general, GENERAL_LOYALTY_GAIN);
                     Log_(player, "the general is talked round");
+                    chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.general_talked_round",
+                        {{"leader", chronicle::Leader(general)}});
                 } else {
                     Coup_(player, general);
                 }
@@ -355,12 +383,14 @@ namespace incidents {
                     if (MOX::leaders[l].player_index == player && l != general) Add_Loyalty_(l, -GENERAL_FEAR);
                 }
                 Log_(player, "the general is executed, the other leaders are afraid");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.general_executed", {{"leader", chronicle::Leader(general)}});
             } else {
                 s_incident r = New_(KIND_REBEL_GENERAL, player, GENERAL_RIPEN_TURNS);
                 r.other = general;
                 r.option = static_cast<int8_t>(option);
                 Record_(r);
                 Log_(player, "the general's defiance is ignored");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.general_ignored", {{"leader", chronicle::Leader(general)}});
             }
         }
 
@@ -385,6 +415,8 @@ namespace incidents {
             if (option == GOVERNOR_REMOVE) {
                 OFFICER::Deassign_Officer(governor);
                 Log_(player, "the mad governor is removed");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.governor_removed",
+                    {{"leader", chronicle::Leader(governor)}, {"star", chronicle::Colony(c)}});
                 return;
             }
             s_incident r = New_(KIND_MAD_GOVERNOR, player, GOVERNOR_BOOM_TURNS);
@@ -394,6 +426,8 @@ namespace incidents {
             r.value = static_cast<int16_t>(std::min<int32_t>(INT16_MAX, MOX::colony[c].n_pops * GOVERNOR_BOOM_BC));
             Record_(r);
             Log_(player, "the mad governor is kept, the colony booms");
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.governor_kept",
+                {{"leader", chronicle::Leader(governor)}, {"star", chronicle::Colony(c)}});
         }
 
         bool Pick_Subject_(e_kind kind, int16_t player, int32_t option, s_subject* s) {
@@ -473,6 +507,7 @@ namespace incidents {
                     opinion::Add(r.other, player, opinion::REASON_BAD_RUMOURS, TREASURY_LEAK_OPINION);
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "incidents: stardate %d, player %d: player %d learns of the hidden treasury through its spies",
                         (int)MOX::stardate, (int)player, (int)r.other);
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.incidents.treasury_leaked", {{"name", chronicle::Empire(r.other)}});
                     return true;
                 }
                 return false;
@@ -480,6 +515,7 @@ namespace incidents {
             if (r.kind == KIND_REBEL_GENERAL) {
                 if (!Ship_Captain_(r.other, player)) {
                     Log_(player, "the defiant general is gone");
+                    chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.general_gone", {{"leader", chronicle::Leader(r.other)}});
                     return true;
                 }
                 if (MOX::stardate < r.ends) return false;
@@ -493,6 +529,7 @@ namespace incidents {
             const bool colony_ok = r.target >= 0 && r.target < MOX::NUM_COLONIES && MOX::colony[r.target].owner == player && MOX::colony[r.target].n_pops > 0;
             if (!colony_ok) {
                 Log_(player, "the incident ends, the colony is lost");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.colony_lost", {{"star", chronicle::Colony(r.target)}});
                 return true;
             }
             const int16_t c = r.target;
@@ -509,11 +546,14 @@ namespace incidents {
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                         "incidents: stardate %d, player %d: colony %d collapses, %d population and %d buildings lost, the governor is removed",
                         (int)MOX::stardate, (int)player, (int)c, (int)pops, (int)buildings);
+                    chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.governor_crash",
+                        {{"star", chronicle::Colony(c)}, {"pops", chronicle::Num(pops)}, {"buildings", chronicle::Num(buildings)}});
                     return false;
                 }
                 COLCALC::Colony_Calculation(c);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "incidents: stardate %d, player %d: incident %d at colony %d ends", (int)MOX::stardate, (int)player,
                     (int)r.kind, (int)c);
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.effect_ended", {{"star", chronicle::Colony(c)}});
                 return true;
             }
             switch (r.kind) {
@@ -522,6 +562,7 @@ namespace incidents {
                         if (static_cast<int32_t>(game_random::Random(100)) <= DRUG_CONTRABAND_PERCENT) {
                             EVENTS::Pirate_Raid_Loss(player, DRUG_CONTRABAND_LOSS);
                             Log_(player, "smugglers of the banned drug rob the treasury");
+                            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.smugglers", {{"star", chronicle::Colony(c)}});
                         }
                     } else {
                         Add_Bc_(player, r.value);
@@ -535,12 +576,15 @@ namespace incidents {
                         COLCALC::Colony_Calculation(c);
                         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "incidents: stardate %d, player %d: the plundered mine at colony %d quakes, %d population and %d buildings lost",
                             (int)MOX::stardate, (int)player, (int)c, (int)pops, (int)buildings);
+                        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.mine_quake",
+                            {{"star", chronicle::Colony(c)}, {"pops", chronicle::Num(pops)}, {"buildings", chronicle::Num(buildings)}});
                     }
                     break;
                 case KIND_MAD_GOVERNOR:
                     if (r.stage == 0) {
                         if (Governed_Colony_(r.other, player) != c) {
                             Log_(player, "the mad governor is gone, the boom ends");
+                            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.incidents.governor_gone", {{"star", chronicle::Colony(c)}});
                             return true;
                         }
                         Add_Bc_(player, r.value);

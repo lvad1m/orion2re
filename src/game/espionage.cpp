@@ -5,6 +5,7 @@
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/bill.h"
+#include "game/chronicle.h"
 #include "game/counterspy.h"
 #include "game/hostages.h"
 #include "game/intrigue.h"
@@ -92,6 +93,7 @@ namespace espionage {
                 if (!Alive_(p) || !Draws_Free_Spies_(p)) continue;
                 if (BILL::Add_Their_Spy(p, p) != 0) {
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "espionage: stardate %d, player %d gains a spy", (int)MOX::stardate, (int)p);
+                    chronicle::Add(p, chronicle::GROUP_YOU, "chronicle.espionage.free_spy");
                 }
             }
         }
@@ -117,6 +119,7 @@ namespace espionage {
                     if (static_cast<int32_t>(game_random::Random(1000)) > chance) continue;
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "espionage: stardate %d, player %d jails its leader %d in a witch hunt",
                         (int)MOX::stardate, (int)p, (int)i);
+                    chronicle::Add(p, chronicle::GROUP_YOU, "chronicle.espionage.witch_hunt", {{"leader", chronicle::Leader(i)}});
                     hostages::Arrest(i, false);  // a false accusation: an honest leader is jailed (mechanics.md 3.2.3, ab-review 3.1)
                     // Iteration 1, decision 2 (iterations.md): "каждый посаженный невиновный сильнее снижает лояльность
                     // остальных лидеров" - the witch hunt jails innocents too, so the same cost applies.
@@ -175,6 +178,8 @@ namespace espionage {
         opinion::Add(victim, attacker, opinion::REASON_CAUGHT_SPYING, caught_opinion);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "espionage: stardate %d, player %d catches a spy of player %d",
             (int)MOX::stardate, (int)victim, (int)attacker);
+        chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.espionage.caught_spy", {{"name", chronicle::Empire(attacker)}});
+        chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.espionage.spy_lost", {{"name", chronicle::Empire(victim)}});
     }
 
     // The option the author chose (27.11.2026, «варианты 0 и 1»): "Охота на ведьм включается, только если за

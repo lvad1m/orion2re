@@ -4,6 +4,7 @@
 
 #include "game/bill.h"
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/invasion.h"
 #include "game/loyalty.h"
 #include "game/officer.h"
@@ -143,6 +144,8 @@ namespace ambition {
         if (target < 0) {
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ambition: stardate %d, governor %d of player %d deserts",
                 (int)MOX::stardate, (int)leader, (int)owner);
+            chronicle::Add(owner, chronicle::GROUP_COLONIES, "chronicle.ambition.deserted",
+                {{"leader", chronicle::Leader(leader)}, {"star", chronicle::Star(star)}});
             OFFICER::Kill_Officer(leader);  // post cleared, colonies recalculated
             l.status = -1;                  // back to the hire list
             l.player_index = -1;
@@ -152,6 +155,10 @@ namespace ambition {
         }
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ambition: stardate %d, governor %d of player %d defects with its colonies to player %d",
             (int)MOX::stardate, (int)leader, (int)owner, (int)target);
+        chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.ambition.defected",
+            {{"leader", chronicle::Leader(leader)}, {"star", chronicle::Star(star)}, {"name", chronicle::Empire(target)}});
+        chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.ambition.defector_joined",
+            {{"leader", chronicle::Leader(leader)}, {"star", chronicle::Star(star)}, {"name", chronicle::Empire(owner)}});
         OFFICER::Deassign_Officer(leader);
         for (int16_t c = 0; c < MOX::NUM_COLONIES && c < MAX_COLONIES; ++c) {
             s_colony& colony = MOX::colony[c];
@@ -219,12 +226,15 @@ namespace ambition {
                 opinion::Add(rival, briber, opinion::REASON_PLOTTED_AGAINST_US, EXPOSURE_OPINION);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ambition: stardate %d, player %d learns of the council bribes of player %d",
                     (int)MOX::stardate, (int)rival, (int)briber);
+                chronicle::Add(rival, chronicle::GROUP_YOU, "chronicle.ambition.bribes_exposed", {{"name", chronicle::Empire(briber)}});
                 // With the setting on the same roll also turns the rival against the voters that sold their votes.
                 if (council_bribery_exposes_voters) {
                     for (const int16_t voter : bought_from) {
                         opinion::Add(rival, voter, opinion::REASON_PLOTTED_AGAINST_US, EXPOSURE_OPINION);
                         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ambition: stardate %d, player %d learns that player %d sold its council vote to player %d",
                             (int)MOX::stardate, (int)rival, (int)voter, (int)briber);
+                        chronicle::Add(rival, chronicle::GROUP_YOU, "chronicle.ambition.vote_sold",
+                            {{"name", chronicle::Empire(voter)}, {"other", chronicle::Empire(briber)}});
                     }
                 }
             }
@@ -308,6 +318,8 @@ namespace ambition {
             opinion::Add(c.other, c.player, opinion::REASON_PLOTTED_AGAINST_US, EXPOSURE_OPINION);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ambition: stardate %d, player %d learns that player %d sold its council vote to player %d",
                 (int)MOX::stardate, (int)c.other, (int)c.player, (int)c.target);
+            chronicle::Add(c.other, chronicle::GROUP_YOU, "chronicle.ambition.vote_sold",
+                {{"name", chronicle::Empire(c.player)}, {"other", chronicle::Empire(c.target)}});
         }
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ambition: stardate %d, player %d bribes player %d with %d BC for its council vote",
             (int)MOX::stardate, (int)c.target, (int)c.player, (int)c.value);

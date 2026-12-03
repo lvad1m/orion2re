@@ -3,6 +3,7 @@
 #include "game/covenants.h"
 
 #include "game/bill.h"
+#include "game/chronicle.h"
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
 #include "game/opinion.h"
@@ -149,6 +150,8 @@ namespace covenants {
         s->clauses[s->count++] = {static_cast<int8_t>(b), static_cast<int8_t>(a), static_cast<int8_t>(c), 0, MOX::stardate};
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "covenants: stardate %d, players %d and %d sign a secret clause against player %d",
             (int)MOX::stardate, (int)a, (int)b, (int)c);
+        chronicle::Add(a, chronicle::GROUP_YOU, "chronicle.covenants.clause_signed", {{"name", chronicle::Empire(b)}, {"other", chronicle::Empire(c)}});
+        chronicle::Add(b, chronicle::GROUP_YOU, "chronicle.covenants.clause_signed", {{"name", chronicle::Empire(a)}, {"other", chronicle::Empire(c)}});
         return true;
     }
 
@@ -160,6 +163,10 @@ namespace covenants {
         s->clauses[--s->count] = s_clause{};
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "covenants: stardate %d, the clause of player %d guarding player %d against player %d ends: %s",
             (int)MOX::stardate, (int)c.guarantor, (int)c.protege, (int)c.target, why != nullptr ? why : "");
+        chronicle::Add(c.guarantor, chronicle::GROUP_YOU, "chronicle.covenants.clause_ended",
+            {{"name", chronicle::Empire(c.protege)}, {"other", chronicle::Empire(c.target)}});
+        chronicle::Add(c.protege, chronicle::GROUP_YOU, "chronicle.covenants.clause_ended",
+            {{"name", chronicle::Empire(c.guarantor)}, {"other", chronicle::Empire(c.target)}});
     }
 
     void Reveal(int32_t index, const char* how) {
@@ -173,6 +180,12 @@ namespace covenants {
         opinion::Add(c.target, c.protege, opinion::REASON_PLOTTED_AGAINST_US, REVEALED_OPINION);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "covenants: stardate %d, player %d learns of the clause of players %d and %d (%s)",
             (int)MOX::stardate, (int)c.target, (int)c.guarantor, (int)c.protege, how != nullptr ? how : "");
+        chronicle::Add(c.target, chronicle::GROUP_YOU, "chronicle.covenants.clause_revealed",
+            {{"name", chronicle::Empire(c.guarantor)}, {"other", chronicle::Empire(c.protege)}});
+        chronicle::Add(c.guarantor, chronicle::GROUP_YOU, "chronicle.covenants.clause_exposed",
+            {{"name", chronicle::Empire(c.target)}, {"other", chronicle::Empire(c.protege)}});
+        chronicle::Add(c.protege, chronicle::GROUP_YOU, "chronicle.covenants.clause_exposed",
+            {{"name", chronicle::Empire(c.target)}, {"other", chronicle::Empire(c.guarantor)}});
     }
 
     bool Spy_Reveal_With_Roll(int32_t index, int32_t roll) {
@@ -205,6 +218,8 @@ namespace covenants {
         opinion::Add(b, a, opinion::REASON_FAMILY_TIES, FAMILY_OPINION);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "covenants: stardate %d, players %d and %d marry",
             (int)MOX::stardate, (int)a, (int)b);
+        chronicle::Add(a, chronicle::GROUP_YOU, "chronicle.covenants.married", {{"name", chronicle::Empire(b)}});
+        chronicle::Add(b, chronicle::GROUP_YOU, "chronicle.covenants.married", {{"name", chronicle::Empire(a)}});
         return true;
     }
 
@@ -229,6 +244,13 @@ namespace covenants {
         }
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "covenants: stardate %d, the marriage of players %d and %d ends (breaker %d): %s",
             (int)MOX::stardate, (int)a, (int)b, (int)breaker, why != nullptr ? why : "");
+        if (breaker == a || breaker == b) {
+            chronicle::Add(breaker, chronicle::GROUP_YOU, "chronicle.covenants.marriage_broke", {{"name", chronicle::Empire(breaker == a ? b : a)}});
+            chronicle::Add(breaker == a ? b : a, chronicle::GROUP_YOU, "chronicle.covenants.marriage_broken", {{"name", chronicle::Empire(breaker)}});
+        } else {
+            chronicle::Add(a, chronicle::GROUP_YOU, "chronicle.covenants.marriage_ended", {{"name", chronicle::Empire(b)}});
+            chronicle::Add(b, chronicle::GROUP_YOU, "chronicle.covenants.marriage_ended", {{"name", chronicle::Empire(a)}});
+        }
     }
 
     e_check Clause_Check(int16_t human, int16_t computer, int16_t third) {
@@ -315,6 +337,7 @@ namespace covenants {
             }
             if (pg.treaty[aggressor] == TREATY_ALLIANCE || diplomemory::Too_Weary_For_New_War(c.guarantor)) {
                 opinion::Add(victim, c.guarantor, opinion::REASON_BETRAYED_A_SECRET_PACT, BETRAYED_OPINION);
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.covenants.clause_betrayed", {{"name", chronicle::Empire(c.guarantor)}});
                 End_Clause(i, "the guarantor did not honour it");
                 continue;
             }
@@ -324,6 +347,8 @@ namespace covenants {
             opinion::Add(victim, c.guarantor, opinion::REASON_DEFENDED_US, DEFENDED_OPINION);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "covenants: stardate %d, player %d honours its secret clause to player %d: war on player %d",
                 (int)MOX::stardate, (int)c.guarantor, (int)victim, (int)aggressor);
+            chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.covenants.clause_honoured",
+                {{"name", chronicle::Empire(c.guarantor)}, {"other", chronicle::Empire(aggressor)}});
             Reveal(i, "called on");
             ++i;
         }

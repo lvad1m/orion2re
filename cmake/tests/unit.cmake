@@ -68,6 +68,7 @@ set(ORION2RE_DEFAULT_CONFIG_SOURCES
     src/game/heroes_config.cpp
     src/game/moo_world_config.cpp
     src/game/news_config.cpp
+    src/game/chronicle_config.cpp
     src/game/ambition_config.cpp
     src/game/eric_config.cpp
     src/game/flt1_config.cpp
@@ -876,6 +877,7 @@ orion2re_add_unit_test(test_colony_pop_growth
         src/game/strbuild.cpp
     FAKE_SOURCES
         tests/fakes/fake_colony_pop_growth_runtime.cpp
+    LINK_SDL
 )
 
 orion2re_add_game_test(test_colony_replicators
@@ -1114,6 +1116,10 @@ orion2re_add_game_test(test_texts
 
 orion2re_add_game_test(test_mentat
     tests/unit/mentat_test.cpp
+)
+
+orion2re_add_game_test(test_chronicle
+    tests/unit/chronicle_test.cpp
 )
 
 orion2re_add_game_test(test_mentat_review
@@ -1560,6 +1566,8 @@ orion2re_add_unit_test(test_savegame
         src/game/vassals_state.cpp
         src/game/secrets_state.cpp
         src/game/mentat_review_state.cpp
+        src/game/chronicle_state.cpp
+        src/game/chronicle_config.cpp
         src/game/counterspy_state.cpp
         src/game/covenants_state.cpp
         src/game/hostages_state.cpp

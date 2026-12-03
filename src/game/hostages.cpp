@@ -4,6 +4,7 @@
 
 #include "game/bill.h"
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/officer.h"
 #include "game/opinion.h"
@@ -94,9 +95,11 @@ namespace hostages {
             if (goes_home) {
                 const int32_t home = BILL::Get_Their_Spy_Number(c.owner, c.owner);
                 BILL::Set_Their_Spy_Number(c.owner, c.owner, static_cast<int16_t>(std::min(HOME_SPY_LIMIT, home + 1)));
+                chronicle::Add(c.owner, chronicle::GROUP_YOU, "chronicle.hostages.spy_returned", {{"name", chronicle::Empire(c.jailer)}});
             }
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hostages: stardate %d, a spy of player %d held by player %d: %s",
                 (int)MOX::stardate, (int)c.owner, (int)c.jailer, how);
+            if (!goes_home) chronicle::Add(c.owner, chronicle::GROUP_YOU, "chronicle.hostages.spy_executed", {{"name", chronicle::Empire(c.jailer)}});
         }
 
         // The record of a prisoner that `index`'s holder could be exchanged for: one the owner holds of the holder's.
@@ -128,6 +131,8 @@ namespace hostages {
             MOX::player[h.holder].bc += ransom;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hostages: stardate %d, player %d pays %d BC to player %d for leader %d",
                 (int)MOX::stardate, (int)h.owner, (int)ransom, (int)h.holder, (int)h.leader);
+            chronicle::Add(h.holder, chronicle::GROUP_YOU, "chronicle.hostages.ransom_received",
+                {{"name", chronicle::Empire(h.owner)}, {"leader", chronicle::Leader(h.leader)}, {"amount", chronicle::Num(ransom)}});
             Release(index, h.owner, "ransomed");
         }
 
@@ -150,6 +155,8 @@ namespace hostages {
             MOX::player[c.jailer].bc += SPY_RANSOM;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hostages: stardate %d, player %d pays %d BC to player %d for a spy",
                 (int)MOX::stardate, (int)c.owner, (int)SPY_RANSOM, (int)c.jailer);
+            chronicle::Add(c.jailer, chronicle::GROUP_YOU, "chronicle.hostages.spy_ransom_received",
+                {{"name", chronicle::Empire(c.owner)}, {"amount", chronicle::Num(SPY_RANSOM)}});
             Free_Spy_(cell, "ransomed", true);
         }
 
@@ -323,6 +330,17 @@ namespace hostages {
         s->held[s->count++] = {static_cast<int8_t>(leader), static_cast<int8_t>(owner), static_cast<int8_t>(holder), kind, MOX::stardate};
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hostages: stardate %d, player %d holds leader %d of player %d as a %s",
             (int)MOX::stardate, (int)holder, (int)leader, (int)owner, Kind_Name_(kind));
+        if (kind == KIND_HOSTAGE) {
+            chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.hostages.hostage_given",
+                {{"leader", chronicle::Leader(leader)}, {"name", chronicle::Empire(holder)}});
+            chronicle::Add(holder, chronicle::GROUP_YOU, "chronicle.hostages.hostage_received",
+                {{"leader", chronicle::Leader(leader)}, {"name", chronicle::Empire(owner)}});
+        } else if (kind == KIND_PRISONER) {
+            chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.hostages.leader_captured",
+                {{"leader", chronicle::Leader(leader)}, {"name", chronicle::Empire(holder)}});
+        } else {
+            chronicle::Add(owner, chronicle::GROUP_COLONIES, "chronicle.hostages.leader_jailed", {{"leader", chronicle::Leader(leader)}});
+        }
         return true;
     }
 
@@ -343,6 +361,7 @@ namespace hostages {
         *spy_ops::Bribed_Slot(leader) = static_cast<int8_t>(holder);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hostages: stardate %d, leader %d of player %d comes home a mole of player %d",
             (int)MOX::stardate, (int)leader, (int)l.player_index, (int)holder);
+        chronicle::Add(l.player_index, chronicle::GROUP_COLONIES, "chronicle.hostages.mole", {{"leader", chronicle::Leader(leader)}});
         return true;
     }
 
@@ -355,12 +374,14 @@ namespace hostages {
             ++s->spies[i].count;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hostages: stardate %d, player %d imprisons a spy of player %d (%d held)",
                 (int)MOX::stardate, (int)jailer, (int)owner, (int)s->spies[i].count);
+            chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.hostages.spy_jailed", {{"name", chronicle::Empire(jailer)}});
             return true;
         }
         if (s->spy_count >= MAX_SPY_CELLS) return false;
         s->spies[s->spy_count++] = {static_cast<int8_t>(jailer), static_cast<int8_t>(owner), 1, MOX::stardate};
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hostages: stardate %d, player %d imprisons a spy of player %d (1 held)",
             (int)MOX::stardate, (int)jailer, (int)owner);
+        chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.hostages.spy_jailed", {{"name", chronicle::Empire(jailer)}});
         return true;
     }
 
@@ -384,6 +405,15 @@ namespace hostages {
         l.player_index = static_cast<int8_t>(to);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hostages: stardate %d, leader %d of player %d (held by player %d) goes to player %d: %s",
             (int)MOX::stardate, (int)h.leader, (int)h.owner, (int)h.holder, (int)to, how != nullptr ? how : "");
+        if (to == h.owner && h.holder != h.owner) {
+            chronicle::Add(h.owner, chronicle::GROUP_YOU, "chronicle.hostages.leader_freed",
+                {{"leader", chronicle::Leader(h.leader)}, {"name", chronicle::Empire(h.holder)}});
+        } else if (to == h.owner) {
+            chronicle::Add(h.owner, chronicle::GROUP_COLONIES, "chronicle.hostages.jail_ended", {{"leader", chronicle::Leader(h.leader)}});
+        } else {
+            chronicle::Add(h.owner, chronicle::GROUP_YOU, "chronicle.hostages.leader_kept",
+                {{"leader", chronicle::Leader(h.leader)}, {"name", chronicle::Empire(to)}});
+        }
     }
 
     void Execute(int32_t index, const char* why) {
@@ -393,6 +423,12 @@ namespace hostages {
         Remove_Record_(index);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hostages: stardate %d, player %d executes leader %d of player %d: %s",
             (int)MOX::stardate, (int)h.holder, (int)h.leader, (int)h.owner, why != nullptr ? why : "");
+        if (h.holder != h.owner) {
+            chronicle::Add(h.owner, chronicle::GROUP_YOU, "chronicle.hostages.leader_executed",
+                {{"leader", chronicle::Leader(h.leader)}, {"name", chronicle::Empire(h.holder)}});
+        } else {
+            chronicle::Add(h.owner, chronicle::GROUP_COLONIES, "chronicle.hostages.traitor_executed", {{"leader", chronicle::Leader(h.leader)}});
+        }
     }
 
     int16_t Pick_Hostage(int16_t giver) {

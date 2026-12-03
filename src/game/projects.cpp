@@ -2,6 +2,7 @@
 
 #include "game/projects.h"
 
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/dice.h"
 #include "game/officer.h"
@@ -91,17 +92,23 @@ namespace projects {
                 const int16_t app = Reward_(p.player, ANOMALY_BRILLIANT_RESEARCH);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "projects: stardate %d, player %d: the anomaly at star %d yields %s %d",
                     (int)MOX::stardate, (int)p.player, (int)p.star, app >= 0 ? "application" : "research points", app >= 0 ? (int)app : ANOMALY_BRILLIANT_RESEARCH);
+                chronicle::Add(p.player, chronicle::GROUP_COLONIES, "chronicle.projects.anomaly_brilliant", {{"star", chronicle::Star(p.star)}});
             } else if (outcome == dice::OUTCOME_SUCCESS) {
                 Add_Research_(me, ANOMALY_RESEARCH);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "projects: stardate %d, player %d: the anomaly at star %d yields %d research points",
                     (int)MOX::stardate, (int)p.player, (int)p.star, ANOMALY_RESEARCH);
+                chronicle::Add(p.player, chronicle::GROUP_COLONIES, "chronicle.projects.anomaly_success",
+                    {{"star", chronicle::Star(p.star)}, {"amount", chronicle::Num(ANOMALY_RESEARCH)}});
             } else if (outcome <= dice::OUTCOME_EXPOSED) {
                 const int32_t loss = me.research_accumulated * ANOMALY_LOSS_PERCENT / 100;
                 Add_Research_(me, -loss);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "projects: stardate %d, player %d: the anomaly at star %d ruins an experiment, %d research points lost",
                     (int)MOX::stardate, (int)p.player, (int)p.star, (int)loss);
+                chronicle::Add(p.player, chronicle::GROUP_COLONIES, "chronicle.projects.anomaly_ruined",
+                    {{"star", chronicle::Star(p.star)}, {"amount", chronicle::Num(loss)}});
             } else {
                 Log_(p.player, "the study of the anomaly finds nothing", p.star);
+                chronicle::Add(p.player, chronicle::GROUP_COLONIES, "chronicle.projects.anomaly_nothing", {{"star", chronicle::Star(p.star)}});
             }
         }
 
@@ -116,20 +123,26 @@ namespace projects {
                 if (outcome <= dice::OUTCOME_EXPOSED && !Monster_At_(p.star) &&
                     SHIPS::Build_Nonplayer_Ship(GUARDIAN_TYPE, p.star, 0) >= 0) {
                     Log_(p.player, "a guardian wakes in the dig", p.star);
+                    chronicle::Add(p.player, chronicle::GROUP_COLONIES, "chronicle.projects.dig_guardian", {{"star", chronicle::Star(p.star)}});
                 }
             }
             p.elapsed = 0;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "projects: stardate %d, player %d: the dig at star %d: chapter %d of %d done, %d failed",
                 (int)MOX::stardate, (int)p.player, (int)p.star, (int)p.stage, (int)p.chapters, (int)p.failures);
+            chronicle::Add(p.player, chronicle::GROUP_COLONIES, "chronicle.projects.dig_progress",
+                {{"star", chronicle::Star(p.star)}, {"done", chronicle::Num(p.stage)}, {"chapters", chronicle::Num(p.chapters)},
+                    {"failed", chronicle::Num(p.failures)}});
             if (p.stage >= p.chapters) {
                 // The relic: a technology application; research points when nothing is left to learn.
                 const int16_t app = Reward_(p.player, RELIC_RESEARCH);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "projects: stardate %d, player %d: the dig at star %d ends with a relic: %s %d",
                     (int)MOX::stardate, (int)p.player, (int)p.star, app >= 0 ? "application" : "research points", app >= 0 ? (int)app : RELIC_RESEARCH);
+                chronicle::Add(p.player, chronicle::GROUP_COLONIES, "chronicle.projects.dig_relic", {{"star", chronicle::Star(p.star)}});
                 return true;
             }
             if (p.failures >= DIG_MAX_FAILURES) {
                 Log_(p.player, "the dig is abandoned after too many failures", p.star);
+                chronicle::Add(p.player, chronicle::GROUP_COLONIES, "chronicle.projects.dig_failed", {{"star", chronicle::Star(p.star)}});
                 return true;
             }
             return false;
@@ -209,6 +222,8 @@ namespace projects {
         if (((MOX::star[star].visited >> player) & 1) == 0) return false;
         if (!Start(KIND_ANOMALY, player, star, ANOMALY_TURNS, ANOMALY_DIFFICULTY, 1)) return false;
         Log_(player, "an anomaly is found, the study begins", star);
+        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.projects.anomaly_found",
+            {{"star", chronicle::Star(star)}, {"turns", chronicle::Num(ANOMALY_TURNS)}});
         return true;
     }
 
@@ -223,6 +238,8 @@ namespace projects {
         if (!colony_here || !Start(KIND_EXCAVATION, player, star, CHAPTER_TURNS, DIG_DIFFICULTY, chapters)) return false;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "projects: stardate %d, player %d: a dig of %d chapters begins at star %d", (int)MOX::stardate,
             (int)player, (int)chapters, (int)star);
+        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.projects.dig_started",
+            {{"star", chronicle::Star(star)}, {"chapters", chronicle::Num(chapters)}});
         return true;
     }
 
@@ -276,6 +293,7 @@ namespace projects {
             }
             if (p.kind == KIND_EXCAVATION && MOX::stardate - p.started >= DIG_MAX_AGE) {
                 Log_(p.player, "the dig is abandoned, it took too long", p.star);
+                chronicle::Add(p.player, chronicle::GROUP_COLONIES, "chronicle.projects.dig_too_long", {{"star", chronicle::Star(p.star)}});
                 Remove_Record_(i);
                 continue;
             }

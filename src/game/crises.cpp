@@ -4,6 +4,7 @@
 
 #include "game/beliefs.h"
 #include "game/bill.h"
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/diplomac.h"
 #include "game/dice.h"
@@ -140,41 +141,76 @@ namespace crises {
             const bool colony_ok = colony >= 0 && colony < MOX::NUM_COLONIES && MOX::colony[colony].owner == player;
             switch (s.crisis) {
                 case CRISIS_ASTEROID:
-                    if (s.result == RESULT_PARTIAL && colony_ok) Lose_Dearest_Building_(colony);
-                    if (s.result == RESULT_FAILURE && colony_ok) EVENTS::Allocate_Comet_Hit(colony);
+                    if (s.result == RESULT_PARTIAL && colony_ok) {
+                        Lose_Dearest_Building_(colony);
+                        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.asteroid_building", {{"star", chronicle::Colony(colony)}});
+                    }
+                    if (s.result == RESULT_FAILURE && colony_ok) {
+                        EVENTS::Allocate_Comet_Hit(colony);
+                        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.asteroid_hit", {{"star", chronicle::Colony(colony)}});
+                    }
                     return false;
                 case CRISIS_BRAIN_PARASITES:
                     if (s.result == RESULT_SUCCESS) {
-                        if (s.option == 0) p.research_accumulated += 100;
-                        if (s.option == 2) BILL::Set_Their_Spy_Number(player, player,
-                            static_cast<uint8_t>(std::min<int32_t>(250, BILL::Get_Their_Spy_Number(player, player) + 2)));
+                        if (s.option == 0) {
+                            p.research_accumulated += 100;
+                            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.parasites_research",
+                                {{"star", chronicle::Colony(colony)}, {"amount", chronicle::Num(100)}});
+                        }
+                        if (s.option == 2) {
+                            BILL::Set_Their_Spy_Number(player, player,
+                                static_cast<uint8_t>(std::min<int32_t>(250, BILL::Get_Their_Spy_Number(player, player) + 2)));
+                            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.parasites_spies",
+                                {{"star", chronicle::Colony(colony)}, {"amount", chronicle::Num(2)}});
+                        }
                         return false;
                     }
-                    if (s.result == RESULT_FAILURE) p.research_accumulated /= 2;
+                    if (s.result == RESULT_FAILURE) {
+                        p.research_accumulated /= 2;
+                        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.parasites_failed", {{"star", chronicle::Colony(colony)}});
+                    }
                     Follow_Up_(s, CRISIS_PARASITES_RETURN, s.result == RESULT_FAILURE ? 5 : 10);
+                    chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.parasites_return_coming", {{"star", chronicle::Colony(colony)}});
                     return true;
                 case CRISIS_PARASITES_RETURN:
-                    if (s.result == RESULT_PARTIAL) p.research_accumulated /= 2;
-                    if (s.result == RESULT_FAILURE && colony_ok) EVENTS::Allocate_Comet_Hit(colony);
+                    if (s.result == RESULT_PARTIAL) {
+                        p.research_accumulated /= 2;
+                        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.parasites_return_partial", {{"star", chronicle::Colony(colony)}});
+                    }
+                    if (s.result == RESULT_FAILURE && colony_ok) {
+                        EVENTS::Allocate_Comet_Hit(colony);
+                        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.parasites_return_hit", {{"star", chronicle::Colony(colony)}});
+                    }
                     return false;
                 case CRISIS_REVOLUTIONARIES:
-                    if (s.result == RESULT_PARTIAL) p.bc = std::max<int32_t>(0, p.bc - 50);
+                    if (s.result == RESULT_PARTIAL) {
+                        p.bc = std::max<int32_t>(0, p.bc - 50);
+                        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.revolutionaries_fined",
+                            {{"star", chronicle::Colony(colony)}, {"amount", chronicle::Num(50)}});
+                    }
                     if (s.result == RESULT_FAILURE) {
                         Follow_Up_(s, CRISIS_REVOLUTION, 8);
+                        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.revolution_coming", {{"star", chronicle::Colony(colony)}});
                         return true;
                     }
                     return false;
                 case CRISIS_REVOLUTION:
                     if (!colony_ok) return false;
-                    if (s.result == RESULT_PARTIAL) MOX::colony[colony].production_spent = 0;
+                    if (s.result == RESULT_PARTIAL) {
+                        MOX::colony[colony].production_spent = 0;
+                        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.revolution_output_lost", {{"star", chronicle::Colony(colony)}});
+                    }
                     if (s.result == RESULT_FAILURE) {
                         const int16_t to = MOX::colony[colony].buildings[BUILDING_CAPITOL] == 0 ? stability::Leaning_Neighbour(colony) : -1;
                         if (to >= 0) {
                             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "crises: stardate %d, colony %d of player %d breaks away to player %d",
                                 (int)MOX::stardate, (int)colony, (int)player, (int)to);
+                            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.revolution_breakaway",
+                                {{"star", chronicle::Colony(colony)}, {"name", chronicle::Empire(to)}});
                             invasion::Change_Colony_Ownership(&MOX::colony[colony], static_cast<uint32_t>(to), nullptr);
                         } else {
                             EVENTS::Allocate_Comet_Hit(colony);
+                            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.revolution_hit", {{"star", chronicle::Colony(colony)}});
                         }
                     }
                     return false;
@@ -551,7 +587,10 @@ namespace crises {
                 const int16_t strike_capital = Capital_(p);
                 if (!Alive_(p) || MOX::stardate >= extra->strike_until[p]) {
                     extra->strike_until[p] = 0;
-                    if (Alive_(p)) Log_Line_("war weariness: the general strike is over", p, 0);
+                    if (Alive_(p)) {
+                        Log_Line_("war weariness: the general strike is over", p, 0);
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.crises.weariness_strike_over");
+                    }
                 } else if (strike_capital >= 0) {
                     MOX::colony[strike_capital].production_spent = 0;
                 }
@@ -579,6 +618,7 @@ namespace crises {
                 scale = New_Scale_(SCALE_WAR_WEARINESS, p);
                 if (scale == nullptr) continue;
                 Log_Line_("war weariness: the scale starts", p, scale->value);
+                chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.crises.weariness_starts");
                 Pick_Approach_(*scale);
                 if (Human_Asks_(p)) Ask_Approach_(p);
             }
@@ -608,6 +648,7 @@ namespace crises {
                 *scale = s_scale{};
                 extra->weary_rest[p] = 0;
                 Log_Line_("war weariness: the scale ends", p, 0);
+                chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.crises.weariness_ends");
                 continue;
             }
             if (stage == 0) continue;
@@ -615,14 +656,17 @@ namespace crises {
             if (stage == 2 && capital >= 0) {
                 MOX::colony[capital].production_spent = 0;
                 Log_Line_("war weariness: strikes - the capital's output of the turn is lost", p, scale->value);
+                chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.crises.weariness_strikes", {{"star", chronicle::Colony(capital)}});
             } else if (stage == 3) {
                 player.bc = std::max<int32_t>(0, player.bc - WEARY_FINE);
                 Log_Line_("war weariness: unrest - the war fund is fined", p, scale->value);
+                chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.crises.weariness_fined", {{"amount", chronicle::Num(WEARY_FINE)}});
             } else if (stage >= 4) {
                 // Softened (ab-review.md 3.5): a strike of STRIKE_TURNS turns instead of the loss of a building.
                 Extra()->strike_until[p] = MOX::stardate + STRIKE_TURNS;
                 scale->value = WEARY_RESET;
                 Log_Line_("war weariness: a general strike begins - the capital's output is lost for some turns", p, STRIKE_TURNS);
+                chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.crises.weariness_strike", {{"turns", chronicle::Num(STRIKE_TURNS)}});
             }
             if (Computer_(p)) Pick_Approach_(*scale);
             else if (Human_Asks_(p)) Ask_Approach_(p);
@@ -679,14 +723,18 @@ namespace crises {
             Give_Prize_(winner, stage);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "crises: stardate %d, player %d: wins the academy's stage %d (%s grew by %d) and gets %d",
                 (int)MOX::stardate, (int)winner, (int)extra->contest_stage, STAGE_NAMES[stage], (int)best, (int)ACADEMY_PRIZE);
+            chronicle::Add(winner, chronicle::GROUP_YOU, "chronicle.crises.academy_won",
+                {{"stage", chronicle::Num(extra->contest_stage)}, {"amount", chronicle::Num(ACADEMY_PRIZE)}});
         } else {
             Log_Line_("the academy's stage has no winner", -1, extra->contest_stage);
+            chronicle::Add_All(chronicle::GROUP_YOU, "chronicle.crises.academy_no_winner", {{"stage", chronicle::Num(extra->contest_stage)}});
         }
         if (extra->contest_stage >= ACADEMY_STAGES) {
             extra->contest_stage = 0;
             extra->contest_ends = 0;
             for (int32_t& base : extra->baseline) base = 0;
             Log_Line_("the academy contest is over", -1, 0);
+            chronicle::Add_All(chronicle::GROUP_YOU, "chronicle.crises.academy_over");
             return;
         }
         ++extra->contest_stage;
@@ -722,6 +770,7 @@ namespace crises {
                     diplomac::Declare_War(o, p);
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "crises: stardate %d, player %d: declares war on player %d, whose atrocities threaten everyone (threat %d)",
                         (int)MOX::stardate, (int)o, (int)p, (int)extra->threat[p]);
+                    chronicle::Add(p, chronicle::GROUP_YOU, "chronicle.crises.threat_war", {{"name", chronicle::Empire(o)}});
                 }
             }
             extra->threat[p] = static_cast<uint16_t>(std::max<int32_t>(0, extra->threat[p] - THREAT_DECAY));
@@ -737,6 +786,7 @@ namespace crises {
         extra->council_progress += gift;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "crises: stardate %d, player %d: hands %d BC of trophies to the council's project (%d of %d)",
             (int)MOX::stardate, (int)p, (int)gift, (int)extra->council_progress, (int)COUNCIL_GOAL);
+        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.crises.council_gift", {{"amount", chronicle::Num(gift)}});
     }
 
     void Antaran_Front_() {
@@ -761,6 +811,7 @@ namespace crises {
             front->value = static_cast<int16_t>(std::clamp<int32_t>(front_strength, 1, SCALE_MAX));
             add_resources(front->value * FRONT_START_RESOURCE);  // grows with the strength
             Log_Line_("the Antaran front opens", -1, front->value);
+            chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.crises.front_opens");
             return;
         }
         if (MOX::stardate % FRONT_PERIOD == 0) {
@@ -768,6 +819,7 @@ namespace crises {
             if (stage > 0) {
                 add_resources(stage * FRONT_STAGE_RESOURCE * strength);
                 Log_Line_("the Antaran front advances: a new stage", -1, front->value);
+                chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.crises.front_advances", {{"stage", chronicle::Num(stage)}});
             }
         }
         // The council's project (3.12): trophies against the crisis.
@@ -783,11 +835,14 @@ namespace crises {
             }
             Give_To_Council_(p, gift);
         }
+        chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.crises.council_progress",
+            {{"amount", chronicle::Num(extra->council_progress)}, {"goal", chronicle::Num(COUNCIL_GOAL)}});
         if (extra->council_progress < COUNCIL_GOAL) return;
         for (int16_t p = 0; p < Players_(); ++p) {
             if (extra->given[p] == 0 || !Alive_(p)) continue;
             MOX::player[p].research_accumulated += extra->given[p] * COUNCIL_BONUS;
             Log_Line_("the council's project is done: research for the contributor", p, extra->given[p] * COUNCIL_BONUS);
+            chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.crises.council_reward", {{"amount", chronicle::Num(extra->given[p] * COUNCIL_BONUS)}});
         }
         MOX::antarans.resource_offensive = static_cast<int16_t>(MOX::antarans.resource_offensive / 2);
         front->value = static_cast<int16_t>(std::max<int32_t>(0, front->value - COUNCIL_PUSHBACK));
@@ -797,8 +852,10 @@ namespace crises {
             *front = s_scale{};
             extra->front_broken = 1;
             Log_Line_("the council has beaten the Antaran front", -1, 0);
+            chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.crises.front_beaten");
         } else {
             Log_Line_("the council pushes the Antaran front back", -1, front->value);
+            chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.crises.front_pushed_back");
         }
     }
 
@@ -854,6 +911,7 @@ namespace crises {
         Extra()->contest_ends = MOX::stardate + ACADEMY_STAGE_TURNS;
         Record_Baselines_(0);
         Log_Line_("the academy contest begins: three stages, science first", -1, ACADEMY_STAGE_TURNS);
+        chronicle::Add_All(chronicle::GROUP_YOU, "chronicle.crises.academy_begins", {{"turns", chronicle::Num(ACADEMY_STAGE_TURNS)}});
         return true;
     }
 
@@ -868,6 +926,7 @@ namespace crises {
         uint16_t& threat = Extra()->threat[player];
         threat = static_cast<uint16_t>(std::min<int32_t>(THREAT_MAX, threat + THREAT_ATROCITY));
         Log_Line_("an atrocity raises the empire's threat to the galaxy", player, threat);
+        chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.crises.threat_raised", {{"amount", chronicle::Num(threat)}});
     }
 
     int32_t Threat(int16_t player) {

@@ -3,6 +3,7 @@
 #include "game/wanderers.h"
 
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/events.h"
 #include "game/projects.h"
@@ -75,12 +76,14 @@ namespace wanderers {
             for (int16_t c = 0; c < MOX::NUM_COLONIES && c < MAX_COLONIES; ++c) {
                 const s_colony& colony = MOX::colony[c];
                 if (colony.owner < 0 || colony.n_pops == 0 || Colony_Star_(c) != w.star) continue;
+                chronicle::Add(colony.owner, chronicle::GROUP_COLONIES, "chronicle.wanderers.storm_arrives", {{"star", chronicle::Colony(c)}});
                 const bool rod = Has_Lightning_Rod(c);
                 const int32_t roll = static_cast<int32_t>(game_random::Random(100));
                 if (roll > (rod ? STORM_ROD_HIT_PERCENT : STORM_HIT_PERCENT)) {
                     if (rod && roll <= STORM_HIT_PERCENT) {
                         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "wanderers: stardate %d, player %d: the lightning rod of colony %d at star %d turns the storm's hit aside",
                             (int)MOX::stardate, (int)colony.owner, (int)c, (int)w.star);
+                        chronicle::Add(colony.owner, chronicle::GROUP_COLONIES, "chronicle.wanderers.storm_rod", {{"star", chronicle::Colony(c)}});
                     }
                     continue;
                 }
@@ -92,6 +95,8 @@ namespace wanderers {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "wanderers: stardate %d, player %d: the storm hits colony %d at star %d, %d population and %d buildings lost",
                     (int)MOX::stardate, (int)owner, (int)c, (int)w.star, (int)pops, (int)buildings);
+                chronicle::Add(owner, chronicle::GROUP_COLONIES, "chronicle.wanderers.storm_hit",
+                    {{"star", chronicle::Colony(c)}, {"pops", chronicle::Num(pops)}, {"buildings", chronicle::Num(buildings)}});
             }
         }
 
@@ -105,6 +110,7 @@ namespace wanderers {
             COLCALC::Player_Gets_Tech_App(&MOX::player[p], app);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "wanderers: stardate %d, player %d: buys application %d from the trader for %d BC",
                 (int)MOX::stardate, (int)p, (int)app, (int)price);
+            chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.wanderers.trader_bought", {{"amount", chronicle::Num(price)}});
         }
 
         s_wanderer* Trader_At_(int16_t star) {
@@ -146,6 +152,7 @@ namespace wanderers {
                     if (choices::Ask_Human(p) && Offer_To_Human_(p, w)) continue;
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "wanderers: stardate %d, player %d: a human buys nothing from the trader",
                         (int)MOX::stardate, (int)p);
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.wanderers.trader_nothing", {{"star", chronicle::Star(w.star)}});
                     continue;
                 }
                 const int16_t app = projects::Cheapest_Unknown_App(p);
@@ -252,6 +259,8 @@ namespace wanderers {
         if (length < 2) return false;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "wanderers: stardate %d, the galaxy: a space storm forms at star %d, heading for star %d",
             (int)MOX::stardate, (int)start, (int)target);
+        chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.wanderers.storm_forms",
+            {{"star", chronicle::Star(start)}, {"target", chronicle::Star(target)}});
         return Add(KIND_STORM, route, length, STORM_MOVE_TURNS) >= 0;
     }
 

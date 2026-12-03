@@ -4,6 +4,7 @@
 
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
+#include "game/chronicle.h"
 #include "game/council.h"
 #include "game/opinion.h"
 
@@ -112,6 +113,11 @@ namespace embargo {
         e->by_council = by_council ? 1 : 0;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "embargo: stardate %d, player %d declares an embargo on player %d%s",
             (int)MOX::stardate, (int)initiator, (int)target, by_council ? " by the council's resolution" : "");
+        if (by_council) {
+            chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.embargo.council_ban", {{"name", chronicle::Empire(target)}});
+        } else {
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.embargo.declared", {{"name", chronicle::Empire(initiator)}});
+        }
         Join(initiator, target);
         if (by_council) {
             for (int16_t k = 0; k < Players_(); ++k) {
@@ -130,6 +136,9 @@ namespace embargo {
         if (member != e->initiator) {
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "embargo: stardate %d, player %d joins the embargo on player %d",
                 (int)MOX::stardate, (int)member, (int)target);
+            if (e->by_council == 0) {
+                chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.embargo.joined", {{"name", chronicle::Empire(member)}});
+            }
         }
     }
 
@@ -139,6 +148,7 @@ namespace embargo {
         e->participants = static_cast<uint8_t>(e->participants & ~(1u << member));
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "embargo: stardate %d, player %d leaves the embargo on player %d: %s",
             (int)MOX::stardate, (int)member, (int)target, why != nullptr ? why : "");
+        chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.embargo.left", {{"name", chronicle::Empire(member)}});
         if (e->participants == 0) *e = s_embargo{};
     }
 
@@ -147,6 +157,11 @@ namespace embargo {
         if (e == nullptr || e->participants == 0) return;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "embargo: stardate %d, the embargo on player %d is lifted: %s",
             (int)MOX::stardate, (int)target, why != nullptr ? why : "");
+        if (e->by_council != 0) {
+            chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.embargo.council_lifted", {{"name", chronicle::Empire(target)}});
+        } else {
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.embargo.lifted", {{"name", chronicle::Empire(e->initiator)}});
+        }
         *e = s_embargo{};
     }
 
@@ -211,6 +226,7 @@ namespace embargo {
                 s_player& target = MOX::player[t];
                 const int32_t loss = std::max<int32_t>(0, target.surplus_bc) * penalty_percent / 100;
                 if (loss > 0) target.bc = std::max<int32_t>(0, target.bc - loss);
+                if (loss > 0) chronicle::Add(t, chronicle::GROUP_YOU, "chronicle.embargo.penalty", {{"amount", chronicle::Num(loss)}});
             }
             if (e->by_council != 0 && MOX::stardate - e->start >= council_turns) Lift(t, "the council's term ran out");
         }

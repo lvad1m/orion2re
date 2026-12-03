@@ -6,6 +6,7 @@
 #include "game/advisor_directive.h"
 #include "game/beliefs.h"
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/covenants.h"
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
@@ -296,6 +297,8 @@ namespace pacts {
                 opinion::Add(victim, p, opinion::REASON_ABANDONED_US, abandoned_opinion);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pacts: stardate %d, player %d abandons player %d to player %d",
                     (int)MOX::stardate, (int)p, (int)victim, (int)aggressor);
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.pacts.abandoned",
+                    {{"name", chronicle::Empire(p)}, {"other", chronicle::Empire(aggressor)}});
                 End_Pact(p, victim, "the partner stayed out of the war");
                 End_Guarantee(p, victim, "the guarantor stayed out of the war");
                 continue;
@@ -305,6 +308,10 @@ namespace pacts {
             intrigue::Owe(victim, p);  // favours (off by default)
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pacts: stardate %d, player %d honours its word to player %d: war on player %d",
                 (int)MOX::stardate, (int)p, (int)victim, (int)aggressor);
+            chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.pacts.honoured",
+                {{"name", chronicle::Empire(p)}, {"other", chronicle::Empire(aggressor)}});
+            chronicle::Add(aggressor, chronicle::GROUP_YOU, "chronicle.pacts.dragged_in",
+                {{"name", chronicle::Empire(p)}, {"other", chronicle::Empire(victim)}});
         }
         responding = false;
     }

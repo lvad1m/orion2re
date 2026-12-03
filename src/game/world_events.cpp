@@ -4,6 +4,7 @@
 
 #include "game/bill.h"
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/dice.h"
 #include "game/diplomac.h"
@@ -172,6 +173,7 @@ namespace world_events {
             if (!Add(entry)) return false;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: an epidemic breaks out at colony %d",
                 (int)MOX::stardate, (int)owner, (int)colony);
+                chronicle::Add(owner, chronicle::GROUP_COLONIES, "chronicle.world_events.epidemic_starts", {{"star", chronicle::Colony(colony)}});
             return true;
         }
 
@@ -188,6 +190,7 @@ namespace world_events {
                 if (cured || e.value <= 0) {
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: the epidemic at colony %d is over",
                         (int)MOX::stardate, (int)e.player, (int)e.target);
+                        chronicle::Add(e.player, chronicle::GROUP_COLONIES, "chronicle.world_events.epidemic_over", {{"star", chronicle::Colony(e.target)}});
                     e = s_entry{};
                 }
             }
@@ -208,15 +211,18 @@ namespace world_events {
                 }
                 if (e.value <= 0) {
                     Log_("the ghost ship is gone for good", -1);
+                    chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.ghost_gone", {{"star", chronicle::Star(e.target)}});
                     e = s_entry{};
                 } else if (e.started == 0) {
                     e.started = MOX::stardate;
                     Log_("the ghost ship is destroyed, for now", -1);
+                    chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.ghost_destroyed", {{"star", chronicle::Star(e.target)}});
                 } else if (MOX::stardate - e.started >= GHOST_RETURN_TURNS) {
                     if (SHIPS::Build_Nonplayer_Ship(GHOST_TYPE, e.target, 0) >= 0) {
                         --e.value;
                         e.started = 0;
                         Log_("the ghost ship returns", -1);
+                        chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.ghost_returns", {{"star", chronicle::Star(e.target)}});
                     }
                 }
             }
@@ -230,6 +236,7 @@ namespace world_events {
             p.n_freighters = static_cast<int16_t>(std::max<int32_t>(0, p.n_freighters - 2));
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: pirates raid it (%s), %d BC lost",
                 (int)MOX::stardate, (int)target, why, (int)loss);
+                chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.world_events.raid", {{"amount", chronicle::Num(loss)}});
         }
 
         // The pirates' protection for `target`: PROTECTION_FEE a turn for PROTECTION_TURNS turns.
@@ -240,7 +247,10 @@ namespace world_events {
             protection.started = MOX::stardate;
             protection.ends = MOX::stardate + PROTECTION_TURNS;
             protection.value = PROTECTION_FEE;
-            if (Add(protection)) Log_("pays the pirates for protection", target);
+            if (Add(protection)) {
+                Log_("pays the pirates for protection", target);
+                chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.world_events.protection_paid", {{"amount", chronicle::Num(PROTECTION_FEE)}, {"turns", chronicle::Num(PROTECTION_TURNS)}});
+            }
         }
 
         // Bounties (events-catalog.md 3.6): every 10 turns computers at war put a price on their
@@ -269,6 +279,7 @@ namespace world_events {
                         bounty->value = static_cast<int16_t>(std::min<int32_t>(30000, bounty->value + amount));
                         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d puts %d BC on the head of player %d",
                             (int)MOX::stardate, (int)payer, (int)amount, (int)target);
+                            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.world_events.bounty_set", {{"name", chronicle::Empire(payer)}, {"amount", chronicle::Num(amount)}});
                         break;  // one bounty a payer
                     }
                 }
@@ -358,11 +369,13 @@ namespace world_events {
                 if (e.kind != KIND_HIRED_PIRATES) continue;
                 if (e.target < 0 || (e.ends != 0 && e.ends <= MOX::stardate)) {
                     Log_("the hired pirates leave", e.player);
+                    chronicle::Add(e.player, chronicle::GROUP_COLONIES, "chronicle.world_events.hired_leave", {{"star", chronicle::Star(e.target)}});
                     e = s_entry{};
                     continue;
                 }
                 if (!EVENTS::Pirates_At_Star_Turn(e.target, &e.value, static_cast<int16_t>(std::max<int32_t>(1, e.extra)))) {
                     Log_("the hired pirates are driven off", e.player);
+                    chronicle::Add(e.player, chronicle::GROUP_COLONIES, "chronicle.world_events.hired_driven_off", {{"star", chronicle::Star(e.target)}});
                     e = s_entry{};
                 }
             }
@@ -469,12 +482,14 @@ namespace world_events {
                     scale = const_cast<s_entry*>(Find(KIND_BANKRUPTCY, p));
                     if (scale == nullptr) continue;
                     Log_("falls into debt: the bankruptcy scale starts", p);
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.world_events.debt_starts");
                 }
                 const int32_t before = scale->value;
                 scale->value = static_cast<int16_t>(std::clamp<int32_t>(before + (player.bc < 0 ? BANKRUPTCY_STEP : -BANKRUPTCY_RECOVERY), 0, 100));
                 if (scale->value == 0) {
                     *scale = s_entry{};
                     Log_("is out of debt: the bankruptcy scale ends", p);
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.world_events.debt_ends");
                     continue;
                 }
                 if (before < BANKRUPTCY_EMERGENCY && scale->value >= BANKRUPTCY_EMERGENCY) {
@@ -492,6 +507,7 @@ namespace world_events {
                         COLCALC::Colony_Calculation(capital);
                     }
                     Log_("sells a building of its capital to pay its debts", p);
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.world_events.debt_sale", {{"star", chronicle::Colony(capital)}});
                 }
                 if (scale->value >= 100) {
                     int32_t warships = 0;
@@ -507,6 +523,7 @@ namespace world_events {
                     player.bc = std::max<int32_t>(player.bc, 0);
                     scale->value = 50;
                     Log_("goes bankrupt: a quarter of its ships are scrapped and its debts written off", p);
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.world_events.bankrupt");
                 }
             }
         }
@@ -590,6 +607,7 @@ namespace world_events {
                 MOX::player[finder].bc += bonus;
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: discoverer of star %d, %d BC",
                     (int)MOX::stardate, (int)finder, (int)s, (int)bonus);
+                    chronicle::Add(finder, chronicle::GROUP_COLONIES, "chronicle.world_events.discoverer", {{"star", chronicle::Star(s)}, {"amount", chronicle::Num(bonus)}});
             }
             Mark_Explored_Valid();
         }
@@ -607,6 +625,8 @@ namespace world_events {
                 entry.ends = MOX::stardate + GALAXY_MODIFIER_TURNS;
                 if (!Add(entry)) return false;
                 Log_(kind == KIND_GOLDEN_AGE ? "a golden age begins" : "a tourist boom begins", -1);
+                if (kind == KIND_GOLDEN_AGE) chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.golden_age", {{"turns", chronicle::Num(GALAXY_MODIFIER_TURNS)}});
+                if (kind == KIND_TOURIST_BOOM) chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.tourist_boom", {{"turns", chronicle::Num(GALAXY_MODIFIER_TURNS)}});
                 return true;
             case KIND_GALACTIC_SLOWDOWN:
             case KIND_SENSOR_FAILURE: {
@@ -616,6 +636,8 @@ namespace world_events {
                                                    : SENSOR_MIN_TURNS + Pick_(SENSOR_SPAN_TURNS + 1));
                 if (!Add(entry)) return false;
                 Log_(slow ? "a galactic slowdown begins: every ship is a quarter slower" : "a sensor failure begins: scanner range is halved", -1);
+                if (slow) chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.slowdown_begins", {{"turns", chronicle::Num(entry.ends - MOX::stardate)}});
+                if (!slow) chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.sensor_failure_begins", {{"turns", chronicle::Num(entry.ends - MOX::stardate)}});
                 return true;
             }
             case KIND_STAR_FLARE:
@@ -628,12 +650,15 @@ namespace world_events {
                                                     : EMP_MIN_TURNS + Pick_(EMP_SPAN_TURNS + 1));
                 if (!Add(entry)) return false;
                 Log_Star_(flare ? "a star flare begins: no building, no ship leaves" : "a system EMP begins: its colonies are dark, its ships stand", star);
+                if (flare) chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.star_flare_begins", {{"star", chronicle::Star(star)}, {"turns", chronicle::Num(entry.ends - MOX::stardate)}});
+                if (!flare) chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.emp_begins", {{"star", chronicle::Star(star)}, {"turns", chronicle::Num(entry.ends - MOX::stardate)}});
                 return true;
             }
             case KIND_ORE_RUSH: {
                 if (MOX::planet_count <= 0) return false;
                 for (int i = 0; i < 3; ++i) Richer_Planet_(static_cast<int16_t>(Pick_(MOX::planet_count)), 2);
                 Log_("an ore rush: rich deposits are found on three planets", -1);
+                chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.ore_rush");
                 return true;
             }
             case KIND_GHOST_SHIP: {
@@ -645,6 +670,7 @@ namespace world_events {
                 if (!Add(entry)) return false;
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, the galaxy: a ghost ship haunts star %d",
                     (int)MOX::stardate, (int)star);
+                    chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.ghost_haunts", {{"star", chronicle::Star(star)}});
                 return true;
             }
             case KIND_TERRITORIAL_BEAST: {
@@ -652,6 +678,7 @@ namespace world_events {
                 if (star < 0 || SHIPS::Build_Nonplayer_Ship(BEAST_TYPE, star, 0) < 0) return false;
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, the galaxy: a territorial beast settles at star %d",
                     (int)MOX::stardate, (int)star);
+                    chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.beast_settles", {{"star", chronicle::Star(star)}});
                 return true;
             }
             default: return false;
@@ -675,11 +702,13 @@ namespace world_events {
                 opinion::Add(envoy, player, opinion::REASON_KILLED_OUR_DIPLOMAT, opinion::DIPLOMAT_KILLED_OPINION);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: the ambassador of player %d is killed",
                     (int)MOX::stardate, (int)player, (int)envoy);
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.world_events.ambassador_killed", {{"name", chronicle::Empire(envoy)}});
                 const bool computer = MOX::player[envoy].objectives != PLAYER_OBJECTIVE_HUMAN;
                 if (computer && MOX::player[envoy].treaty[player] < TREATY_FIRST_WAR &&
                     opinion::Relations(envoy, player) <= AMBASSADOR_WAR_RELATIONS) {
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d goes to war over its ambassador",
                         (int)MOX::stardate, (int)envoy);
+                        chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.world_events.ambassador_war", {{"name", chronicle::Empire(envoy)}});
                     diplomac::Declare_War(envoy, player);
                 }
                 return true;
@@ -714,6 +743,7 @@ namespace world_events {
                         (int)MOX::stardate, (int)player, (int)apps[i]);
                 }
                 Log_("an ancient wreck yields weapon and shield technologies", player);
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.ancient_wreck", {{"amount", chronicle::Num(count)}});
                 return true;
             }
             case KIND_MUTINY: {
@@ -764,6 +794,7 @@ namespace world_events {
                 leader.xp = static_cast<int16_t>(std::min<int32_t>(32767, leader.xp + WARM_PLACE_EXPERIENCE));
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: leader %d finds a warm place",
                     (int)MOX::stardate, (int)player, (int)entry.target);
+                    chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.warm_place", {{"leader", chronicle::Leader(entry.target)}, {"amount", chronicle::Num(WARM_PLACE_EXPERIENCE)}});
                 return true;
             }
             case KIND_EPIDEMIC: {
@@ -789,6 +820,7 @@ namespace world_events {
                 if (MOX::colony[target].owner == player) Richer_Planet_(planet, 1);  // the hit may have wiped the colony out
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: a comet strikes colony %d and leaves ore",
                     (int)MOX::stardate, (int)player, (int)target);
+                    chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.comet_ore", {{"star", chronicle::Colony(target)}});
                 return true;
             }
             default: return false;
@@ -901,6 +933,19 @@ namespace world_events {
             "a diplomatic breakthrough warms every contact", "a worker swarm speeds its capital", "a network failure strikes its research",
             "a great hunt seasons its crews", "an insight completes its research", "a clutch booms its colonies",
             "a plate shift enriches a world", "a warm current feeds its ocean worlds"};
+        if (event == RACE_FAIR_WIND) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_fair_wind", {{"turns", chronicle::Num(MODIFIER_TURNS)}});
+        if (event == RACE_DUEL_OF_HONOUR) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_duel", {{"turns", chronicle::Num(MODIFIER_TURNS)}});
+        if (event == RACE_DOUBLE_AGENT) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_double_agent");
+        if (event == RACE_PROPHECY) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_prophecy", {{"star", chronicle::Colony(capital)}});
+        if (event == RACE_GOOD_BARGAIN) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_bargain", {{"amount", chronicle::Num(std::max<int32_t>(50, 25 * Trade_Treaties_(player)))}});
+        if (event == RACE_BREAKTHROUGH) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_breakthrough");
+        if (event == RACE_WORKER_SWARM) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_worker_swarm", {{"turns", chronicle::Num(MODIFIER_TURNS)}});
+        if (event == RACE_NETWORK_FAILURE) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_network_failure");
+        if (event == RACE_GREAT_HUNT) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_great_hunt", {{"star", chronicle::Colony(capital)}});
+        if (event == RACE_INSIGHT) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_insight");
+        if (event == RACE_CLUTCH) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_clutch");
+        if (event == RACE_PLATE_SHIFT) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_plate_shift");
+        if (event == RACE_WARM_CURRENT) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_warm_current", {{"turns", chronicle::Num(MODIFIER_TURNS)}});
         Log_(NAMES[event], player);
         return true;
     }
@@ -961,6 +1006,7 @@ namespace world_events {
                 EVENTS::Pirate_Raid_Loss(target, loss);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: hired pirates raid it, %d BC lost",
                     (int)MOX::stardate, (int)target, (int)loss);
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.world_events.hired_raid", {{"name", chronicle::Empire(hirer)}, {"amount", chronicle::Num(loss)}});
                 return HIRE_DONE;
             }
             const int32_t strength = std::clamp<int32_t>(EVENTS::Event_Pirate_Activity_Strength(star) + price / 2, 1, 30000);
@@ -976,6 +1022,7 @@ namespace world_events {
             Add(entry);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: hired pirates (strength %d) sit at star %d",
                 (int)MOX::stardate, (int)target, (int)strength, (int)star);
+                chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.world_events.hired_pirates", {{"name", chronicle::Empire(hirer)}, {"star", chronicle::Star(star)}});
             return HIRE_DONE;
         }
         if (check.outcome != dice::OUTCOME_EXPOSED && check.outcome != dice::OUTCOME_CATASTROPHE) return HIRE_FAILED;
@@ -1007,10 +1054,10 @@ namespace world_events {
             s_entry& e = Entry_Slots()[i];
             if (e.kind != KIND_NONE && e.ends != 0 && e.ends <= MOX::stardate) {
                 switch (e.kind) {
-                    case KIND_STAR_FLARE: Log_Star_("a star flare ends", e.target); break;
-                    case KIND_SYSTEM_EMP: Log_Star_("a system EMP ends", e.target); break;
-                    case KIND_GALACTIC_SLOWDOWN: Log_("the galactic slowdown ends", -1); break;
-                    case KIND_SENSOR_FAILURE: Log_("the sensor failure ends", -1); break;
+                    case KIND_STAR_FLARE: Log_Star_("a star flare ends", e.target); chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.star_flare_ends", {{"star", chronicle::Star(e.target)}}); break;
+                    case KIND_SYSTEM_EMP: Log_Star_("a system EMP ends", e.target); chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.emp_ends", {{"star", chronicle::Star(e.target)}}); break;
+                    case KIND_GALACTIC_SLOWDOWN: Log_("the galactic slowdown ends", -1); chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.slowdown_ends"); break;
+                    case KIND_SENSOR_FAILURE: Log_("the sensor failure ends", -1); chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.world_events.sensor_failure_ends"); break;
                     default: break;
                 }
                 e = s_entry{};

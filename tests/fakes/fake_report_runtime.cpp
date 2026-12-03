@@ -411,6 +411,13 @@ namespace choices {
     }
 } // namespace choices
 
+// The chronicle is not under test here (tests/unit/chronicle_test.cpp is).
+namespace chronicle {
+    int8_t Has_New(int16_t, bool) {
+        return 0;
+    }
+} // namespace chronicle
+
 // The mentat is not under test here (tests/unit/mentat_test.cpp is).
 namespace mentat {
     void Turn_Start(int16_t) {

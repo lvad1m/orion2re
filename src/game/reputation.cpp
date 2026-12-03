@@ -2,6 +2,7 @@
 
 #include "game/reputation.h"
 
+#include "game/chronicle.h"
 #include "game/covenants.h"
 #include "game/crises.h"
 #include "game/diplomac.h"
@@ -39,6 +40,7 @@ namespace reputation {
             if (!had) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "reputation: stardate %d, player %d is now known as %s",
                     (int)MOX::stardate, (int)player, Title_Name(title));
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.reputation.title_gained");
             }
         }
 
@@ -50,6 +52,7 @@ namespace reputation {
             if (!had) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "reputation: stardate %d, player %d is now known as %s",
                     (int)MOX::stardate, (int)player, Title_Name(title));
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.reputation.title_gained");
             }
         }
 
@@ -91,6 +94,7 @@ namespace reputation {
             if (until > MOX::stardate) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "reputation: stardate %d, player %d is no longer known as %s",
                     (int)MOX::stardate, (int)player, Title_Name(title));
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.reputation.title_lost");
             }
             until = 0;
         }
@@ -276,6 +280,8 @@ namespace reputation {
         }
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "reputation: stardate %d, player %d: RED WEDDING against player %d (during %s)",
             (int)MOX::stardate, (int)aggressor, (int)victim, during != nullptr ? during : "");
+        chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.reputation.red_wedding", {{"name", chronicle::Empire(aggressor)}});
+        chronicle::Add(aggressor, chronicle::GROUP_YOU, "chronicle.reputation.stain");
     }
 
     void Turn() {

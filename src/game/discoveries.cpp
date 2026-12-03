@@ -3,6 +3,7 @@
 #include "game/discoveries.h"
 
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/dice.h"
 #include "game/events.h"
@@ -143,6 +144,8 @@ namespace discoveries {
             COLCALC::Colony_Calculation(colony);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "discoveries: stardate %d, player %d, star %d: the power plant blasts, %d population and %d buildings lost",
                 (int)MOX::stardate, (int)player, (int)star, (int)pops, (int)buildings);
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.discoveries.power_blast",
+                {{"star", chronicle::Colony(colony)}, {"pops", chronicle::Num(pops)}, {"buildings", chronicle::Num(buildings)}});
         }
 
         // Candidates ---------------------------------------------------------------------------------------
@@ -208,6 +211,7 @@ namespace discoveries {
             State()->record[State()->count++] = r;
             Mark_Used_(s);
             Log_(player, s, what);
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.discoveries.find_started", {{"star", chronicle::Star(s)}});
             return true;
         }
 
@@ -248,6 +252,7 @@ namespace discoveries {
             ++st->vaults_found;
             Mark_Used_(s);
             Log_(player, s, "a vault of the guardians is found, the study begins");
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.discoveries.vault_found", {{"star", chronicle::Star(s)}});
             return true;
         }
 
@@ -274,49 +279,62 @@ namespace discoveries {
                     Add_Bc_(p, VAULT_BC);
                     if (brilliant) Add_Research_(p, VAULT_BRILLIANT_RESEARCH);
                     Log_(p, r.star, "the vault opens: knowledge and treasure");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.vault_opened", {{"star", chronicle::Star(r.star)}, {"amount", chronicle::Num(VAULT_BC)}});
                 } else {
                     Log_(p, r.star, "the vault stays shut and is lost");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.vault_lost", {{"star", chronicle::Star(r.star)}});
                 }
             } else if (r.kind == KIND_POWER_PLANT) {
                 if (good) {
                     Reward_App_(p, APP_FALLBACK_RESEARCH);
                     if (brilliant) Add_Bc_(p, POWER_BRILLIANT_BC);
                     Log_(p, r.star, "the power plant is understood: a technology gained");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.power_tech", {{"star", chronicle::Star(r.star)}});
                 } else if (bad) {
                     Blast_(p, r.star, r.other);
                 } else {
                     Log_(p, r.star, "the power plant yields nothing");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.power_nothing", {{"star", chronicle::Star(r.star)}});
                 }
             } else if (r.option == OPT_SYMB_STUDY) {
                 if (good) {
                     Add_Research_(p, brilliant ? 2 * SYMB_STUDY_RESEARCH : SYMB_STUDY_RESEARCH);
                     Log_(p, r.star, "the study of the symbionts' ship pays off");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.symb_study_ok", {{"star", chronicle::Star(r.star)}, {"amount", chronicle::Num(brilliant ? 2 * SYMB_STUDY_RESEARCH : SYMB_STUDY_RESEARCH)}});
                 } else {
                     Log_(p, r.star, "the study of the symbionts' ship finds nothing");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.symb_study_none", {{"star", chronicle::Star(r.star)}});
                 }
             } else if (r.option == OPT_SYMB_WAKE) {
                 if (good) {
                     Reward_App_(p, APP_FALLBACK_RESEARCH);
                     if (brilliant) Add_Research_(p, SYMB_BRILLIANT_RESEARCH);
                     Log_(p, r.star, "the awakened symbionts share a technology");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.symb_tech", {{"star", chronicle::Star(r.star)}});
                 } else if (bad) {
                     if (!Monster_At_(r.star) && SHIPS::Build_Nonplayer_Ship(SYMB_GUARDIAN_TYPE, r.star, 0) >= 0) {
                         Log_(p, r.star, "the symbionts wake hostile");
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.symb_hostile", {{"star", chronicle::Star(r.star)}});
                     } else {
                         Log_(p, r.star, "the symbionts wake hostile and flee");
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.symb_hostile_flee", {{"star", chronicle::Star(r.star)}});
                     }
                 } else {
                     Log_(p, r.star, "the symbionts sleep on");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.symb_sleep", {{"star", chronicle::Star(r.star)}});
                 }
             } else {
                 if (good) {
                     Add_Research_(p, brilliant ? SYMB_BOND_RESEARCH * 3 / 2 : SYMB_BOND_RESEARCH);
                     Log_(p, r.star, "the volunteer bonds with the symbionts: great insight");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.symb_bond_ok", {{"star", chronicle::Star(r.star)}, {"amount", chronicle::Num(brilliant ? SYMB_BOND_RESEARCH * 3 / 2 : SYMB_BOND_RESEARCH)}});
                 } else if (bad) {
                     Lose_Pop_(r.other);
                     Log_(p, r.star, "the bond fails, the volunteer is lost");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.symb_bond_fail", {{"star", chronicle::Star(r.star)}});
                 } else {
                     Log_(p, r.star, "the bond brings nothing");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.symb_bond_none", {{"star", chronicle::Star(r.star)}});
                 }
             }
         }
@@ -329,6 +347,7 @@ namespace discoveries {
                     if (r.option == OPT_POWER_TEST) {
                         Add_Research_(p, POWER_TEST_RESEARCH);
                         Log_(p, r.star, "the test of the power plant gives data");
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.power_test_done", {{"star", chronicle::Star(r.star)}, {"amount", chronicle::Num(POWER_TEST_RESEARCH)}});
                     } else {  // install
                         s_colony& c = MOX::colony[r.other];
                         if (c.buildings[BUILDING_AUTOMATED_FACTORY] == 0) {
@@ -341,12 +360,14 @@ namespace discoveries {
                         if (c.n_pops >= 3) --c.n_pops;
                         COLCALC::Colony_Calculation(r.other);
                         Log_(p, r.star, "the power plant runs the colony's industry, the people thin out");
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.power_installed", {{"star", chronicle::Colony(r.other)}});
                     }
                     return true;
                 case KIND_NATIVES:
                     if (r.option == OPT_NAT_LEAVE) {
                         Add_Bc_(p, NATIVES_GIFT_BC);
                         Log_(p, r.star, "the natives, left in peace, send a gift");
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.natives_gift", {{"star", chronicle::Star(r.star)}, {"amount", chronicle::Num(NATIVES_GIFT_BC)}});
                     } else if (r.option == OPT_NAT_TEACH) {
                         s_colony& c = MOX::colony[r.other];
                         if (c.buildings[BUILDING_RESEARCH_LAB] == 0) {
@@ -356,12 +377,15 @@ namespace discoveries {
                             Add_Research_(p, NATIVES_TEACH_RESEARCH);
                         }
                         Log_(p, r.star, "the taught natives build a laboratory");
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.natives_lab", {{"star", chronicle::Star(r.star)}});
                     } else if (static_cast<int32_t>(game_random::Random(100)) <= NATIVES_REVOLT_PERCENT) {
                         Add_Bc_(p, -NATIVES_REVOLT_BC);
                         Lose_Pop_(r.other);
                         Log_(p, r.star, "the native workers revolt");
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.natives_revolt", {{"star", chronicle::Star(r.star)}, {"amount", chronicle::Num(NATIVES_REVOLT_BC)}});
                     } else {
                         Log_(p, r.star, "the native workers stay quiet");
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.natives_quiet", {{"star", chronicle::Star(r.star)}});
                     }
                     return true;
                 case KIND_TOMB:
@@ -369,9 +393,11 @@ namespace discoveries {
                         r.stage = 1;
                         r.ends = MOX::stardate + TOMB_GUARD_TURNS;
                         Log_(p, r.star, "the dig wakes a guardian of the tomb");
+                        chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.tomb_guardian", {{"star", chronicle::Star(r.star)}});
                         return false;
                     }
                     Log_(p, r.star, "the tomb is sealed again");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.discoveries.tomb_sealed", {{"star", chronicle::Star(r.star)}});
                     return true;
                 default: return true;
             }
@@ -388,6 +414,7 @@ namespace discoveries {
             const bool needs_colony = r.kind != KIND_VAULT && !(r.kind == KIND_TOMB && r.stage == 1);
             if (needs_colony && !Colony_Ok_(r.other, r.player)) {
                 Log_(r.player, r.star, "the find is lost with the colony");
+                chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.discoveries.find_lost", {{"star", chronicle::Star(r.star)}});
                 Remove_Record_(index);
                 return true;
             }
@@ -398,14 +425,17 @@ namespace discoveries {
                         Reward_App_(lander, TOMB_FALLBACK_RESEARCH);
                         Add_Bc_(lander, TOMB_BC);
                         Log_(lander, r.star, "the guardian of the tomb is beaten: the treasure is taken");
+                        chronicle::Add(lander, chronicle::GROUP_COLONIES, "chronicle.discoveries.tomb_beaten", {{"star", chronicle::Star(r.star)}, {"amount", chronicle::Num(TOMB_BC)}});
                     } else {
                         Log_(r.player, r.star, "the guardian of the tomb is gone, nobody claims the treasure");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.discoveries.tomb_unclaimed", {{"star", chronicle::Star(r.star)}});
                     }
                     Remove_Record_(index);
                     return true;
                 }
                 if (MOX::stardate >= r.ends) {
                     Log_(r.player, r.star, "the tomb is given up, the guardian stays");
+                    chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.discoveries.tomb_abandoned", {{"star", chronicle::Star(r.star)}});
                     Remove_Record_(index);
                     return true;
                 }

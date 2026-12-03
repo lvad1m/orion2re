@@ -2,6 +2,7 @@
 
 #include "game/resolutions.h"
 
+#include "game/chronicle.h"
 #include "game/council.h"
 #include "game/embargo.h"
 #include "game/opinion.h"
@@ -75,6 +76,7 @@ namespace resolutions {
         if (!Ban_In_Force(ban) || !first_this_turn) return;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "resolutions: stardate %d, player %d breaks %s",
             (int)MOX::stardate, (int)player, Ban_Name_(ban));
+        chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.resolutions.violated");
         for (int16_t k = 0; k < Players_(); ++k) {
             if (k != player) opinion::Add(k, player, opinion::REASON_BROKE_BAN, violation_opinion);
         }
@@ -93,6 +95,7 @@ namespace resolutions {
         MOX::player[victim].bc += payout;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "resolutions: stardate %d, the Antaran defence fund pays player %d %d BC",
             (int)MOX::stardate, (int)victim, (int)payout);
+        chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.resolutions.fund_payout", {{"amount", chronicle::Num(payout)}});
     }
 
     void End_Of_Turn() {
@@ -103,6 +106,7 @@ namespace resolutions {
                 s->bans = static_cast<uint8_t>(s->bans & ~(1u << b));
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "resolutions: stardate %d, %s ends", (int)MOX::stardate,
                     Ban_Name_(static_cast<e_ban>(b)));
+                chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.resolutions.ban_ended");
             }
         }
         if (s->fund == 0) return;
@@ -110,6 +114,7 @@ namespace resolutions {
             s->fund = 0;
             s->fund_pool = 0;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "resolutions: stardate %d, the Antaran defence fund ends", (int)MOX::stardate);
+            chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.resolutions.fund_ended");
             return;
         }
         for (int16_t k = 0; k < Players_(); ++k) {

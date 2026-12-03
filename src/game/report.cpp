@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/mentat.h"
 
 namespace REPORT {
@@ -364,6 +365,7 @@ namespace REPORT {
         if ((status = Has_Officer_For_Hire(player_idx, (int8_t)show_ui)) != 0) return status;
         if ((status = OFFICER::Officer_Made_Level_Report(player_idx, (int8_t)show_ui)) != 0) return status;
         if ((status = Has_Diplomacy_Messages(player_idx, show_ui != 0)) != 0) return status;
+        if ((status = chronicle::Has_New(player_idx, show_ui != 0)) != 0) return status;  // what happened (off by default)
         if ((status = choices::Has_Pending(player_idx, show_ui != 0)) != 0) return status;
         if ((status = mentat::Alert_Step(player_idx, show_ui != 0)) != 0) return status;  // the mentat's alert line (off by default)
         if ((status = Has_Msg(player_idx, (int8_t)show_ui)) != 0) return status;

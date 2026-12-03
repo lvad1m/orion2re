@@ -5,6 +5,7 @@
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/beliefs.h"
+#include "game/chronicle.h"
 #include "game/bill.h"
 #include "game/choices.h"
 #include "game/counterspy.h"
@@ -103,15 +104,18 @@ namespace intrigue {
                 p.sneak_attack_planet = -1;
                 p.sneak_attack_player = -1;
                 p.war_buildup_duration = 0;
+                chronicle::Add(plotter, chronicle::GROUP_YOU, "chronicle.intrigue.you_plan_revealed", {{"name", chronicle::Empire(victim)}});
             }
             if (warner >= 0) {
                 opinion::Add(victim, warner, opinion::REASON_DID_US_A_SERVICE, SERVICE_OPINION);
                 Owe(victim, warner);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d warns player %d that player %d plans to attack it%s",
                     (int)MOX::stardate, (int)warner, (int)victim, (int)plotter, surprise_lost ? "; the surprise is lost" : "");
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.intrigue.plan_warned", {{"name", chronicle::Empire(plotter)}, {"other", chronicle::Empire(warner)}});
             } else {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d's spies uncover player %d's plan to attack it%s",
                     (int)MOX::stardate, (int)victim, (int)plotter, surprise_lost ? "; the surprise is lost" : "");
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.intrigue.plan_revealed", {{"name", chronicle::Empire(plotter)}});
             }
         }
 
@@ -256,6 +260,7 @@ namespace intrigue {
                         if (joins) {
                             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d pays its debt to player %d: war on player %d",
                                 (int)MOX::stardate, (int)debtor, (int)creditor, (int)enemy);
+                            chronicle::Add(enemy, chronicle::GROUP_YOU, "chronicle.intrigue.favour_war_on_you", {{"name", chronicle::Empire(debtor)}, {"other", chronicle::Empire(creditor)}});
                             diplomac::Declare_War(debtor, enemy);
                             opinion::Add(creditor, debtor, opinion::REASON_DID_US_A_SERVICE, SERVICE_OPINION);
                         } else {
@@ -275,6 +280,7 @@ namespace intrigue {
             if (MOX::player[target].treaty[other] == TREATY_ALLIANCE) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d breaks its alliance with player %d over a forged letter",
                     (int)MOX::stardate, (int)target, (int)other);
+                chronicle::Add(other, chronicle::GROUP_YOU, "chronicle.intrigue.letter_alliance_broken", {{"name", chronicle::Empire(target)}});
                 diplomac::Break_Treaties(target, other);
             }
             pacts::End_Pact(target, other, "a forged letter");
@@ -346,6 +352,7 @@ namespace intrigue {
         ++owed;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d owes player %d a favour (%d)",
             (int)MOX::stardate, (int)debtor, (int)creditor, (int)owed);
+        chronicle::Add(creditor, chronicle::GROUP_YOU, "chronicle.intrigue.favour_owed", {{"name", chronicle::Empire(debtor)}});
     }
 
     int32_t Council_Vote_Bias(int16_t voter, int16_t candidate) {
@@ -363,10 +370,12 @@ namespace intrigue {
                 opinion::Add(nominee, voter, opinion::REASON_DID_US_A_SERVICE, SERVICE_OPINION);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d pays its debt to player %d with its council vote",
                     (int)MOX::stardate, (int)voter, (int)nominee);
+                chronicle::Add(nominee, chronicle::GROUP_YOU, "chronicle.intrigue.favour_vote", {{"name", chronicle::Empire(voter)}});
             } else {
                 opinion::Add(nominee, voter, opinion::REASON_ABANDONED_US, REFUSED_OPINION);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d owes player %d a favour and denies it its council vote",
                     (int)MOX::stardate, (int)voter, (int)nominee);
+                chronicle::Add(nominee, chronicle::GROUP_YOU, "chronicle.intrigue.favour_vote_denied", {{"name", chronicle::Empire(voter)}});
             }
         }
     }
@@ -390,6 +399,8 @@ namespace intrigue {
             case FATE_EXECUTED:
                 opinion::Add(attacker, victim, opinion::REASON_TREATED_OUR_SPY, EXECUTION_OPINION);
                 what = "executes a spy of";
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.intrigue.fate_executed", {{"name", chronicle::Empire(attacker)}});
+                chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.intrigue.you_fate_executed", {{"name", chronicle::Empire(victim)}});
                 break;
             case FATE_EXPELLED: {
                 const int32_t spies = Spies_(attacker, victim);
@@ -400,6 +411,8 @@ namespace intrigue {
                     pause = static_cast<int8_t>(std::max<int32_t>(pause, EXPEL_TURNS));
                 }
                 what = "expels every spy of";
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.intrigue.fate_expelled", {{"name", chronicle::Empire(attacker)}, {"amount", chronicle::Num(spies)}});
+                chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.intrigue.you_fate_expelled", {{"name", chronicle::Empire(victim)}, {"amount", chronicle::Num(spies)}});
                 break;
             }
             case FATE_SENT_HOME:
@@ -407,10 +420,13 @@ namespace intrigue {
                 opinion::Add(attacker, victim, opinion::REASON_TREATED_OUR_SPY, RETURN_OPINION);
                 Owe(attacker, victim);
                 what = "sends home a spy of";
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.intrigue.fate_sent_home", {{"name", chronicle::Empire(attacker)}});
+                chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.intrigue.you_fate_sent_home", {{"name", chronicle::Empire(victim)}});
                 break;
             case FATE_TURNED:
                 State()->double_agent_until[victim][attacker] = MOX::stardate + DOUBLE_AGENT_TURNS;
                 what = "turns a spy of";
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.intrigue.fate_turned", {{"name", chronicle::Empire(attacker)}});
                 break;
             default: return;
         }
@@ -441,6 +457,7 @@ namespace intrigue {
             (int)MOX::stardate, (int)forger, (int)target, (int)other,
             dice::Describe_Check("forges a letter", check, modifiers, 3).c_str());
         if (check.outcome >= dice::OUTCOME_SUCCESS) {
+            chronicle::Add(forger, chronicle::GROUP_YOU, "chronicle.intrigue.you_letter_ok", {{"name", chronicle::Empire(target)}, {"other", chronicle::Empire(other)}});
             opinion::Add(target, other, opinion::REASON_PLOTTED_AGAINST_US, FORGED_OPINION);
             opinion::Add(other, target, opinion::REASON_PLOTTED_AGAINST_US, FORGED_OPINION);
             // A computer acts on the letter; a human decides for itself (in the choice window with events
@@ -464,6 +481,9 @@ namespace intrigue {
             BILL::Set_Their_Spy_Number(forger, target, static_cast<uint8_t>(spies - 1));
             opinion::Add(target, forger, opinion::REASON_PLOTTED_AGAINST_US, PLOTTED_OPINION);
             opinion::Add(other, forger, opinion::REASON_PLOTTED_AGAINST_US, PLOTTED_OPINION);
+            chronicle::Add(forger, chronicle::GROUP_YOU, "chronicle.intrigue.you_letter_exposed", {{"name", chronicle::Empire(target)}, {"other", chronicle::Empire(other)}});
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.intrigue.letter_exposed", {{"name", chronicle::Empire(forger)}, {"other", chronicle::Empire(other)}});
+            chronicle::Add(other, chronicle::GROUP_YOU, "chronicle.intrigue.letter_exposed_other", {{"name", chronicle::Empire(forger)}, {"other", chronicle::Empire(target)}});
             espionage::On_Spy_Caught(target, forger);
         }
         return false;
@@ -477,12 +497,15 @@ namespace intrigue {
         MOX::player[hired].bc += payment;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d pays %d BC to player %d to attack player %d",
             (int)MOX::stardate, (int)payer, (int)payment, (int)hired, (int)enemy);
+        chronicle::Add(payer, chronicle::GROUP_YOU, "chronicle.intrigue.you_proxy_hired", {{"name", chronicle::Empire(hired)}, {"other", chronicle::Empire(enemy)}, {"amount", chronicle::Num(payment)}});
+        chronicle::Add(hired, chronicle::GROUP_YOU, "chronicle.intrigue.proxy_paid", {{"name", chronicle::Empire(payer)}, {"other", chronicle::Empire(enemy)}, {"amount", chronicle::Num(payment)}});
         diplomac::Declare_War(hired, enemy);
         reputation::Note_Deed(payer);  // stains and titles (off by default)
         if (Spies_(enemy, payer) > 0 || Spies_(enemy, hired) > 0) {
             opinion::Add(enemy, payer, opinion::REASON_PLOTTED_AGAINST_US, PLOTTED_OPINION);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d learns that player %d paid for the war",
                 (int)MOX::stardate, (int)enemy, (int)payer);
+            chronicle::Add(enemy, chronicle::GROUP_YOU, "chronicle.intrigue.proxy_exposed", {{"name", chronicle::Empire(payer)}, {"other", chronicle::Empire(hired)}});
         }
         return true;
     }

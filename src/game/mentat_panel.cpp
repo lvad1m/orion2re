@@ -1,22 +1,30 @@
 #include "pch.h"
 
+#include "game/chronicle.h"
 #include "game/debug_overlay.h"
 #include "game/mentat.h"
 #include "game/mentat_review.h"
 #include "game/texts.h"
 
+#include "game/council.h"
 #include "game/covenants.h"
 #include "game/embargo.h"
+#include "game/haccess.h"
 #include "game/espionage.h"
+#include "game/loyalty.h"
+#include "game/opinion.h"
 #include "game/orders.h"
 #include "game/pacts.h"
 #include "game/rivalry.h"
 #include "game/reputation.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
+#include "game/stability.h"
 #include "game/text_language.h"
 #include "game/vassals.h"
 #include "game/world_events.h"
+
+#include <algorithm>
 
 #if defined(ORION2RE_ENABLE_DEBUG_OVERLAY)
 #include <imgui.h>
@@ -37,10 +45,11 @@ namespace mentat {
 
         constexpr ImVec4 k_threat_color = ImVec4(1.0f, 0.55f, 0.45f, 1.0f);
         constexpr ImVec4 k_head_color = ImVec4(0.55f, 0.8f, 1.0f, 1.0f);
+        constexpr int32_t WHY_LOW_LOYALTY = 30;  // a leader below this loyalty is shown as unreliable (programming choice)
 
-        // The window is there when the mentat is on or the human's actions are on.
+        // The window is there when the mentat is on, the human's actions are on or a human keeps a chronicle.
         bool Panel_Available_() {
-            return Available() || orders::Panel_Available();
+            return Available() || orders::Panel_Available() || chronicle::Panel_Available();
         }
 
         // M3: the game ended: the panel opens once on the review tab.
@@ -599,6 +608,250 @@ namespace mentat {
 
         // ---- the Review tab (M3): the turning points of the game so far, with what was done before them ----
 
+        // ---- the Chronicle tab (human-ui.md stage 1): the lines of the last turns, newest turn first, by group ----
+
+        struct s_chronicle_turn {
+            int32_t turn = 0;
+            std::vector<std::string> lines[chronicle::GROUP_COUNT];
+        };
+        std::vector<s_chronicle_turn> g_chronicle;
+        uint32_t g_chronicle_revision = 0;
+        int16_t g_chronicle_player = -1;
+        bool g_chronicle_built = false;
+
+        void Build_Chronicle_(int16_t me) {
+            g_chronicle.clear();
+            const int32_t oldest = MOX::stardate - chronicle::PANEL_TURNS;
+            for (int32_t i = chronicle::Count() - 1; i >= 0; --i) {
+                const chronicle::s_entry* e = chronicle::Nth(i);
+                if (e == nullptr || e->player != me || e->stardate < oldest) continue;
+                const int32_t turn = e->stardate + 1 - 35000;  // shown in the window at the start of the next turn
+                if (g_chronicle.empty() || g_chronicle.back().turn != turn) {
+                    g_chronicle.push_back(s_chronicle_turn{});
+                    g_chronicle.back().turn = turn;
+                }
+                g_chronicle.back().lines[e->group < chronicle::GROUP_COUNT ? e->group : 0].push_back(chronicle::Utf8(*e));
+            }
+            // Turns stay newest first; the lines of a turn read in their order, as in the window.
+            for (s_chronicle_turn& turn : g_chronicle) {
+                for (std::vector<std::string>& lines : turn.lines) std::reverse(lines.begin(), lines.end());
+            }
+        }
+
+        void Draw_Chronicle_Tab_(int16_t me) {
+            if (!g_chronicle_built || g_chronicle_revision != chronicle::Revision() || g_chronicle_player != me) {
+                Build_Chronicle_(me);
+                g_chronicle_revision = chronicle::Revision();
+                g_chronicle_player = me;
+                g_chronicle_built = true;
+            }
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            Wrapped_(texts::Expand("chronicle.tab_intro", {{"turns", std::to_string(chronicle::PANEL_TURNS)}}, true));
+            ImGui::PopStyleColor();
+            if (g_chronicle.empty()) {
+                Wrapped_(texts::Get_Utf8("chronicle.tab_empty"));
+                return;
+            }
+            static const char* const group_keys[chronicle::GROUP_COUNT] = {"chronicle.group.you", "chronicle.group.colonies",
+                "chronicle.group.galaxy"};
+            for (const s_chronicle_turn& turn : g_chronicle) {
+                ImGui::Spacing();
+                ImGui::PushStyleColor(ImGuiCol_Text, k_head_color);
+                Wrapped_(texts::Expand("chronicle.tab_turn", {{"turn", std::to_string(turn.turn)}}, true));
+                ImGui::PopStyleColor();
+                for (int32_t g = 0; g < chronicle::GROUP_COUNT; ++g) {
+                    if (turn.lines[g].empty()) continue;
+                    ImGui::PushStyleColor(ImGuiCol_Text, g == chronicle::GROUP_YOU ? k_threat_color : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                    Wrapped_(texts::Get_Utf8(group_keys[g]));
+                    ImGui::PopStyleColor();
+                    for (const std::string& line : turn.lines[g]) Bullet_(line);
+                }
+            }
+        }
+
+        // ---- the Why tab (human-ui.md stage 5): what the others hold for and against you, your titles, your leaders'
+        // loyalty, your colonies' stability, the council's expected votes. Read only, from what the empire knows. ----
+
+        constexpr ImVec4 k_good_color = ImVec4(0.55f, 0.95f, 0.55f, 1.0f);
+
+        std::string Signed_(int32_t value) {
+            return (value > 0 ? "+" : "") + std::to_string(value);
+        }
+
+        std::string Empire_Utf8_(int32_t player) {
+            return text_language::To_Utf8(chronicle::Empire(player));
+        }
+
+        void Why_Heading_(const char* key, const texts::t_args& args = {}) {
+            ImGui::Spacing();
+            ImGui::PushStyleColor(ImGuiCol_Text, k_head_color);
+            Wrapped_(texts::Expand(key, args, true));
+            ImGui::PopStyleColor();
+        }
+
+        bool Known_(int16_t me, int32_t other) {
+            return other != me && other >= 0 && other < std::clamp<int32_t>(MOX::NUM_PLAYERS, 0, MAX_PLAYERS) &&
+                MOX::player[other].eliminated == 0 && MOX::player[me].contact[other] != 0;
+        }
+
+        void Why_Opinions_(int16_t me) {
+            Why_Heading_("why.opinion.head");
+            bool any = false;
+            for (int16_t o = 0; o < std::clamp<int32_t>(MOX::NUM_PLAYERS, 0, MAX_PLAYERS); ++o) {
+                if (!Known_(me, o)) continue;
+                any = true;
+                const int32_t total = opinion::Relations(o, me);
+                ImGui::PushStyleColor(ImGuiCol_Text, total < 0 ? k_threat_color : k_good_color);
+                Wrapped_(texts::Expand("why.opinion.empire", {{"name", Empire_Utf8_(o)}, {"value", Signed_(total)}}, true));
+                ImGui::PopStyleColor();
+                // The game's own relations (treaties, war, envoys), then the reasons of the opinions, then the titles:
+                // their sum is the total, kept within -100..100.
+                const int32_t classic = MOX::player[o].relations[me];
+                if (classic != 0) {
+                    Bullet_(texts::Expand("why.opinion.base", {{"value", Signed_(classic)}}, true), classic < 0 ? &k_threat_color : &k_good_color);
+                }
+                std::vector<std::pair<int32_t, int32_t>> reasons;  // value, reason
+                for (int32_t r = 0; r < opinion::REASON_RESERVED_30; ++r) {
+                    const int32_t value = opinion::Modifier(o, me, static_cast<opinion::e_reason>(r));
+                    if (value != 0) reasons.emplace_back(value, r);
+                }
+                std::sort(reasons.begin(), reasons.end(), [](const auto& a, const auto& b) { return std::abs(a.first) > std::abs(b.first); });
+                for (const auto& [value, r] : reasons) {
+                    const std::string key = "mentat.reason." + std::to_string(r);
+                    Bullet_(texts::Expand("why.opinion.line", {{"value", Signed_(value)}, {"reason", texts::Get_Utf8(key.c_str())}}, true),
+                        value < 0 ? &k_threat_color : &k_good_color);
+                }
+                const int32_t bias = reputation::Relations_Bias(o, me);
+                if (bias != 0) {
+                    Bullet_(texts::Expand("why.opinion.titles", {{"value", Signed_(bias)}}, true), bias < 0 ? &k_threat_color : &k_good_color);
+                }
+                if (classic == 0 && reasons.empty() && bias == 0) Bullet_(texts::Get_Utf8("why.opinion.nothing"));
+            }
+            if (!any) Wrapped_(texts::Get_Utf8("why.opinion.nobody"));
+        }
+
+        std::string Title_List_(uint32_t titles) {
+            std::string out;
+            for (int32_t t = 0; t < reputation::TITLE_COUNT; ++t) {
+                if ((titles & (1u << t)) == 0) continue;
+                const std::string key = "why.title." + std::to_string(t) + ".name";
+                if (!out.empty()) out += ", ";
+                out += texts::Get_Utf8(key.c_str());
+            }
+            return out;
+        }
+
+        void Why_Titles_(int16_t me) {
+            Why_Heading_("why.titles.head");
+            const uint32_t mine = reputation::Titles(me);
+            if (mine == 0) {
+                Wrapped_(texts::Get_Utf8("why.titles.none"));
+            } else {
+                Wrapped_(texts::Get_Utf8("why.titles.yours"));
+                for (int32_t t = 0; t < reputation::TITLE_COUNT; ++t) {
+                    if ((mine & (1u << t)) == 0) continue;
+                    const std::string name = "why.title." + std::to_string(t) + ".name";
+                    const std::string what = "why.title." + std::to_string(t) + ".what";
+                    const bool stain = t == reputation::TITLE_OATHBREAKER || t == reputation::TITLE_KINGSLAYER ||
+                        t == reputation::TITLE_ATROCITIES || t == reputation::TITLE_HOSPITALITY_BREAKER;
+                    Bullet_(std::string(texts::Get_Utf8(name.c_str())) + ": " + texts::Get_Utf8(what.c_str()), stain ? &k_threat_color : &k_good_color);
+                }
+            }
+            for (int16_t o = 0; o < std::clamp<int32_t>(MOX::NUM_PLAYERS, 0, MAX_PLAYERS); ++o) {
+                if (!Known_(me, o)) continue;
+                const uint32_t titles = reputation::Titles(o);
+                if (titles != 0) Bullet_(texts::Expand("why.titles.other", {{"name", Empire_Utf8_(o)}, {"titles", Title_List_(titles)}}, true));
+            }
+        }
+
+        void Why_Leaders_(int16_t me) {
+            Why_Heading_("why.leaders.head");
+            std::vector<std::pair<int32_t, int16_t>> held;  // loyalty, leader
+            for (int16_t l = 0; MOX::leaders != nullptr && l < MAX_LEADERS; ++l) {
+                if (MOX::leaders[l].player_index != me) continue;
+                const int32_t value = loyalty::Of(l);
+                if (value != loyalty::UNTRACKED) held.emplace_back(value, l);
+            }
+            std::sort(held.begin(), held.end());
+            if (held.empty()) Wrapped_(texts::Get_Utf8("why.leaders.none"));
+            for (const auto& [value, l] : held) {
+                const texts::t_args args = {{"name", text_language::To_Utf8(chronicle::Leader(l))}, {"value", std::to_string(value)}};
+                const bool low = value < WHY_LOW_LOYALTY;
+                Bullet_(texts::Expand(low ? "why.leaders.low" : "why.leaders.line", args, true), low ? &k_threat_color : nullptr);
+            }
+        }
+
+        void Why_Colonies_(int16_t me) {
+            Why_Heading_("why.colonies.head", {{"threshold", std::to_string(stability::rebellion_threshold)}});
+            std::vector<std::pair<int32_t, int16_t>> held;  // stability, colony
+            for (int16_t c = 0; MOX::colony != nullptr && c < MOX::NUM_COLONIES; ++c) {
+                if (MOX::colony[c].owner == me) held.emplace_back(stability::Of(c), c);
+            }
+            std::sort(held.begin(), held.end());
+            if (held.empty()) Wrapped_(texts::Get_Utf8("why.colonies.none"));
+            for (const auto& [value, c] : held) {
+                char planet_name[64] = {};
+                const int32_t planet = MOX::colony[c].planet;
+                if (planet >= 0 && planet < MAX_PLANETS) HACCESS::Do_Get_Planet_Name(static_cast<int16_t>(planet), planet_name, 1);
+                const std::string star = text_language::To_Utf8(planet_name[0] != 0 ? std::string(planet_name) : chronicle::Colony(c));
+                if (value > stability::rebellion_threshold) {
+                    Bullet_(texts::Expand("why.colonies.line", {{"star", star}, {"value", Signed_(value)}}, true), value < 0 ? &k_threat_color : nullptr);
+                    continue;
+                }
+                const int16_t leaning = stability::Leaning_Neighbour(c);
+                if (leaning >= 0) {
+                    Bullet_(texts::Expand("why.colonies.leaning", {{"star", star}, {"value", Signed_(value)}, {"name", Empire_Utf8_(leaning)}}, true),
+                        &k_threat_color);
+                } else {
+                    Bullet_(texts::Expand("why.colonies.unrest", {{"star", star}, {"value", Signed_(value)}}, true), &k_threat_color);
+                }
+            }
+        }
+
+        void Why_Council_(int16_t me) {
+            uint8_t nominee[2] = {0, 0};
+            if (!council::Predict_Nominees(nominee)) return;
+            Why_Heading_("why.council.head", {{"a", Empire_Utf8_(nominee[0])}, {"b", Empire_Utf8_(nominee[1])}});
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            Wrapped_(texts::Get_Utf8("why.council.note"));
+            ImGui::PopStyleColor();
+            for (int16_t m = 0; m < std::clamp<int32_t>(MOX::NUM_PLAYERS, 0, MAX_PLAYERS); ++m) {
+                if (m == me || MOX::player[m].eliminated != 0 || MOX::player[m].objectives == PLAYER_OBJECTIVE_HUMAN) continue;
+                const int32_t votes = council::Get_Num_Votes(static_cast<uint8_t>(m));
+                if (votes <= 0) continue;
+                // Vote_Check casts the vote when Random(200) <= score: the chance is about score / 2 percent.
+                const int32_t a = m == nominee[0] ? 100 : std::clamp<int32_t>(council::Vote_Score(nominee[0], m, nominee[1]), 0, 200) / 2;
+                const int32_t b = m == nominee[1] ? 100 : std::clamp<int32_t>(council::Vote_Score(nominee[1], m, nominee[0]), 0, 200) / 2;
+                Bullet_(texts::Expand("why.council.member", {{"name", Empire_Utf8_(m)}, {"votes", std::to_string(votes)},
+                    {"a", Empire_Utf8_(nominee[0])}, {"pa", std::to_string(a)}, {"b", Empire_Utf8_(nominee[1])}, {"pb", std::to_string(b)}}, true));
+            }
+        }
+
+        void Draw_Why_Tab_(int16_t me) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            Wrapped_(texts::Get_Utf8("why.intro"));
+            ImGui::PopStyleColor();
+            bool any = false;
+            if (opinion::enabled) {
+                Why_Opinions_(me);
+                any = true;
+            }
+            if (reputation::enabled) {
+                Why_Titles_(me);
+                any = true;
+            }
+            if (loyalty::enabled) {
+                Why_Leaders_(me);
+                any = true;
+            }
+            if (stability::enabled) {
+                Why_Colonies_(me);
+                any = true;
+            }
+            Why_Council_(me);
+            if (!any) Wrapped_(texts::Get_Utf8("why.nothing_on"));
+        }
+
         void Draw_Review_Tab_() {
             if (g_review_revision != review::Revision()) {
                 review::Build_Review(&g_review);
@@ -722,6 +975,18 @@ namespace mentat {
                         ImGui::EndChild();
                         ImGui::EndTabItem();
                     }
+                    if (chronicle::Panel_Available() && ImGui::BeginTabItem(Label_("chronicle.tab", "tab_chronicle").c_str())) {
+                        if (Begin_Tab_Content_("###content_chronicle")) {
+                            const int16_t me = Acting_Human_(context);
+                            if (me >= 0) {
+                                Draw_Chronicle_Tab_(me);
+                            } else {
+                                Wrapped_(texts::Get_Utf8("actions.no_human"));
+                            }
+                        }
+                        ImGui::EndChild();
+                        ImGui::EndTabItem();
+                    }
                     if (orders::Panel_Available() && ImGui::BeginTabItem(Label_("actions.tab.spy", "tab_spy").c_str())) {
                         if (Begin_Tab_Content_("###content_spy")) {
                             const int16_t me = Acting_Human_(context);
@@ -739,6 +1004,18 @@ namespace mentat {
                             const int16_t me = Acting_Human_(context);
                             if (me >= 0) {
                                 Draw_Diplomacy_Tab_(me);
+                            } else {
+                                Wrapped_(texts::Get_Utf8("actions.no_human"));
+                            }
+                        }
+                        ImGui::EndChild();
+                        ImGui::EndTabItem();
+                    }
+                    if (Panel_Available_() && ImGui::BeginTabItem(Label_("why.tab", "tab_why").c_str())) {
+                        if (Begin_Tab_Content_("###content_why")) {
+                            const int16_t me = Acting_Human_(context);
+                            if (me >= 0) {
+                                Draw_Why_Tab_(me);
                             } else {
                                 Wrapped_(texts::Get_Utf8("actions.no_human"));
                             }

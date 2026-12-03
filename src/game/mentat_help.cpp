@@ -22,10 +22,16 @@ namespace mentat {
         };
 
         const s_row TABLE[] = {
+            {"interface_and_presentation", "interface.chronicle"},
             {"colonies_and_economy", "loyalty.colony_stability"},
             {"colonies_and_economy", "loyalty.leaders"},
             {"colonies_and_economy", "loyalty.leader_rivalry"},
             {"colonies_and_economy", "loyalty.ambitious_governors"},
+            {"tactical_combat", "combat.ai_tactical_battles"},
+            {"tactical_combat", "combat.ai_focus_fire"},
+            {"tactical_combat", "combat.ai_keep_range"},
+            {"tactical_combat", "combat.ai_withdraw_damaged"},
+            {"tactical_combat", "combat.ai_value_retreat"},
             {"ai_and_diplomacy", "diplomacy.opinion"},
             {"ai_and_diplomacy", "diplomacy.vassals"},
             {"ai_and_diplomacy", "diplomacy.secret_clauses"},

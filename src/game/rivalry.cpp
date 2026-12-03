@@ -4,6 +4,7 @@
 
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
+#include "game/chronicle.h"
 #include "game/opinion.h"
 #include "game/serialization.h"
 
@@ -106,12 +107,14 @@ namespace rivalry {
         opinion::Set(target, player, opinion::REASON_RIVAL, opinion_value);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "rivalry: stardate %d, player %d declares player %d its rival",
             (int)MOX::stardate, (int)player, (int)target);
+        chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.rivalry.declared", {{"name", chronicle::Empire(player)}});
     }
 
     void Drop(int16_t player) {
         if (player < 0 || player >= MAX_PLAYERS || rival[player] == NO_RIVAL) return;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "rivalry: stardate %d, player %d drops its rivalry with player %d",
             (int)MOX::stardate, (int)player, (int)rival[player]);
+        chronicle::Add(rival[player], chronicle::GROUP_YOU, "chronicle.rivalry.dropped", {{"name", chronicle::Empire(player)}});
         rival[player] = NO_RIVAL;
         since[player] = 0;
     }

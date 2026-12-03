@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/chronicle.h"
+
 namespace MOX {
     int16_t NUM_STARS = 0;
     int16_t cur_map_scale = 0;
@@ -80,3 +82,11 @@ namespace exitm {
         std::abort();
     }
 } // namespace exitm
+
+// The chronicle is not under test here (tests/unit/chronicle_test.cpp is); the modules linked here only write lines.
+namespace chronicle {
+    void Add(int16_t, e_group, const char*, t_args) {}
+    std::string Empire(int32_t) {
+        return {};
+    }
+} // namespace chronicle

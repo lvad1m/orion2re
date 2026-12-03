@@ -3,6 +3,7 @@
 #include "game/news.h"
 
 #include "game/beasts.h"
+#include "game/chronicle.h"
 #include "game/bill.h"
 #include "game/crises.h"
 #include "game/random.h"
@@ -110,6 +111,7 @@ namespace news {
         item.value = static_cast<int16_t>(std::clamp<int32_t>(value, INT16_MIN, INT16_MAX));
         Push_Item(item);
         Log_(item);
+        chronicle::On_News(item);  // a human empire's chronicle (off by default); writes text only
     }
 
     bool Visible_To(const s_item& item, int16_t viewer) {

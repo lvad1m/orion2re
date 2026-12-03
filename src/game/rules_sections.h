@@ -97,6 +97,8 @@ namespace SAVEGAME {
     inline constexpr uint32_t SECTION_TYPE_ORDERS = 0x5244524F;
     // 'MHST': the mentat's history of the human's turns, for the game review (game/mentat_review.h).
     inline constexpr uint32_t SECTION_TYPE_MENTAT_HISTORY = 0x5453484D;
+    // 'CHRN': the chronicle - what happened to a human empire, its colonies and the galaxy it may read (game/chronicle.h).
+    inline constexpr uint32_t SECTION_TYPE_CHRONICLE = 0x4E524843;
 
     // The registered sections, in the order they are written.
     const s_rules_section* Rules_Sections(uint32_t* count);

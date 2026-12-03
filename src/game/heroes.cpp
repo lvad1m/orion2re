@@ -2,6 +2,7 @@
 
 #include "game/heroes.h"
 
+#include "game/chronicle.h"
 #include "game/crises.h"
 #include "game/espionage.h"
 #include "game/loyalty.h"
@@ -148,6 +149,7 @@ namespace heroes {
                 case KIND_MIND: {
                     if (!Alive_(r.other)) {
                         Log_Leader_(r.player, r.leader, "the alien mind lets go, its master is gone");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.heroes.mind_ended", {{"leader", chronicle::Leader(r.leader)}});
                         Release_Bribe_(r);
                         Remove_Record_(index);
                         return true;
@@ -169,6 +171,7 @@ namespace heroes {
                         // fades stays unknown.
                         if (freed) crises::Add_Threat(r.other);
                         Log_Leader_(r.player, r.leader, freed ? "the leader breaks free of the alien mind" : "the alien mind fades");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.heroes.mind_ended", {{"leader", chronicle::Leader(r.leader)}});
                         Release_Bribe_(r);
                         Remove_Record_(index);
                         return true;
@@ -179,10 +182,12 @@ namespace heroes {
                     if (elapsed > 0 && elapsed % STIM_STEP == 0) {
                         OFFICER::Give_Officer_XP(r.player, r.leader, static_cast<int16_t>(STIM_XP));
                         Log_Leader_(r.player, r.leader, "the stimulant sharpens the leader's mind");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.heroes.stim_boost", {{"leader", chronicle::Leader(r.leader)}});
                     }
                     if (over) {
                         Adjust_Loyalty_(r.leader, STIM_CRASH);
                         Log_Leader_(r.player, r.leader, "the stimulant wears off, the leader crashes");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.heroes.stim_crash", {{"leader", chronicle::Leader(r.leader)}});
                         Remove_Record_(index);
                         return true;
                     }
@@ -196,6 +201,7 @@ namespace heroes {
                         if (steps >= PARANOIA_FLEE || (loyal != loyalty::UNTRACKED && loyal <= PARANOIA_LOW)) {
                             Give_Post_Up_(r.leader);
                             Log_Leader_(r.player, r.leader, "the paranoid leader locks himself away and leaves his post");
+                            chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.heroes.paranoid_flees", {{"leader", chronicle::Leader(r.leader)}});
                             Remove_Record_(index);
                             return true;
                         }
@@ -203,6 +209,7 @@ namespace heroes {
                     if (over) {
                         Adjust_Loyalty_(r.leader, TREATISE_CALM_LOYALTY);
                         Log_Leader_(r.player, r.leader, "the leader's fears pass");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.heroes.paranoid_over", {{"leader", chronicle::Leader(r.leader)}});
                         Remove_Record_(index);
                         return true;
                     }
@@ -212,10 +219,12 @@ namespace heroes {
                         Give_Post_Up_(r.leader);
                         State()->record[index].value = 1;
                         Log_Leader_(r.player, r.leader, "the pacifist captain refuses to serve and leaves his post");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.heroes.pacifist_refuses", {{"leader", chronicle::Leader(r.leader)}});
                     }
                     if (over) {
                         OFFICER::Give_Officer_XP(r.player, r.leader, static_cast<int16_t>(PACIFISM_XP));
                         Log_Leader_(r.player, r.leader, "the pacifist's treatise is finished");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.heroes.pacifist_done", {{"leader", chronicle::Leader(r.leader)}});
                         Remove_Record_(index);
                         return true;
                     }
@@ -225,6 +234,7 @@ namespace heroes {
                         Add_Bc_(r.player, -std::min<int32_t>(SABOTAGE_BC, MOX::player[r.player].bc));
                         Adjust_Loyalty_(r.leader, SABOTAGE_LOYALTY);
                         Log_Leader_(r.player, r.leader, "the leader's sabotage comes to light: the treasury is robbed");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.heroes.sabotage_revealed", {{"leader", chronicle::Leader(r.leader)}});
                         Remove_Record_(index);
                         return true;
                     }
@@ -324,6 +334,7 @@ namespace heroes {
         OFFICER::Set_Officer_To_Player(best, player, 1);
         if (MOX::leaders[best].player_index != player) return -1;
         Log_Leader_(player, best, "a crisis solved brilliantly: a special leader joins the empire");
+        chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.heroes.crisis_leader", {{"leader", chronicle::Leader(best)}});
         return best;
     }
 
@@ -346,6 +357,7 @@ namespace heroes {
             }
             st->record[st->count++] = r;
             Log_Leader_(player, leader, "an alien mind takes the leader over, he works for another empire");
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.heroes.mind_taken", {{"leader", chronicle::Leader(leader)}});
             return true;
         }
         if (kind == KIND_PACIFISM && !Pacifism_Ok_(leader)) return false;
@@ -356,6 +368,13 @@ namespace heroes {
             : kind == KIND_PARANOIA ? "the leader grows paranoid"
             : kind == KIND_PACIFISM ? "the leader turns pacifist"
                                     : "the leader starts sabotage");
+        if (kind == KIND_STIMULANT) {
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.heroes.stim_start", {{"leader", chronicle::Leader(leader)}});
+        } else if (kind == KIND_PARANOIA) {
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.heroes.paranoid_start", {{"leader", chronicle::Leader(leader)}});
+        } else if (kind == KIND_PACIFISM) {
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.heroes.pacifist_start", {{"leader", chronicle::Leader(leader)}});
+        }
         return true;
     }
 
@@ -377,6 +396,7 @@ namespace heroes {
                 l.eta = 0;
                 l.location = -1;
                 Log_Leader_(-1, i, "a famous hero dies");
+                chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.heroes.hero_died", {{"leader", chronicle::Leader(i)}});
                 continue;
             }
             if (hired) continue;
@@ -397,6 +417,8 @@ namespace heroes {
             if (l.player_index == best) {
                 hired = true;
                 Log_Leader_(best, i, "a famous hero is hired");
+                chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.heroes.hero_hired",
+                    {{"name", chronicle::Empire(best)}, {"leader", chronicle::Leader(i)}});
             } else {
                 Add_Bc_(best, cost);  // no room after all: the money stays
             }

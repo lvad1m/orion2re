@@ -2,6 +2,7 @@
 
 #include "game/beasts.h"
 
+#include "game/chronicle.h"
 #include "game/events.h"
 #include "game/opinion.h"
 #include "game/random.h"
@@ -228,6 +229,7 @@ namespace beasts {
             r.value = static_cast<int16_t>(HARVESTER_STRENGTH + COUNTER_STEP * (base != nullptr ? base->extra : 0));
             if (!Record_(r)) return false;
             Log_Star_(r.target, "self-replicating harvesters arrive");
+            chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.beasts.harvesters_arrive", {{"star", chronicle::Star(r.target)}});
             // Their base: a star without colonies, the nearest to where they arrive.
             if (Base_() == nullptr && State()->count < MAX_RECORDS) {
                 const int16_t at = Nearest_Empty_Star_(r.target);
@@ -235,7 +237,10 @@ namespace beasts {
                     s_record b = New_(KIND_BASE, -1, 0);
                     b.target = at;
                     b.value = BASE_STRENGTH;
-                    if (Record_(b)) Log_Star_(at, "the base of the self-replicating harvesters is set up");
+                    if (Record_(b)) {
+                        Log_Star_(at, "the base of the self-replicating harvesters is set up");
+                        chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.beasts.base_set_up", {{"star", chronicle::Star(at)}});
+                    }
                 }
             }
             return true;
@@ -251,8 +256,11 @@ namespace beasts {
                     if (lander >= 0) {
                         Add_Bc_(lander, SALVAGE_BC);
                         Log_Player_(lander, r.target, "destroys the harvesters and salvages them");
+                        chronicle::Add(lander, chronicle::GROUP_COLONIES, "chronicle.beasts.harvesters_salvaged",
+                            {{"star", chronicle::Star(r.target)}, {"amount", chronicle::Num(SALVAGE_BC)}});
                     } else {
                         Log_Star_(r.target, "the harvesters are destroyed");
+                        chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.beasts.harvesters_destroyed", {{"star", chronicle::Star(r.target)}});
                     }
                     Strike_Back_(r.target);
                     return true;
@@ -265,6 +273,7 @@ namespace beasts {
                     return true;
                 }
                 Log_Star_(next, "the harvesters move on to a colony");
+                chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.beasts.harvesters_move", {{"star", chronicle::Star(next)}});
                 r.target = next;
                 return false;
             }
@@ -275,6 +284,8 @@ namespace beasts {
                     const int32_t loss = std::min<int32_t>(HARVEST_BC, MOX::player[p].bc);
                     Add_Bc_(p, -loss);
                     Log_Player_(p, r.target, "the harvesters strip its colony");
+                    chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.beasts.harvesters_strip",
+                        {{"star", chronicle::Star(r.target)}, {"amount", chronicle::Num(loss)}});
                 }
                 if (r.value < HARVESTER_CAP) ++r.value;  // a swarm stronger than the cap (a counter-strike) does not shrink
             }
@@ -304,8 +315,11 @@ namespace beasts {
                     if (lander >= 0) {
                         Add_Bc_(lander, BASE_BC);
                         Log_Player_(lander, r.target, "destroys the base of the harvesters");
+                        chronicle::Add(lander, chronicle::GROUP_COLONIES, "chronicle.beasts.base_salvaged",
+                            {{"star", chronicle::Star(r.target)}, {"amount", chronicle::Num(BASE_BC)}});
                     } else {
                         Log_Star_(r.target, "the base of the harvesters is destroyed");
+                        chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.beasts.base_destroyed", {{"star", chronicle::Star(r.target)}});
                     }
                     return true;
                 }
@@ -317,6 +331,7 @@ namespace beasts {
                 }
                 if (dest >= 0 && Spawn_Swarm_(dest, HARVESTER_STRENGTH + COUNTER_STEP * r.extra)) {
                     Log_Star_(dest, "a stronger swarm of the harvesters strikes back");
+                    chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.beasts.swarm_strikes_back", {{"star", chronicle::Star(dest)}});
                     r.ends = 0;
                 }
             }
@@ -368,18 +383,21 @@ namespace beasts {
                 const int16_t ship = r.other;
                 if (!Idle_Ship_(ship, r.player) || MOX::ship[ship].location != r.target) {
                     Log_Player_(r.player, r.target, "the swallowed ship breaks free");
+                    chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.beasts.ship_breaks_free", {{"star", chronicle::Star(r.target)}});
                     Free_Ship_(r);
                     return false;
                 }
                 for (int16_t s = 0; s < MOX::NUM_SHIPS && s < MAX_SHIPS; ++s) {
                     if (s != ship && Idle_Ship_(s, r.player) && MOX::ship[s].location == r.target) {
                         Log_Player_(r.player, r.target, "a rescuer drives the predator off, the swallowed ship is freed");
+                        chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.beasts.ship_rescued", {{"star", chronicle::Star(r.target)}});
                         return true;
                     }
                 }
                 if (--r.value <= 0) {
                     SHIPS::Kill_Ship(ship);
                     Log_Player_(r.player, r.target, "the predator devours the swallowed ship");
+                    chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.beasts.ship_devoured", {{"star", chronicle::Star(r.target)}});
                     Free_Ship_(r);
                 }
                 return false;
@@ -395,6 +413,7 @@ namespace beasts {
             r.other = victim;
             r.value = AMBUSH_SAVE_TURNS;
             Log_Player_(r.player, r.target, "a predator swallows its ship in the asteroid belt");
+            chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.beasts.ship_swallowed", {{"star", chronicle::Star(r.target)}});
             return false;
         }
 
@@ -417,6 +436,8 @@ namespace beasts {
             r.value = static_cast<int16_t>(std::min<int32_t>(cost, 30000));
             if (!Record_(r)) return true;  // the ship is stolen all the same, nobody will claim it back
             Log_Player_(player, star, "its flagship is stolen and roams as a rogue");
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.beasts.flagship_stolen",
+                {{"star", chronicle::Star(star)}, {"amount", chronicle::Num(cost)}});
             return true;
         }
 
@@ -432,11 +453,14 @@ namespace beasts {
                 Add_Bc_(lander, HIJACK_REWARD + (own ? r.value : r.value / 2));
                 if (!own && Alive_(r.player)) opinion::Add(r.player, lander, opinion::REASON_DID_US_A_SERVICE, HIJACK_OPINION);
                 Log_Player_(lander, r.target, own ? "wins back its stolen flagship's worth" : "destroys a stolen flagship and is rewarded");
+                chronicle::Add(lander, chronicle::GROUP_COLONIES, "chronicle.beasts.flagship_reward",
+                    {{"star", chronicle::Star(r.target)}, {"amount", chronicle::Num(HIJACK_REWARD + (own ? r.value : r.value / 2))}});
                 return true;
             }
             if (MOX::stardate >= r.ends) {
                 if (SHIPS::Build_Nonplayer_Ship(UNLEASHED_TYPE, r.target, 0) >= 0) {
                     Log_Star_(r.target, "the thieves unleash a monster of their own");
+                    chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.beasts.thieves_monster", {{"star", chronicle::Star(r.target)}});
                 } else {
                     Log_Star_(r.target, "the thieves of the flagship vanish");
                 }
@@ -463,6 +487,7 @@ namespace beasts {
             r.other = exits[Pick_(nx)];
             if (!Record_(r)) return false;
             Log_Player_(player, r.target, "an unstable wormhole opens");
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.beasts.wormhole_opens", {{"star", chronicle::Star(r.target)}});
             return true;
         }
 
@@ -498,6 +523,7 @@ namespace beasts {
             const int16_t player = r.player;
             if (!Alive_(player) || MOX::stardate >= r.ends || ((MOX::star[r.target].has_colony >> player) & 1) == 0) {
                 Log_Player_(player, r.target, "the wormhole collapses");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.beasts.wormhole_collapsed", {{"star", chronicle::Star(r.target)}});
                 return true;
             }
             int16_t ship = -1;
@@ -510,15 +536,19 @@ namespace beasts {
             if (Chance_(danger)) {
                 SHIPS::Kill_Ship(ship);
                 Log_Player_(player, r.target, "the guardians beyond the wormhole destroy its ship");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.beasts.wormhole_ship_lost", {{"star", chronicle::Star(r.target)}});
             } else {
                 const int32_t reward = WORM_REWARD + WORM_REWARD_STEP * r.value;
                 Add_Bc_(player, reward);
                 Reveal_Near_(player, r.other);
                 Log_Player_(player, r.target, "its ship returns through the wormhole with a reward");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.beasts.wormhole_reward",
+                    {{"star", chronicle::Star(r.target)}, {"amount", chronicle::Num(reward)}});
             }
             ++r.value;
             if (r.value >= WORM_MAX_USES) {
                 Log_Player_(player, r.target, "the wormhole collapses after its last use");
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.beasts.wormhole_collapsed", {{"star", chronicle::Star(r.target)}});
                 return true;
             }
             return false;

@@ -7,6 +7,7 @@
 #include "game/advisor_intel.h"
 #include "game/bill.h"
 #include "game/bomb.h"
+#include "game/chronicle.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
 #include "game/hostages.h"
@@ -203,6 +204,7 @@ namespace spy_ops {
                     *Mourn_Slot(c) = static_cast<uint8_t>(MOURN_TURNS);
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ops: stardate %d, colony %d of player %d mourns its governor %d",
                         (int)MOX::stardate, (int)c, (int)colony.owner, (int)leader);
+                    chronicle::Add(colony.owner, chronicle::GROUP_COLONIES, "chronicle.spy_ops.governor_mourn", {{"star", chronicle::Colony(c)}, {"leader", chronicle::Leader(leader)}});
                 }
                 return;
             }
@@ -507,6 +509,8 @@ namespace spy_ops {
                 if (static_cast<int32_t>(game_random::Random(1000)) <= chance) {
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ops: stardate %d, player %d uncovers its leader %d bribed by player %d",
                         (int)MOX::stardate, (int)owner, (int)i, (int)*briber);
+                    chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.spy_ops.bribe_uncovered", {{"name", chronicle::Empire(*briber)}, {"leader", chronicle::Leader(i)}});
+                    chronicle::Add(*briber, chronicle::GROUP_YOU, "chronicle.spy_ops.you_bribe_uncovered", {{"name", chronicle::Empire(owner)}, {"leader", chronicle::Leader(i)}});
                     opinion::Add(owner, *briber, opinion::REASON_BRIBED_OUR_LEADER, EXPOSED_OPINION);
                     *briber = -1;
                     hostages::Arrest(i, true);  // an uncovered bribe: the traitor is jailed (ab-review 3.1)
@@ -528,6 +532,8 @@ namespace spy_ops {
                     const int16_t new_owner = *briber;
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ops: stardate %d, player %d's bribed governor %d hands colony %d to player %d",
                         (int)MOX::stardate, (int)owner, (int)i, (int)c, (int)new_owner);
+                    chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.spy_ops.governor_defects", {{"name", chronicle::Empire(new_owner)}, {"star", chronicle::Colony(c)}, {"leader", chronicle::Leader(i)}});
+                    chronicle::Add(new_owner, chronicle::GROUP_YOU, "chronicle.spy_ops.you_governor_defects", {{"name", chronicle::Empire(owner)}, {"star", chronicle::Colony(c)}, {"leader", chronicle::Leader(i)}});
                     *briber = -1;
                     OFFICER::Deassign_Officer(i);
                     invasion::Change_Colony_Ownership(&colony, static_cast<uint32_t>(new_owner), nullptr);
@@ -634,22 +640,52 @@ namespace spy_ops {
                 case OP_UNREST: {
                     uint8_t* unrest = Unrest_Slot(subject);
                     *unrest = static_cast<uint8_t>(std::min<int32_t>(UNREST_MAX, *unrest + UNREST_PER_OPERATION));
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.unrest", {{"star", chronicle::Colony(subject)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_unrest", {{"name", chronicle::Empire(target)}, {"star", chronicle::Colony(subject)}});
                     break;
                 }
                 case OP_ASSASSINATION:
-                case OP_POISON_FEAST: Leave_Mark_(subject); OFFICER::Kill_Officer(subject); break;
-                case OP_KILL_SCIENTIST: OFFICER::Kill_Officer(subject); break;
+                case OP_POISON_FEAST:
+                    if (op == OP_ASSASSINATION) {
+                        chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.assassination", {{"leader", chronicle::Leader(subject)}});
+                        chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_assassination", {{"name", chronicle::Empire(target)}, {"leader", chronicle::Leader(subject)}});
+                    } else {
+                        chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.poison_feast", {{"leader", chronicle::Leader(subject)}});
+                        chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_poison_feast", {{"name", chronicle::Empire(target)}, {"leader", chronicle::Leader(subject)}});
+                    }
+                    Leave_Mark_(subject);
+                    OFFICER::Kill_Officer(subject);
+                    break;
+                case OP_KILL_SCIENTIST:
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.scientist_killed", {{"leader", chronicle::Leader(subject)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_scientist_killed", {{"name", chronicle::Empire(target)}, {"leader", chronicle::Leader(subject)}});
+                    OFFICER::Kill_Officer(subject);
+                    break;
                 case OP_SABOTAGE_SHIPYARD:
                     MOX::colony[subject].production_spent = 0;
                     *Stall_Slot(subject) = static_cast<uint8_t>(SABOTAGE_TURNS);
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.sabotage_shipyard", {{"star", chronicle::Colony(subject)}, {"amount", chronicle::Num(SABOTAGE_TURNS)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_sabotage_shipyard", {{"name", chronicle::Empire(target)}, {"star", chronicle::Colony(subject)}, {"amount", chronicle::Num(SABOTAGE_TURNS)}});
                     break;
-                case OP_STRIKE: *Stall_Slot(subject) = static_cast<uint8_t>(SABOTAGE_TURNS); break;
-                case OP_SABOTAGE_RESEARCH: MOX::player[subject].research_accumulated -= MOX::player[subject].research_accumulated * RESEARCH_LOSS_PERCENT / 100; break;
+                case OP_STRIKE:
+                    *Stall_Slot(subject) = static_cast<uint8_t>(SABOTAGE_TURNS);
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.strike", {{"star", chronicle::Colony(subject)}, {"amount", chronicle::Num(SABOTAGE_TURNS)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_strike", {{"name", chronicle::Empire(target)}, {"star", chronicle::Colony(subject)}, {"amount", chronicle::Num(SABOTAGE_TURNS)}});
+                    break;
+                case OP_SABOTAGE_RESEARCH:
+                    MOX::player[subject].research_accumulated -= MOX::player[subject].research_accumulated * RESEARCH_LOSS_PERCENT / 100;
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.sabotage_research", {{"amount", chronicle::Num(RESEARCH_LOSS_PERCENT)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_sabotage_research", {{"name", chronicle::Empire(target)}, {"amount", chronicle::Num(RESEARCH_LOSS_PERCENT)}});
+                    break;
                 case OP_SABOTAGE_FOOD:
                     *Famine_Slot(subject) = static_cast<uint8_t>(SABOTAGE_TURNS);
                     COLCALC::Colony_Calculation(subject);
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.sabotage_food", {{"star", chronicle::Colony(subject)}, {"amount", chronicle::Num(SABOTAGE_TURNS)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_sabotage_food", {{"name", chronicle::Empire(target)}, {"star", chronicle::Colony(subject)}, {"amount", chronicle::Num(SABOTAGE_TURNS)}});
                     break;
                 case OP_SABOTAGE_TRADE:
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.sabotage_trade", {{"amount", chronicle::Num(Freighters_Lost_(subject))}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_sabotage_trade", {{"name", chronicle::Empire(target)}, {"amount", chronicle::Num(Freighters_Lost_(subject))}});
                     MOX::player[subject].n_freighters = static_cast<int16_t>(MOX::player[subject].n_freighters - Freighters_Lost_(subject));
                     break;
                 case OP_POISON_WATER: {
@@ -662,10 +698,19 @@ namespace spy_ops {
                     result.bio_hits_remaining = static_cast<int16_t>(POISON_WATER_BIO_HITS);
                     BOMB::Apply_Bomb_Hits(&result);
                     COLCALC::Colony_Calculation(subject);
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.poison_water", {{"star", chronicle::Colony(subject)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_poison_water", {{"name", chronicle::Empire(target)}, {"star", chronicle::Colony(subject)}});
                     break;
                 }
-                case OP_BRIBERY: *Bribed_Slot(subject) = static_cast<int8_t>(attacker); break;
-                case OP_FRAME_LEADER: hostages::Arrest(subject, false); break;  // the framed honest leader is jailed (ab-review 3.1)
+                case OP_BRIBERY:
+                    *Bribed_Slot(subject) = static_cast<int8_t>(attacker);
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_bribery", {{"name", chronicle::Empire(target)}, {"leader", chronicle::Leader(subject)}});
+                    break;
+                case OP_FRAME_LEADER:
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.frame_arrest", {{"leader", chronicle::Leader(subject)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_frame", {{"name", chronicle::Empire(target)}, {"leader", chronicle::Leader(subject)}});
+                    hostages::Arrest(subject, false);  // the framed honest leader is jailed (ab-review 3.1)
+                    break;
                 case OP_DATA:
                     for (int16_t s = 0; s < MOX::NUM_SHIPS; ++s) {
                         const s_ship_data& ship = MOX::ship[s];
@@ -673,13 +718,21 @@ namespace spy_ops {
                             advisor::Observe_Design(static_cast<uint8_t>(attacker), static_cast<uint8_t>(target), ship.d);
                         }
                     }
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_data", {{"name", chronicle::Empire(target)}});
                     break;
-                case OP_FALSE_FLAG: spy::Destroy_Random_Building(attacker, target, subject); break;
+                case OP_FALSE_FLAG:
+                    chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.false_flag", {{"name", chronicle::Empire(subject)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_false_flag", {{"name", chronicle::Empire(target)}, {"other", chronicle::Empire(subject)}});
+                    spy::Destroy_Random_Building(attacker, target, subject);
+                    break;
                 default: break;
             }
             return RESULT_DONE;
         }
-        if (check.outcome != dice::OUTCOME_EXPOSED && check.outcome != dice::OUTCOME_CATASTROPHE) return RESULT_FAILED;
+        if (check.outcome != dice::OUTCOME_EXPOSED && check.outcome != dice::OUTCOME_CATASTROPHE) {
+            chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_failed", {{"name", chronicle::Empire(target)}});
+            return RESULT_FAILED;
+        }
         BILL::Set_Their_Spy_Number(attacker, target, static_cast<uint8_t>(spies - 1));
         // An interrogated spy of a false-flag operation names the framed empire (off by default).
         const int16_t blamed = counterspy::Blamed(target, attacker, op == OP_FALSE_FLAG ? subject : -1);
@@ -688,6 +741,20 @@ namespace spy_ops {
         const bool betrayal = op != OP_DATA && Betrayal_(attacker, target);
         opinion::Add(target, blamed, Reason_(op), betrayal ? EXPOSED_OPINION * BETRAYAL_FACTOR : EXPOSED_OPINION);
         counterspy::On_Attempt(target, op);
+        chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.spy_ops.you_exposed", {{"name", chronicle::Empire(target)}});
+        if (op == OP_ASSASSINATION || op == OP_POISON_FEAST || op == OP_KILL_SCIENTIST) {
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.exposed_kill", {{"name", chronicle::Empire(attacker)}});
+        } else if (op == OP_BRIBERY) {
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.exposed_bribery", {{"name", chronicle::Empire(attacker)}});
+        } else if (op == OP_FRAME_LEADER) {
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.exposed_frame", {{"name", chronicle::Empire(attacker)}});
+        } else if (op == OP_FALSE_FLAG) {
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.exposed_false_flag", {{"name", chronicle::Empire(attacker)}});
+        } else if (op == OP_DATA) {
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.exposed_data", {{"name", chronicle::Empire(attacker)}});
+        } else {
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.spy_ops.exposed_sabotage", {{"name", chronicle::Empire(attacker)}});
+        }
         espionage::On_Spy_Caught(target, attacker);
         if (op == OP_FRAME_LEADER) *Immune_Slot(subject) = 1;
         if (op == OP_POISON_FEAST || op == OP_POISON_WATER) reputation::On_Atrocity(attacker);
@@ -724,6 +791,8 @@ namespace spy_ops {
         *Bribed_Slot(static_cast<int16_t>(officer)) = -1;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ops: stardate %d, player %d's bribed governor %d opens the gates of colony %d to player %d",
             (int)MOX::stardate, (int)colony->owner, officer, (int)(colony - MOX::colony), (int)invader);
+        chronicle::Add(colony->owner, chronicle::GROUP_YOU, "chronicle.spy_ops.inside_man", {{"name", chronicle::Empire(invader)}, {"star", chronicle::Colony(static_cast<int32_t>(colony - MOX::colony))}, {"leader", chronicle::Leader(officer)}});
+        chronicle::Add(invader, chronicle::GROUP_YOU, "chronicle.spy_ops.you_inside_man", {{"name", chronicle::Empire(colony->owner)}, {"star", chronicle::Colony(static_cast<int32_t>(colony - MOX::colony))}, {"leader", chronicle::Leader(officer)}});
         OFFICER::Deassign_Officer(static_cast<int16_t>(officer));
         return true;
     }

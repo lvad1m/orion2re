@@ -4,6 +4,7 @@
 
 #include "game/ambition.h"
 #include "game/bill.h"
+#include "game/chronicle.h"
 #include "game/council.h"
 #include "game/covenants.h"
 #include "game/dice.h"
@@ -79,10 +80,12 @@ namespace orders {
             if (o.kind == KIND_SECRET) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d's order (%s %d on secret slot %d) is dropped: %s",
                     (int)MOX::stardate, (int)o.player, What_(o), (int)o.op, (int)o.target, why);
+                chronicle::Add(o.player, chronicle::GROUP_YOU, "chronicle.orders.dropped_secret");
                 return;
             }
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d's order (%s %d against player %d) is dropped: %s",
                 (int)MOX::stardate, (int)o.player, What_(o), (int)o.op, (int)o.target, why);
+            chronicle::Add(o.player, chronicle::GROUP_YOU, "chronicle.orders.dropped", {{"name", chronicle::Empire(o.target)}});
         }
 
         // The action on the secret, through the function a computer holder's turn calls; false when it did not come off.

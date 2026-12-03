@@ -3,6 +3,7 @@
 #include "game/secrets.h"
 
 #include "game/bill.h"
+#include "game/chronicle.h"
 #include "game/choices.h"
 #include "game/colcalc.h"
 #include "game/council.h"
@@ -72,13 +73,17 @@ namespace secrets {
                     p.sneak_attack_player = -1;
                     p.war_buildup_duration = 0;
                 }
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.secrets.plan_told", {{"name", chronicle::Empire(owner)}});
             } else if (s.kind == KIND_BRIBE && s.value >= 0 && s.value < MAX_LEADERS) {
                 *spy_ops::Bribed_Slot(s.value) = -1;
                 opinion::Add(victim, owner, opinion::REASON_BRIBED_OUR_LEADER, -25);
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.secrets.bribe_told", {{"name", chronicle::Empire(owner)}, {"leader", chronicle::Leader(s.value)}});
             } else if (s.kind == KIND_TREATY) {
                 covenants::Reveal(covenants::Find_Clause(owner, s.value, victim), "a secret told");
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.secrets.treaty_told", {{"name", chronicle::Empire(owner)}});
             } else if (s.kind == KIND_BIOWEAPON) {
                 opinion::Add(victim, owner, opinion::REASON_ATROCITY, reputation::ATROCITY_OPINION);  // the victim now knows the culprit
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.secrets.bio_told", {{"name", chronicle::Empire(owner)}});
             }
         }
 
@@ -186,6 +191,15 @@ namespace secrets {
                     if (Learn(h, kind, o, victim, value)) {
                         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d learns a secret of player %d: %s against player %d",
                             (int)MOX::stardate, (int)h, (int)o, Kind_Name_(kind), (int)victim);
+                        if (kind == KIND_PLAN) {
+                            chronicle::Add(h, chronicle::GROUP_YOU, "chronicle.secrets.you_learned_plan", {{"name", chronicle::Empire(o)}, {"other", chronicle::Empire(victim)}});
+                        } else if (kind == KIND_BRIBE) {
+                            chronicle::Add(h, chronicle::GROUP_YOU, "chronicle.secrets.you_learned_bribe", {{"name", chronicle::Empire(o)}, {"other", chronicle::Empire(victim)}});
+                        } else if (kind == KIND_TREATY) {
+                            chronicle::Add(h, chronicle::GROUP_YOU, "chronicle.secrets.you_learned_treaty", {{"name", chronicle::Empire(o)}, {"other", chronicle::Empire(victim)}});
+                        } else {
+                            chronicle::Add(h, chronicle::GROUP_YOU, "chronicle.secrets.you_learned_bio", {{"name", chronicle::Empire(o)}, {"other", chronicle::Empire(victim)}});
+                        }
                     }
                 }
             }
@@ -203,6 +217,8 @@ namespace secrets {
                 opinion::Add(s.owner, s.holder, opinion::REASON_BLACKMAILED_US, BLACKMAIL_OPINION);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d demands the council vote of player %d for its silence about %s",
                     (int)MOX::stardate, (int)s.holder, (int)s.owner, Kind_Name_(s.kind));
+                chronicle::Add(s.owner, chronicle::GROUP_YOU, "chronicle.secrets.vote_promised", {{"name", chronicle::Empire(s.holder)}});
+                chronicle::Add(s.holder, chronicle::GROUP_YOU, "chronicle.secrets.you_vote_promised", {{"name", chronicle::Empire(s.owner)}});
                 return true;
             }
             if (demand == DEMAND_TECH) {
@@ -212,6 +228,8 @@ namespace secrets {
                     opinion::Add(s.owner, s.holder, opinion::REASON_BLACKMAILED_US, BLACKMAIL_OPINION);
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d gives player %d the application %d for its silence about %s",
                         (int)MOX::stardate, (int)s.owner, (int)s.holder, (int)app, Kind_Name_(s.kind));
+                    chronicle::Add(s.owner, chronicle::GROUP_YOU, "chronicle.secrets.tech_paid", {{"name", chronicle::Empire(s.holder)}});
+                    chronicle::Add(s.holder, chronicle::GROUP_YOU, "chronicle.secrets.you_tech_paid", {{"name", chronicle::Empire(s.owner)}});
                     s = s_secret{};
                     return true;
                 }
@@ -222,6 +240,8 @@ namespace secrets {
             opinion::Add(s.owner, s.holder, opinion::REASON_BLACKMAILED_US, BLACKMAIL_OPINION);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d pays player %d %d BC for its silence about %s",
                 (int)MOX::stardate, (int)s.owner, (int)s.holder, (int)price, Kind_Name_(s.kind));
+            chronicle::Add(s.owner, chronicle::GROUP_YOU, "chronicle.secrets.silence_paid", {{"name", chronicle::Empire(s.holder)}, {"amount", chronicle::Num(price)}});
+            chronicle::Add(s.holder, chronicle::GROUP_YOU, "chronicle.secrets.you_silence_paid", {{"name", chronicle::Empire(s.owner)}, {"amount", chronicle::Num(price)}});
             s = s_secret{};
             return true;
         }
@@ -377,6 +397,8 @@ namespace secrets {
         MOX::player[s.holder].bc += SALE_PRICE;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d sells player %d a secret of player %d: %s",
             (int)MOX::stardate, (int)s.holder, (int)s.victim, (int)s.owner, Kind_Name_(s.kind));
+        chronicle::Add(s.holder, chronicle::GROUP_YOU, "chronicle.secrets.you_sold", {{"name", chronicle::Empire(s.victim)}, {"amount", chronicle::Num(SALE_PRICE)}});
+        chronicle::Add(s.owner, chronicle::GROUP_YOU, "chronicle.secrets.secret_sold");
         Tell_Victim_(s);
         s = s_secret{};
         return true;
@@ -398,6 +420,8 @@ namespace secrets {
         if (refuses) {
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d refuses to pay player %d for its silence",
                 (int)MOX::stardate, (int)s.owner, (int)s.holder);
+            chronicle::Add(s.owner, chronicle::GROUP_YOU, "chronicle.secrets.blackmail_refused", {{"name", chronicle::Empire(s.holder)}});
+            chronicle::Add(s.holder, chronicle::GROUP_YOU, "chronicle.secrets.you_blackmail_refused", {{"name", chronicle::Empire(s.owner)}});
             Make_Public(index);
             return false;
         }
@@ -440,6 +464,8 @@ namespace secrets {
         }
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d refuses to pay player %d for its silence",
             (int)MOX::stardate, (int)c.player, (int)c.other);
+        chronicle::Add(c.player, chronicle::GROUP_YOU, "chronicle.secrets.blackmail_refused", {{"name", chronicle::Empire(c.other)}});
+        chronicle::Add(c.other, chronicle::GROUP_YOU, "chronicle.secrets.you_blackmail_refused", {{"name", chronicle::Empire(c.player)}});
         Make_Public(index);
     }
 
@@ -449,6 +475,8 @@ namespace secrets {
         if (s.kind == KIND_NONE) return;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d makes public a secret of player %d: %s against player %d",
             (int)MOX::stardate, (int)s.holder, (int)s.owner, Kind_Name_(s.kind), (int)s.victim);
+        chronicle::Add(s.holder, chronicle::GROUP_YOU, "chronicle.secrets.you_public", {{"name", chronicle::Empire(s.owner)}, {"other", chronicle::Empire(s.victim)}});
+        chronicle::Add(s.owner, chronicle::GROUP_YOU, "chronicle.secrets.secret_public", {{"name", chronicle::Empire(s.holder)}, {"other", chronicle::Empire(s.victim)}});
         Tell_Victim_(s);
         opinion::Add(s.owner, s.holder, opinion::REASON_EXPOSED_US, EXPOSED_OPINION);
         for (int16_t o = 0; o < Players_(); ++o) {
@@ -485,13 +513,16 @@ namespace secrets {
             MOX::player[sold.holder].bc += SALE_PRICE;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d sells player %d a secret of player %d for %d BC: %s",
                 (int)MOX::stardate, (int)sold.holder, (int)buyer, (int)sold.owner, (int)SALE_PRICE, Kind_Name_(sold.kind));
+            chronicle::Add(sold.holder, chronicle::GROUP_YOU, "chronicle.secrets.you_sold_third", {{"name", chronicle::Empire(buyer)}, {"other", chronicle::Empire(sold.owner)}, {"amount", chronicle::Num(SALE_PRICE)}});
         } else {
             intrigue::Owe(buyer, sold.holder);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d sells player %d a secret of player %d for a favour: %s",
                 (int)MOX::stardate, (int)sold.holder, (int)buyer, (int)sold.owner, Kind_Name_(sold.kind));
+            chronicle::Add(sold.holder, chronicle::GROUP_YOU, "chronicle.secrets.you_sold_favour", {{"name", chronicle::Empire(buyer)}, {"other", chronicle::Empire(sold.owner)}});
         }
         opinion::Add(buyer, sold.owner, opinion::REASON_BAD_RUMOURS, RUMOUR_OPINION);
         counterspy::On_Secret_Leaked(sold.owner);  // the owner suspects a mole, sets a canary trap (off by default)
+        chronicle::Add(sold.owner, chronicle::GROUP_YOU, "chronicle.secrets.secret_sold");
         Slots()[index] = s_secret{};
         return true;
     }
@@ -525,11 +556,15 @@ namespace secrets {
                 if (o == attacker || o == target || !Computer_(o) || MOX::player[o].contact[target] == 0) continue;
                 opinion::Add(o, target, opinion::REASON_BAD_RUMOURS, RUMOUR_OPINION);
             }
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.secrets.smear_believed");
+            chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.secrets.you_smear_ok", {{"name", chronicle::Empire(target)}});
             return true;
         }
         if (check.outcome == dice::OUTCOME_EXPOSED || check.outcome == dice::OUTCOME_CATASTROPHE) {
             BILL::Set_Their_Spy_Number(attacker, target, static_cast<uint8_t>(spies - 1));
             opinion::Add(target, attacker, opinion::REASON_SMEARED_US, SMEARED_OPINION);
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.secrets.smear_exposed", {{"name", chronicle::Empire(attacker)}});
+            chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.secrets.you_smear_exposed", {{"name", chronicle::Empire(target)}});
             espionage::On_Spy_Caught(target, attacker);
             // «Уотергейт» (iteration 9): an exposed kompromat against a council nominee is a public scandal -
             // every other computer that knows the smearer thinks worse of it (SCANDAL_OPINION, secrets.h).

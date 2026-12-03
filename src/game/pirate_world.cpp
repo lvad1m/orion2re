@@ -3,6 +3,7 @@
 #include "game/pirate_world.h"
 
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/events.h"
 #include "game/opinion.h"
@@ -118,6 +119,7 @@ namespace pirate_world {
             p.n_freighters = static_cast<int16_t>(std::max<int32_t>(0, p.n_freighters - RAID_FREIGHTERS));
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, player %d: pirates raid it (%s), %d BC lost",
                 (int)MOX::stardate, (int)target, why, (int)loss);
+                chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.pirate_world.raid", {{"amount", chronicle::Num(loss)}});
             return loss;
         }
 
@@ -241,11 +243,13 @@ namespace pirate_world {
             Add_Bc_(player, -std::min(fee, me.bc));
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, player %d: pays %d BC of tribute to the raiders", (int)MOX::stardate,
                 (int)player, (int)fee);
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.tribute_paid", {{"amount", chronicle::Num(fee)}});
             const int16_t rival = Rival_(player);
             if (rival >= 0 && Chance_(RIVAL_PERCENT)) {
                 Add_Bc_(rival, -RIVAL_PRICE);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, player %d outbids the tribute of player %d for a raid", (int)MOX::stardate,
                     (int)rival, (int)player);
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.tribute_outbid", {{"name", chronicle::Empire(rival)}});
                 Raid_(player, "outbid by a rival");
             }
             return true;
@@ -266,6 +270,7 @@ namespace pirate_world {
                 reputation::Note_Deed(player);  // stains and titles (off by default): toward the corsair
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, player %d licenses privateers against player %d (%d BC in escrow)",
                     (int)MOX::stardate, (int)player, (int)enemy, PRIVATEER_ESCROW);
+                    chronicle::Add(enemy, chronicle::GROUP_YOU, "chronicle.pirate_world.privateers_licensed", {{"name", chronicle::Empire(player)}});
                 return true;
             }
             return false;
@@ -301,6 +306,7 @@ namespace pirate_world {
             if (!Record_(r)) return false;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, player %d: slavers come to star %d", (int)MOX::stardate, (int)player,
                 (int)r.target);
+                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.pirate_world.slavers_come", {{"star", chronicle::Star(r.target)}});
             return true;
         }
 
@@ -347,17 +353,20 @@ namespace pirate_world {
             }
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, player %d buys a captive of player %d from the slavers (%d BC)",
                 (int)MOX::stardate, (int)buyer, (int)victim, SLAVER_PRICE);
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.pirate_world.captive_sold", {{"name", chronicle::Empire(buyer)}, {"amount", chronicle::Num(SLAVER_PRICE)}});
         }
 
         // One turn of the slavers; true when they are done.
         bool Run_Slavers_(s_record& r) {
             if (MOX::stardate >= r.ends) {
                 Log_Star_(r.target, "the slavers leave");
+                chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.pirate_world.slavers_leave", {{"star", chronicle::Star(r.target)}});
                 return true;
             }
             const int16_t before = r.value;
             if (!EVENTS::Pirates_At_Star_Turn(r.target, &r.value, std::max<int16_t>(1, r.extra))) {
                 Log_Star_(r.target, "the slavers are driven off");
+                chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.pirate_world.slavers_driven_off", {{"star", chronicle::Star(r.target)}});
                 return true;
             }
             if (r.value < before) return false;  // warships in orbit fight them: no raid this turn
@@ -373,6 +382,7 @@ namespace pirate_world {
                 const int16_t next = Weak_Colony_Near_(r.target, -1);
                 if (next < 0) {
                     Log_Star_(r.target, "the slavers find no prey and leave");
+                    chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.pirate_world.slavers_leave", {{"star", chronicle::Star(r.target)}});
                     return true;
                 }
                 r.target = Colony_Star_(next);
@@ -387,14 +397,17 @@ namespace pirate_world {
             COLCALC::Colony_Calculation(victim_colony);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, player %d: the slavers carry off a person from colony %d",
                 (int)MOX::stardate, (int)victim, (int)victim_colony);
+                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.pirate_world.slavers_carry_off", {{"star", chronicle::Colony(victim_colony)}});
             Sell_Captive_(victim, captive);
             if (++r.option >= SLAVER_MAX_CAPTIVES) {
                 Log_Star_(r.target, "the slavers have their fill and leave");
+                chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.pirate_world.slavers_leave", {{"star", chronicle::Star(r.target)}});
                 return true;
             }
             const int16_t next = Weak_Colony_Near_(r.target, -1);
             if (next < 0) {
                 Log_Star_(r.target, "the slavers find no more prey and leave");
+                chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.pirate_world.slavers_leave", {{"star", chronicle::Star(r.target)}});
                 return true;
             }
             r.target = Colony_Star_(next);
@@ -428,6 +441,7 @@ namespace pirate_world {
             if (!Record_(r)) return false;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, a pirate lair appears at star %d (strength %d)", (int)MOX::stardate,
                 (int)star, (int)r.value);
+                chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.pirate_world.lair_appears", {{"star", chronicle::Star(star)}});
             return true;
         }
 
@@ -458,6 +472,7 @@ namespace pirate_world {
                     Add_Bc_(lander, LAIR_LOOT + LAIR_LOOT_PER_STRENGTH * r.extra);
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, player %d storms the pirate lair at star %d and takes the loot",
                         (int)MOX::stardate, (int)lander, (int)r.target);
+                        chronicle::Add(lander, chronicle::GROUP_COLONIES, "chronicle.pirate_world.lair_stormed", {{"star", chronicle::Star(r.target)}, {"amount", chronicle::Num(LAIR_LOOT + LAIR_LOOT_PER_STRENGTH * r.extra)}});
                 } else {
                     Log_Star_(r.target, "the pirate lair is destroyed");
                 }
@@ -469,7 +484,10 @@ namespace pirate_world {
                 const int16_t was = r.value;
                 r.value = static_cast<int16_t>(std::min(LAIR_CAP, r.value + LAIR_GROW));
                 r.extra = std::max(r.extra, r.value);
-                if (was < HAVEN_STRENGTH && r.value >= HAVEN_STRENGTH) Log_Star_(r.target, "the pirate lair grows into a haven");
+                if (was < HAVEN_STRENGTH && r.value >= HAVEN_STRENGTH) {
+                    Log_Star_(r.target, "the pirate lair grows into a haven");
+                    chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.pirate_world.haven_opens", {{"star", chronicle::Star(r.target)}});
+                }
             }
             if (age > 0 && age % LAIR_RAID_PERIOD == 0) Lair_Raid_(r);
             return false;
@@ -495,12 +513,14 @@ namespace pirate_world {
                     Add_Bc_(player, -HAVEN_DEFECTORS_BC);
                     Give_App_(player);
                     Log_(player, "takes in defectors from a pirate haven");
+                    chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.pirate_world.haven_defectors", {{"amount", chronicle::Num(HAVEN_DEFECTORS_BC)}});
                     return true;
                 case HAVEN_FLAG: {
                     if (me.bc < HAVEN_FLAG_BC || Licensed(player)) return false;
                     if (!Record_(New_(KIND_LICENCE, player, HAVEN_FLAG_TURNS))) return false;
                     Add_Bc_(player, -HAVEN_FLAG_BC);
                     Log_(player, "buys a flag of convenience from a pirate haven");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.haven_flag", {{"amount", chronicle::Num(HAVEN_FLAG_BC)}, {"turns", chronicle::Num(HAVEN_FLAG_TURNS)}});
                     return true;
                 }
                 default:
@@ -514,6 +534,7 @@ namespace pirate_world {
                         if (o != player && Alive_(o) && Contact_(o, player)) opinion::Add(o, player, opinion::REASON_BAD_RUMOURS, HAVEN_MARKET_OPINION);
                     }
                     Log_(player, "buys technologies on the black market of a pirate haven");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.haven_market", {{"amount", chronicle::Num(HAVEN_MARKET_BC)}});
                     return true;
             }
         }
@@ -524,6 +545,7 @@ namespace pirate_world {
             if (option == SYNDICATE_ARREST) {
                 Add_Bc_(player, SYNDICATE_LOOT);
                 Log_(player, "arrests the secret base of the syndicate and confiscates its money");
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.syndicate_arrest", {{"amount", chronicle::Num(SYNDICATE_LOOT)}});
                 return true;
             }
             if (Has_Record_(KIND_SYNDICATE, player)) return false;
@@ -533,8 +555,10 @@ namespace pirate_world {
             if (option == SYNDICATE_SEIZE) {
                 reputation::Note_Deed(player);
                 Log_(player, "seizes the secret base of the syndicate");
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.syndicate_seize", {{"turns", chronicle::Num(SYNDICATE_TURNS)}});
             } else {
                 Log_(player, "infiltrates the secret base of the syndicate");
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.syndicate_study", {{"turns", chronicle::Num(SYNDICATE_TURNS)}});
             }
             return true;
         }
@@ -557,12 +581,14 @@ namespace pirate_world {
         bool Run_Syndicate_(s_record& r) {
             if (!Alive_(r.player) || MOX::stardate >= r.ends) {
                 Log_(r.player, "the secret base of the syndicate is spent");
+                chronicle::Add(r.player, chronicle::GROUP_YOU, "chronicle.pirate_world.syndicate_spent");
                 return true;
             }
             if (r.option == SYNDICATE_STUDY) {
                 Add_Bc_(r.player, STUDY_BC);
                 if (Chance_(STUDY_LEAK_PERCENT)) {
                     Log_(r.player, "the syndicate finds the mole, the trade secrets dry up");
+                    chronicle::Add(r.player, chronicle::GROUP_YOU, "chronicle.pirate_world.syndicate_mole");
                     return true;
                 }
                 return false;
@@ -584,6 +610,7 @@ namespace pirate_world {
                 case SMUGGLER_REFUSE:
                     Add_Bc_(player, SMUGGLER_FINE);
                     Log_(player, "turns the repentant smuggler away and jails him");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.smuggler_jailed", {{"amount", chronicle::Num(SMUGGLER_FINE)}});
                     return true;
                 case SMUGGLER_AMNESTY: {
                     Add_Bc_(player, AMNESTY_BC);
@@ -594,6 +621,7 @@ namespace pirate_world {
                             r.value = static_cast<int16_t>(r.value - CRACKDOWN_LOSS);
                             if (r.value <= 0) {
                                 Log_Star_(r.target, "the pirate lair is destroyed in a crackdown");
+                                chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.pirate_world.lair_crackdown", {{"star", chronicle::Star(r.target)}});
                                 Remove_Record_(i);
                                 continue;
                             }
@@ -601,8 +629,10 @@ namespace pirate_world {
                         ++i;
                     }
                     Log_(player, "grants the smuggler an amnesty and cracks down on the crime");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.smuggler_amnesty", {{"amount", chronicle::Num(AMNESTY_BC)}});
                     if (Chance_(AMNESTY_LAIR_PERCENT)) {
                         Log_(player, "the smuggler deceived it: new pirates appear");
+                        chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.smuggler_deceived");
                         Start_Lair_();
                     }
                     return true;
@@ -611,6 +641,7 @@ namespace pirate_world {
                     Add_Bc_(player, USE_BC);
                     reputation::Note_Deed(player);
                     Log_(player, "uses the smuggler as a guide to the pirates");
+                    chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.pirate_world.smuggler_guide", {{"amount", chronicle::Num(USE_BC)}});
                     Start_Lair_();
                     return true;
             }
@@ -637,6 +668,7 @@ namespace pirate_world {
                 case KIND_LICENCE:
                     if (!Alive_(r.player) || MOX::stardate >= r.ends) {
                         Log_(r.player, "the flag of convenience runs out");
+                        chronicle::Add(r.player, chronicle::GROUP_YOU, "chronicle.pirate_world.licence_ends");
                         return true;
                     }
                     return false;
@@ -659,6 +691,7 @@ namespace pirate_world {
             r.value = static_cast<int16_t>(r.value - PRIVATEER_BOUNTY);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pirate_world: stardate %d, player %d: the privateers sink a ship of player %d (%d BC paid)",
                 (int)MOX::stardate, (int)employer, (int)enemy, PRIVATEER_BOUNTY);
+                chronicle::Add(enemy, chronicle::GROUP_COLONIES, "chronicle.pirate_world.privateers_sink", {{"name", chronicle::Empire(employer)}});
             return false;
         }
     } // namespace

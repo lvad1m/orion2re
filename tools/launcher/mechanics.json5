@@ -4,6 +4,13 @@
 {
   categories: [
     {
+      id: "interface_and_presentation",
+      title: "Interface and presentation",
+      settings: [
+        { namespace: "interface", name: "chronicle" },
+      ],
+    },
+    {
       id: "colonies_and_economy",
       title: "Colonies and economy",
       settings: [
@@ -11,6 +18,17 @@
         { namespace: "loyalty", name: "leaders" },
         { namespace: "loyalty", name: "leader_rivalry" },
         { namespace: "loyalty", name: "ambitious_governors" },
+      ],
+    },
+    {
+      id: "tactical_combat",
+      title: "Tactical combat",
+      settings: [
+        { namespace: "combat", name: "ai_tactical_battles" },
+        { namespace: "combat", name: "ai_focus_fire" },
+        { namespace: "combat", name: "ai_keep_range" },
+        { namespace: "combat", name: "ai_withdraw_damaged" },
+        { namespace: "combat", name: "ai_value_retreat" },
       ],
     },
     {

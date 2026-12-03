@@ -3,6 +3,7 @@
 #include "game/counterspy.h"
 
 #include "game/bill.h"
+#include "game/chronicle.h"
 #include "game/dice.h"
 #include "game/hostages.h"
 #include "game/espionage.h"
@@ -65,6 +66,7 @@ namespace counterspy {
             opinion::Add(owner, briber, opinion::REASON_BRIBED_OUR_LEADER, UNCOVERED_OPINION);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "counterspy: stardate %d, player %d uncovers its leader %d bribed by player %d (%s)",
                 (int)MOX::stardate, (int)owner, (int)leader, (int)briber, how);
+            chronicle::Add(briber, chronicle::GROUP_YOU, "chronicle.counterspy.you_bribe_uncovered", {{"name", chronicle::Empire(owner)}, {"leader", chronicle::Leader(leader)}});
         }
 
         void Add_Loyalty_(int16_t leader, int32_t delta) {
@@ -291,6 +293,7 @@ namespace counterspy {
         p.war_buildup_duration = 0;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "counterspy: stardate %d, player %d interrogates a spy of player %d and learns its plan to attack it; the surprise is lost",
             (int)MOX::stardate, (int)victim, (int)owner);
+        chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.counterspy.plan_lost", {{"name", chronicle::Empire(victim)}});
         return true;
     }
 

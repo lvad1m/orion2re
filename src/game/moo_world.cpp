@@ -4,6 +4,7 @@
 
 #include "game/bill.h"
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/colcalc.h"
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
@@ -131,6 +132,7 @@ namespace moo_world {
             p.n_freighters = static_cast<int16_t>(std::max<int32_t>(0, p.n_freighters - KING_FREIGHTERS));
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d: the pirate king raids it (%s), %d BC lost",
                 (int)MOX::stardate, (int)target, why, (int)loss);
+                chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.moo_world.king_raid", {{"amount", chronicle::Num(loss)}});
         }
 
         choices::s_choice Choice_(e_choice kind, int16_t player, int16_t target, int16_t other, int32_t value) {
@@ -170,6 +172,7 @@ namespace moo_world {
             Add_Bc_(p, -fee);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d: pays %d BC of tribute to the pirate king",
                 (int)MOX::stardate, (int)p, (int)fee);
+                chronicle::Add(p, chronicle::GROUP_YOU, "chronicle.moo_world.tribute_paid", {{"amount", chronicle::Num(fee)}});
         }
 
         // The king asks every empire with a colony within his reach for tribute.
@@ -201,6 +204,7 @@ namespace moo_world {
                     Add_Bc_(lander, KING_LOOT + KING_LOOT_PER_STRENGTH * r.extra);
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d storms the stronghold of the pirate king at star %d and takes the loot",
                         (int)MOX::stardate, (int)lander, (int)r.target);
+                        chronicle::Add(lander, chronicle::GROUP_COLONIES, "chronicle.moo_world.king_stormed", {{"star", chronicle::Star(r.target)}, {"amount", chronicle::Num(KING_LOOT + KING_LOOT_PER_STRENGTH * r.extra)}});
                 } else {
                     Log_Star_(r.target, "the pirate king is destroyed");
                 }
@@ -330,6 +334,7 @@ namespace moo_world {
             if (!Record_(r)) return;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d backs leader %d, the pretender of fallen player %d: %d former colonies claimed until stardate %d",
                 (int)MOX::stardate, (int)supporter, (int)leader, (int)dead, (int)Claimed_(dead, supporter), (int)r.ends);
+                chronicle::Add(supporter, chronicle::GROUP_COLONIES, "chronicle.moo_world.pretender_backed", {{"name", chronicle::Empire(dead)}, {"leader", chronicle::Leader(leader)}, {"amount", chronicle::Num(Claimed_(dead, supporter))}});
         }
 
         // Runs one pretender a turn; true when the claim ends.
@@ -347,6 +352,7 @@ namespace moo_world {
             if (why != nullptr) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d: the pretender of fallen player %d is done: %s",
                     (int)MOX::stardate, (int)supporter, (int)dead, why);
+                    chronicle::Add(supporter, chronicle::GROUP_COLONIES, "chronicle.moo_world.pretender_done", {{"name", chronicle::Empire(dead)}});
                 return true;
             }
             if (r.extra != 0 || !Computer_(supporter)) return false;
@@ -369,6 +375,7 @@ namespace moo_world {
             r.extra = 1;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d declares war on player %d, which holds %d former colonies of fallen player %d, for the pretender",
                 (int)MOX::stardate, (int)supporter, (int)target, (int)most, (int)dead);
+                chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.moo_world.pretender_war", {{"name", chronicle::Empire(supporter)}, {"other", chronicle::Empire(dead)}, {"amount", chronicle::Num(most)}});
             diplomac::Declare_War(supporter, target);  // the cause (Pretender_Cause) lightens the stain
             pacts::On_Aggression(supporter, target);
             return false;
@@ -424,6 +431,7 @@ namespace moo_world {
             COLCALC::Player_Gets_Tech_App(&MOX::player[target], app);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d: scientist %d defects to player %d and brings application %d",
                 (int)MOX::stardate, (int)owner, (int)leader, (int)target, (int)app);
+                chronicle::Add(target, chronicle::GROUP_COLONIES, "chronicle.moo_world.scientist_defected", {{"name", chronicle::Empire(owner)}, {"leader", chronicle::Leader(leader)}});
             if (BILL::Get_Their_Spy_Number(owner, target) > 0) opinion::Add(owner, target, opinion::REASON_PLOTTED_AGAINST_US, DEFECT_OPINION);
             return true;
         }
@@ -455,12 +463,14 @@ namespace moo_world {
                     if (o != player && Alive_(o) && Contact_(o, player)) opinion::Add(o, player, opinion::REASON_BAD_RUMOURS, COUNCIL_REFUSE_OPINION);
                 }
                 Log_(player, "refuses the council's demand to stop using biological weapons");
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.moo_world.council_refused", {{"amount", chronicle::Num(COUNCIL_REFUSE_OPINION)}});
             } else {
                 s->agreed_mask = static_cast<uint16_t>(s->agreed_mask | bit);
                 for (int16_t o = 0; o < Players_(); ++o) {
                     if (o != player && Alive_(o) && Contact_(o, player)) opinion::Add(o, player, opinion::REASON_DID_US_A_SERVICE, COUNCIL_AGREE_OPINION);
                 }
                 Log_(player, "agrees to the council's demand to stop using biological weapons");
+                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.moo_world.council_agreed");
             }
         }
 
@@ -560,10 +570,12 @@ namespace moo_world {
                 opinion::Add(aggressor, host, opinion::REASON_BAD_RUMOURS, REFUGEE_AGGRESSOR_OPINION);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d takes in the refugees of player %d (driven out by player %d)",
                     (int)MOX::stardate, (int)host, (int)old_owner, (int)aggressor);
+                    chronicle::Add(host, chronicle::GROUP_COLONIES, "chronicle.moo_world.refugees_taken", {{"star", chronicle::Colony(colony_index)}, {"name", chronicle::Empire(old_owner)}, {"other", chronicle::Empire(aggressor)}});
             } else {
                 if (Alive_(old_owner)) opinion::Add(old_owner, host, opinion::REASON_ABANDONED_US, REFUGEE_REFUSED_OPINION);
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d turns the refugees of player %d away",
                     (int)MOX::stardate, (int)host, (int)old_owner);
+                    chronicle::Add(host, chronicle::GROUP_COLONIES, "chronicle.moo_world.refugees_turned_away", {{"star", chronicle::Colony(colony_index)}, {"name", chronicle::Empire(old_owner)}});
             }
         }
 
@@ -586,6 +598,7 @@ namespace moo_world {
             }
             if (best < 0) {
                 Log_(r.player, "its refugees find nobody to take them in");
+                chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.moo_world.refugees_nobody");
                 return true;
             }
             const int16_t host = MOX::colony[best].owner;
@@ -736,6 +749,7 @@ namespace moo_world {
             s->agreed_mask = static_cast<uint16_t>(s->agreed_mask & ~bit);
             tell_all(opinion::REASON_BROKE_ITS_WORD, COUNCIL_BROKE_OPINION);
             Log_(player, "uses biological weapons again after promising the council to stop");
+            chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.moo_world.council_broke_word");
             return true;
         }
         // A human with events human_choices on chooses in the window.
@@ -759,6 +773,7 @@ namespace moo_world {
         State()->last_scout = MOX::stardate;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d: an Antaran scout is seen near its colony at star %d",
             (int)MOX::stardate, (int)player, (int)star);
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.moo_world.scout_near", {{"star", chronicle::Star(star)}});
         Neighbours_Answer_(player, star);
         return true;
     }
@@ -782,6 +797,7 @@ namespace moo_world {
         if (!Record_(r)) return;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d: refugees flee the colony at star %d taken by player %d",
             (int)MOX::stardate, (int)old_owner, (int)star, (int)new_owner);
+            chronicle::Add(old_owner, chronicle::GROUP_COLONIES, "chronicle.moo_world.refugees_flee", {{"star", chronicle::Star(star)}, {"name", chronicle::Empire(new_owner)}});
     }
 
     void On_Colony_Destroyed(const s_colony* colony, int16_t attacker) {
@@ -813,6 +829,7 @@ namespace moo_world {
         if (!Record_(r)) return false;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, star %d: the pirates unite, a pirate king rises (strength %d)",
             (int)MOX::stardate, (int)star, (int)strength);
+            chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.moo_world.king_rises", {{"star", chronicle::Star(star)}});
         return true;
     }
 
@@ -827,6 +844,7 @@ namespace moo_world {
         if (!Record_(r)) return false;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d: an epidemic in the fleet at star %d, no ship leaves it for %d turns",
             (int)MOX::stardate, (int)player, (int)star, (int)turns);
+            chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.moo_world.epidemic_fleet", {{"star", chronicle::Star(star)}, {"amount", chronicle::Num(turns)}});
         return true;
     }
 
@@ -841,6 +859,8 @@ namespace moo_world {
         }
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d: a spy scandal, its network in player %d is exposed and lost",
             (int)MOX::stardate, (int)owner, (int)target);
+            chronicle::Add(owner, chronicle::GROUP_YOU, "chronicle.moo_world.scandal_exposed", {{"name", chronicle::Empire(target)}});
+            chronicle::Add(target, chronicle::GROUP_YOU, "chronicle.moo_world.scandal_caught", {{"name", chronicle::Empire(owner)}});
         return true;
     }
 
@@ -948,6 +968,7 @@ namespace moo_world {
                 } else {
                     opinion::Add(c.other, player, opinion::REASON_DID_US_A_SERVICE, DEFECT_RETURN_OPINION);
                     Log_(player, "sends the scientist who asked to defect back to its old empire");
+                    chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.moo_world.scientist_sent_back", {{"name", chronicle::Empire(c.other)}, {"leader", chronicle::Leader(c.target)}});
                 }
                 break;
             default: break;
@@ -965,6 +986,7 @@ namespace moo_world {
             } else if (r.kind == KIND_FLEET_EPIDEMIC) {
                 gone = MOX::stardate >= r.ends || !Alive_(r.player);
                 if (gone) Log_(r.player, "the epidemic in the fleet is over");
+                if (gone) chronicle::Add(r.player, chronicle::GROUP_COLONIES, "chronicle.moo_world.epidemic_over", {{"star", chronicle::Star(r.target)}});
             } else if (r.kind == KIND_ANTARAN_SCOUT) {
                 gone = MOX::stardate >= r.ends;
             } else if (r.kind == KIND_REFUGEES) {

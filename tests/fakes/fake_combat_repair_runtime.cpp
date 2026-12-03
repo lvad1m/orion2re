@@ -4,6 +4,8 @@
 #include "game/reputation.h"
 #include "game/resolutions.h"
 #include "game/secrets.h"
+#include "game/tactical_battles.h"
+#include "game/timer.h"
 
 namespace CMBTMIS {
     void Reset_Fighter_Pursuit_History() {}
@@ -687,3 +689,20 @@ namespace game_random {
         return 1;
     }
 }
+
+// Combat speed of strategic designs (tactical_battles.h) is not under test here: the classic path, a watched battle.
+namespace timer {
+    bool headless = false;
+} // namespace timer
+
+namespace tacbattle {
+    bool Needs_Design_Combat_Speed(bool, int16_t, int16_t, int32_t, bool) {
+        return false;
+    }
+} // namespace tacbattle
+
+namespace DESIGN {
+    int16_t __cdecl Calculate_Design(int16_t, struct s_ship_design*, uint8_t*) {
+        return 0;
+    }
+} // namespace DESIGN

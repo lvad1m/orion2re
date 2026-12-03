@@ -2,6 +2,7 @@
 
 #include "game/vassals.h"
 
+#include "game/chronicle.h"
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
 #include "game/opinion.h"
@@ -96,6 +97,8 @@ namespace vassals {
         opinion::Add(vassal, overlord, opinion::REASON_OVERLORD, PROTECTED_OPINION);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "vassals: stardate %d, player %d becomes the vassal of player %d",
             (int)MOX::stardate, (int)vassal, (int)overlord);
+        chronicle::Add(vassal, chronicle::GROUP_YOU, "chronicle.vassals.bound", {{"name", chronicle::Empire(overlord)}});
+        chronicle::Add(overlord, chronicle::GROUP_YOU, "chronicle.vassals.vassal_gained", {{"name", chronicle::Empire(vassal)}});
         return true;
     }
 
@@ -111,6 +114,8 @@ namespace vassals {
         }
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "vassals: stardate %d, player %d is no longer the vassal of player %d: %s",
             (int)MOX::stardate, (int)vassal, (int)overlord, why != nullptr ? why : "");
+        chronicle::Add(vassal, chronicle::GROUP_YOU, "chronicle.vassals.freed", {{"name", chronicle::Empire(overlord)}});
+        chronicle::Add(overlord, chronicle::GROUP_YOU, "chronicle.vassals.vassal_lost", {{"name", chronicle::Empire(vassal)}});
     }
 
     e_ask Ask_Check(int16_t human, int16_t computer) {
@@ -162,6 +167,10 @@ namespace vassals {
         opinion::Add(victim, overlord, opinion::REASON_OVERLORD, PROTECTED_OPINION);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "vassals: stardate %d, player %d defends its vassal player %d: war on player %d",
             (int)MOX::stardate, (int)overlord, (int)victim, (int)aggressor);
+        chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.vassals.defended",
+            {{"name", chronicle::Empire(overlord)}, {"other", chronicle::Empire(aggressor)}});
+        chronicle::Add(aggressor, chronicle::GROUP_YOU, "chronicle.vassals.overlord_war",
+            {{"name", chronicle::Empire(overlord)}, {"other", chronicle::Empire(victim)}});
     }
 
     void Turn() {
