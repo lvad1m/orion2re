@@ -689,6 +689,9 @@
     item: {
       colony_ship: "a colony ship",
       outpost_ship: "an outpost ship",
+      trade_goods: "Trade Goods",
+      housing: "Housing",
+      other: "another project",
     },
     screen: {
       diplomacy: "Diplomacy",
@@ -861,7 +864,7 @@
       },
       none: {
         threats: "Nothing threatens you now: no enemy fleet near your colonies, the treasury and the colonies hold.",
-        build: "The build queues are in order.",
+        build: "The build queues are in order: each colony builds what it needs, or first something as urgent (a ship counts as urgent).",
         ships: "No new ships are needed now.",
         research: "{screen}: there is nothing to choose from yet.",
         research_running: "{screen}: {field} is in progress, {turns|turn|turns} left; there is nothing else to choose from yet.",
@@ -882,6 +885,17 @@
       spies: {
         counter: "{screen}: train a spy in the colony {star}: at home it catches the spies of others.",
       },
+      build: {
+        add: "{screen}: {star}: add {item} to the queue; about {turns|turn|turns}.",
+        first: "{screen}: {star}: move {item} to the head of the queue (now {head}); about {turns|turn|turns}.",
+        idle: "{screen}: {star}: the queue is empty and nothing is short there: build Trade Goods or a ship from the Ships line.",
+      },
+      ships: {
+        combat: "{screen}: build {design} in the colony {star} ({cost} BC).",
+        colony: "{screen}: build a colony ship in the colony {star} ({cost} BC).",
+        outpost: "{screen}: build an outpost ship in the colony {star} ({cost} BC).",
+        scout: "{screen}: build {design} in the colony {star} ({cost} BC) and send it exploring.",
+      },
     },
     recommend_why: {
       research: {
@@ -898,6 +912,18 @@
       },
       spies: {
         counter: "You have no counter-spy at home, and {name} is at war with you or is your rival.",
+      },
+      build: {
+        research: "{star} makes {research} research against the colonies' average of {average}: {building} ({cost} BC) adds most where scientists already work.",
+        growth_room: "{star} has room for {room} more colonists: {building} ({cost} BC) speeds up its growth.",
+        growth_full: "{star} is full ({pops} of {max} colonists): {building} ({cost} BC) makes room for more.",
+      },
+      ships: {
+        combat_war: "You are at war with {name}. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} BC.",
+        combat_threat: "Enemy warships are near your colonies. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} BC.",
+        colony: "Free planets in reach: {planets}, and no colony ship of yours is out or in a queue.",
+        outpost: "Outpost sites in reach: {sites}, and no outpost ship of yours is out or in a queue.",
+        scout: "{explored} of {total} stars explored, and no unarmed ship of yours is out scouting.",
       },
     },
     review: {

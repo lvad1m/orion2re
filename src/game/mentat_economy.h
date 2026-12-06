@@ -34,4 +34,34 @@ namespace mentat {
     // The current field counts (the caller compares it with s_player::current_research_field). Reads the tables only.
     int32_t Research_Path_Field(const s_player& me, int32_t field);
 
+    // "Recommend" R2 (docs/LocalLLM/mentat.md 10.2): the next thing a settled colony should build, by its first need in
+    // this order: food (it starves), morale (low), pollution, production (a building paid within 10 turns), research (a
+    // research building where the colony's research is at or above the colonies' average, paid within 15 turns), growth
+    // (biospheres in a full colony, a cloning center where there is room, paid within 15 turns); an empty queue with
+    // nothing short is NEED_IDLE. One plan a colony at most: none when its need is in its queue already, when the head of
+    // the queue is as urgent, or when it makes no industry after upkeep (a starving colony then gets the farmers: the plan
+    // has no product). Read-only, over the same stored fields and pure functions as Economy_Advice. Sorted by need, then
+    // by turns.
+    enum e_colony_need : uint8_t {
+        NEED_FOOD = 0,
+        NEED_MORALE = 1,
+        NEED_POLLUTION = 2,
+        NEED_PRODUCTION = 3,
+        NEED_RESEARCH = 4,
+        NEED_GROWTH = 5,
+        NEED_IDLE = 6,
+        NEED_COUNT = 7,
+    };
+    struct s_colony_plan {
+        int32_t colony = -1;
+        uint8_t need = NEED_COUNT;
+        int16_t product = -1;   // the building; -1 for the farmers; COLONY_PRODUCTION_TRADE_GOODS for NEED_IDLE
+        int32_t cost = 0;
+        int32_t turns = 0;      // at the colony's industry after upkeep
+        int32_t net = 0;        // the colony's industry after upkeep
+        int32_t average = 0;    // the settled colonies' average research (the reason of NEED_RESEARCH)
+        bool first = false;     // the head of the queue is less urgent: move the product there (else the queue is empty)
+    };
+    std::vector<s_colony_plan> Colony_Plans(int16_t player);
+
 } // namespace mentat

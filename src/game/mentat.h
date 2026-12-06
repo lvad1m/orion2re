@@ -216,6 +216,7 @@ namespace mentat {
     // "Recommend" (docs/LocalLLM/mentat.md section 10, the author's answers of 06.12.2026): the next step in every area,
     // worked out when the human presses the button in the Mentat tab (summary and advice modes). Every area has a line: the
     // best step, or "nothing urgent" with the reason. Brief and medium: one line an area; detailed: up to RECOMMEND_LINES.
+    // The buildings area (R2) has a line a colony: up to RECOMMEND_BUILD_LINES below detailed, all at detailed.
     // Read-only, as the advice is (the same view, AIPOWER::read_only_strength set, no draw, nothing written).
     enum e_area : uint8_t {
         AREA_THREATS = 0,
@@ -229,6 +230,7 @@ namespace mentat {
     };
     constexpr int32_t RESEARCH_SOON_TURNS = 2;  // the current field ends this soon or sooner: choosing the next one is urgent
     constexpr int32_t RECOMMEND_LINES = 3;      // the most lines of an area at the detailed level
+    constexpr int32_t RECOMMEND_BUILD_LINES = 5;  // the buildings area below detailed: the most urgent colonies (all at detailed)
     struct s_recommendation {
         uint8_t area = AREA_COUNT;
         bool none = false;      // no step to take: the line says why, or how the area stands

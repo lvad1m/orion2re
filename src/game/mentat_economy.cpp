@@ -39,7 +39,12 @@ namespace mentat {
             BUILDING_DEEP_CORE_MINE};
         constexpr int16_t MORALE_BUILDINGS[] = {BUILDING_HOLO_SIMULATOR, BUILDING_PLEASURE_DOME};
         constexpr int16_t POLLUTION_BUILDINGS[] = {BUILDING_POLLUTION_PROCESSOR, BUILDING_ATMOSPHERE_RENEWER};
-        constexpr int32_t SCIENCE_GROUPS = 8;      // the science screen's groups: MOX::first_field_in_group[1..8]
+        constexpr int16_t RESEARCH_BUILDINGS[] = {BUILDING_RESEARCH_LAB, BUILDING_SUPERCOMPUTER, BUILDING_AUTOLAB, BUILDING_GALACTIC_CYBERNET};
+        constexpr int16_t GROWTH_FULL_BUILDINGS[] = {BUILDING_BIOSPHERES};     // a full colony: room for more colonists
+        constexpr int16_t GROWTH_ROOM_BUILDINGS[] = {BUILDING_CLONING_CENTER};  // a colony with room: faster growth
+        constexpr int32_t PLAN_TURNS = 15;   // a research or growth building worth advising is paid within this many turns
+        constexpr int32_t GROWTH_ROOM = 3;   // a colony with room for this many more colonists grows faster with a cloning center
+        constexpr int32_t SCIENCE_GROUPS = 8;     // the science screen's groups: MOX::first_field_in_group[1..8]
         constexpr uint8_t RESEARCH_FRONTIER = 2;   // s_player::tech_fields: the field of its group being worked on, offered
 
         using t_args = std::vector<std::pair<std::string, std::string>>;
@@ -118,6 +123,34 @@ namespace mentat {
                 if (Tech_State_(me, building, TECH_RESEARCH_STATUS_RESEARCHED)) return true;
             }
             return false;
+        }
+
+        // The first building of `list` the colony can build now (the game's rule), queued or not; -1 when none. *queued: a
+        // building of the list is in the colony's queue already, so the need is being met.
+        template <size_t N>
+        int16_t Candidate_(s_colony* colony, const int16_t (&list)[N], bool* queued) {
+            int16_t found = -1;
+            for (const int16_t building : list) {
+                if (Queued_(*colony, building)) *queued = true;
+                if (found < 0 && COLCALC::Colony_Can_Build_Product(colony, building) == 1) found = building;
+            }
+            return found;
+        }
+
+        // How urgent the item at the head of a queue is, on the needs' scale (e_colony_need): a building of a need's list
+        // ranks as that need; another building as research (one the player chose: food to production go first); a ship, a
+        // spy or another unit as morale (only food goes first: the Ships line judges ships); housing and trade goods last.
+        uint8_t Head_Rank_(int16_t head) {
+            if (COLBLDG::Colony_Production_Is_Building(head)) {
+                if (Is_In_(FOOD_BUILDINGS, head)) return NEED_FOOD;
+                if (Is_In_(MORALE_BUILDINGS, head)) return NEED_MORALE;
+                if (Is_In_(POLLUTION_BUILDINGS, head)) return NEED_POLLUTION;
+                if (Is_In_(PRODUCTION_BUILDINGS, head)) return NEED_PRODUCTION;
+                if (Is_In_(GROWTH_FULL_BUILDINGS, head) || Is_In_(GROWTH_ROOM_BUILDINGS, head)) return NEED_GROWTH;
+                return NEED_RESEARCH;
+            }
+            if (head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_HOUSING) return NEED_COUNT;
+            return NEED_MORALE;
         }
 
         // The field that opens one of `list`: the first researchable building whose field the science screen offers now or
@@ -375,6 +408,107 @@ namespace mentat {
             }
         }
         return -1;
+    }
+
+    std::vector<s_colony_plan> Colony_Plans(int16_t player) {
+        std::vector<s_colony_plan> plans;
+        if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return plans;
+        int64_t research_sum = 0;
+        int32_t settled = 0;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (!Settled_(colony, player)) continue;
+            research_sum += std::max<int32_t>(0, colony.production[ECON_RESEARCH]);
+            ++settled;
+        }
+        const int32_t average = settled > 0 ? static_cast<int32_t>(research_sum / settled) : 0;
+
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            s_colony& colony = MOX::colony[i];
+            if (!Settled_(colony, player)) continue;
+            s_colony_plan plan;
+            plan.colony = i;
+            plan.net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+            plan.average = average;
+            const int32_t unmet = colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD];
+            const int32_t research = colony.production[ECON_RESEARCH];
+            const bool full = colony.n_pops >= colony.max_population;
+            const int16_t head = colony.producing[0];
+            const bool empty = head == COLONY_PRODUCTION_NONE || head == BUILDING_NO_BUILDING;
+
+            // The needs in order: the first that applies and has a building to build, or is met by the queue, decides.
+            bool decided = false;
+            for (uint8_t need = NEED_FOOD; need < NEED_IDLE && !decided; ++need) {
+                bool applies = false;
+                bool queued = false;
+                int16_t building = -1;
+                int32_t max_turns = INT32_MAX;
+                switch (need) {
+                    case NEED_FOOD:
+                        applies = unmet > 0;
+                        if (applies) building = Candidate_(&colony, FOOD_BUILDINGS, &queued);
+                        break;
+                    case NEED_MORALE:
+                        applies = colony.morale <= MORALE_LOW;
+                        if (applies) building = Candidate_(&colony, MORALE_BUILDINGS, &queued);
+                        break;
+                    case NEED_POLLUTION:
+                        applies = colony.pollution > POLLUTION_MIN;
+                        if (applies) building = Candidate_(&colony, POLLUTION_BUILDINGS, &queued);
+                        break;
+                    case NEED_PRODUCTION:
+                        applies = plan.net > 0;
+                        max_turns = PRODUCTION_TURNS;
+                        if (applies) building = Candidate_(&colony, PRODUCTION_BUILDINGS, &queued);
+                        break;
+                    case NEED_RESEARCH:
+                        applies = research > 0 && research >= average;
+                        max_turns = PLAN_TURNS;
+                        if (applies) building = Candidate_(&colony, RESEARCH_BUILDINGS, &queued);
+                        break;
+                    default:  // NEED_GROWTH
+                        applies = full || colony.max_population - colony.n_pops >= GROWTH_ROOM;
+                        max_turns = PLAN_TURNS;
+                        if (applies) {
+                            building = full ? Candidate_(&colony, GROWTH_FULL_BUILDINGS, &queued)
+                                            : Candidate_(&colony, GROWTH_ROOM_BUILDINGS, &queued);
+                        }
+                        break;
+                }
+                if (!applies) continue;
+                if (queued) {
+                    decided = true;  // the queue meets the need: in order
+                    break;
+                }
+                if (need == NEED_FOOD && (building < 0 || plan.net <= 0)) {
+                    plan.need = NEED_FOOD;  // no food building to build here: the farmers (M4's rule)
+                    plans.push_back(plan);
+                    decided = true;
+                    break;
+                }
+                if (building < 0 || plan.net <= 0) continue;
+                const int32_t cost = COLCALC::Colony_Product_Cost(&colony, building);
+                const int32_t turns = cost > 0 ? (cost + plan.net - 1) / plan.net : 0;
+                if (cost <= 0 || turns > max_turns) continue;
+                decided = true;
+                if (!empty && Head_Rank_(head) <= need) break;  // the head is as urgent: the queue is in order
+                plan.need = need;
+                plan.product = building;
+                plan.cost = cost;
+                plan.turns = turns;
+                plan.first = !empty;
+                plans.push_back(plan);
+            }
+            if (!decided && empty && colony.production[ECON_INDUSTRY] > 0) {
+                plan.need = NEED_IDLE;
+                plan.product = COLONY_PRODUCTION_TRADE_GOODS;
+                plans.push_back(plan);
+            }
+        }
+        std::stable_sort(plans.begin(), plans.end(), [](const s_colony_plan& a, const s_colony_plan& b) {
+            return a.need != b.need ? a.need < b.need : a.turns < b.turns;
+        });
+        return plans;
     }
 
 } // namespace mentat
