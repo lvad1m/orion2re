@@ -213,6 +213,38 @@ namespace mentat {
     // mentat's mode (Build_Summary does).
     void Build_Advice(int16_t player, uint8_t detail, std::vector<s_advice>* out);
 
+    // "Recommend" (docs/LocalLLM/mentat.md section 10, the author's answers of 06.12.2026): the next step in every area,
+    // worked out when the human presses the button in the Mentat tab (summary and advice modes). Every area has a line: the
+    // best step, or "nothing urgent" with the reason. Brief and medium: one line an area; detailed: up to RECOMMEND_LINES.
+    // Read-only, as the advice is (the same view, AIPOWER::read_only_strength set, no draw, nothing written).
+    enum e_area : uint8_t {
+        AREA_THREATS = 0,
+        AREA_BUILD = 1,      // the colonies' build queues
+        AREA_SHIPS = 2,      // which ships to build
+        AREA_RESEARCH = 3,   // the field to research next
+        AREA_TREATIES = 4,   // trade and research treaties first, then the other acts of diplomacy
+        AREA_SPIES = 5,      // spies abroad and counter-spies at home
+        AREA_LEADERS = 6,    // stage R3
+        AREA_COUNT = 7,
+    };
+    constexpr int32_t RESEARCH_SOON_TURNS = 2;  // the current field ends this soon or sooner: choosing the next one is urgent
+    constexpr int32_t RECOMMEND_LINES = 3;      // the most lines of an area at the detailed level
+    struct s_recommendation {
+        uint8_t area = AREA_COUNT;
+        bool none = false;      // no step to take: the line says why, or how the area stands
+        bool urgent = false;    // the step is due now (the research field ends this turn or the next)
+        bool estimate = false;  // rests on another empire's hidden state (detailed only)
+        s_text text;
+        s_text why;             // the reason in words; an empty key when there is none
+    };
+    struct s_recommendations {
+        int32_t stardate = -1;
+        int16_t player = -1;
+        uint8_t detail = DETAIL_BRIEF;
+        std::vector<s_recommendation> lines;  // in the order of e_area, the best first within an area
+    };
+    void Build_Recommendations(int16_t player, uint8_t detail, s_recommendations* out);
+
     // The summary of the turn (built once at the start of the human's turn).
     struct s_section {
         std::string title_key;  // mentat.section.*

@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/mentat.h"
+#include "game/mentat_advice.h"
 #include "game/mentat_economy.h"
 #include "game/texts.h"
 
@@ -86,13 +87,6 @@ namespace mentat {
             const s_star_data& data = MOX::star[star];
             return std::string(data.name, strnlen(data.name, sizeof(data.name)));
         }
-
-        // Restores the strength measure's switch when the advice is done, however it ends.
-        struct s_read_only_scope {
-            bool saved = AIPOWER::read_only_strength;
-            s_read_only_scope() { AIPOWER::read_only_strength = true; }
-            ~s_read_only_scope() { AIPOWER::read_only_strength = saved; }
-        };
 
         bool At_War_(const advisor::s_view_contact& c) {
             return c.treaty.value >= TREATY_WAR_FIRST && c.treaty.value <= TREATY_WAR_LAST;
@@ -811,28 +805,52 @@ namespace mentat {
         }
     } // namespace
 
+    s_read_only_scope::s_read_only_scope() : saved(AIPOWER::read_only_strength) {
+        AIPOWER::read_only_strength = true;
+    }
+
+    s_read_only_scope::~s_read_only_scope() {
+        AIPOWER::read_only_strength = saved;
+    }
+
+    bool Advice_Input(int16_t player, s_advice_input* out) {
+        if (out == nullptr || player < 0 || player >= Players_() || MOX::player == nullptr) return false;
+        const game::s_view world = legacy_world::World();
+        out->view = std::make_unique<advisor::s_empire_view>();
+        if (!advisor::Build_Empire_View(&world, static_cast<uint8_t>(player), out->view.get())) {
+            out->view.reset();
+            return false;
+        }
+        std::string note;
+        out->has_directive = advisor::Rules_Directive(out->view.get(), &out->directive, &note);
+        return true;
+    }
+
+    void Collect_Advice(int16_t player, uint8_t detail_level, const s_advice_input& in, std::vector<s_advice>* out) {
+        if (out == nullptr || in.view == nullptr) return;
+        const advisor::s_empire_view& view = *in.view;
+        const advisor::s_directive& directive = in.directive;
+        const bool has_directive = in.has_directive;
+        s_builder builder{out};
+        Alert_Advice_(&builder, player, detail_level, view);
+        Peace_Advice_(&builder, view, directive, has_directive);
+        Spy_Advice_(&builder, player, view, directive, has_directive);
+        Treaty_Advice_(&builder, view, directive, has_directive);
+        Economy_Advice_(&builder, player, view, directive, has_directive);
+        Economy_Advice(player, view.self.free_planets_in_reach, view.self.free_outpost_sites_in_reach,
+            has_directive ? static_cast<int32_t>(directive.research_focus) : -1, out);
+        if (detail_level >= DETAIL_DETAILED) Estimate_Advice_(&builder, player, view, directive, has_directive);
+        Action_Advice_(&builder, player, detail_level, view, directive, has_directive);
+    }
+
     void Build_Advice(int16_t player, uint8_t detail_level, std::vector<s_advice>* out) {
         if (out == nullptr) return;
         out->clear();
         if (player < 0 || player >= Players_() || MOX::player == nullptr) return;
         const s_read_only_scope read_only;
-        const game::s_view world = legacy_world::World();
-        auto view = std::make_unique<advisor::s_empire_view>();
-        if (!advisor::Build_Empire_View(&world, static_cast<uint8_t>(player), view.get())) return;
-        advisor::s_directive directive;
-        std::string note;
-        const bool has_directive = advisor::Rules_Directive(view.get(), &directive, &note);
-
-        s_builder builder{out};
-        Alert_Advice_(&builder, player, detail_level, *view);
-        Peace_Advice_(&builder, *view, directive, has_directive);
-        Spy_Advice_(&builder, player, *view, directive, has_directive);
-        Treaty_Advice_(&builder, *view, directive, has_directive);
-        Economy_Advice_(&builder, player, *view, directive, has_directive);
-        Economy_Advice(player, view->self.free_planets_in_reach, view->self.free_outpost_sites_in_reach,
-            has_directive ? static_cast<int32_t>(directive.research_focus) : -1, out);
-        if (detail_level >= DETAIL_DETAILED) Estimate_Advice_(&builder, player, *view, directive, has_directive);
-        Action_Advice_(&builder, player, detail_level, *view, directive, has_directive);
+        s_advice_input in;
+        if (!Advice_Input(player, &in)) return;
+        Collect_Advice(player, detail_level, in, out);
 
         std::stable_sort(out->begin(), out->end(), [](const s_advice& a, const s_advice& b) { return a.urgency < b.urgency; });
         const size_t limit = detail_level >= DETAIL_DETAILED ? out->size()

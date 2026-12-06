@@ -6,6 +6,7 @@
 #include "game/advisor_directive.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/mox.h"
 #include "game/techdata.h"
 
 // The mentat's economy advice (docs/LocalLLM/mentat.md, M4). Every number is a stored field of the human's colony or player
@@ -38,6 +39,8 @@ namespace mentat {
             BUILDING_DEEP_CORE_MINE};
         constexpr int16_t MORALE_BUILDINGS[] = {BUILDING_HOLO_SIMULATOR, BUILDING_PLEASURE_DOME};
         constexpr int16_t POLLUTION_BUILDINGS[] = {BUILDING_POLLUTION_PROCESSOR, BUILDING_ATMOSPHERE_RENEWER};
+        constexpr int32_t SCIENCE_GROUPS = 8;      // the science screen's groups: MOX::first_field_in_group[1..8]
+        constexpr uint8_t RESEARCH_FRONTIER = 2;   // s_player::tech_fields: the field of its group being worked on, offered
 
         using t_args = std::vector<std::pair<std::string, std::string>>;
 
@@ -117,16 +120,19 @@ namespace mentat {
             return false;
         }
 
-        // A field of the science screen that opens one of `list`: the first researchable building's field; -1 when none.
+        // The field that opens one of `list`: the first researchable building whose field the science screen offers now or
+        // has on its way (*path: the field offered, Research_Path_Field); -1 when none.
         template <size_t N>
-        int32_t Field_For_(const s_player& me, const int16_t (&list)[N], int16_t* building) {
+        int32_t Field_For_(const s_player& me, const int16_t (&list)[N], int16_t* building, int32_t* path) {
             for (const int16_t candidate : list) {
                 if (!Tech_State_(me, candidate, TECH_RESEARCH_STATUS_AVAILABLE)) continue;
                 const int32_t field = TECHDATA::technology_applications[TECHDATA::buildings[candidate].tech_app].tech_field_id;
-                if (field > 0 && field < TECH_FIELD_COUNT) {
-                    *building = candidate;
-                    return field;
-                }
+                if (field <= 0 || field >= TECH_FIELD_COUNT) continue;
+                const int32_t on_way = Research_Path_Field(me, field);
+                if (on_way <= 0) continue;
+                *building = candidate;
+                *path = on_way;
+                return field;
             }
             return -1;
         }
@@ -279,27 +285,36 @@ namespace mentat {
                 {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"reserve", Num_(reserve)}});
         }
 
-        // Research: the science screen's field that opens a building the empire needs now (food, morale, production).
+        // Research: the field that opens a building the empire needs now (food, morale, production), or the field the
+        // science screen offers on the way to it; nothing when the screen offers no way there yet.
         if (me.current_research_field != 0) {
             int16_t building = -1;
             int32_t field = -1;
+            int32_t path = -1;
             const char* why = nullptr;
             if (food_need && !Any_Known_(me, FOOD_BUILDINGS)) {
-                field = Field_For_(me, FOOD_BUILDINGS, &building);
+                field = Field_For_(me, FOOD_BUILDINGS, &building, &path);
                 why = "research_need_food";
             }
             if (field < 0 && morale_need && !Any_Known_(me, MORALE_BUILDINGS)) {
-                field = Field_For_(me, MORALE_BUILDINGS, &building);
+                field = Field_For_(me, MORALE_BUILDINGS, &building, &path);
                 why = "research_need_morale";
             }
             if (field < 0 && production_need && !Any_Known_(me, PRODUCTION_BUILDINGS)) {
-                field = Field_For_(me, PRODUCTION_BUILDINGS, &building);
+                field = Field_For_(me, PRODUCTION_BUILDINGS, &building, &path);
                 why = "research_need_production";
             }
-            if (field >= 0 && field != me.current_research_field) {
+            if (field >= 0 && path != me.current_research_field) {
                 const char* field_name = TECHDATA::technology_fields[field].name;
-                const t_args args = {{"field", field_name != nullptr ? field_name : "?"}, {"building", Building_Name_(building)}};
-                Add_(out, ADVICE_ECON_RESEARCH, 2, "science", "research_need", args, args, why);
+                const t_args why_args = {{"field", field_name != nullptr ? field_name : "?"}, {"building", Building_Name_(building)}};
+                if (path == field) {
+                    Add_(out, ADVICE_ECON_RESEARCH, 2, "science", "research_need", why_args, why_args, why);
+                } else {
+                    const char* path_name = TECHDATA::technology_fields[path].name;
+                    t_args args = why_args;
+                    args.emplace_back("path", path_name != nullptr ? path_name : "?");
+                    Add_(out, ADVICE_ECON_RESEARCH, 2, "science", "research_need_path", args, why_args, why);
+                }
             }
         }
 
@@ -320,6 +335,46 @@ namespace mentat {
             research_focus != advisor::RESEARCH_BALANCED && research_focus != advisor::RESEARCH_PROPULSION) {
             Add_(out, ADVICE_ECON_FOCUS, 4, "science", "focus", {{"focus", Focus_Name_(research_focus)}}, {{"focus", Focus_Name_(research_focus)}});
         }
+    }
+
+    std::vector<s_building_need> Building_Needs(int16_t player) {
+        std::vector<s_building_need> needs;
+        if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return needs;
+        const s_player& me = MOX::player[player];
+        bool starving = me.surplus_food < 0;
+        bool gloomy = false;
+        bool industry = false;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (!Settled_(colony, player)) continue;
+            if (colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD] > 0) starving = true;
+            if (colony.morale <= MORALE_LOW) gloomy = true;
+            if (colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY] >= PRODUCTION_NEED) industry = true;
+        }
+        const auto add = [&needs](const char* why, const auto& list) {
+            s_building_need need;
+            need.why = why;
+            need.buildings.assign(std::begin(list), std::end(list));
+            needs.push_back(std::move(need));
+        };
+        if (starving && !Any_Known_(me, FOOD_BUILDINGS)) add("research_need_food", FOOD_BUILDINGS);
+        if (gloomy && !Any_Known_(me, MORALE_BUILDINGS)) add("research_need_morale", MORALE_BUILDINGS);
+        if (industry && !Any_Known_(me, PRODUCTION_BUILDINGS)) add("research_need_production", PRODUCTION_BUILDINGS);
+        return needs;
+    }
+
+    int32_t Research_Path_Field(const s_player& me, int32_t field) {
+        if (field <= 0 || field >= TECH_FIELD_COUNT) return -1;
+        for (int32_t group = 1; group <= SCIENCE_GROUPS; ++group) {
+            int32_t offered = -1;
+            int32_t f = MOX::first_field_in_group[group];
+            for (int32_t steps = 0; f > 0 && f < TECH_FIELD_COUNT && steps < TECH_FIELD_COUNT; ++steps) {
+                if (offered < 0 && me.tech_fields[f] == RESEARCH_FRONTIER) offered = f;
+                if (f == field) return offered;
+                f = TECHDATA::technology_fields[f].next_field_id;
+            }
+        }
+        return -1;
     }
 
 } // namespace mentat

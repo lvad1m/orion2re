@@ -706,13 +706,53 @@ namespace mentat {
             }
         }
 
-        // The mentat's own content: the summary, the threats, the advice, the reckoning.
+        // "Recommend" (mentat.md section 10): worked out when the button is pressed, for this turn and the panel's player;
+        // Refresh works it out again after the human's changes. Kept for the session only, never saved.
+        s_recommendations g_recommend;
+        constexpr const char* k_area_keys[AREA_COUNT] = {"mentat.recommend.area.threats", "mentat.recommend.area.build",
+            "mentat.recommend.area.ships", "mentat.recommend.area.research", "mentat.recommend.area.treaties",
+            "mentat.recommend.area.spies", "mentat.recommend.area.leaders"};
+
+        bool Recommend_Current_(const s_summary& summary) {
+            return g_recommend.stardate == MOX::stardate && g_recommend.player == summary.player;
+        }
+
+        void Draw_Recommend_(const s_summary& summary) {
+            const char* key = Recommend_Current_(summary) ? "mentat.recommend.refresh" : "mentat.recommend.button";
+            if (ImGui::Button(Label_(key, "mentat_recommend").c_str())) {
+                Build_Recommendations(summary.player, detail, &g_recommend);
+            }
+            if (!Recommend_Current_(summary)) return;
+            const std::string title = texts::Expand("mentat.recommend.title", {{"turn", std::to_string(MOX::stardate - 35000)}}, true);
+            if (!ImGui::CollapsingHeader((title + "###mentat_h_recommend").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
+            Grey_Wrapped_(texts::Get_Utf8("mentat.recommend.intro"));
+            const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+            uint8_t area = AREA_COUNT;
+            for (const s_recommendation& line : g_recommend.lines) {
+                if (line.area >= AREA_COUNT) continue;
+                if (line.area != area) {
+                    area = line.area;
+                    ImGui::PushStyleColor(ImGuiCol_Text, k_head_color);
+                    ImGui::TextUnformatted(texts::Get_Utf8(k_area_keys[area]));
+                    ImGui::PopStyleColor();
+                }
+                Bullet_Line_(line.text, line.urgent ? &k_threat_color : line.none ? &grey : nullptr);
+                if (!line.why.key.empty()) {
+                    ImGui::Indent();
+                    Grey_Wrapped_(Utf8(line.why));
+                    ImGui::Unindent();
+                }
+            }
+        }
+
+        // The mentat's own content: the Recommend button, the summary, the threats, the advice, the reckoning.
         void Draw_Mentat_Tab_(const s_summary* summary) {
             if (summary == nullptr) {
                 Wrapped_(texts::Get_Utf8("mentat.waiting"));
                 return;
             }
             Mark_Seen();
+            Draw_Recommend_(*summary);
             Draw_Summary_(*summary);
             Draw_Threats_(*summary);
             if (mode == MODE_ADVICE) Draw_Advice_(*summary);
