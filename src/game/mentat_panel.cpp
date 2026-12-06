@@ -22,6 +22,7 @@
 #include "game/spy_ops.h"
 #include "game/stability.h"
 #include "game/text_language.h"
+#include "game/ultimatums.h"
 #include "game/vassals.h"
 #include "game/world_events.h"
 
@@ -482,6 +483,28 @@ namespace mentat {
                 }
                 Bullet_(Say_("actions.diplomacy.status.embargo_on", {{"holders", holders}}));
                 if (embargo::Record(t)->by_council != 0) Bullet_(Say_("actions.diplomacy.status.embargo_by_council"));
+            }
+            if (ultimatums::enabled) {
+                // An ultimatum of `t` to the human (ultimatums.h): the time left, and the tribute paid from here.
+                const int32_t u = ultimatums::Find(t, me);
+                if (u >= 0) {
+                    const ultimatums::s_record& r = ultimatums::State()->record[u];
+                    if (r.state == ultimatums::STATE_CAUSE) {
+                        Bullet_(Say_("actions.diplomacy.status.ultimatum_cause",
+                            {{"left", Num_(std::max(0, r.deadline + ultimatums::CAUSE_TURNS - MOX::stardate))}}));
+                    } else if (r.amount <= 0) {
+                        Bullet_(Say_("actions.diplomacy.status.ultimatum_classic", {{"left", Num_(std::max(0, r.deadline - MOX::stardate))}}));
+                    } else {
+                        Bullet_(Say_("actions.diplomacy.status.ultimatum_tribute", {{"amount", Num_(r.amount)},
+                            {"left", Num_(std::max(0, r.deadline - MOX::stardate))}}));
+                        ImGui::Indent();
+                        ImGui::BeginDisabled(MOX::player[me].bc < r.amount);
+                        const std::string label = Say_("actions.diplomacy.status.ultimatum_pay", {{"amount", Num_(r.amount)}}) + "###ult_pay";
+                        if (ImGui::SmallButton(label.c_str())) ultimatums::Human_Pay(me, t);
+                        ImGui::EndDisabled();
+                        ImGui::Unindent();
+                    }
+                }
             }
             if (embargo::enabled) {
                 Wrapped_(Say_("actions.diplomacy.status.treaties", {{"trade", Yes_No_(MOX::player[me].trade_treaty[t])},

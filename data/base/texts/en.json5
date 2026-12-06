@@ -294,6 +294,15 @@
         option3: "Leave the wormhole alone (do not ask again)",
       },
     },
+    ultimatums: {
+      tribute: {
+        title: "An ultimatum",
+        body: "The {race} empire, its fleet far stronger than yours, demands {amount} BC of you. If you do not pay within {turns|turn|turns}, they hold a lawful cause for war, and unless they are weary of war they declare it at once; the other empires will not hold that war against them. Your treasury: {bc} BC.",
+        body_panel: "The {race} empire, its fleet far stronger than yours, demands {amount} BC of you. If you do not pay within {turns|turn|turns}, they hold a lawful cause for war, and unless they are weary of war they declare it at once; the other empires will not hold that war against them. Your treasury: {bc} BC. While the time lasts you can still pay from the Diplomacy tab of the F11 panel.",
+        option1: "Pay {amount} BC now",
+        option2: "Refuse (the time runs)",
+      },
+    },
     ambition: {
       bribe: {
         title: "A bribe for your vote",
@@ -388,6 +397,10 @@
         overlord: "It is your overlord: you pay it tribute.",
         vassal: "It is your vassal and pays you tribute.",
         treaties: "Your treaties with it: trade {trade}, research {research}.",
+        ultimatum_tribute: "It demands {amount} BC of you: {left|turn|turns} left to pay, then it holds a lawful cause for war.",
+        ultimatum_classic: "Its demand waits for your answer on the diplomacy screen: {left|turn|turns} left, then it holds a lawful cause for war.",
+        ultimatum_cause: "It holds a lawful cause for war against you for {left|turn|turns} more: such a war costs it little with the others.",
+        ultimatum_pay: "Pay {amount} BC",
       },
       answer: {
         ok: "Accepted: the pact is signed.",
@@ -1519,6 +1532,10 @@
       you_foiled: "Your sabotage against the {name} at {star} was foiled.",
       foil_caught: "Counter-agents at {star} caught a spy of the {name}.",
       you_foil_caught: "Counter-agents of the {name} at {star} caught your spy.",
+    },
+    ultimatums: {
+      expired: "The ultimatum of the {name} ran out unmet: they hold a lawful cause for war against you.",
+      paid: "You paid the {name} {amount} BC of tribute under their ultimatum.",
     },
     vassals: {
       bound: "You became a vassal of the {name}.",

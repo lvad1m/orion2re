@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/choices.h"
 #include "game/consts.h"
 
 #include <cstdint>
@@ -25,7 +26,10 @@ namespace SERIAL {
 //   the demand that follows a second threat): On_Demand, amount unknown (0). The human accepts through the
 //   diplomacy screen (dip_scrn_main.cpp Accepted_Npc_Demand_Resolution calls On_Demand_Met);
 // - a computer's own demand for tribute from a weaker computer neighbour it thinks ill of (Turn, every PERIOD
-//   turns on PHASE): the sum in BC; the victim pays by its character while the time lasts.
+//   turns on PHASE): the sum in BC; the victim pays by its character while the time lasts. A human who answers
+//   in the choice window (choices::Ask_Human; docs/LocalLLM/human-ui.md section 7) is a victim by the same rule:
+//   it is asked at once (choices::MODULE_ULTIMATUMS) and may pay later, while the time lasts, from the
+//   Diplomacy tab of the F11 panel (Human_Pay).
 // Off by default (diplomacy ultimatums); with the flag off nothing here draws from game_random, nothing is kept
 // and every hook returns at once. Departure from the row: `Get_Demand_Response` answers a demand made BY a
 // human TO a computer, and the original has no demand of a computer on a computer, so the computers' own
@@ -44,6 +48,7 @@ namespace ultimatums {
     constexpr int32_t STRENGTH_RATIO = 2;     // the demander's fleet against the victim's, at least
     constexpr int32_t BOW_RATIO = 3;          // a fleet this much stronger makes even a proud victim pay
     constexpr int32_t PAID_OPINION = -15;     // REASON_BLACKMAILED_US: the victim remembers the extortion
+    constexpr uint8_t CHOICE_TRIBUTE = 1;     // choices::MODULE_ULTIMATUMS kind
 
     enum e_state : uint8_t {
         STATE_OPEN = 1,   // the deadline runs
@@ -79,6 +84,14 @@ namespace ultimatums {
     void On_Demand(int16_t demander, int16_t victim);
     // `victim` accepted the demand of `demander` (dip_scrn_main.cpp): the ultimatum is met and closed.
     void On_Demand_Met(int16_t demander, int16_t victim);
+
+    // A human victim pays the open tribute ultimatum of `demander` now (the panel, the choice window): the money
+    // moves and the record closes as when a computer pays. False when there is none or the treasury is short.
+    bool Human_Pay(int16_t human, int16_t demander);
+    // The question to a human victim (choices::MODULE_ULTIMATUMS, CHOICE_TRIBUTE): the choice's player is the
+    // human, target the demander, value the sum. Options: pay now, refuse (the time runs).
+    bool Choice_Text(const choices::s_choice& choice, choices::s_text* text);
+    void Choice_Apply(const choices::s_choice& choice, int32_t option);
 
     // Once a turn (diplomac.cpp End_Of_Turn_Diplomacy_Adjustments): the records run (a computer victim pays by its
     // character, a deadline passes into a cause, a computer demander declares its lawful war, old causes lapse) and,

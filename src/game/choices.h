@@ -39,7 +39,8 @@ namespace choices {
         MODULE_AMBITION = 13,  // a computer nominee offers a human voter a bribe for the council vote
         MODULE_COUNCIL = 14,   // the human's vote on a council resolution (R5, resolutions.h)
         MODULE_BEASTS = 15,    // send a ship through the human's wormhole (beasts.h)
-        MODULE_LAST = 15,
+        MODULE_ULTIMATUMS = 16, // a computer demands tribute of a human (ultimatums.h)
+        MODULE_LAST = 16,
     };
 
     // One pending choice. What target, other and value mean is the module's business (incidents: the colony,

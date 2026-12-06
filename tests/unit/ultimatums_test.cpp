@@ -2,6 +2,7 @@
 
 #include "doctest/doctest.h"
 #include "../fixtures/game_state.h"
+#include "game/choices.h"
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
 #include "game/opinion.h"
@@ -238,6 +239,78 @@ DOCTEST_TEST_CASE("a demand of the original game to a human: met in time it clos
     ultimatums::Turn();
     DOCTEST_CHECK(At_War_(state, 0, 3));
     DOCTEST_CHECK(ultimatums::Empty());
+}
+
+DOCTEST_TEST_CASE("a computer demands tribute of a human who answers in the window: asked at once, paid now or later, refused it runs out")
+{
+    s_ultimatums_scope scope;
+    test::s_saved_value<bool> choices_enabled{choices::enabled};
+    test::s_saved_value<decltype(NETMOX::net.is_network_active)> net_active{NETMOX::net.is_network_active};
+    choices::Clear();
+    NETMOX::net.is_network_active = 0;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+    state.players[2].bc = 500;
+
+    // Without the window the human is passed over: the demand goes to the computer 2.
+    choices::enabled = false;
+    MOX::stardate = 35004;
+    ultimatums::Turn();
+    DOCTEST_REQUIRE(ultimatums::State()->count == 1);
+    DOCTEST_CHECK(ultimatums::State()->record[0].victim == 2);
+    ultimatums::Clear();
+
+    // With it the human is the richest victim, and is asked at once.
+    choices::enabled = true;
+    ultimatums::Turn();
+    DOCTEST_REQUIRE(ultimatums::State()->count == 1);
+    const ultimatums::s_record rec = ultimatums::State()->record[0];
+    DOCTEST_CHECK(rec.victim == 1);
+    DOCTEST_REQUIRE(choices::Count(1) == 1);
+    const choices::s_choice asked = choices::State()->choice[0];
+    DOCTEST_CHECK(asked.module == choices::MODULE_ULTIMATUMS);
+    DOCTEST_CHECK(asked.target == 0);
+    DOCTEST_CHECK(asked.value == rec.amount);
+    choices::s_text text;
+    DOCTEST_CHECK(ultimatums::Choice_Text(asked, &text));
+    DOCTEST_CHECK(text.count == 2);
+
+    // Refused: the time runs; the human never pays by itself.
+    ultimatums::Choice_Apply(asked, 1);
+    MOX::stardate = 35005;
+    ultimatums::Turn();
+    DOCTEST_REQUIRE(ultimatums::State()->count == 1);
+    DOCTEST_CHECK(state.players[1].bc == 1000);
+    // Paid later from the panel: as a computer pays.
+    DOCTEST_CHECK_FALSE(ultimatums::Human_Pay(1, 2));  // no ultimatum of that empire
+    DOCTEST_CHECK_FALSE(ultimatums::Human_Pay(2, 0));  // a computer is not paid for from the panel
+    DOCTEST_REQUIRE(ultimatums::Human_Pay(1, 0));
+    DOCTEST_CHECK(ultimatums::Empty());
+    DOCTEST_CHECK(state.players[1].bc == 1000 - rec.amount);
+    DOCTEST_CHECK(state.players[0].bc == 1000 + rec.amount);
+    DOCTEST_CHECK(opinion::Modifier(1, 0, opinion::REASON_BLACKMAILED_US) == 0);  // a human holds no opinions (opinion.h)
+    DOCTEST_CHECK_FALSE(ultimatums::Choice_Text(asked, &text));  // the question is stale now
+
+    // Paid from the window; a treasury too small pays nothing.
+    choices::Clear();
+    DOCTEST_REQUIRE(ultimatums::Issue(0, 1, 100));
+    DOCTEST_REQUIRE(choices::Count(1) == 1);
+    ultimatums::Choice_Apply(choices::State()->choice[0], 0);
+    DOCTEST_CHECK(ultimatums::Empty());
+    DOCTEST_CHECK(state.players[1].bc == 1000 - rec.amount - 100);
+    choices::Clear();
+    DOCTEST_REQUIRE(ultimatums::Issue(0, 1, 5000));
+    DOCTEST_CHECK_FALSE(ultimatums::Human_Pay(1, 0));
+    ultimatums::Choice_Apply(choices::State()->choice[0], 0);
+    DOCTEST_CHECK(ultimatums::State()->count == 1);
+
+    // Unpaid, it runs out: the computer declares its lawful war.
+    MOX::stardate = ultimatums::State()->record[0].deadline;
+    ultimatums::Turn();
+    DOCTEST_CHECK(At_War_(state, 0, 1));
+    DOCTEST_CHECK(ultimatums::Empty());
+    choices::Clear();
 }
 
 DOCTEST_TEST_CASE("a lawful war costs the declarer less with the others than one without a cause")

@@ -2,10 +2,13 @@
 
 #include "game/ultimatums.h"
 
+#include "game/chronicle.h"
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
 #include "game/opinion.h"
+#include "game/orders.h"
 #include "game/pacts.h"
+#include "game/texts.h"
 
 #include <algorithm>
 #include <climits>
@@ -57,6 +60,19 @@ namespace ultimatums {
             return false;
         }
 
+        bool Human_(int16_t player) {
+            return Alive_(player) && MOX::player[player].objectives == PLAYER_OBJECTIVE_HUMAN;
+        }
+
+        // The victim pays the tribute: the money moves, the victim remembers the extortion.
+        void Pay_Tribute_(const s_record& r) {
+            MOX::player[r.victim].bc -= r.amount;
+            MOX::player[r.demander].bc = static_cast<int32_t>(std::min<int64_t>(static_cast<int64_t>(MOX::player[r.demander].bc) + r.amount, INT32_MAX / 2));
+            opinion::Add(r.victim, r.demander, opinion::REASON_BLACKMAILED_US, PAID_OPINION);
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ultimatums: stardate %d, player %d meets the ultimatum of player %d: pays %d BC",
+                (int)MOX::stardate, (int)r.victim, (int)r.demander, (int)r.amount);
+        }
+
         // How a computer victim answers a demand for BC by its character: the proud (xenophobic, ruthless,
         // aggressive, honorable) bow only to a fleet BOW_RATIO times their own, the others pay.
         bool Pays_(const s_record& r) {
@@ -89,17 +105,14 @@ namespace ultimatums {
             }
             if (r.state == STATE_OPEN) {
                 if (Computer_(v) && Pays_(r)) {
-                    MOX::player[v].bc -= r.amount;
-                    MOX::player[d].bc = static_cast<int32_t>(std::min<int64_t>(static_cast<int64_t>(MOX::player[d].bc) + r.amount, INT32_MAX / 2));
-                    opinion::Add(v, d, opinion::REASON_BLACKMAILED_US, PAID_OPINION);
-                    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ultimatums: stardate %d, player %d meets the ultimatum of player %d: pays %d BC",
-                        (int)MOX::stardate, (int)v, (int)d, (int)r.amount);
+                    Pay_Tribute_(r);
                     return true;
                 }
                 if (MOX::stardate < r.deadline) return false;
                 r.state = STATE_CAUSE;
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ultimatums: stardate %d, the ultimatum of player %d to player %d runs out unmet: a lawful cause for war",
                     (int)MOX::stardate, (int)d, (int)v);
+                if (Human_(v)) chronicle::Add(v, chronicle::GROUP_YOU, "chronicle.ultimatums.expired", {{"name", chronicle::Empire(d)}});
             }
             if (MOX::stardate >= r.deadline + CAUSE_TURNS) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ultimatums: stardate %d, the lawful cause of player %d against player %d lapses unused",
@@ -142,7 +155,7 @@ namespace ultimatums {
                 int16_t best = -1;
                 int32_t best_amount = 0;
                 for (int16_t v = 0; v < Players_(); ++v) {
-                    if (v == d || !Computer_(v) || !Contact_(d, v) || Has_Open_(d, v)) continue;
+                    if (v == d || !(Computer_(v) || choices::Ask_Human(v)) || !Contact_(d, v) || Has_Open_(d, v)) continue;
                     const int8_t treaty = MOX::player[d].treaty[v];
                     if (treaty >= TREATY_FIRST_WAR || treaty == TREATY_ALLIANCE || At_War_(v, d)) continue;
                     if (opinion::Relations(d, v) >= 0) continue;
@@ -171,6 +184,16 @@ namespace ultimatums {
         r.deadline = MOX::stardate + DEADLINE_TURNS;
         r.amount = amount;
         s->record[s->count++] = r;
+        if (amount > 0 && choices::Ask_Human(victim)) {
+            choices::s_choice c;
+            c.module = choices::MODULE_ULTIMATUMS;
+            c.kind = CHOICE_TRIBUTE;
+            c.player = static_cast<int8_t>(victim);
+            c.target = demander;
+            c.value = amount;
+            c.asked = MOX::stardate;
+            choices::Add(c);
+        }
         if (amount > 0) {
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ultimatums: stardate %d, player %d makes an ultimatum to player %d: %d BC by stardate %d",
                 (int)MOX::stardate, (int)demander, (int)victim, (int)amount, (int)r.deadline);
@@ -193,6 +216,47 @@ namespace ultimatums {
         Remove_Record_(i);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ultimatums: stardate %d, player %d meets the demand of player %d in time",
             (int)MOX::stardate, (int)victim, (int)demander);
+    }
+
+    bool Human_Pay(int16_t human, int16_t demander) {
+        if (!enabled || !Human_(human) || !Alive_(demander)) return false;
+        const int32_t i = Find(demander, human);
+        if (i < 0) return false;
+        const s_record r = State()->record[i];
+        if (r.state != STATE_OPEN || r.amount <= 0 || MOX::player[human].bc < r.amount) return false;
+        Pay_Tribute_(r);
+        Remove_Record_(i);
+        chronicle::Add(human, chronicle::GROUP_YOU, "chronicle.ultimatums.paid", {{"name", chronicle::Empire(demander)}, {"amount", chronicle::Num(r.amount)}});
+        return true;
+    }
+
+    bool Choice_Text(const choices::s_choice& c, choices::s_text* t) {
+        if (!enabled || c.kind != CHOICE_TRIBUTE || !Human_(c.player) || !Computer_(c.target)) return false;
+        const int32_t i = Find(c.target, c.player);
+        if (i < 0) return false;
+        const s_record& r = State()->record[i];
+        if (r.state != STATE_OPEN || r.amount <= 0 || r.amount != c.value) return false;
+        const s_player& demander = MOX::player[c.target];
+        const std::initializer_list<std::pair<const char*, std::string>> args = {
+            {"race", std::string(demander.race_name, strnlen(demander.race_name, sizeof(demander.race_name)))},
+            {"amount", std::to_string(r.amount)},
+            {"turns", std::to_string(std::max(0, r.deadline - MOX::stardate))},
+            {"bc", std::to_string(MOX::player[c.player].bc)}};
+        *t = choices::s_text{};
+        texts::Format(t->title, sizeof(t->title), "choices.ultimatums.tribute.title", {});
+        texts::Format(t->body, sizeof(t->body), orders::Panel_Available() ? "choices.ultimatums.tribute.body_panel" : "choices.ultimatums.tribute.body", args);
+        texts::Format(t->option[0], sizeof(t->option[0]), "choices.ultimatums.tribute.option1", args);
+        texts::Format(t->option[1], sizeof(t->option[1]), "choices.ultimatums.tribute.option2", args);
+        t->count = 2;
+        return true;
+    }
+
+    void Choice_Apply(const choices::s_choice& c, int32_t option) {
+        choices::s_text unused;
+        if (!Choice_Text(c, &unused)) return;
+        if (option == 0 && Human_Pay(c.player, c.target)) return;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ultimatums: stardate %d, player %d %s the ultimatum of player %d", (int)MOX::stardate,
+            (int)c.player, option == 0 ? "cannot pay" : "refuses", (int)c.target);
     }
 
     void Turn() {

@@ -16,6 +16,7 @@
 #include "game/pirate_world.h"
 #include "game/resolutions.h"
 #include "game/secrets.h"
+#include "game/ultimatums.h"
 #include "game/wanderers.h"
 #include "game/world_events.h"
 
@@ -48,6 +49,7 @@ namespace choices {
                 case MODULE_AMBITION: return ambition::Choice_Text(c, text);
                 case MODULE_COUNCIL: return resolutions::Choice_Text(c, text);
                 case MODULE_BEASTS: return beasts::Choice_Text(c, text);
+                case MODULE_ULTIMATUMS: return ultimatums::Choice_Text(c, text);
                 default: return false;
             }
         }
@@ -70,6 +72,7 @@ namespace choices {
                 case MODULE_AMBITION: ambition::Choice_Apply(c, option); break;
                 case MODULE_COUNCIL: resolutions::Choice_Apply(c, option); break;
                 case MODULE_BEASTS: beasts::Choice_Apply(c, option); break;
+                case MODULE_ULTIMATUMS: ultimatums::Choice_Apply(c, option); break;
                 default: break;
             }
         }
