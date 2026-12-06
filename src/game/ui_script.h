@@ -13,6 +13,7 @@ struct SDL_Renderer;
 //   wait <ms>          pause
 //   key <name>         press and release a key (SDL key name: F11, Return, Escape, Space, 1, A)
 //   click <x> <y>      left click at window pixel coordinates (the screenshot's pixels)
+//   dclick <x> <y>     left double click (two presses, the second with SDL's click count 2)
 //   rclick <x> <y>     right click
 //   move <x> <y>       move the mouse
 //   wheel <x> <y> <n>  move the mouse there, then turn the wheel n notches (positive = up, negative = down)

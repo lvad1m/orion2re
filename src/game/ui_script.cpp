@@ -16,7 +16,7 @@ namespace ui_script {
             e_kind kind = WAIT;
             int32_t a = 0;  // ms, x
             int32_t b = 0;  // y
-            int32_t c = 0;  // wheel notches
+            int32_t c = 0;  // wheel notches; 2 for a double click
             SDL_Keycode key = SDLK_UNKNOWN;
             std::string text;  // shot path, log text
             int32_t line = 0;
@@ -38,6 +38,8 @@ namespace ui_script {
         int32_t click_button_notches = 0;
         float click_x = 0.0f;
         float click_y = 0.0f;
+        uint8_t click_count = 1;   // the press's click count (SDL's `clicks`): 2 for the second press of a "dclick"
+        bool click_again = false;  // a "dclick": press once more after the release
         std::string pending_shot;
         bool finished_logged = false;
 
@@ -60,8 +62,9 @@ namespace ui_script {
                 step->key = SDL_GetKeyFromName(name.c_str());
                 if (step->key == SDLK_UNKNOWN) return fail("unknown key name");
                 step->text = name;
-            } else if (word == "click" || word == "rclick" || word == "move") {
-                step->kind = word == "click" ? CLICK : (word == "rclick" ? RCLICK : MOVE);
+            } else if (word == "click" || word == "dclick" || word == "rclick" || word == "move") {
+                step->kind = word == "click" || word == "dclick" ? CLICK : (word == "rclick" ? RCLICK : MOVE);
+                step->c = word == "dclick" ? 2 : 0;
                 if (!(in >> step->a >> step->b) || step->a < 0 || step->b < 0) return fail("expects x y in window pixels");
             } else if (word == "wheel") {
                 step->kind = WHEEL;
@@ -103,14 +106,16 @@ namespace ui_script {
             SDL_PushEvent(&event);
         }
 
-        void Push_Button_(SDL_Window* window, uint8_t button, bool down, float x, float y) {
+        // `clicks` is SDL's click count. The script's own steps follow the game's frames, so two presses of a script
+        // can be further apart than a double-click time; a "dclick" gives its second press the count 2 instead.
+        void Push_Button_(SDL_Window* window, uint8_t button, bool down, float x, float y, uint8_t clicks) {
             SDL_Event event = {};
             event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
             event.button.timestamp = SDL_GetTicksNS();
             event.button.windowID = SDL_GetWindowID(window);
             event.button.button = button;
             event.button.down = down;
-            event.button.clicks = 1;
+            event.button.clicks = clicks;
             event.button.x = x;
             event.button.y = y;
             SDL_PushEvent(&event);
@@ -160,7 +165,7 @@ namespace ui_script {
         const Uint64 now = SDL_GetTicks();
         if (now < resume_at) return false;
         if (click_phase == 1) {
-            Push_Button_(window, click_button, true, click_x, click_y);
+            Push_Button_(window, click_button, true, click_x, click_y, click_count);
             click_phase = 2;
             resume_at = now + BUTTON_HOLD_MS;
             return true;
@@ -180,8 +185,13 @@ namespace ui_script {
             return true;
         }
         if (click_phase == 2) {
-            Push_Button_(window, click_button, false, click_x, click_y);
+            Push_Button_(window, click_button, false, click_x, click_y, click_count);
             click_phase = 0;
+            if (click_again) {
+                click_again = false;
+                click_count = 2;
+                click_phase = 1;
+            }
             resume_at = now + AFTER_INPUT_MS;
             return true;
         }
@@ -208,7 +218,8 @@ namespace ui_script {
             case MOVE:
             case WHEEL:
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: line %d %s %d %d", (int)step.line,
-                    step.kind == CLICK ? "click" : (step.kind == RCLICK ? "rclick" : (step.kind == WHEEL ? "wheel" : "move")), (int)step.a, (int)step.b);
+                    step.kind == CLICK ? (step.c == 2 ? "dclick" : "click") : (step.kind == RCLICK ? "rclick" : (step.kind == WHEEL ? "wheel" : "move")),
+                    (int)step.a, (int)step.b);
                 click_x = (float)step.a;
                 click_y = (float)step.b;
                 Push_Motion_(window, click_x, click_y);
@@ -217,6 +228,8 @@ namespace ui_script {
                     click_phase = 3;
                 } else if (step.kind != MOVE) {
                     click_button = step.kind == CLICK ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+                    click_count = 1;
+                    click_again = step.kind == CLICK && step.c == 2;
                     click_phase = 1;
                 }
                 resume_at = now + MOVE_SETTLE_MS;

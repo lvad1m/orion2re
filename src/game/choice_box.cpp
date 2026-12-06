@@ -1,9 +1,8 @@
 #include "pch.h"
 
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/gendraw.h"
-#include "game/palette.h"
-#include "game/remap.h"
 
 // The window of a choice (docs/LocalLLM/human-ui.md section 5): a dimmed screen, a panel of PANEL_WIDTH pixels
 // centred on it with the title, the body as a formatted paragraph and the options as lines "1. ..." to "3. ...",
@@ -61,11 +60,7 @@ namespace GENDRAW {
         const int16_t px = (SCREEN_WIDTH - PANEL_WIDTH) / 2;
         const int16_t py = (SCREEN_HEIGHT - panel_height) / 2;
 
-        // The darkening table is built for a palette: a window that comes first in a turn finds the table of the last screen
-        // (the diplomats', a battle's), so build it again for the palette in use, as the main screen does before it darkens.
-        palette::Set_Palette_Changes(0, 0xFF);
-        remap::Update_Glass_Remap_Colors();
-        graphics::Darken_Fill(0, 0, SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1);
+        Darken_For_Report_Window();
         graphics::Fill(px, py, px + PANEL_WIDTH - 1, py + panel_height - 1, 0);
         graphics::Box(px, py, PANEL_WIDTH, panel_height, 2, color_2);
 

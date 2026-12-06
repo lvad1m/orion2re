@@ -85,6 +85,9 @@ namespace platform {
     bool Create_Video_Buffers(int16_t video_mode);
     void __cdecl Service_Pending_Window_Events();
     void __cdecl Pump_Game_Input_Queue();
+    // The click count SDL gave the last press of the left button: 2 for the second click of a double click (by the
+    // system's double-click time and distance, from the events' own times, whatever the game loop's delay).
+    uint8_t Left_Click_Count();
     int16_t __cdecl Get_Mouse_X();
     int16_t __cdecl Get_Mouse_Y();
     void __cdecl Set_Logical_Mouse_Position(int16_t x, int16_t y);

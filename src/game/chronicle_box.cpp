@@ -55,6 +55,20 @@ namespace GENDRAW {
         }
     } // namespace
 
+    void Darken_For_Report_Window() {
+        // A star system shown just before (the scouts' report of a new system, mainpups.cpp) packs its planets' colours
+        // into 0xC0..0xFF, where the text box colours live, and leaves the remap table of its pictures behind; the window
+        // would be drawn in the planets' colours. Take the range back from the main palette and make the remap table the
+        // identity, so that a text box colour is the palette index it names.
+        fonts::Load_Palette(0, 0xC0, 0xFF);
+        for (int32_t i = 0; i < 256; ++i) remap::picture_remap_color_list[i] = static_cast<uint8_t>(i);
+        // The darkening table is built for a palette: a window that comes first in a turn finds the table of the last screen
+        // (the diplomats', a battle's), so build it again for the palette in use, as the main screen does before it darkens.
+        palette::Set_Palette_Changes(0, 0xFF);
+        remap::Update_Glass_Remap_Colors();
+        graphics::Darken_Fill(0, 0, SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1);
+    }
+
     void Chronicle_Box(const char* title, const std::vector<std::pair<uint8_t, std::string>>& lines,
         const char* const headings[chronicle::GROUP_COUNT], const char* hint) {
         if (lines.empty()) return;
@@ -113,11 +127,7 @@ namespace GENDRAW {
         const int16_t py = (SCREEN_HEIGHT - panel_height) / 2;
 
         fields::Add_Hidden_Field(0, 0, SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1, "\x1B", 0x29);
-        // The darkening table is built for a palette: a window that comes first in a turn finds the table of the last screen
-        // (the diplomats', a battle's), so build it again for the palette in use, as the main screen does before it darkens.
-        palette::Set_Palette_Changes(0, 0xFF);
-        remap::Update_Glass_Remap_Colors();
-        graphics::Darken_Fill(0, 0, SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1);
+        Darken_For_Report_Window();
         for (size_t p = 0; p < pages.size(); ++p) {
             const s_page& page = pages[p];
             graphics::Fill(px, py, px + PANEL_WIDTH - 1, py + panel_height - 1, 0);

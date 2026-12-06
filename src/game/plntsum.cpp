@@ -925,6 +925,40 @@ namespace PLNTSUM {
         fonts::Print_Centered(533 /* 0x215 */, y, msg_buffer);
     }
 
+    namespace {
+        // The planet of the last click on a row: the second click of a double click must be on the same planet.
+        int16_t last_clicked_planet = -1;
+
+        // The star of the planet whose row `input_id` double-clicks, or -1; a single click on a row is remembered. The
+        // click count is SDL's (platform::Left_Click_Count): the field comes back only when the game loop gets to it,
+        // which on this screen can be half a second after the click.
+        int16_t Double_Clicked_Star_(int16_t input_id) {
+            if (input_id == 0) return -1;
+            const int first_row = static_cast<int>(MOX::scroll_bar->first_visible_row);
+            const int total_rows = static_cast<int>(MOX::scroll_bar->total_rows);
+            for (int16_t i = 0; i < 8 && first_row + i < total_rows; ++i) {
+                if (PLNTSUM::screen->fields[i] != input_id) continue;
+                const int16_t planet_idx = PLNTSUM::planet_summary[first_row + i].explored;
+                if (planet_idx < 0) return -1;
+                const bool twice = planet_idx == last_clicked_planet && platform::Left_Click_Count() >= 2;
+                last_clicked_planet = twice ? -1 : planet_idx;
+                return twice ? MOX::planet[planet_idx].star_index : -1;
+            }
+            return -1;
+        }
+
+        // Leaves for the main screen with the map centred on `star_idx` (as a click on the galaxy map in the corner does)
+        // and the star's window open: Main_Screen opens the window of moveable_box[0] when it fades in.
+        void Go_To_Star_(int16_t star_idx) {
+            if (HAROLD::Map_Scale_To_Zoom_Count() != MOX::max_zoom_count) {
+                MAINSCR::Center_Map(MOX::star[star_idx].x, MOX::star[star_idx].y);
+            }
+            MOX::moveable_box[0].id = star_idx;
+            MAINSCR::Set_Popup_Draw_XY(0, star_idx, &MOX::moveable_box[0].x, &MOX::moveable_box[0].y);
+            MOX::current_screen = SCREEN_MAIN;
+        }
+    } // namespace
+
     void Planet_Summary_Screen() {
         int16_t exit_flag = 0;
         int16_t last_scanned_status = -1;
@@ -951,6 +985,7 @@ namespace PLNTSUM {
         draw_colony_button_status = 0;
         DESBOX::incr_value = 1;
         draw_outpost_button_status = 0;
+        last_clicked_planet = -1;
 
         video::Set_Refresh_Full();
         Check_For_Colony_And_Outpost_Ships();
@@ -1057,6 +1092,14 @@ namespace PLNTSUM {
                     MOX::scanned_field = i + 1000;
                     handled_star = 1;
                 }
+            }
+
+            // A double click on a planet's row goes to the planet; the second click sends no ship.
+            const int16_t star_to_show = Double_Clicked_Star_(input_id);
+            if (star_to_show >= 0) {
+                Go_To_Star_(star_to_show);
+                exit_flag = 1;
+                continue;
             }
 
             Scan_Summary_Box_Fields(current_scanned, input_id, &last_scanned_status);

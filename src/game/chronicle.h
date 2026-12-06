@@ -125,4 +125,8 @@ namespace GENDRAW {
     // it is replaced).
     void Chronicle_Box(const char* title, const std::vector<std::pair<uint8_t, std::string>>& lines,
         const char* const headings[chronicle::GROUP_COUNT], const char* hint);
+
+    // Darkens the screen under a window of the start-of-turn chain (the chronicle's, a choice's) after making the text
+    // box colours (TEXTBOX::Get_Mox_Text_Box_Base_Colors) mean what they mean on the main screen (chronicle_box.cpp).
+    void Darken_For_Report_Window();
 } // namespace GENDRAW

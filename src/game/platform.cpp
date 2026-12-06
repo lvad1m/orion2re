@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include <atomic>
+
 #include "config/config_runtime.h"
 #include "game/scalers/scaler.h"
 #include "game/ui_script.h"
@@ -56,6 +58,7 @@ namespace platform {
         uint16_t g_input_queue_read;
         uint16_t g_input_queue_write;
         uint16_t g_sdl_mouse_buttons;
+        std::atomic<uint8_t> g_left_click_count{0};  // read by the game thread (Left_Click_Count)
         uint16_t g_game_mouse_buttons;
         bool g_game_mouse_suppressed;
         s_present_cursor_state g_pending_cursor_state;
@@ -1399,6 +1402,7 @@ namespace platform {
                 if (event.button.button == SDL_BUTTON_LEFT) {
                     if (event.button.down) {
                         mouse_buttons |= 1;
+                        g_left_click_count = event.button.clicks;
                     } else {
                         mouse_buttons &= (uint16_t)~1u;
                     }
@@ -1511,6 +1515,10 @@ namespace platform {
 
     int16_t __cdecl Get_Mouse_Y() {
         return g_mouse_y;
+    }
+
+    uint8_t Left_Click_Count() {
+        return g_left_click_count;
     }
 
     void __cdecl Set_Logical_Mouse_Position(int16_t x, int16_t y) {
