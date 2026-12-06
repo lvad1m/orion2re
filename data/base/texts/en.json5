@@ -702,6 +702,7 @@
       choices: "Choice window",
       tab_spy: "Espionage tab",
       tab_diplomacy: "Diplomacy tab",
+      leaders: "Leaders",
     },
     advice: {
       defend: "{screen}: send ships to {star}.",
@@ -872,6 +873,9 @@
         treaties_nobody: "You have met no other empire yet.",
         treaties_war: "You are at war with every empire you know.",
         spies: "Nothing urgent: spies abroad {abroad}, counter-spies at home {home}.",
+        leaders: "No leader waits for hire: new ones offer their services at the start of a turn.",
+        leaders_no_ships: "{count|leader waits|leaders wait} for hire, all ship leaders, and you have no warship for them.",
+        leaders_wait: "{name} waits for hire for {cost} BC and {upkeep} BC a turn; the treasury holds {bc} BC, the income is {income} a turn, and {reserve} BC are kept in reserve: wait.",
       },
       research: {
         choose: "{screen}: choose {tech} ({field}).",
@@ -895,6 +899,13 @@
         colony: "{screen}: build a colony ship in the colony {star} ({cost} BC).",
         outpost: "{screen}: build an outpost ship in the colony {star} ({cost} BC).",
         scout: "{screen}: build {design} in the colony {star} ({cost} BC) and send it exploring.",
+      },
+      leaders: {
+        hire: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn).",
+      },
+      leader_kind: {
+        ship: "ship leader",
+        colony: "colony leader",
       },
     },
     recommend_why: {
@@ -924,6 +935,10 @@
         colony: "Free planets in reach: {planets}, and no colony ship of yours is out or in a queue.",
         outpost: "Outpost sites in reach: {sites}, and no outpost ship of yours is out or in a queue.",
         scout: "{explored} of {total} stars explored, and no unarmed ship of yours is out scouting.",
+      },
+      leaders: {
+        hire_ship: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A ship leader makes the warship it commands fight better; you have {ships|warship|warships}.",
+        hire_colony: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A colony leader raises the output of the colony it governs.",
       },
     },
     review: {

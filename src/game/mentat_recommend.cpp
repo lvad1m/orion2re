@@ -12,6 +12,7 @@
 #include "game/colcalc.h"
 #include "game/embargo.h"
 #include "game/mox.h"
+#include "game/officer.h"
 #include "game/techdata.h"
 
 // "Recommend" (docs/LocalLLM/mentat.md section 10): the next step in every area, worked out when the human asks. It reads
@@ -26,7 +27,11 @@
 // - R2: the ships - at war or with enemy warships near a colony the human's combat design with the most fighting power for
 //   its price (from the weapon, hull and armour tables: AIPOWER measures built ships only), a colony and an outpost ship
 //   for free worlds in reach when none is out or queued, the cheapest unarmed design while less than half the galaxy is
-//   explored. Only the human's own designs; none is invented or changed.
+//   explored. Only the human's own designs; none is invented or changed;
+// - R3: the leaders waiting in the human's pool for hire (s_leader_data::status 4: an offer turned down at the start of a
+//   turn - the offer itself, s_player::officer_for_hire, is cleared as soon as its window closes - and the leaders of the
+//   game's start); the Leaders screen hires them. OFFICER::Officer_Cost and Officer_Maintenance read the leader, the skill
+//   table and the player's other leaders (the famous heroes' discount).
 // Engine functions called, each read for writes and draws while writing this module: COLCALC::Player_Research_Cost (the
 // field's cost in the table, the hyper-advanced increment) and Player_N_Turns_Until_Research_Complete (arithmetic over the
 // player's research fields; called only with research points and a cost above zero, where its loop ends);
@@ -419,6 +424,67 @@ namespace mentat {
             return lines;
         }
 
+        // ---- leaders (R3) ----
+
+        constexpr int8_t LEADER_FOR_HIRE = 4;        // s_leader_data::status: waits in its player's pool for hire
+        constexpr int32_t LEADER_RESERVE_BC = 100;   // the treasury kept after a hire (as M4 keeps after a purchase)
+        constexpr int32_t LEADER_RESERVE_TURNS = 5;  // ... plus this many turns of a deficit
+
+        std::string Leader_Name_(const s_leader_data& leader) {
+            return std::string(leader.name, strnlen(leader.name, sizeof(leader.name)));
+        }
+
+        // The most skilled leader of the pool that is of use (a ship leader only with a warship to command) and affordable:
+        // the treasury keeps its reserve after the price, and the income stays at zero or above after the upkeep. Else
+        // "nothing urgent" with the reason.
+        std::vector<s_recommendation> Leader_Lines_(int16_t player, const advisor::s_empire_view& view) {
+            const s_player& me = MOX::player[player];
+            const int32_t reserve = LEADER_RESERVE_BC + LEADER_RESERVE_TURNS * std::max<int32_t>(0, -me.surplus_bc);
+            int32_t waiting = 0;
+            int16_t best = -1;
+            int32_t best_cost = 0;
+            int32_t best_upkeep = 0;
+            int16_t cheapest = -1;  // the cheapest leader of use: the reason when none is affordable
+            int32_t cheapest_cost = 0;
+            for (int16_t i = 0; i < MAX_LEADERS; ++i) {
+                const s_leader_data& leader = MOX::leaders[i];
+                if (leader.player_index != player || leader.status != LEADER_FOR_HIRE) continue;
+                ++waiting;
+                if (leader.type == LEADER_TYPE_SHIP && view.self.combat_ships <= 0) continue;
+                const int32_t cost = OFFICER::Officer_Cost(player, i);
+                const int32_t upkeep = OFFICER::Officer_Maintenance(player, i);
+                if (cheapest < 0 || cost < cheapest_cost) {
+                    cheapest = i;
+                    cheapest_cost = cost;
+                }
+                if (me.bc - cost < reserve || me.surplus_bc - upkeep < 0) continue;
+                if (best >= 0) {
+                    const int16_t best_skill = MOX::leaders[best].skill_value;
+                    if (leader.skill_value < best_skill || (leader.skill_value == best_skill && cost >= best_cost)) continue;
+                }
+                best = i;
+                best_cost = cost;
+                best_upkeep = upkeep;
+            }
+            if (waiting == 0) return {None_(AREA_LEADERS, "leaders")};
+            if (cheapest < 0) return {None_(AREA_LEADERS, "leaders_no_ships", {{"count", Num_(waiting)}})};
+            if (best < 0) {
+                return {None_(AREA_LEADERS, "leaders_wait",
+                    {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)},
+                        {"upkeep", Num_(OFFICER::Officer_Maintenance(player, cheapest))}, {"bc", Num_(me.bc)}, {"income", Num_(me.surplus_bc)},
+                        {"reserve", Num_(reserve)}})};
+            }
+            const s_leader_data& leader = MOX::leaders[best];
+            const bool ship = leader.type == LEADER_TYPE_SHIP;
+            return {Line_(AREA_LEADERS, "mentat.recommend.leaders.hire",
+                {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
+                    {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
+                    {"cost", Num_(best_cost)}, {"upkeep", Num_(best_upkeep)}},
+                ship ? "mentat.recommend_why.leaders.hire_ship" : "mentat.recommend_why.leaders.hire_colony",
+                {{"left", Num_(me.bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc - best_upkeep)},
+                    {"ships", Num_(view.self.combat_ships)}})};
+        }
+
         // ---- research ----
 
         enum e_app_kind : uint8_t { KIND_OTHER, KIND_WEAPON, KIND_ARMOR, KIND_SHIELD, KIND_RANGE };
@@ -726,6 +792,7 @@ namespace mentat {
         areas[AREA_SHIPS] = Combat_Lines_(player, view, threat);
         areas[AREA_TREATIES] = Treaty_Lines_(player, view, in.directive, in.has_directive);
         areas[AREA_RESEARCH] = Research_Lines_(player, view, in.directive, in.has_directive);
+        areas[AREA_LEADERS] = Leader_Lines_(player, view);
         for (const s_advice& a : advice) {
             const uint8_t area = Area_Of_(a.kind);
             if (area >= AREA_COUNT) continue;

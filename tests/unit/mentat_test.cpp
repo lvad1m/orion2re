@@ -26,6 +26,7 @@
 #include "game/mentat_economy.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/officer.h"
 #include "game/techdata.h"
 #include "game/texts.h"
 #include "game/msg.h"
@@ -2964,7 +2965,7 @@ DOCTEST_TEST_CASE("recommend: every area has a line; nothing urgent says how the
         DOCTEST_CHECK(r.player == 0);
         DOCTEST_CHECK(r.stardate == MOX::stardate);
         for (const mentat::e_area area : {mentat::AREA_THREATS, mentat::AREA_BUILD, mentat::AREA_SHIPS, mentat::AREA_RESEARCH,
-                 mentat::AREA_TREATIES, mentat::AREA_SPIES}) {
+                 mentat::AREA_TREATIES, mentat::AREA_SPIES, mentat::AREA_LEADERS}) {
             DOCTEST_CAPTURE(static_cast<int>(area));
             const std::vector<const mentat::s_recommendation*> lines = Area_(r, area);
             DOCTEST_REQUIRE_FALSE(lines.empty());
@@ -2983,6 +2984,7 @@ DOCTEST_TEST_CASE("recommend: every area has a line; nothing urgent says how the
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: there is nothing to choose from yet.");
     DOCTEST_CHECK(First_(r, mentat::AREA_TREATIES) ==
         "No new treaty in view: the best relations are with Bbbb (0), a trade treaty needs 20.");
+    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "No leader waits for hire: new ones offer their services at the start of a turn.");
     // The advice's threats come into their area.
     state.colonies[0].pop[0] = 0x400 | 1;  // a rebel
     const mentat::s_recommendations unrest = Recommend_(mentat::DETAIL_BRIEF);
@@ -3222,8 +3224,15 @@ DOCTEST_TEST_CASE("recommend reads only: no draw, no game state, no ship design,
     }
     state.colonies[0].production[ECON_INDUSTRY] = 20;
     for (int16_t& item : state.colonies[0].producing) item = COLONY_PRODUCTION_NONE;
+    // R3: a colony leader waits in the human's pool for hire.
+    strcpy(state.leaders[3].name, "Ottar");
+    state.leaders[3].type = LEADER_TYPE_COLONY;
+    state.leaders[3].skill_value = 20;
+    state.leaders[3].status = 4;
+    state.leaders[3].player_index = 0;
 
     const std::vector<s_player> players = state.players;
+    const std::vector<s_leader_data> leaders = state.leaders;
     const std::vector<s_ship_data> ships = state.ships;
     const std::vector<s_colony> colonies = state.colonies;
     const std::vector<s_planet_data> planets = state.planets;
@@ -3246,6 +3255,7 @@ DOCTEST_TEST_CASE("recommend reads only: no draw, no game state, no ship design,
     DOCTEST_CHECK(memcmp(colonies.data(), state.colonies.data(), colonies.size() * sizeof(s_colony)) == 0);
     DOCTEST_CHECK(memcmp(planets.data(), state.planets.data(), planets.size() * sizeof(s_planet_data)) == 0);
     DOCTEST_CHECK(memcmp(stars.data(), state.stars.data(), stars.size() * sizeof(s_star_data)) == 0);
+    DOCTEST_CHECK(memcmp(leaders.data(), state.leaders.data(), leaders.size() * sizeof(s_leader_data)) == 0);
     DOCTEST_CHECK(memcmp(&design, &state.design, sizeof(s_current_design)) == 0);
     s_directive_table_ directives_after;
     directives_after.Take();
@@ -3516,6 +3526,53 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     state.ships[1].owner = 1;
     sol.producing[3] = COLBLDG::Colony_Production_From_Ship_Design_Index(3);  // a scout in a queue
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
+}
+
+DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that is of use and affordable; else why not") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+    me.bc = 1000;
+    me.surplus_bc = 20;
+    const auto leader = [&state](int index, const char* name, uint8_t type, int16_t skill, int8_t owner) {
+        s_leader_data& l = state.leaders[index];
+        strncpy(l.name, name, sizeof(l.name) - 1);
+        l.type = type;
+        l.skill_value = skill;
+        l.status = 4;  // waits in its player's pool
+        l.player_index = owner;
+    };
+    leader(3, "Ottar", LEADER_TYPE_COLONY, 20, 0);
+    leader(4, "Sirius", LEADER_TYPE_SHIP, 30, 0);
+    leader(5, "Foreign", LEADER_TYPE_COLONY, 50, 1);  // another empire's pool
+    const std::string cost = std::to_string(OFFICER::Officer_Cost(0, 3));
+    const std::string upkeep = std::to_string(OFFICER::Officer_Maintenance(0, 3));
+    // No warship: the colony leader.
+    mentat::s_recommendations r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "Leaders: hire Ottar, a colony leader, for " + cost + " BC (" + upkeep + " BC a turn).");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "no less than the reserve of 100 BC"));
+    // A warship to command: the more skilled ship leader.
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "hire Sirius, a ship leader"));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "you have 1 warship."));
+    // The treasury would fall below its reserve: wait, the cheapest named.
+    me.bc = 150;
+    r = Recommend_();
+    DOCTEST_CHECK(Area_(r, mentat::AREA_LEADERS)[0]->none);
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), ("Ottar waits for hire for " + cost + " BC").c_str()));
+    // The upkeep would sink the income.
+    me.bc = 1000;
+    me.surplus_bc = 0;
+    DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    // Only a ship leader waits, and there is no warship.
+    me.surplus_bc = 20;
+    state.leaders[3].status = 0;  // hired
+    state.ships[0].owner = 1;
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_LEADERS) == "1 leader waits for hire, all ship leaders, and you have no warship for them.");
 }
 
 }
