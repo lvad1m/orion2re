@@ -250,7 +250,7 @@ DOCTEST_TEST_CASE("the action texts (actions.*): the panel's keys exist in both 
         "actions.no_human", "actions.diplomacy.help", "actions.diplomacy.none", "actions.diplomacy.empire_line", "actions.diplomacy.button_do",
         "actions.diplomacy.yes", "actions.diplomacy.no", "actions.diplomacy.answer.ok", "actions.diplomacy.answer.refused",
         "actions.diplomacy.answer.done", "actions.spy.none", "actions.spy.own_header", "actions.spy.own_help",
-        "actions.spy.mode.normal", "actions.spy.mode.heightened", "actions.spy.mode.witch_hunt", "actions.spy.mode_option",
+        "actions.spy.mode.normal", "actions.spy.mode.heightened", "actions.spy.mode.witch_hunt", "actions.spy.mode_detail", "actions.show_unavailable", "actions.hidden_count",
         "actions.spy.empire_line", "actions.spy.network_line", "actions.spy.ops_header", "actions.spy.op_line",
         "actions.spy.estimate_note", "actions.spy.button_order", "actions.spy.blame", "actions.spy.blame_none",
         "actions.spy.smear_name", "actions.spy.smear_desc", "actions.spy.orders_header", "actions.spy.orders_none",

@@ -365,6 +365,8 @@
     },
   },
   actions: {
+    show_unavailable: "Show the actions that cannot be given now too (grey, with the reason)",
+    hidden_count: "Hidden as unavailable: {count|action|actions}.",
     tab: {
       mentat: "Mentat",
       spy: "Espionage",
@@ -524,7 +526,7 @@
         heightened: "Heightened watch",
         witch_hunt: "Witch hunt",
       },
-      mode_option: "{name}: defence +{defense}, morale {morale}, income -{percent}% ({bc} BC now)",
+      mode_detail: "defence +{defense}, morale {morale}, income -{percent}% ({bc} BC now)",
       empire_line: "{name}: {spies|spy|spies} there",
       network_line: "Network: {points|point|points}, +{gain} a turn, at most {cap}",
       ops_header: "Operations",

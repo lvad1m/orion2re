@@ -56,6 +56,10 @@ namespace mentat {
 
         // M3: the game ended: the panel opens once on the review tab.
         bool g_select_review = false;
+        // The Spy and Diplomacy tabs hide the actions that cannot be given now unless the human asks to see them;
+        // a line after each list says how many are hidden.
+        bool g_show_unavailable = false;
+        int32_t g_hidden = 0;
         review::s_review g_review;
         int32_t g_review_revision = -1;
 
@@ -77,6 +81,13 @@ namespace mentat {
 
         void Wrapped_(const std::string& text) {
             ImGui::TextWrapped("%s", text.c_str());
+        }
+
+        // A grey note that wraps (TextDisabled would run past a narrow window).
+        void Grey_Wrapped_(const std::string& text) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            Wrapped_(text);
+            ImGui::PopStyleColor();
         }
 
         void Bullet_(const std::string& text, const ImVec4* color = nullptr) {
@@ -158,11 +169,24 @@ namespace mentat {
             return std::string(texts::Get_Utf8(Op_Key_(kind, op, "name").c_str()));
         }
 
+        void Draw_Show_Unavailable_() {
+            ImGui::Checkbox(Label_("actions.show_unavailable", "show_unavailable").c_str(), &g_show_unavailable);
+        }
+
+        void Draw_Hidden_Count_() {
+            if (g_hidden > 0) Grey_Wrapped_(Say_("actions.hidden_count", {{"count", Num_(g_hidden)}}));
+            g_hidden = 0;
+        }
+
         // One action line: the name, the cost and the chance, the reason when it cannot be given, its description and
         // the button that queues it.
         void Draw_Action_(int16_t me, int16_t target, uint8_t kind, uint8_t op) {
             const int16_t third = kind == orders::KIND_SPY_OP && op == spy_ops::OP_FALSE_FLAG ? g_blame[target] : int16_t(-1);
             const orders::e_why why = orders::Why_Not(kind, me, target, op, third, true);
+            if (!g_show_unavailable && why != orders::WHY_OK && why != orders::WHY_NEEDS_THIRD) {  // a false flag waits for its empire
+                ++g_hidden;
+                return;
+            }
             ImGui::PushID(kind * 100 + op);
             std::string line = Say_("actions.spy.op_line", {{"name", Order_Name_(kind, op)}, {"cost", Num_(orders::Cost(kind, op))},
                 {"chance", Num_(orders::Estimate_Percent(kind, me, target, op))}});
@@ -214,6 +238,10 @@ namespace mentat {
         void Draw_Secret_Action_(int16_t me, int32_t slot, uint8_t op) {
             const secrets::s_secret& s = secrets::Slots()[slot];
             const orders::e_why why = orders::Secret_Why(me, slot, op, -1, true);
+            if (!g_show_unavailable && why != orders::WHY_OK) {
+                ++g_hidden;
+                return;
+            }
             ImGui::PushID(op);
             std::string line = Order_Name_(orders::KIND_SECRET, op);
             if (why != orders::WHY_OK) line += " (" + std::string(texts::Get_Utf8(orders::Why_Key(why))) + ")";
@@ -260,6 +288,7 @@ namespace mentat {
                     {{"victim", Empire_Name_(s.victim)}});
                 Wrapped_(Say_("actions.secrets.line", {{"owner", Empire_Name_(s.owner)}, {"kind", kind}, {"age", Num_(MOX::stardate - s.learned)}}));
                 for (uint8_t op = 0; op < orders::SECRET_OP_COUNT; ++op) Draw_Secret_Action_(me, i, op);
+                Draw_Hidden_Count_();
                 ImGui::PopID();
             }
             if (!any) Wrapped_(texts::Get_Utf8("actions.secrets.none"));
@@ -272,12 +301,16 @@ namespace mentat {
                 const espionage::e_mode current = espionage::Mode(me);
                 const int32_t income = std::max<int32_t>(0, MOX::player[me].surplus_bc);
                 for (int32_t m = 0; m < espionage::MODE_COUNT; ++m) {
-                    const std::string text = Say_("actions.spy.mode_option", {{"name", std::string(texts::Get_Utf8(k_mode_keys[m]))},
-                        {"defense", Num_(espionage::MODE_DEFENSE[m])}, {"morale", Num_(espionage::MODE_MORALE[m])},
-                        {"percent", Num_(espionage::MODE_COST_PERCENT[m])}, {"bc", Num_(income * espionage::MODE_COST_PERCENT[m] / 100)}});
-                    if (ImGui::RadioButton((text + "###mode" + std::to_string(m)).c_str(), current == m)) {
+                    const std::string name = texts::Get_Utf8(k_mode_keys[m]);
+                    if (ImGui::RadioButton((name + "###mode" + std::to_string(m)).c_str(), current == m)) {
                         espionage::Set_Mode(me, static_cast<espionage::e_mode>(m));
                     }
+                    ImGui::Indent();
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                    Wrapped_(Say_("actions.spy.mode_detail", {{"defense", Num_(espionage::MODE_DEFENSE[m])}, {"morale", Num_(espionage::MODE_MORALE[m])},
+                        {"percent", Num_(espionage::MODE_COST_PERCENT[m])}, {"bc", Num_(income * espionage::MODE_COST_PERCENT[m] / 100)}}));
+                    ImGui::PopStyleColor();
+                    ImGui::Unindent();
                 }
             }
         }
@@ -299,7 +332,7 @@ namespace mentat {
                 const std::string label = Say_("actions.spy.guard_option", {{"fee", Num_(counterspy::guard_fee)}}) + "###guard";
                 if (ImGui::Checkbox(label.c_str(), &on)) counterspy::Set_Human_Guards(me, on);
                 ImGui::EndDisabled();
-                if (!can_switch) ImGui::TextDisabled("%s", texts::Get_Utf8("actions.spy.guard_no_money"));
+                if (!can_switch) Grey_Wrapped_(texts::Get_Utf8("actions.spy.guard_no_money"));
             }
             if (counterspy::mole_hunt) {
                 ImGui::Spacing();
@@ -365,6 +398,7 @@ namespace mentat {
         }
 
         void Draw_Spy_Tab_(int16_t me) {
+            Draw_Show_Unavailable_();
             Draw_Own_Mode_(me);
             Draw_Guards_And_Hunt_(me);
             bool met = false;
@@ -383,11 +417,12 @@ namespace mentat {
                         if (spy_ops::Enabled(static_cast<spy_ops::e_op>(op))) Draw_Action_(me, t, orders::KIND_SPY_OP, static_cast<uint8_t>(op));
                     }
                     if (secrets::smear) Draw_Action_(me, t, orders::KIND_SMEAR, 0);
+                    Draw_Hidden_Count_();
                 }
                 ImGui::PopID();
             }
             if (!met) Wrapped_(texts::Get_Utf8("actions.spy.none"));
-            ImGui::TextDisabled("%s", texts::Get_Utf8("actions.spy.estimate_note"));
+            Grey_Wrapped_(texts::Get_Utf8("actions.spy.estimate_note"));
             Draw_Secrets_(me);
             Draw_Orders_(me);
         }
@@ -409,6 +444,10 @@ namespace mentat {
 
         void Draw_Dip_Act_(int16_t me, int16_t target, uint8_t act, int16_t third = -1) {
             const orders::e_dip_why why = orders::Dip_Why(act, me, target, third);
+            if (!g_show_unavailable && why != orders::DIP_OK && g_dip_answer[target][act] < 0) {  // an answer stays in sight
+                ++g_hidden;
+                return;
+            }
             const std::string base = std::string("actions.diplomacy.") + k_dip_keys[act];
             ImGui::PushID(5000 + act * 16 + (third + 1));
             std::string line = Say_((base + ".name").c_str(), {{"third", Empire_Name_(third)}});
@@ -545,6 +584,7 @@ namespace mentat {
                 g_dip_answer_ready = true;
             }
             Wrapped_(texts::Get_Utf8("actions.diplomacy.help"));
+            Draw_Show_Unavailable_();
             bool met = false;
             for (int16_t t = 0; t < MAX_PLAYERS && t < MOX::NUM_PLAYERS; ++t) {
                 if (t == me || MOX::player[t].eliminated != 0 || MOX::player[me].contact[t] == 0) continue;
@@ -590,6 +630,7 @@ namespace mentat {
                         Draw_Dip_Act_(me, t, orders::DIP_HIRE_RAID);
                         Draw_Dip_Act_(me, t, orders::DIP_HIRE_ARM);
                     }
+                    Draw_Hidden_Count_();
                 }
                 ImGui::PopID();
             }
@@ -1029,6 +1070,7 @@ namespace mentat {
                 ImGuiCond_FirstUseEver);
             ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(220.0f * text_scale, io.DisplaySize.x), 80.0f),
                 ImVec2(io.DisplaySize.x, io.DisplaySize.y));
+            ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 0.35f);  // a disabled button reads clearly as one
             bool open = true;
             if (ImGui::Begin(Label_("mentat.title", "mentat_window").c_str(), &open)) {
                 g_place = ImGui::GetWindowPos();
@@ -1118,6 +1160,7 @@ namespace mentat {
                 }
             }
             ImGui::End();
+            ImGui::PopStyleVar();
             if (!open) {
                 debug_overlay::Set_Mentat_Visible(false);
             }
