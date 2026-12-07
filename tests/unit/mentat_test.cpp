@@ -3401,6 +3401,52 @@ namespace {
     }
 } // namespace
 
+DOCTEST_TEST_CASE("the waiting choices: the panel shows the count of now; none left, no line") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    choices::enabled = true;
+    choices::s_choice pending;
+    pending.module = choices::MODULE_INCIDENTS;
+    pending.player = 0;
+    DOCTEST_REQUIRE(choices::Add(pending));
+    DOCTEST_REQUIRE(choices::Add(pending));
+    mentat::s_summary summary;
+    mentat::Build_Summary(0, mentat::DETAIL_BRIEF, &summary);
+    const mentat::s_text* line = nullptr;
+    for (const mentat::s_section& section : summary.sections) {
+        for (const mentat::s_text& l : section.lines) {
+            if (l.key == "mentat.pending") line = &l;
+        }
+    }
+    DOCTEST_REQUIRE(line != nullptr);
+    mentat::s_text live;
+    DOCTEST_REQUIRE(mentat::Live_Text(0, *line, &live));
+    DOCTEST_CHECK(mentat::Utf8(live) == "Waiting for your decision: 2.");
+    // The advice and its reason count the same way.
+    const mentat::s_text advice{"mentat.advice.choices", {{"count", "2"}, {"screen", "Main"}}, {}};
+    const mentat::s_text why{"mentat.advice_why.choices", {{"count", "2"}}, {}};
+    // A third comes within the turn: the count of now, the line built at the start unchanged.
+    DOCTEST_REQUIRE(choices::Add(pending));
+    DOCTEST_REQUIRE(mentat::Live_Text(0, *line, &live));
+    DOCTEST_CHECK(mentat::Utf8(live) == "Waiting for your decision: 3.");
+    DOCTEST_CHECK(mentat::Utf8(*line) == "Waiting for your decision: 2.");
+    DOCTEST_REQUIRE(mentat::Live_Text(0, advice, &live));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(live), "(3)"));
+    DOCTEST_REQUIRE(mentat::Live_Text(0, why, &live));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(live), "3 decisions"));
+    // Another empire's choices are not counted; other lines come back as they are.
+    DOCTEST_CHECK_FALSE(mentat::Live_Text(1, *line, &live));
+    const mentat::s_text other{"mentat.none_threats", {}, {}};
+    DOCTEST_REQUIRE(mentat::Live_Text(1, other, &live));
+    DOCTEST_CHECK(live.key == "mentat.none_threats");
+    // All answered: none of the three lines is shown.
+    choices::Clear();
+    DOCTEST_CHECK_FALSE(mentat::Live_Text(0, *line, &live));
+    DOCTEST_CHECK_FALSE(mentat::Live_Text(0, advice, &live));
+    DOCTEST_CHECK_FALSE(mentat::Live_Text(0, why, &live));
+}
+
 DOCTEST_TEST_CASE("the research line: the application studied; none once it is researched (the pick still to come)") {
     s_scope scope;
     test::s_game_state state;

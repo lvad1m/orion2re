@@ -88,6 +88,10 @@ namespace mentat {
     };
     std::string Utf8(const s_text& text);
     std::string Game(const s_text& text);
+    // The lines that count the choices waiting for `player`'s answer (the summary's, the advice's and its reason) are
+    // of the turn's start, and the human answers within the turn: the panel shows them through this, with the count
+    // of now. False: none waits any more, the line is not shown. Any other line comes back as it is.
+    bool Live_Text(int16_t player, const s_text& line, s_text* out);
 
     // M2c, the Help tab (mentat_help.cpp): the new mechanics that are on in this game, read through the config runtime by
     // their names, grouped by the launcher's categories (tools/launcher/mechanics.json5), in the launcher's order.

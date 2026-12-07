@@ -673,7 +673,8 @@ namespace mentat {
                         ImGui::PopStyleColor();
                     }
                     for (const s_text& line : section.lines) {
-                        Bullet_Line_(line);
+                        s_text live;
+                        if (Live_Text(summary.player, line, &live)) Bullet_Line_(live);
                     }
                 }
             }
@@ -693,16 +694,21 @@ namespace mentat {
         // The advice: each line says what to do and on which screen, and the reason follows it in words.
         void Draw_Advice_(const s_summary& summary) {
             if (ImGui::CollapsingHeader(Label_("mentat.section.advice", "mentat_h_advice").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                if (summary.advice.empty()) {
-                    Wrapped_(texts::Get_Utf8("mentat.advice_none"));
-                }
+                int32_t shown = 0;
                 for (const s_advice& advice : summary.advice) {
-                    Bullet_Line_(advice.text);
+                    s_text text;
+                    s_text why;
+                    if (!Live_Text(summary.player, advice.text, &text) || !Live_Text(summary.player, advice.why, &why)) continue;
+                    ++shown;
+                    Bullet_Line_(text);
                     ImGui::Indent();
                     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                    Wrapped_(Utf8(advice.why));
+                    Wrapped_(Utf8(why));
                     ImGui::PopStyleColor();
                     ImGui::Unindent();
+                }
+                if (shown == 0) {
+                    Wrapped_(texts::Get_Utf8("mentat.advice_none"));
                 }
             }
         }

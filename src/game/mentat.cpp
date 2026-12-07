@@ -807,6 +807,19 @@ namespace mentat {
         return texts::Expand(text.key.c_str(), args, true);
     }
 
+    bool Live_Text(int16_t player, const s_text& line, s_text* out) {
+        *out = line;
+        if (line.key != "mentat.pending" && line.key != "mentat.advice.choices" && line.key != "mentat.advice_why.choices") {
+            return true;
+        }
+        const int32_t waiting = choices::Count(player);
+        if (waiting <= 0) return false;
+        for (auto& arg : out->args) {
+            if (arg.first == "count") arg.second = Num_(waiting);
+        }
+        return true;
+    }
+
     bool Check(e_alert kind, int16_t player, s_alert* out, uint8_t level) {
         if (out == nullptr || player < 0 || player >= Players_() || MOX::player == nullptr) return false;
         s_alert found;
