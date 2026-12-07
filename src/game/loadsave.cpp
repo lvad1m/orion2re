@@ -132,6 +132,9 @@ namespace LOADSAVE {
         }
 
         sound::Sound_Update();
+        // The month names before the dates: the save popup loads them only after this (Do_Save_Game_Popup), so a game
+        // begun by New Game or /load-save showed its first save list without months (playtest 07.12.2026).
+        Load_Month_Names();
         Get_Save_Game_Date_Strings(MOX::save_game_dates);
         sound::Sound_Update();
 
@@ -1656,7 +1659,7 @@ namespace LOADSAVE {
             "%.3s %2d, %-4d  %2d:%2d",
             LOADSAVE::months[month],
             static_cast<int>(day),
-            static_cast<int>(year),
+            static_cast<int>(year) + 1900,  // tm_year counts from 1900: "96" in 1996, "126" in 2026; the full year now
             static_cast<int>(hour),
             static_cast<int>(minute));
 
