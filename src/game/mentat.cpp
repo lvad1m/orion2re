@@ -684,7 +684,10 @@ namespace mentat {
             const int32_t rp = me.research_produced == 0x7FFF ? 0 : me.research_produced;  // the game stores 0x7FFF for a special case
             const int32_t app = static_cast<uint8_t>(me.current_research_application);
             const char* name = app < TECH_APP_COUNT ? TECHDATA::technology_applications[app].name : nullptr;
-            if (name != nullptr && name[0] != '\0') {
+            // The game keeps a finished application here until the next pick (the research screen at the start of
+            // the turn): nothing is studied then.
+            const bool done = app < TECH_APP_COUNT && me.tech_applications[app] == TECH_RESEARCH_STATUS_RESEARCHED;
+            if (!done && name != nullptr && name[0] != '\0') {
                 section->lines.push_back(Text_("mentat.research.line", {{"rp", Num_(rp)}, {"tech", name}}));
             } else {
                 section->lines.push_back(Text_("mentat.research.none", {{"rp", Num_(rp)}}));

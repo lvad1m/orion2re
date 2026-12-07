@@ -112,7 +112,8 @@ namespace wanderers {
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "wanderers: stardate %d, player %d: buys application %d from the trader for %d BC",
                 (int)MOX::stardate, (int)p, (int)app, (int)price);
             // The offer keeps the application unknown; the purchase names it (the game's bytes, as the star names).
-            const char* name = app >= 0 && app < TECH_APP_COUNT ? TECHDATA::technology_applications[app].name : "";
+            const char* name = app >= 0 && app < TECH_APP_COUNT ? TECHDATA::technology_applications[app].name : nullptr;
+            if (name == nullptr) name = "";
             chronicle::Add(p, chronicle::GROUP_COLONIES, "chronicle.wanderers.trader_bought_tech",
                 {{"amount", chronicle::Num(price)}, {"tech", std::string(name, strnlen(name, 64))}});
         }

@@ -3401,6 +3401,26 @@ namespace {
     }
 } // namespace
 
+DOCTEST_TEST_CASE("the research line: the application studied; none once it is researched (the pick still to come)") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    Field_(&state, 22, "Field Now", 100, TECH_APP_AUTOMATED_FACTORIES, "Factories");
+    s_player& me = state.players[0];
+    me.current_research_field = 22;
+    me.current_research_application = TECH_APP_AUTOMATED_FACTORIES;
+    me.research_produced = 10;
+    mentat::s_summary summary;
+    mentat::Build_Summary(0, mentat::DETAIL_MEDIUM, &summary);
+    DOCTEST_CHECK(Has_Text_(All_Lines_(summary), "Research 10 points per turn; studying: Factories."));
+    // Done this turn, the next pick not made yet: the game still points at it.
+    me.tech_applications[TECH_APP_AUTOMATED_FACTORIES] = TECH_RESEARCH_STATUS_RESEARCHED;
+    mentat::s_summary done;
+    mentat::Build_Summary(0, mentat::DETAIL_MEDIUM, &done);
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Lines_(done), "studying"));
+    DOCTEST_CHECK(Has_Text_(All_Lines_(done), "Research 10 points per turn."));
+}
+
 DOCTEST_TEST_SUITE("mentat recommend R2") {
 
 DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the head of its queue; the farmers; an idle queue") {
