@@ -666,6 +666,7 @@ namespace mentat {
             const bool several = summary.sections.size() > 1;
             if (ImGui::CollapsingHeader(Label_("mentat.section.summary", "mentat_h_summary").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
                 for (const s_section& section : summary.sections) {
+                    if (section.lines.empty()) continue;  // no heading over nothing (diplomacy before the first contact)
                     if (several) {
                         ImGui::PushStyleColor(ImGuiCol_Text, head);
                         ImGui::TextUnformatted(texts::Get_Utf8(section.title_key.c_str()));

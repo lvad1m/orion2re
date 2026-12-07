@@ -3502,7 +3502,7 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     r = Recommend_();
     DOCTEST_REQUIRE(Area_(r, mentat::AREA_SHIPS).size() == 2);
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build a colony ship in the colony Sol (" + colony_cost + " BC).");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "Free planets in reach: 1, and no colony ship of yours is out or in a queue.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0.");
     DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text) == "Colony: build an outpost ship in the colony Sol (" + outpost_cost + " BC).");
     // A colony ship queued, an outpost ship in orbit: neither again (the waiting ship has its own line).
     sol.producing[2] = COLONY_PRODUCTION_COLONY_SHIP;
@@ -3512,6 +3512,19 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build a colony ship"));
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build an outpost ship"));
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_SHIPS), "1 settling ship waits in orbit"));
+    // A second free planet: one colony ship queued no longer covers both (the playtest of 07.12.2026); a second queued does.
+    state.planets[3].star_index = 0;
+    state.planets[3].colony_index = -1;
+    state.planets[3].planet_type = PLANET_TYPE_PLANET;
+    MOX::planet_count = 4;
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("Colony: build a colony ship in the colony Sol (" + colony_cost + " BC).").c_str()));
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), "Free planets in reach: 2; colony ships of yours out or in a queue: 1."));
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build an outpost ship"));
+    sol.producing[4] = COLONY_PRODUCTION_COLONY_SHIP;
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "build a colony ship"));
+    sol.producing[4] = COLONY_PRODUCTION_HOUSING;
+    MOX::planet_count = 3;
     // Two of three stars not explored, no unarmed ship out: the cheapest unarmed design.
     state.stars[1].x = 400;
     state.stars[2].x = 800;

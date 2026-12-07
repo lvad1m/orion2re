@@ -932,8 +932,8 @@
       ships: {
         combat_war: "You are at war with {name}. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} BC.",
         combat_threat: "Enemy warships are near your colonies. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} BC.",
-        colony: "Free planets in reach: {planets}, and no colony ship of yours is out or in a queue.",
-        outpost: "Outpost sites in reach: {sites}, and no outpost ship of yours is out or in a queue.",
+        colony: "Free planets in reach: {planets}; colony ships of yours out or in a queue: {ships}.",
+        outpost: "Outpost sites in reach: {sites}; outpost ships of yours out or in a queue: {ships}.",
         scout: "{explored} of {total} stars explored, and no unarmed ship of yours is out scouting.",
       },
       leaders: {

@@ -311,15 +311,31 @@ namespace mentat {
             return best;
         }
 
-        bool Queued_Anywhere_(int16_t player, int16_t product) {
+        // The queue slots of the player's colonies that hold `product`.
+        int32_t Queued_Count_(int16_t player, int16_t product) {
+            int32_t count = 0;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
                 if (colony.owner != player) continue;
                 for (const int16_t item : colony.producing) {
-                    if (item == product) return true;
+                    if (item == product) ++count;
                 }
             }
-            return false;
+            return count;
+        }
+
+        bool Queued_Anywhere_(int16_t player, int16_t product) {
+            return Queued_Count_(player, product) > 0;
+        }
+
+        // The player's live ships of `ship_type`.
+        int32_t Ships_Of_Type_(int16_t player, int8_t ship_type) {
+            int32_t count = 0;
+            for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+                const s_ship_data& ship = MOX::ship[i];
+                if (ship.owner == player && ship.status < SHIP_STATUS_FIRST_NOT_ALIVE && ship.d.ship_type == ship_type) ++count;
+            }
+            return count;
         }
 
         // A live ship of the player of `ship_type`; `unarmed`: only one without a ship weapon.
@@ -371,7 +387,8 @@ namespace mentat {
             return {line};
         }
 
-        // Free worlds in reach and no settling ship out or queued: a colony ship, an outpost ship; less than half the galaxy
+        // More free worlds in reach than settling ships of the kind out and queued (the playtest of 07.12.2026: the colony
+        // ship of the start must not hide a second free planet): a colony ship, an outpost ship; less than half the galaxy
         // explored and no unarmed ship out: the human's cheapest unarmed design.
         std::vector<s_recommendation> Fleet_Lines_(int16_t player, const advisor::s_empire_view& view) {
             std::vector<s_recommendation> lines;
@@ -386,13 +403,14 @@ namespace mentat {
             } settlers[] = {{self.free_planets_in_reach, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY, "colony", "planets"},
                 {self.free_outpost_sites_in_reach, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST, "outpost", "sites"}};
             for (const auto& s : settlers) {
-                if (s.free <= 0 || Ship_Out_(player, s.ship_type, false) || Queued_Anywhere_(player, s.product)) continue;
+                const int32_t ships = Ships_Of_Type_(player, s.ship_type) + Queued_Count_(player, s.product);
+                if (s.free <= ships) continue;
                 const int32_t builder = Builder_(player, s.product);
                 if (builder < 0) continue;
                 const int32_t cost = COLCALC::Colony_Product_Cost(&MOX::colony[builder], s.product);
                 lines.push_back(Line_(AREA_SHIPS, std::string("mentat.recommend.ships.") + s.name,
                     {{"screen", screen}, {"star", Colony_Star_(builder)}, {"cost", Num_(cost)}},
-                    std::string("mentat.recommend_why.ships.") + s.name, {{s.count_arg, Num_(s.free)}}));
+                    std::string("mentat.recommend_why.ships.") + s.name, {{s.count_arg, Num_(s.free)}, {"ships", Num_(ships)}}));
             }
             if (self.stars_total > 0 && 2 * self.stars_explored < self.stars_total && !Ship_Out_(player, SHIP_TYPE_COMBAT, true)) {
                 const s_player& me = MOX::player[player];
