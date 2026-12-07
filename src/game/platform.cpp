@@ -77,7 +77,6 @@ namespace platform {
         SDL_AtomicInt g_requested_vsync_enabled;
         e_present_scaler g_applied_present_scaler = (e_present_scaler)UINT8_MAX;
         int8_t g_applied_vsync_enabled = -1;
-        uint32_t g_present_generation;
 
         void Present_Indexed_Buffer(const uint8_t* src_pixels);
         bool Ensure_Present_Palette();
@@ -491,7 +490,7 @@ namespace platform {
 
             SDL_RenderClear(g_sdl_renderer);
             SDL_RenderTexture(g_sdl_renderer, texture, nullptr, nullptr);
-            debug_overlay::Render_Published_Frame(g_sdl_renderer, g_present_generation);
+            debug_overlay::Render_Published_Frame(g_sdl_renderer);
 #if defined(ORION2RE_DEBUG_BUILD)
             ui_script::On_Present(g_sdl_renderer);
 #endif
@@ -1310,8 +1309,8 @@ namespace platform {
         // Copy the published Off page into a separate presenter-owned surface.
         // The gameplay Back page remains a stable software page and is not part of present-page alternation.
         Copy_Off_Page_To_Present_Surface();
+        debug_overlay::Latch_Published_Frame(video::g_last_presented_generation);
         video::End_Off_Page_Present();
-        g_present_generation = video::g_last_presented_generation;
         g_frame_count++;
         return true;
     }
@@ -1596,7 +1595,6 @@ namespace platform {
         g_sdl_mouse_buttons = 0;
         g_game_mouse_buttons = 0;
         g_game_mouse_suppressed = false;
-        g_present_generation = 0;
         SDL_SetAtomicInt(&g_present_refresh_requested, 0);
         Set_Present_Mouse_Position(0, 0);
         g_pending_cursor_state = {};

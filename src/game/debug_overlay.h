@@ -52,7 +52,10 @@ namespace debug_overlay {
 
     void Build_Game_Frame();
     void Publish_Game_Frame(uint32_t generation);
-    void Render_Published_Frame(SDL_Renderer* renderer, uint32_t generation);
+    // The render thread takes the overlay frame published with the game page it presents, while it holds that
+    // page (the game waits to publish the next one).
+    void Latch_Published_Frame(uint32_t generation);
+    void Render_Published_Frame(SDL_Renderer* renderer);
 
     bool Register_Screen_Panel(int16_t screen_id, panel_callback callback);
     bool Register_Global_Panel(panel_callback callback);

@@ -801,8 +801,11 @@ namespace debug_overlay {
         SDL_UnlockMutex(g_draw_mutex);
     }
 
-    void Render_Published_Frame(SDL_Renderer* renderer, uint32_t generation) {
-        if (!Initialized() || !Active() || renderer == nullptr || g_font_texture == nullptr || !Drawing()) {
+    // Taken while the render thread holds the page: by the time the overlay is drawn, a loop with no frame delay
+    // (a vanilla dialog, such as the leader hire offer) has already published the next page and its packet,
+    // so a match on the generation there never came and F11 showed nothing over them.
+    void Latch_Published_Frame(uint32_t generation) {
+        if (!Initialized() || !Active()) {
             return;
         }
 
@@ -812,6 +815,12 @@ namespace debug_overlay {
             g_present_packet = g_published_packet;
         }
         SDL_UnlockMutex(g_draw_mutex);
+    }
+
+    void Render_Published_Frame(SDL_Renderer* renderer) {
+        if (!Initialized() || !Active() || renderer == nullptr || g_font_texture == nullptr || !Drawing()) {
+            return;
+        }
 
         if (g_present_packet.display_width <= 0 || g_present_packet.display_height <= 0) {
             return;
@@ -1018,9 +1027,12 @@ namespace debug_overlay {
         (void)generation;
     }
 
-    void Render_Published_Frame(SDL_Renderer* renderer, uint32_t generation) {
-        (void)renderer;
+    void Latch_Published_Frame(uint32_t generation) {
         (void)generation;
+    }
+
+    void Render_Published_Frame(SDL_Renderer* renderer) {
+        (void)renderer;
     }
 
     bool Register_Screen_Panel(int16_t screen_id, panel_callback callback) {
