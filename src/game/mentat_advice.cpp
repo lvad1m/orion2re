@@ -223,12 +223,21 @@ namespace mentat {
                         {{"star", Star_Name_(r.target)}, {"save", Num_(beasts::AMBUSH_SAVE_TURNS)}});
                 }
             }
-            // The base answers a lost swarm: the stronger one comes to the star where the last was destroyed.
+            // The base answers a lost swarm: the stronger one comes to the star where the last was destroyed. With
+            // MAX_HARVESTERS swarms alive it is held (Run_Base_ tries again every turn) until one of them falls.
             if (base != nullptr && base->ends > 0 && base->other >= 0 && Has_Colony_At_(player, base->other) &&
                 find(beasts::KIND_HARVESTERS, base->other) == nullptr) {
-                b->Add(ADVICE_SWARM_BACK, "fleet",
-                    {{"star", Star_Name_(base->other)}, {"base", Star_Name_(base->target)}, {"turns", Num_(std::max(1, base->ends - MOX::stardate + 1))}},
-                    {{"delay", Num_(beasts::COUNTER_DELAY)}});
+                int32_t swarms = 0;
+                for (int32_t i = 0; i < state->count && i < beasts::MAX_RECORDS; ++i) swarms += state->record[i].kind == beasts::KIND_HARVESTERS;
+                if (swarms >= beasts::MAX_HARVESTERS) {
+                    b->Add(ADVICE_SWARM_BACK, "fleet",
+                        {{"star", Star_Name_(base->other)}, {"base", Star_Name_(base->target)}, {"max", Num_(beasts::MAX_HARVESTERS)}},
+                        {{"delay", Num_(beasts::COUNTER_DELAY)}, {"max", Num_(beasts::MAX_HARVESTERS)}}, "swarm_back_held", false, "swarm_back_held");
+                } else {
+                    b->Add(ADVICE_SWARM_BACK, "fleet",
+                        {{"star", Star_Name_(base->other)}, {"base", Star_Name_(base->target)}, {"turns", Num_(std::max(1, base->ends - MOX::stardate + 1))}},
+                        {{"delay", Num_(beasts::COUNTER_DELAY)}});
+                }
             }
         }
 

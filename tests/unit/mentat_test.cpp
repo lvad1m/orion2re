@@ -3695,6 +3695,14 @@ DOCTEST_TEST_CASE("beasts: the base's counter-strike due at a colony star of you
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "5 turns later"));
     beasts::State()->record[0].ends = MOX::stardate - 2;  // overdue (the swarm could not be placed): at least one turn
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_SWARM_BACK)->text), "in 1 turn a stronger swarm"));
+    // MAX_HARVESTERS swarms alive elsewhere: the strike is held until one of them falls (the screen check of 07.12.2026).
+    for (int32_t i = 0; i < beasts::MAX_HARVESTERS; ++i) Put_Beast_(beasts::KIND_HARVESTERS, -1, 1, -1, 0, 6, MOX::stardate, 0);
+    line = Find_(advice = Advice_(), mentat::ADVICE_SWARM_BACK);
+    DOCTEST_REQUIRE(line != nullptr);
+    DOCTEST_CHECK(mentat::Utf8(line->text) ==
+        "Fleet: keep ships at Sol or destroy the base of the harvesters at Zeta: a stronger swarm appears there as soon as one of the 3 swarms alive falls.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "never more than 3 swarms at once"));
+    beasts::State()->count = 1;  // the base alone again
     beasts::State()->record[0].ends = MOX::stardate + 3;
     beasts::State()->record[0].other = 1;  // the star of the loss is not a colony of the human
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SWARM_BACK));

@@ -180,6 +180,7 @@ namespace mentat {
             {"harvesters_base_estimate", "events.beasts"},
             {"rescue", "events.beasts"},
             {"swarm_back", "events.beasts"},
+            {"swarm_back_held", "events.beasts"},
             {"secret_sell_est", "spy.secrets"},
         };
 

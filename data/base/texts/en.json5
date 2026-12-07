@@ -759,6 +759,7 @@
       harvesters: "{screen}: bring ships to {star}: harvesters take {amount} BC there every {period|turn|turns}.",
       rescue: "{screen}: move the swallowed ship away from {star} or bring a second ship of yours there, or the predator devours it in {turns|turn|turns}.",
       swarm_back: "{screen}: keep ships at {star} or destroy the base of the harvesters at {base}: in {turns|turn|turns} a stronger swarm appears there.",
+      swarm_back_held: "{screen}: keep ships at {star} or destroy the base of the harvesters at {base}: a stronger swarm appears there as soon as one of the {max} swarms alive falls.",
       economy: {
         food_build: "{screen}: the colony {star} is {deficit} food short: build {building} there.",
         food_farmers: "{screen}: the colony {star} is {deficit} food short: put more colonists on farms.",
@@ -842,6 +843,7 @@
       harvesters_base_estimate: "Each ship in orbit at a star wears the harvesters down every turn by its size (a frigate 1, a battleship 4); yours there: {points}. Whoever destroys them gets {salvage} BC. While their base at {base} stands, a stronger swarm appears {delay|turn|turns} after each one destroyed; the base is worth {base_bc} BC and its fall ends the strikes. The mentat's estimate: ship points at the star {total}, the harvesters last {turns|turn|turns}; the next raid is in {next|turn|turns}.",
       rescue: "A ship that leaves the star is let go, and a second ship of yours drives the predator off for good. The predator holds a ship for {save|turn|turns}.",
       swarm_back: "The base answers each lost swarm {delay|turn|turns} later with a stronger one, at the star where the last was destroyed.",
+      swarm_back_held: "The base answers each lost swarm {delay|turn|turns} later with a stronger one, at the star where the last was destroyed; but there are never more than {max} swarms at once, so it waits.",
       economy: {
         food: "{star}: the colony makes {production} food and needs {need}; imports do not cover the {deficit} missing, and its people will starve.",
         food_surplus: "{star}: {production} food made against {need} eaten, the empire has {empire} spare in all, while the colony's industry is only {industry}.",
