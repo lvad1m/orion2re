@@ -1238,6 +1238,7 @@
       harvesters_salvaged: "The harvesters at {star} were destroyed, salvage {amount} BC.",
       harvesters_destroyed: "The harvesters at {star} were destroyed.",
       harvesters_move: "The harvesters moved on to the colony at {star}.",
+      harvesters_split: "The harvesters split: half of them moved on to the colony at {star}.",
       harvesters_strip: "The harvesters stripped the colony at {star}: {amount} BC lost.",
       base_salvaged: "The harvester base at {star} was destroyed, reward {amount} BC.",
       base_destroyed: "The harvester base at {star} was destroyed.",
@@ -1973,7 +1974,7 @@
       },
       beasts: {
         title: "Beasts: harvesters, belt ambush, stolen flagship, wormholes",
-        body: "Four monster events. Harvesters at a colony star steal money until warships wear them down. A predator in an asteroid belt may swallow a lone ship: bring a second ship or move away. Computers may have flagships stolen and use unstable wormholes. You never lose a flagship or get a wormhole, and you make no choices here.",
+        body: "Four monster events. Harvesters at a colony star steal money until ships wear them down: every ship in orbit, armed or not, counts by its size. A predator in an asteroid belt may swallow a lone ship: bring a second ship or move away. Computers may have flagships stolen and use unstable wormholes. You never lose a flagship or get a wormhole, and you make no choices here.",
       },
       discoveries: {
         title: "Discoveries: power plant, symbionts, natives, vaults, tombs",

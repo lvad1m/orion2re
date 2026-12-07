@@ -301,6 +301,8 @@ namespace beasts {
                         r.value = static_cast<int16_t>(r.value - child.value);
                         r.started = MOX::stardate;
                         Log_Star_(dest, "the harvesters split in two");
+                        // Public as their arrival and moves are, so every swarm's star is known (mentat.md 11.1, B1).
+                        chronicle::Add_All(chronicle::GROUP_GALAXY, "chronicle.beasts.harvesters_split", {{"star", chronicle::Star(dest)}});
                     }
                 }
             }

@@ -3,6 +3,7 @@
 #include "doctest/doctest.h"
 #include "../fixtures/game_state.h"
 #include "game/beasts.h"
+#include "game/chronicle.h"
 #include "game/opinion.h"
 #include "game/random.h"
 #include "game/serialization.h"
@@ -216,9 +217,16 @@ DOCTEST_TEST_CASE("harvesters strip colonies, grow, move on, are salvaged and sp
     DOCTEST_CHECK(beasts::Empty());
     DOCTEST_CHECK(state.players[1].bc == 1000 + beasts::SALVAGE_BC);
 
-    // Left alone they split in two; the new half goes to a colony star without them.
+    // Left alone they split in two; the new half goes to a colony star without them, and everyone is told where
+    // (mentat.md 11.1, B1: player 1 plays as a human that keeps a chronicle).
     state.ships[0].status = 5;
     state.players[1].bc = 1000;
+    test::s_saved_value<bool> chronicle_on{chronicle::enabled};
+    test::s_saved_value<int8_t> game_type{MOX::game_type};
+    chronicle::enabled = true;
+    MOX::game_type = 0;
+    chronicle::Clear();
+    state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
     Put_Record_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, beasts::HARVESTER_STRENGTH, 0);
     Run_(beasts::SPLIT_TURNS);
     DOCTEST_REQUIRE(beasts::State()->count == 2);
@@ -226,6 +234,13 @@ DOCTEST_TEST_CASE("harvesters strip colonies, grow, move on, are salvaged and sp
     DOCTEST_CHECK(beasts::State()->record[1].target == 1);
     DOCTEST_CHECK(beasts::State()->record[0].value == beasts::State()->record[1].value);
     DOCTEST_CHECK(beasts::State()->record[0].value >= beasts::HARVESTER_STRENGTH);
+    bool told = false;
+    for (int32_t i = 0; i < chronicle::Count(); ++i) {
+        const chronicle::s_entry* e = chronicle::Nth(i);
+        if (e->player == 1 && e->key == "chronicle.beasts.harvesters_split") told = true;
+    }
+    DOCTEST_CHECK(told);
+    chronicle::Clear();
 }
 
 DOCTEST_TEST_CASE("ambush: a lone ship is swallowed and lost, freed when it leaves or a second ship comes")

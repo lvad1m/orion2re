@@ -22,7 +22,7 @@ namespace SERIAL {
 // каждое уничтожение сборщиков усиливает следующий рой, пока база цела". Built: KIND_BASE, a record at a star
 // without colonies; each destruction of harvesters raises the base's level and, COUNTER_DELAY turns later, the
 // base sends a new swarm stronger by COUNTER_STEP per level; swarms that arrive by chance are stronger too; the
-// base is worn down by warships at its star as the harvesters are, and when it falls the escalation ends.
+// base is worn down by the ships at its star as the harvesters are, and when it falls the escalation ends.
 // Off by default (events beasts); with the flag off nothing here draws from game_random, nothing is kept.
 namespace beasts {
 
@@ -53,11 +53,12 @@ namespace beasts {
 
     // Harvesters (3.7): machines of HARVESTER_STRENGTH at a colony star. Every HARVEST_PERIOD turns each colony
     // there loses HARVEST_BC (taken from its owner) and the machines grow by one up to HARVESTER_CAP; with no
-    // colony at the star they go to the nearest colony star. Warships at the star wear them down by their size
-    // points (no draw); when they are gone the empire with the most ship points there salvages SALVAGE_BC. After
-    // SPLIT_TURNS turns left alone they split in two (the new half goes to the nearest colony star without
-    // harvesters), up to MAX_HARVESTERS at once. The base (see the wave 6 note above): BASE_STRENGTH, destroyed by
-    // warships for BASE_BC to the empire with the most ship points there; one base at a time.
+    // colony at the star they go to the nearest colony star. Ships at the star wear them down by their size
+    // points (no draw; every ship in orbit, armed or not, of any owner: EVENTS::Ship_Size_Points_At_Star); when
+    // they are gone the empire with the most ship points there salvages SALVAGE_BC. After SPLIT_TURNS turns left
+    // alone they split in two (the new half goes to the nearest colony star without harvesters, announced to all),
+    // up to MAX_HARVESTERS at once. The base (see the wave 6 note above): BASE_STRENGTH, destroyed by ships for
+    // BASE_BC to the empire with the most ship points there; one base at a time.
     constexpr int32_t HARVESTER_STRENGTH = 6;
     constexpr int32_t HARVESTER_CAP = 14;
     constexpr int32_t MAX_HARVESTERS = 3;
