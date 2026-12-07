@@ -12,6 +12,7 @@
 #include "game/reputation.h"
 #include "game/rivalry.h"
 #include "game/spy.h"
+#include "game/texts.h"
 
 #include <algorithm>
 
@@ -186,23 +187,31 @@ namespace spy_ranks {
         }
     }
 
+    // The texts of the units in the interface language (data/base/texts, "spy_units"): the build list showed the English
+    // names in a Russian game (playtest 07.12.2026).
     const char* Name(int16_t product) {
         switch (product) {
-            case PRODUCT_COUNTER_AGENT: return "Counter-Agent";
-            case PRODUCT_SABOTEUR: return "Saboteur";
-            case PRODUCT_RESIDENT: return "Resident";
+            case PRODUCT_COUNTER_AGENT: return texts::Get("spy_units.counter_agent.name");
+            case PRODUCT_SABOTEUR: return texts::Get("spy_units.saboteur.name");
+            case PRODUCT_RESIDENT: return texts::Get("spy_units.resident.name");
             default: return "";
         }
     }
 
     const char* Description(int16_t product) {
         switch (product) {
-            case PRODUCT_COUNTER_AGENT:
-                return "Guards this colony: may foil enemy sabotage here and catch the spy. Up to 3 per colony.";
-            case PRODUCT_SABOTEUR:
-                return "Goes to an enemy at war with us and strikes once at a building, then is gone.";
-            case PRODUCT_RESIDENT:
-                return "Settles at our main rival: our spy operations there succeed more often, our intelligence is exact.";
+            case PRODUCT_COUNTER_AGENT: return texts::Get("spy_units.counter_agent.description");
+            case PRODUCT_SABOTEUR: return texts::Get("spy_units.saboteur.description");
+            case PRODUCT_RESIDENT: return texts::Get("spy_units.resident.description");
+            default: return "";
+        }
+    }
+
+    const char* Trained_Key(int16_t product) {
+        switch (product) {
+            case PRODUCT_COUNTER_AGENT: return "spy_units.counter_agent.trained";
+            case PRODUCT_SABOTEUR: return "spy_units.saboteur.trained";
+            case PRODUCT_RESIDENT: return "spy_units.resident.trained";
             default: return "";
         }
     }

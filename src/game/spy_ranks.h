@@ -44,8 +44,11 @@ namespace spy_ranks {
     // half the cost comes back as with a spy).
     bool Can_Build(const s_colony* colony, int16_t product);
     int32_t Cost(int16_t product);
+    // The unit's name and description in the interface language (texts "spy_units"); "" for another product.
     const char* Name(int16_t product);
     const char* Description(int16_t product);
+    // The text key of the turn summary line "<planet> has trained a <unit>." ({planet}); "" for another product.
+    const char* Trained_Key(int16_t product);
     bool On_Built(int16_t colony, int16_t product);
 
     int32_t Counter_Agents(int16_t colony);

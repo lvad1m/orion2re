@@ -2041,4 +2041,21 @@
       interface_and_presentation: "Interface and presentation",
     },
   },
+  spy_units: {
+    counter_agent: {
+      name: "Counter-Agent",
+      description: "Guards this colony: may foil enemy sabotage here and catch the spy. Up to 3 per colony.",
+      trained: "{planet} has trained a Counter-Agent.",
+    },
+    saboteur: {
+      name: "Saboteur",
+      description: "Goes to an enemy at war with us and strikes once at a building, then is gone.",
+      trained: "{planet} has trained a Saboteur.",
+    },
+    resident: {
+      name: "Resident",
+      description: "Settles at our main rival: our spy operations there succeed more often, our intelligence is exact.",
+      trained: "{planet} has trained a Resident.",
+    },
+  },
 }

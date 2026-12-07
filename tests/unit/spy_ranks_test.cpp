@@ -2,11 +2,14 @@
 
 #include "doctest/doctest.h"
 #include "../fixtures/game_state.h"
+#include "../fixtures/texts_fixture.h"
 #include "game/advisor.h"
 #include "game/colcalc.h"
 #include "game/rivalry.h"
 #include "game/serialization.h"
 #include "game/spy_ranks.h"
+#include "game/text_language.h"
+#include "game/texts.h"
 
 #include <cstring>
 #include <memory>
@@ -58,6 +61,28 @@ namespace {
 } // namespace
 
 DOCTEST_TEST_SUITE("counter-agents and spy ranks") {
+
+DOCTEST_TEST_CASE("the names, descriptions and trained messages come from the texts in the interface language") {
+    test::s_saved_value<uint8_t> language{text_language::language};
+    text_language::language = text_language::LANGUAGE_EN;
+    test::Load_Base_Texts();
+    DOCTEST_CHECK(std::string(spy_ranks::Name(spy_ranks::PRODUCT_COUNTER_AGENT)) == "Counter-Agent");
+    DOCTEST_CHECK(std::string(spy_ranks::Name(spy_ranks::PRODUCT_SABOTEUR)) == "Saboteur");
+    DOCTEST_CHECK(std::string(spy_ranks::Name(spy_ranks::PRODUCT_RESIDENT)) == "Resident");
+    DOCTEST_CHECK(std::string(spy_ranks::Name(COLONY_PRODUCTION_SPY)).empty());
+    DOCTEST_CHECK(std::string(spy_ranks::Description(spy_ranks::PRODUCT_SABOTEUR)) ==
+        "Goes to an enemy at war with us and strikes once at a building, then is gone.");
+    char line[96];
+    texts::Format(line, sizeof(line), spy_ranks::Trained_Key(spy_ranks::PRODUCT_RESIDENT), {{"planet", "Kilox I"}});
+    DOCTEST_CHECK(std::string(line) == "Kilox I has trained a Resident.");
+    // The playtest of 07.12.2026: a Russian game listed them in English.
+    text_language::language = text_language::LANGUAGE_RU;
+    DOCTEST_CHECK(std::string(spy_ranks::Name(spy_ranks::PRODUCT_COUNTER_AGENT)) == texts::Get("spy_units.counter_agent.name"));
+    DOCTEST_CHECK(std::string(texts::Get_Utf8("spy_units.counter_agent.name")) == "Контрразведчик");
+    DOCTEST_CHECK(std::string(texts::Get_Utf8("spy_units.saboteur.trained")) == "На {planet} закончена тренировка нового диверсанта.");
+    DOCTEST_CHECK(std::string(spy_ranks::Name(spy_ranks::PRODUCT_RESIDENT)) != "Resident");
+    texts::Reset();
+}
 
 DOCTEST_TEST_CASE("the products: flags, the spy network technology, costs, names, at most 3 counter-agents") {
     s_spy_ranks_scope scope;

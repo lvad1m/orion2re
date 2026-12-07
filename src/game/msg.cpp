@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "game/spy_ranks.h"
+#include "game/texts.h"
 
 namespace MSG_ {
     namespace {
@@ -193,8 +194,8 @@ namespace MSG_ {
                                     case spy_ranks::PRODUCT_COUNTER_AGENT:
                                     case spy_ranks::PRODUCT_SABOTEUR:
                                     case spy_ranks::PRODUCT_RESIDENT:
-                                        snprintf(out_text, out_text_size, "%s has trained a %s.", planet_name,
-                                            spy_ranks::Name(static_cast<int16_t>(build_id)));
+                                        texts::Format(out_text, out_text_size, spy_ranks::Trained_Key(static_cast<int16_t>(build_id)),
+                                            {{"planet", planet_name}});
                                         break;
                                     case COLONY_PRODUCTION_SCIENTIST:
                                         snprintf(out_text, out_text_size, msg_colony_built_android_scientist_fmt, planet_name);
