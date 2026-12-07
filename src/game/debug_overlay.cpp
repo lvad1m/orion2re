@@ -127,6 +127,7 @@ namespace debug_overlay {
         panel_callback g_mentat_draw;
         ImFont* g_mentat_font;
         SDL_AtomicInt g_mentat_visible;
+        SDL_AtomicInt g_mentat_opened;
         SDL_AtomicInt g_mentat_hovered;  // the mouse is over the panel (set by the game thread each frame)
 
         std::vector<s_panel_entry>& Panel_Registry() {
@@ -944,6 +945,13 @@ namespace debug_overlay {
         g_present_packet.Clear();
         SDL_UnlockMutex(g_draw_mutex);
         SDL_SetAtomicInt(&g_mentat_visible, visible ? 1 : 0);
+        if (visible) {
+            SDL_SetAtomicInt(&g_mentat_opened, 1);
+        }
+    }
+
+    bool Take_Mentat_Opened() {
+        return SDL_SetAtomicInt(&g_mentat_opened, 0) != 0;
     }
 
     bool Visible() {
@@ -1078,6 +1086,10 @@ namespace debug_overlay {
 
     void Set_Mentat_Visible(bool visible) {
         (void)visible;
+    }
+
+    bool Take_Mentat_Opened() {
+        return false;
     }
 
     bool Visible() {

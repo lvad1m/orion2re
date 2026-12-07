@@ -458,6 +458,9 @@ namespace mentat {
             bool before_valid = false;
         };
         s_memory memory[MAX_PLAYERS];
+        // The memory as it stood when this turn's summary was built (Turn_Start moves `memory` on to this turn right
+        // after): Refresh compares with it, so a summary worked out again later in the turn still says "last turn".
+        s_memory basis[MAX_PLAYERS];
         s_summary current;
         bool open_request = false;
         bool opens_panel = false;
@@ -684,9 +687,11 @@ namespace mentat {
             const int32_t rp = me.research_produced == 0x7FFF ? 0 : me.research_produced;  // the game stores 0x7FFF for a special case
             const int32_t app = static_cast<uint8_t>(me.current_research_application);
             const char* name = app < TECH_APP_COUNT ? TECHDATA::technology_applications[app].name : nullptr;
-            // The game keeps a finished application here until the next pick (the research screen at the start of
-            // the turn): nothing is studied then.
-            const bool done = app < TECH_APP_COUNT && me.tech_applications[app] == TECH_RESEARCH_STATUS_RESEARCHED;
+            // Nothing is studied with no field picked (the game's empty application is named "No Technology"), nor
+            // when the game keeps a finished application here until the next pick (the research screen at the start
+            // of the turn).
+            const bool done = me.current_research_field == 0 || app == TECH_APP_NO_TECH ||
+                (app < TECH_APP_COUNT && me.tech_applications[app] == TECH_RESEARCH_STATUS_RESEARCHED);
             if (!done && name != nullptr && name[0] != '\0') {
                 section->lines.push_back(Text_("mentat.research.line", {{"rp", Num_(rp)}, {"tech", name}}));
             } else {
@@ -861,10 +866,10 @@ namespace mentat {
         }
     } // namespace
 
-    static void Build_Summary_Lines_(int16_t player, uint8_t detail_level, s_summary* out);
+    static void Build_Summary_Lines_(int16_t player, uint8_t detail_level, const s_memory& mem, s_summary* out);
 
-    void Build_Summary(int16_t player, uint8_t detail_level, s_summary* out) {
-        Build_Summary_Lines_(player, detail_level, out);
+    static void Build_Summary_From_(int16_t player, uint8_t detail_level, const s_memory& mem, s_summary* out) {
+        Build_Summary_Lines_(player, detail_level, mem, out);
         // M2c: the "?" of the panel; the keys of the lines, no change to what they say.
         for (s_section& section : out->sections) {
             for (s_text& line : section.lines) Link_(&line);
@@ -873,10 +878,14 @@ namespace mentat {
         for (s_advice& advice : out->advice) Link_(&advice.text);
     }
 
-    static void Build_Summary_Lines_(int16_t player, uint8_t detail_level, s_summary* out) {
+    void Build_Summary(int16_t player, uint8_t detail_level, s_summary* out) {
+        static const s_memory none{};
+        Build_Summary_From_(player, detail_level, player >= 0 && player < MAX_PLAYERS ? memory[player] : none, out);
+    }
+
+    static void Build_Summary_Lines_(int16_t player, uint8_t detail_level, const s_memory& mem, s_summary* out) {
         *out = s_summary{};
         if (player < 0 || player >= Players_() || MOX::player == nullptr) return;
-        const s_memory& mem = memory[player];
         out->stardate = MOX::stardate;
         out->player = player;
         out->detail = detail_level;
@@ -915,6 +924,7 @@ namespace mentat {
 
     void Clear() {
         for (s_memory& mem : memory) mem = s_memory{};
+        for (s_memory& mem : basis) mem = s_memory{};
         current = s_summary{};
         open_request = false;
         opens_panel = false;
@@ -932,6 +942,7 @@ namespace mentat {
         if (current.stardate == MOX::stardate && current.player == player) return;
         review::Record_Turn(player);  // M3: the history of the human's turns (the only thing the mentat writes)
         Build_Summary(player, detail <= DETAIL_DETAILED ? detail : DETAIL_BRIEF, &current);
+        basis[player] = memory[player];
         alert_shown = false;
         seen = false;
         switch (open_when) {
@@ -967,6 +978,12 @@ namespace mentat {
 
     const s_summary* Current() {
         return current.stardate >= 0 ? &current : nullptr;
+    }
+
+    void Refresh() {
+        const int16_t player = current.player;
+        if (!Available() || current.stardate < 0 || current.stardate != MOX::stardate || !Human_(player)) return;
+        Build_Summary_From_(player, detail <= DETAIL_DETAILED ? detail : DETAIL_BRIEF, basis[player], &current);
     }
 
     bool Take_Open_Request() {

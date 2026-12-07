@@ -73,4 +73,7 @@ namespace debug_overlay {
     void Register_Mentat_Window(mentat_available available, mentat_available take_open_request, panel_callback draw);
     bool Mentat_Visible();
     void Set_Mentat_Visible(bool visible);
+    // True once after each opening of the mentat's window (F11, by itself at the start of a turn): the panel works its
+    // content out again then.
+    bool Take_Mentat_Opened();
 } // namespace debug_overlay

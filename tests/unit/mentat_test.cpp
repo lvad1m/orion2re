@@ -953,6 +953,14 @@ DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, colony ships, 
     MOX::NUM_STARS = 3;
     state.players[0].ship_range = 3;
     MOX::stardate = 35050;
+    // Range is a fuel cell the science screen offers (field 5 being worked on); nothing offered, no range advice.
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_FOCUS) == nullptr);
+    test::s_saved_value<char*> fuel_name{TECHDATA::technology_applications[TECH_APP_STANDARD_FUEL_CELLS].name};
+    test::s_saved_value<int16_t> fuel_field{TECHDATA::technology_applications[TECH_APP_STANDARD_FUEL_CELLS].tech_field_id};
+    TECHDATA::technology_applications[TECH_APP_STANDARD_FUEL_CELLS].name = const_cast<char*>("Fuel Cells");
+    TECHDATA::technology_applications[TECH_APP_STANDARD_FUEL_CELLS].tech_field_id = 5;
+    state.players[0].tech_fields[5] = 2;
+    state.players[0].tech_applications[TECH_APP_STANDARD_FUEL_CELLS] = TECH_RESEARCH_STATUS_AVAILABLE;
     const std::vector<mentat::s_advice> advice = Advice_();
     DOCTEST_CHECK(Find_(advice, mentat::ADVICE_FAMINE) != nullptr);
     DOCTEST_CHECK(Find_(advice, mentat::ADVICE_BANKRUPT) != nullptr);
@@ -962,8 +970,14 @@ DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, colony ships, 
     DOCTEST_REQUIRE(colonize != nullptr);
     DOCTEST_REQUIRE(focus != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(colonize->text), "1 free planets"));
-    DOCTEST_CHECK(mentat::Utf8(focus->text) == "Science: set research to propulsion (range).");
+    DOCTEST_CHECK(mentat::Utf8(focus->text) == "Science: research Fuel Cells for more range.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(focus->why), "1 of 3 stars explored"));
+    // A drive is not range; once the research is on the fuel cells the advice goes.
+    state.players[0].current_research_field = 5;
+    state.players[0].current_research_application = TECH_APP_STANDARD_FUEL_CELLS;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_FOCUS) == nullptr);
+    state.players[0].current_research_field = 0;
+    state.players[0].current_research_application = 0;
     // The Russian lines have no key or placeholder showing.
     text_language::language = text_language::LANGUAGE_RU;
     const std::string ru = Advice_Texts_(Advice_());
@@ -3400,6 +3414,47 @@ namespace {
         MOX::NUM_COLONIES = 2;
     }
 } // namespace
+
+DOCTEST_TEST_CASE("Refresh: the summary and the advice of now, still compared with the last turn") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    mentat::mode = mentat::MODE_ADVICE;
+    mentat::detail = mentat::DETAIL_MEDIUM;
+    Field_(&state, 22, "Field Now", 100, TECH_APP_AUTOMATED_FACTORIES, "Factories");
+    s_player& me = state.players[0];
+    me.research_produced = 9;
+    me.current_research_field = 0;
+    me.current_research_application = TECH_APP_NO_TECH;
+    me.bc = 500;
+    me.surplus_bc = 20;
+    mentat::Turn_Start(0);  // the last turn: the memory keeps 500 BC
+    MOX::stardate = 35101;
+    me.bc = 600;
+    mentat::Turn_Start(0);
+    DOCTEST_REQUIRE(mentat::Current() != nullptr);
+    DOCTEST_CHECK(Has_Text_(All_Lines_(*mentat::Current()), "Treasury 600 BC, income 20 per turn (last turn 500 BC, income 20)."));
+    // No field picked: the game's empty application is not shown as studied.
+    DOCTEST_CHECK(Has_Text_(All_Lines_(*mentat::Current()), "Research 9 points per turn."));
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Lines_(*mentat::Current()), "studying"));
+    DOCTEST_CHECK(Find_(mentat::Current()->advice, mentat::ADVICE_ECON_NO_RESEARCH) != nullptr);
+    // The human picks a research and spends 100 BC; the window opens again.
+    me.current_research_field = 22;
+    me.current_research_application = TECH_APP_AUTOMATED_FACTORIES;
+    me.bc = 500;
+    mentat::Refresh();
+    DOCTEST_REQUIRE(mentat::Current() != nullptr);
+    DOCTEST_CHECK(Has_Text_(All_Lines_(*mentat::Current()), "Research 9 points per turn; studying: Factories."));
+    DOCTEST_CHECK(Find_(mentat::Current()->advice, mentat::ADVICE_ECON_NO_RESEARCH) == nullptr);
+    // Still compared with the last turn, not with the start of this one (600).
+    DOCTEST_CHECK(Has_Text_(All_Lines_(*mentat::Current()), "Treasury 500 BC, income 20 per turn (last turn 500 BC, income 20)."));
+    // A summary of an earlier turn is left as it is.
+    MOX::stardate = 35102;
+    me.bc = 1;
+    mentat::Refresh();
+    DOCTEST_CHECK(mentat::Current()->stardate == 35101);
+    DOCTEST_CHECK(Has_Text_(All_Lines_(*mentat::Current()), "Treasury 500 BC"));
+}
 
 DOCTEST_TEST_CASE("the waiting choices: the panel shows the count of now; none left, no line") {
     s_scope scope;

@@ -283,6 +283,10 @@ namespace mentat {
 
     // The latest summary, nullptr when none was built (mentat off, a network game) or it is of an earlier turn.
     const s_summary* Current();
+    // The panel opens, comes back from its bar or its screen changes: this turn's summary worked out again from the game
+    // as it is now (the human has acted since Turn_Start), still compared with the last turn. Nothing when the summary
+    // is not of this turn. Reads only.
+    void Refresh();
     // The panel asks: a request to open itself came with the last Turn_Start (and is taken by this call).
     bool Take_Open_Request();
     // New lines since the panel was last open (the count of the collapsed bar "Ментат: N new").

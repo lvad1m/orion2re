@@ -5,6 +5,7 @@
 #include "game/mentat_economy.h"
 #include "game/texts.h"
 
+#include "game/advisor_apply.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_sources.h"
 #include "game/advisor_view.h"
@@ -24,6 +25,7 @@
 #include "game/secrets.h"
 #include "game/spy_ops.h"
 #include "game/spy_ranks.h"
+#include "game/techdata.h"
 #include "game/vassals.h"
 #include "game/world_events.h"
 
@@ -352,6 +354,27 @@ namespace mentat {
             }
         }
 
+        constexpr uint8_t RESEARCH_FRONTIER = 2;  // s_player::tech_fields: the field of its group being worked on, offered
+
+        // Range (the advisor's propulsion focus) is the fuel cells and the tanks (advisor::Is_Range_Application), not the
+        // drives: the name of one the science screen offers now; nullptr when none is offered or the research is on one.
+        const char* Offered_Range_(int16_t player) {
+            const s_player& me = MOX::player[player];
+            const int32_t current = static_cast<uint8_t>(me.current_research_application);
+            if (me.current_research_field != 0 && current < TECH_APP_COUNT && advisor::Is_Range_Application(static_cast<int16_t>(current)) &&
+                me.tech_applications[current] != TECH_RESEARCH_STATUS_RESEARCHED) {
+                return nullptr;
+            }
+            for (int16_t app = 1; app < TECH_APP_COUNT; ++app) {
+                if (!advisor::Is_Range_Application(app) || me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
+                const int32_t field = TECHDATA::technology_applications[app].tech_field_id;
+                if (field <= 0 || field >= TECH_FIELD_COUNT || me.tech_fields[field] != RESEARCH_FRONTIER) continue;
+                const char* name = TECHDATA::technology_applications[app].name;
+                if (name != nullptr && name[0] != '\0') return name;
+            }
+            return nullptr;
+        }
+
         void Economy_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
             const advisor::s_view_self& self = view.self;
             if (self.food_surplus <= -FAMINE_DEFICIT) {
@@ -363,7 +386,10 @@ namespace mentat {
             }
             if (!has_directive) return;
             if (d.research_focus == advisor::RESEARCH_PROPULSION) {
-                b->Add(ADVICE_FOCUS, "science", {}, {{"explored", Num_(self.stars_explored)}, {"total", Num_(self.stars_total)}});
+                const char* range = Offered_Range_(player);
+                if (range != nullptr) {
+                    b->Add(ADVICE_FOCUS, "science", {{"tech", range}}, {{"explored", Num_(self.stars_explored)}, {"total", Num_(self.stars_total)}});
+                }
             }
             if (d.weights[advisor::WEIGHT_COLONIZATION] >= advisor::LEVEL_HIGH &&
                 (self.free_planets_in_reach > 0 || self.free_outpost_sites_in_reach > 0)) {

@@ -42,6 +42,7 @@ namespace mentat {
 
     namespace {
         bool g_collapsed = false;
+        bool g_refresh = false;  // the content is worked out again on the next frame (back from the bar, Recommend)
         bool g_switch_place = false;
         ImVec2 g_place = ImVec2(8.0f, 8.0f);
 
@@ -655,6 +656,7 @@ namespace mentat {
                 if (ImGui::Button((text + "###mentat_expand").c_str())) {
                     g_collapsed = false;
                     g_switch_place = true;
+                    g_refresh = true;
                 }
                 g_place = ImGui::GetWindowPos();
             }
@@ -728,6 +730,7 @@ namespace mentat {
             const char* key = Recommend_Current_(summary) ? "mentat.recommend.refresh" : "mentat.recommend.button";
             if (ImGui::Button(Label_(key, "mentat_recommend").c_str())) {
                 Build_Recommendations(summary.player, detail, &g_recommend);
+                g_refresh = true;  // the summary and the advice too, on the next frame (this one draws them still)
             }
             if (!Recommend_Current_(summary)) return;
             const std::string title = texts::Expand("mentat.recommend.title", {{"turn", std::to_string(MOX::stardate - 35000)}}, true);
@@ -1099,7 +1102,21 @@ namespace mentat {
             return ImGui::BeginChild(id, ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_None);
         }
 
+        // The summary and the advice are of the turn's start, and the human acts within the turn (a research picked,
+        // a queue filled, ships sent): they are worked out again whenever the window opens, comes back from the bar or
+        // its screen changes (back from the research or colony screen), and so is a Recommend list of this turn.
+        void Refresh_Content_() {
+            Refresh();
+            const s_summary* summary = Current();
+            if (summary != nullptr && Recommend_Current_(*summary)) Build_Recommendations(summary->player, detail, &g_recommend);
+        }
+
         void Draw_Window_(const debug_overlay::s_panel_context& context) {
+            const bool opened = debug_overlay::Take_Mentat_Opened();
+            if (opened || g_refresh || context.screen_entered) {
+                g_refresh = false;
+                Refresh_Content_();
+            }
             const s_summary* summary = Current();
             const int32_t new_count = New_Count();
             if (g_collapsed) {

@@ -722,7 +722,7 @@
       alliance: "{screen}: propose an alliance to {name}.",
       opinion: "{screen}: mend relations with {name} ({reason}) before asking for treaties. (The mentat's estimate.)",
       war: "{screen}: consider a war on {name}. (The mentat's estimate.)",
-      focus: "{screen}: set research to propulsion (range).",
+      focus: "{screen}: research {tech} for more range.",
       colonize: "{screen}: build colony ships ({planets} free planets) and outpost ships ({sites} sites) within reach.",
       net_sabotage: "{screen}: spend your network points before they are lost: {op}, target: the empire of {name}.",
       net_unrest: "{screen}: spend your network points before they are lost: {op}, target: your rival, the empire of {name}.",
