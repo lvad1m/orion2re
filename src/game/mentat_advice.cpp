@@ -9,11 +9,13 @@
 #include "game/advisor_sources.h"
 #include "game/advisor_view.h"
 #include "game/aipower.h"
+#include "game/beasts.h"
 #include "game/choices.h"
 #include "game/council.h"
 #include "game/covenants.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
+#include "game/events.h"
 #include "game/legacy_world.h"
 #include "game/opinion.h"
 #include "game/orders.h"
@@ -46,6 +48,7 @@ namespace mentat {
         constexpr int32_t TREATY_PEACE = 3;
         constexpr int32_t TREATY_WAR_FIRST = 4;
         constexpr int32_t TREATY_WAR_LAST = 6;
+        constexpr int8_t SHIP_STATUS_ORBIT = 0;  // as events.cpp Ship_Size_Points_At_Star counts
 
         // What the strategy keys are called: mentat.advice.<name>, mentat.advice_why.<name>.
         const char* const NAMES[ADVICE_COUNT] = {
@@ -56,13 +59,14 @@ namespace mentat {
             "economy.food", "economy.food_surplus", "economy.idle", "economy.build_production", "economy.pollution",
             "economy.morale", "economy.buy", "economy.no_research", "economy.research_need", "economy.focus", "economy.expand",
             "clause", "pact_end", "guarantee_end", "embargo", "embargo_leave", "vassal_free", "divorce", "rival_drop", "pirates_arm",
-            "secret_sell",
+            "secret_sell", "harvesters", "rescue", "swarm_back",
         };
         // The urgency of each kind: threats first, then decisions and the economy, spies, diplomacy, growth.
         const uint8_t URGENCY[ADVICE_COUNT] = {0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4,
             2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3,
             1, 2, 1, 2, 1, 1, 2, 1, 2, 4, 2,
-            3, 3, 3, 3, 3, 3, 3, 3, 3, 2};
+            3, 3, 3, 3, 3, 3, 3, 3, 3, 2,
+            0, 0, 0};
 
         int16_t Players_() {
             return static_cast<int16_t>(std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS));
@@ -83,6 +87,12 @@ namespace mentat {
             const int32_t planet = MOX::colony[colony].planet;
             if (planet < 0 || planet >= MAX_PLANETS) return "?";
             const int32_t star = MOX::planet[planet].star_index;
+            if (star < 0 || star >= MAX_STARS) return "?";
+            const s_star_data& data = MOX::star[star];
+            return std::string(data.name, strnlen(data.name, sizeof(data.name)));
+        }
+
+        std::string Star_Name_(int32_t star) {
             if (star < 0 || star >= MAX_STARS) return "?";
             const s_star_data& data = MOX::star[star];
             return std::string(data.name, strnlen(data.name, sizeof(data.name)));
@@ -155,6 +165,71 @@ namespace mentat {
                 }
             }
             (void)view;
+        }
+
+        bool Has_Colony_At_(int16_t player, int32_t star) {
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (colony.owner != player || colony.planet < 0 || colony.planet >= MAX_PLANETS) continue;
+                if (MOX::planet[colony.planet].star_index == star) return true;
+            }
+            return false;
+        }
+
+        // Beasts (mentat.md section 11.2): harvesters at a colony star of the player, a swallowed ship, the base's coming
+        // counter-strike. Only reads beasts::State(); no draw. The size points are the rule's own: every ship in orbit.
+        void Beasts_Advice_(s_builder* b, int16_t player, uint8_t detail_level) {
+            const beasts::s_state* state = beasts::State();
+            if (!beasts::enabled || state == nullptr) return;
+            // The first record of `kind` (at `star`, -1: any): read from the table, so the records alone decide.
+            const auto find = [state](beasts::e_kind kind, int32_t star) -> const beasts::s_record* {
+                for (int32_t i = 0; i < state->count && i < beasts::MAX_RECORDS; ++i) {
+                    if (state->record[i].kind == kind && (star < 0 || state->record[i].target == star)) return &state->record[i];
+                }
+                return nullptr;
+            };
+            const beasts::s_record* base = find(beasts::KIND_BASE, -1);
+            for (int32_t i = 0; i < state->count && i < beasts::MAX_RECORDS; ++i) {
+                const beasts::s_record& r = state->record[i];
+                if (r.kind == beasts::KIND_HARVESTERS && Has_Colony_At_(player, r.target)) {
+                    int32_t points = 0;
+                    for (int32_t s = 0; s < MOX::NUM_SHIPS; ++s) {
+                        const s_ship_data& ship = MOX::ship[s];
+                        if (ship.owner == player && ship.status == SHIP_STATUS_ORBIT && ship.location == r.target) points += ship.d.size + 1;
+                    }
+                    const std::string star = Star_Name_(r.target);
+                    texts::t_args why = {{"points", Num_(points)}, {"salvage", Num_(beasts::SALVAGE_BC)}};
+                    if (base != nullptr) {
+                        why.emplace_back("base", Star_Name_(base->target));
+                        why.emplace_back("delay", Num_(beasts::COUNTER_DELAY));
+                        why.emplace_back("base_bc", Num_(beasts::BASE_BC));
+                    }
+                    std::string name = base != nullptr ? "harvesters_base" : "harvesters";
+                    // The mentat's estimate (the swarm's strength is hidden): the turns they last against every ship
+                    // there, whoever owns it, and the next strip (nextturn.cpp: the records run, then the date moves on).
+                    const int32_t total = EVENTS::Ship_Size_Points_At_Star(static_cast<int16_t>(r.target));
+                    if (detail_level >= DETAIL_DETAILED && total > 0) {
+                        const int32_t age = MOX::stardate - r.started;
+                        const int32_t strip = ((std::max(1, age) + beasts::HARVEST_PERIOD - 1) / beasts::HARVEST_PERIOD) * beasts::HARVEST_PERIOD;
+                        why.emplace_back("total", Num_(total));
+                        why.emplace_back("turns", Num_((r.value + total - 1) / total));
+                        why.emplace_back("next", Num_(strip - age + 1));
+                        name += "_estimate";
+                    }
+                    b->Add(ADVICE_HARVESTERS, "fleet",
+                        {{"star", star}, {"amount", Num_(beasts::HARVEST_BC)}, {"period", Num_(beasts::HARVEST_PERIOD)}}, std::move(why), name.c_str());
+                } else if (r.kind == beasts::KIND_AMBUSH && r.option == 1 && r.player == player) {
+                    b->Add(ADVICE_RESCUE, "fleet", {{"star", Star_Name_(r.target)}, {"turns", Num_(r.value)}},
+                        {{"star", Star_Name_(r.target)}, {"save", Num_(beasts::AMBUSH_SAVE_TURNS)}});
+                }
+            }
+            // The base answers a lost swarm: the stronger one comes to the star where the last was destroyed.
+            if (base != nullptr && base->ends > 0 && base->other >= 0 && Has_Colony_At_(player, base->other) &&
+                find(beasts::KIND_HARVESTERS, base->other) == nullptr) {
+                b->Add(ADVICE_SWARM_BACK, "fleet",
+                    {{"star", Star_Name_(base->other)}, {"base", Star_Name_(base->target)}, {"turns", Num_(std::max(1, base->ends - MOX::stardate + 1))}},
+                    {{"delay", Num_(beasts::COUNTER_DELAY)}});
+            }
         }
 
         // A war going badly (the advisor's directive wants peace, and the human's own numbers agree) -> peace.
@@ -833,6 +908,7 @@ namespace mentat {
         const bool has_directive = in.has_directive;
         s_builder builder{out};
         Alert_Advice_(&builder, player, detail_level, view);
+        Beasts_Advice_(&builder, player, detail_level);
         Peace_Advice_(&builder, view, directive, has_directive);
         Spy_Advice_(&builder, player, view, directive, has_directive);
         Treaty_Advice_(&builder, view, directive, has_directive);

@@ -8,6 +8,7 @@
 #include "game/advisor_apply.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_view.h"
+#include "game/beasts.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
 #include "game/embargo.h"
@@ -100,6 +101,9 @@ namespace mentat {
         uint8_t Area_Of_(uint8_t kind) {
             switch (kind) {
                 case ADVICE_DEFEND:
+                case ADVICE_HARVESTERS:
+                case ADVICE_RESCUE:
+                case ADVICE_SWARM_BACK:
                 case ADVICE_UNREST:
                 case ADVICE_PEACE:
                 case ADVICE_CHOICES:
@@ -296,13 +300,15 @@ namespace mentat {
             return COLCALC::Colony_Can_Build_Product(colony, product) == 1;
         }
 
-        // The settled colony with the most industry after upkeep that can build `product` now; -1 when none.
-        int32_t Builder_(int16_t player, int16_t product) {
+        // The settled colony with the most industry after upkeep that can build `product` now; -1 when none. With `star` >= 0
+        // only a colony at that star.
+        int32_t Builder_(int16_t player, int16_t product, int32_t star = -1) {
             int32_t best = -1;
             int32_t best_net = 0;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 s_colony& colony = MOX::colony[i];
                 if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops <= 0 || colony.planet < 0 || colony.planet >= MAX_PLANETS) continue;
+                if (star >= 0 && MOX::planet[colony.planet].star_index != star) continue;
                 const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
                 if (net <= best_net || !Can_Build_(&colony, product)) continue;
                 best = i;
@@ -385,6 +391,57 @@ namespace mentat {
                 war.empty() ? "mentat.recommend_why.ships.combat_threat" : "mentat.recommend_why.ships.combat_war", std::move(why));
             line.urgent = threat;
             return {line};
+        }
+
+        // Harvesters at a star of the human's colony and no ship of the human there (mentat.md 11.2, B3): the design with the
+        // most size points for its price (every ship in orbit wears the swarm down by its size points), built in a colony at
+        // that star when one can build it (the ship appears among the harvesters), else where the most industry is.
+        std::vector<s_recommendation> Harvester_Ship_Lines_(int16_t player) {
+            std::vector<s_recommendation> lines;
+            const beasts::s_state* state = beasts::State();
+            if (!beasts::enabled || state == nullptr) return lines;
+            const s_player& me = MOX::player[player];
+            for (int32_t r = 0; r < state->count && r < beasts::MAX_RECORDS; ++r) {
+                const int32_t star = state->record[r].kind == beasts::KIND_HARVESTERS ? state->record[r].target : -1;
+                if (star < 0 || star >= MAX_STARS) continue;
+                bool colony_here = false;
+                for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                    const s_colony& c = MOX::colony[i];
+                    colony_here = colony_here || (c.owner == player && c.planet >= 0 && c.planet < MAX_PLANETS && MOX::planet[c.planet].star_index == star);
+                }
+                bool ship_here = false;
+                for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+                    ship_here = ship_here || (MOX::ship[i].owner == player && MOX::ship[i].status == 0 && MOX::ship[i].location == star);
+                }
+                if (!colony_here || ship_here) continue;
+                int32_t best = -1;
+                int32_t builder = -1;
+                int64_t best_score = 0;
+                for (int32_t i = 0; i < static_cast<int32_t>(std::size(me.ship_designs)); ++i) {
+                    const s_ship_design& d = me.ship_designs[i];
+                    if (!Design_Used_(d)) continue;
+                    const int64_t score = static_cast<int64_t>(d.size + 1) * 1000 / d.cost;
+                    if (best >= 0 && score <= best_score) continue;
+                    const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
+                    int32_t colony = Builder_(player, product, star);
+                    if (colony < 0) colony = Builder_(player, product);
+                    if (colony < 0) continue;
+                    best = i;
+                    builder = colony;
+                    best_score = score;
+                }
+                if (best < 0) continue;
+                const s_ship_design& d = me.ship_designs[best];
+                const std::string name = Design_Name_(d);
+                const std::string target = std::string(MOX::star[star].name, strnlen(MOX::star[star].name, sizeof(MOX::star[star].name)));
+                const bool here = MOX::planet[MOX::colony[builder].planet].star_index == star;  // appears among them
+                s_recommendation line = Line_(AREA_SHIPS, here ? "mentat.recommend.ships.harvesters_here" : "mentat.recommend.ships.harvesters",
+                    {{"screen", Screen_("colony")}, {"design", name}, {"star", Colony_Star_(builder)}, {"target", target}},
+                    "mentat.recommend_why.ships.harvesters", {{"design", name}, {"points", Num_(d.size + 1)}, {"cost", Num_(d.cost)}});
+                line.urgent = true;
+                lines.push_back(std::move(line));
+            }
+            return lines;
         }
 
         // More free worlds in reach than settling ships of the kind out and queued (the playtest of 07.12.2026: the colony
@@ -807,7 +864,8 @@ namespace mentat {
         // waiting in orbit), the new settling ships and scouts after them.
         std::vector<s_recommendation> areas[AREA_COUNT];
         areas[AREA_BUILD] = Build_Lines_(player);
-        areas[AREA_SHIPS] = Combat_Lines_(player, view, threat);
+        areas[AREA_SHIPS] = Harvester_Ship_Lines_(player);
+        for (s_recommendation& line : Combat_Lines_(player, view, threat)) areas[AREA_SHIPS].push_back(std::move(line));
         areas[AREA_TREATIES] = Treaty_Lines_(player, view, in.directive, in.has_directive);
         areas[AREA_RESEARCH] = Research_Lines_(player, view, in.directive, in.has_directive);
         areas[AREA_LEADERS] = Leader_Lines_(player, view);

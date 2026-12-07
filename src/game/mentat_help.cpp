@@ -114,6 +114,8 @@ namespace mentat {
             {"mentat.alert.weariness", "events.situations"},
             {"mentat.alert.crisis", "events.crises"},
             {"mentat.alert.antarans", "events.crisis_front"},
+            {"mentat.alert.beasts_swallowed", "events.beasts"},
+            {"mentat.alert.beasts_harvesters", "events.beasts"},
             {"mentat.pending", "events.human_choices"},
             {"mentat.espionage.network", "spy.network"},
             {"mentat.espionage.caught", "spy.spy_fate"},
@@ -172,6 +174,12 @@ namespace mentat {
             {"rival_drop_peace", "diplomacy.rivalry"},
             {"pirates_arm", "spy.hired_pirates"},
             {"secret_sell", "spy.secrets"},
+            {"harvesters", "events.beasts"},
+            {"harvesters_base", "events.beasts"},
+            {"harvesters_estimate", "events.beasts"},
+            {"harvesters_base_estimate", "events.beasts"},
+            {"rescue", "events.beasts"},
+            {"swarm_back", "events.beasts"},
             {"secret_sell_est", "spy.secrets"},
         };
 

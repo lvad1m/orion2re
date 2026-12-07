@@ -756,6 +756,9 @@
       pirates_arm: "{screen}: arm pirates at {star}, a star of the empire of {name} ({price} BC).",
       secret_sell: "{screen}: sell the secret of the empire of {owner} to the empire of {victim}.",
       secret_sell_est: "{screen}: sell the secret of the empire of {owner} to the empire of {victim}. (The mentat's estimate.)",
+      harvesters: "{screen}: bring ships to {star}: harvesters take {amount} BC there every {period|turn|turns}.",
+      rescue: "{screen}: move the swallowed ship away from {star} or bring a second ship of yours there, or the predator devours it in {turns|turn|turns}.",
+      swarm_back: "{screen}: keep ships at {star} or destroy the base of the harvesters at {base}: in {turns|turn|turns} a stronger swarm appears there.",
       economy: {
         food_build: "{screen}: the colony {star} is {deficit} food short: build {building} there.",
         food_farmers: "{screen}: the colony {star} is {deficit} food short: put more colonists on farms.",
@@ -833,6 +836,12 @@
       pirates_arm: "You are at war with the empire of {name}, and its colony at {star} lies near yours: pirates there press it hard by your border. The price is {price} BC, and the dice may fail.",
       secret_sell: "The empire of {victim} is your friend (relations {relations}) and the secret is about it: the sale earns you {price} BC, and it learns the truth about the empire of {owner}.",
       secret_sell_est: "The empire of {victim} is your friend (relations {relations}). By the mentat's estimate it can pay {price} BC, and it learns the truth about the empire of {owner}.",
+      harvesters: "Each ship in orbit at a star wears the harvesters down every turn by its size (a frigate 1, a battleship 4); yours there: {points}. Whoever destroys them gets {salvage} BC.",
+      harvesters_base: "Each ship in orbit at a star wears the harvesters down every turn by its size (a frigate 1, a battleship 4); yours there: {points}. Whoever destroys them gets {salvage} BC. While their base at {base} stands, a stronger swarm appears {delay|turn|turns} after each one destroyed; the base is worth {base_bc} BC and its fall ends the strikes.",
+      harvesters_estimate: "Each ship in orbit at a star wears the harvesters down every turn by its size (a frigate 1, a battleship 4); yours there: {points}. Whoever destroys them gets {salvage} BC. The mentat's estimate: ship points at the star {total}, the harvesters last {turns|turn|turns}; the next raid is in {next|turn|turns}.",
+      harvesters_base_estimate: "Each ship in orbit at a star wears the harvesters down every turn by its size (a frigate 1, a battleship 4); yours there: {points}. Whoever destroys them gets {salvage} BC. While their base at {base} stands, a stronger swarm appears {delay|turn|turns} after each one destroyed; the base is worth {base_bc} BC and its fall ends the strikes. The mentat's estimate: ship points at the star {total}, the harvesters last {turns|turn|turns}; the next raid is in {next|turn|turns}.",
+      rescue: "A ship that leaves the star is let go, and a second ship of yours drives the predator off for good. The predator holds a ship for {save|turn|turns}.",
+      swarm_back: "The base answers each lost swarm {delay|turn|turns} later with a stronger one, at the star where the last was destroyed.",
       economy: {
         food: "{star}: the colony makes {production} food and needs {need}; imports do not cover the {deficit} missing, and its people will starve.",
         food_surplus: "{star}: {production} food made against {need} eaten, the empire has {empire} spare in all, while the colony's industry is only {industry}.",
@@ -899,6 +908,8 @@
         colony: "{screen}: build a colony ship in the colony {star} ({cost} BC).",
         outpost: "{screen}: build an outpost ship in the colony {star} ({cost} BC).",
         scout: "{screen}: build {design} in the colony {star} ({cost} BC) and send it exploring.",
+        harvesters: "{screen}: build {design} in the colony {star} and send it to the harvesters at {target}.",
+        harvesters_here: "{screen}: build {design} in the colony {star}: the ship appears right among the harvesters at {target}.",
       },
       leaders: {
         hire: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn).",
@@ -935,6 +946,7 @@
         colony: "Free planets in reach: {planets}; colony ships of yours out or in a queue: {ships}.",
         outpost: "Outpost sites in reach: {sites}; outpost ships of yours out or in a queue: {ships}.",
         scout: "{explored} of {total} stars explored, and no unarmed ship of yours is out scouting.",
+        harvesters: "Harvesters strip your colony and no ship of yours is there. Of your designs {design} gives the most size points for its price: {points} for {cost} BC; every point wears the swarm down each turn.",
       },
       leaders: {
         hire_ship: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A ship leader makes the warship it commands fight better; you have {ships|warship|warships}.",
@@ -1083,6 +1095,8 @@
       weariness: "War weariness reaches stage {stage} in {turns|turn|turns}.",
       crisis: "A check of your crisis ({name}) is due next turn.",
       antarans: "Antaran ships near {star}.",
+      beasts_swallowed: "A predator at {star} has swallowed a ship of yours: {turns|turn|turns} left to save it.",
+      beasts_harvesters: "Harvesters at {star}, where you have a colony: every {period|turn|turns} they take {amount} BC.",
     },
     why: {
       war: "{name}: relations {relations}; ships lost to them {ships}, colonies {colonies}.",
@@ -1097,6 +1111,8 @@
       weariness: "The scale stands at {value} of {max} and grows {growth} a turn; the next stage is at {next}.",
       crisis: "{name}: option {option} was chosen, the check comes {delay|turn|turns} after the choice.",
       antarans: "{count} Antaran ships are detected near {star}.",
+      beasts_swallowed: "The predator at {star} holds your ship. It is freed if it leaves the star or if a second ship of yours comes there; without that it is lost. Time to save it: {save|turn|turns}, left: {turns}.",
+      beasts_harvesters: "Harvesters have appeared at {star} since the last turn. Every {period|turn|turns} they take {amount} BC from each colony there. Ships in orbit wear them down; whoever destroys them gets {salvage} BC.",
       opinion: "{name} remembers: {parts}.",
     },
     crisis_name: {

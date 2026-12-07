@@ -6,6 +6,7 @@
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_intel.h"
+#include "game/beasts.h"
 #include "game/aipower.h"
 #include "game/choices.h"
 #include "game/council.h"
@@ -59,6 +60,7 @@ namespace {
         test::s_saved_value<bool> choices_enabled{choices::enabled};
         test::s_saved_value<bool> opinion_enabled{opinion::enabled};
         test::s_saved_value<bool> news_enabled{news::enabled};
+        test::s_saved_value<bool> beasts_enabled{beasts::enabled};
 
         s_scope() {
             mentat::mode = mentat::MODE_SUMMARY;
@@ -66,6 +68,7 @@ namespace {
             mentat::open_when = mentat::OPEN_CRITICAL;
             mentat::period = 5;
             mentat::alerts = true;
+            beasts::enabled = true;  // the records alone are not enough (mentat.md 11.3)
             text_language::language = text_language::LANGUAGE_EN;
             MOX::game_type = 0;
             test::Load_Base_Texts();
@@ -77,6 +80,7 @@ namespace {
         }
         static void Clear_() {
             mentat::Clear();
+            beasts::Clear();
             ultimatums::Clear();
             hostages::Clear();
             crises::Clear();
@@ -160,6 +164,44 @@ namespace {
         ship.y = static_cast<int16_t>(y);
         ship.d.ship_type = SHIP_TYPE_COMBAT;
         if (index + 1 > MOX::NUM_SHIPS) MOX::NUM_SHIPS = static_cast<int16_t>(index + 1);
+    }
+
+    // A record of the beasts (the mentat only reads them).
+    void Put_Beast_(beasts::e_kind kind, int player, int target, int other, int option, int value, int started, int ends) {
+        beasts::s_record r;
+        r.kind = kind;
+        r.player = static_cast<int8_t>(player);
+        r.target = static_cast<int16_t>(target);
+        r.other = static_cast<int16_t>(other);
+        r.option = static_cast<int8_t>(option);
+        r.value = static_cast<int16_t>(value);
+        r.started = started;
+        r.ends = ends;
+        beasts::State()->record[beasts::State()->count++] = r;
+    }
+
+    // The unused ship slots of the fixture are zeroed (location 0, status 0): the rule that wears the harvesters down counts them.
+    void Empty_Ship_Slots_(test::s_game_state* state) {
+        for (s_ship_data& ship : state->ships) {
+            ship.location = -1;
+            ship.status = 5;
+        }
+    }
+
+    // A second star (Zeta, no colony); harvesters at Sol with a base at Zeta, a predator at Zeta holding the human's ship.
+    void Beasts_Records_(test::s_game_state* state) {
+        strcpy(state->stars[1].name, "Zeta");
+        state->stars[1].x = 400;
+        MOX::NUM_STARS = 2;
+        Put_Beast_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, 6, MOX::stardate - 4, 0);
+        Put_Beast_(beasts::KIND_BASE, -1, 1, 0, 0, 10, MOX::stardate, MOX::stardate + 3);
+        Put_Beast_(beasts::KIND_AMBUSH, 0, 1, 0, 1, 2, MOX::stardate, MOX::stardate + 30);
+    }
+
+    std::vector<uint8_t> Beasts_Bytes_() {
+        std::vector<uint8_t> bytes(sizeof(beasts::s_state));
+        memcpy(bytes.data(), beasts::State(), bytes.size());
+        return bytes;
     }
 
     bool Stands_(mentat::e_alert kind, mentat::s_alert* out = nullptr) {
@@ -563,12 +605,16 @@ DOCTEST_TEST_CASE("reading changes nothing: no draw from the game's random, no s
     const std::vector<s_player> players = state.players;
     const std::vector<s_ship_data> ships = state.ships;
     const std::vector<s_colony> colonies = state.colonies;
+    Beasts_Records_(&state);
+    const std::vector<uint8_t> beasts_before = Beasts_Bytes_();
     game_random::Set_Random_Seed(4242);
     for (const uint8_t detail : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM, mentat::DETAIL_DETAILED}) {
         mentat::s_summary summary;
         mentat::Build_Summary(0, detail, &summary);
     }
     DOCTEST_CHECK_FALSE(mentat::Find_Alerts(0).empty());
+    DOCTEST_CHECK(Stands_(mentat::ALERT_BEASTS));
+    DOCTEST_CHECK(Beasts_Bytes_() == beasts_before);
     DOCTEST_CHECK(game_random::Get_Random_Seed() == 4242);
     DOCTEST_CHECK(memcmp(players.data(), state.players.data(), players.size() * sizeof(s_player)) == 0);
     DOCTEST_CHECK(memcmp(ships.data(), state.ships.data(), ships.size() * sizeof(s_ship_data)) == 0);
@@ -3231,6 +3277,7 @@ DOCTEST_TEST_CASE("recommend reads only: no draw, no game state, no ship design,
     state.leaders[3].status = 4;
     state.leaders[3].player_index = 0;
 
+    Beasts_Records_(&state);
     const std::vector<s_player> players = state.players;
     const std::vector<s_leader_data> leaders = state.leaders;
     const std::vector<s_ship_data> ships = state.ships;
@@ -3240,6 +3287,7 @@ DOCTEST_TEST_CASE("recommend reads only: no draw, no game state, no ship design,
     const s_current_design design = state.design;
     s_directive_table_ directives_before;
     directives_before.Take();
+    const std::vector<uint8_t> beasts_before = Beasts_Bytes_();
     game_random::Set_Random_Seed(4242);
     const int32_t stardate = MOX::stardate;
     for (const uint8_t detail : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM, mentat::DETAIL_DETAILED}) {
@@ -3248,6 +3296,7 @@ DOCTEST_TEST_CASE("recommend reads only: no draw, no game state, no ship design,
         DOCTEST_CHECK(r.lines.size() >= 6);
         DOCTEST_CHECK_FALSE(AIPOWER::read_only_strength);  // the switch is back
     }
+    DOCTEST_CHECK(Beasts_Bytes_() == beasts_before);
     DOCTEST_CHECK(game_random::Get_Random_Seed() == 4242);
     DOCTEST_CHECK(MOX::stardate == stardate);
     DOCTEST_CHECK(memcmp(players.data(), state.players.data(), players.size() * sizeof(s_player)) == 0);
@@ -3539,6 +3588,223 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     state.ships[1].owner = 1;
     sol.producing[3] = COLBLDG::Colony_Production_From_Ship_Design_Index(3);  // a scout in a queue
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
+}
+
+DOCTEST_TEST_CASE("beasts: harvesters at a colony star - the advice with the numbers, the base, the estimate only at the detailed level") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    Empty_Ship_Slots_(&state);
+    strcpy(state.stars[1].name, "Zeta");
+    MOX::NUM_STARS = 2;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_HARVESTERS));  // no records: nothing
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RESCUE));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SWARM_BACK));
+    Put_Beast_(beasts::KIND_HARVESTERS, -1, 1, -1, 0, 6, MOX::stardate, 0);  // at a star without a colony of the human
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_HARVESTERS));
+    beasts::Clear();
+    Put_Beast_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, 6, MOX::stardate - 4, 0);
+    std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* line = Find_(advice, mentat::ADVICE_HARVESTERS);
+    DOCTEST_REQUIRE(line != nullptr);
+    DOCTEST_CHECK(line->urgency == 0);
+    DOCTEST_CHECK_FALSE(line->estimate);
+    DOCTEST_CHECK(mentat::Utf8(line->text) == "Fleet: bring ships to Sol: harvesters take 25 BC there every 3 turns.");
+    // No ship there: no estimate of turns; none of the human's points; no base.
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "yours there: 0"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "gets 80 BC"));
+    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->why), "base"));
+    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->why), "estimate"));
+    // With events beasts off the records say nothing (mentat.md 11.3).
+    beasts::enabled = false;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_HARVESTERS));
+    beasts::enabled = true;
+    // A base: the why names it, with the delay and its price.
+    Put_Beast_(beasts::KIND_BASE, -1, 1, -1, 0, 10, MOX::stardate, 0);
+    advice = Advice_();
+    DOCTEST_REQUIRE(Find_(advice, mentat::ADVICE_HARVESTERS) != nullptr);
+    const std::string base_why = mentat::Utf8(Find_(advice, mentat::ADVICE_HARVESTERS)->why);
+    DOCTEST_CHECK(Has_Text_(base_why, "While their base at Zeta stands, a stronger swarm appears 5 turns after each one destroyed"));
+    DOCTEST_CHECK(Has_Text_(base_why, "worth 120 BC"));
+    // Ships there (the human's size 1, another empire's size 4: the rule counts every ship): the estimate, detailed only.
+    Ship_(&state, 0, 0, 0, 100, 100);
+    Ship_(&state, 1, 1, 0, 100, 100);
+    state.ships[1].d.size = 3;
+    const std::string why = mentat::Utf8(Find_(Advice_(), mentat::ADVICE_HARVESTERS)->why);
+    DOCTEST_CHECK(Has_Text_(why, "yours there: 1"));
+    DOCTEST_CHECK(Has_Text_(why, "The mentat's estimate: ship points at the star 5, the harvesters last 2 turns; the next raid is in 3 turns."));
+    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(Find_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_HARVESTERS)->why), "estimate"));
+    // The next raid: a record that has just started waits a whole period; age 3 strips in this turn's processing.
+    beasts::State()->record[0].started = MOX::stardate;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_HARVESTERS)->why), "the next raid is in 4 turns"));
+    beasts::State()->record[0].started = MOX::stardate - 3;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_HARVESTERS)->why), "the next raid is in 1 turn."));
+    const std::string all = Advice_Texts_(Advice_());
+    DOCTEST_CHECK_FALSE(Has_Text_(all, "{"));
+    DOCTEST_CHECK_FALSE(Has_Text_(all, "mentat."));
+}
+
+DOCTEST_TEST_CASE("beasts: a swallowed ship - the alert every turn, the advice with the turns left") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    strcpy(state.stars[1].name, "Zeta");
+    MOX::NUM_STARS = 2;
+    DOCTEST_CHECK_FALSE(Stands_(mentat::ALERT_BEASTS));
+    Put_Beast_(beasts::KIND_AMBUSH, 2, 1, 0, 1, 3, MOX::stardate, MOX::stardate + 30);    // another empire's ship
+    Put_Beast_(beasts::KIND_AMBUSH, -1, 1, -1, 0, 0, MOX::stardate, MOX::stardate + 30);  // a predator that holds nothing
+    DOCTEST_CHECK_FALSE(Stands_(mentat::ALERT_BEASTS));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RESCUE));
+    beasts::Clear();
+    Put_Beast_(beasts::KIND_AMBUSH, 0, 1, 0, 1, 2, MOX::stardate, MOX::stardate + 30);
+    mentat::s_alert alert;
+    DOCTEST_REQUIRE(Stands_(mentat::ALERT_BEASTS, &alert));
+    DOCTEST_CHECK(mentat::Utf8(alert.text) == "A predator at Zeta has swallowed a ship of yours: 2 turns left to save it.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(alert.why), "Time to save it: 3 turns, left: 2."));
+    const std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* rescue = Find_(advice, mentat::ADVICE_RESCUE);
+    DOCTEST_REQUIRE(rescue != nullptr);
+    DOCTEST_CHECK(rescue->urgency == 0);
+    DOCTEST_CHECK(mentat::Utf8(rescue->text) ==
+        "Fleet: move the swallowed ship away from Zeta or bring a second ship of yours there, or the predator devours it in 2 turns.");
+    // It stands every turn while it lasts (no memory needed), and goes when the ship is freed.
+    ++MOX::stardate;
+    beasts::State()->record[0].value = 1;
+    DOCTEST_CHECK(Stands_(mentat::ALERT_BEASTS));
+    beasts::State()->record[0].option = 0;
+    beasts::State()->record[0].player = -1;
+    DOCTEST_CHECK_FALSE(Stands_(mentat::ALERT_BEASTS));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RESCUE));
+}
+
+DOCTEST_TEST_CASE("beasts: the base's counter-strike due at a colony star of yours") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    strcpy(state.stars[1].name, "Zeta");
+    MOX::NUM_STARS = 2;
+    Put_Beast_(beasts::KIND_BASE, -1, 1, 0, 0, 10, MOX::stardate, 0);  // no strike on its way
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SWARM_BACK));
+    beasts::State()->record[0].ends = MOX::stardate + 3;
+    std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* line = Find_(advice, mentat::ADVICE_SWARM_BACK);
+    DOCTEST_REQUIRE(line != nullptr);
+    DOCTEST_CHECK(line->urgency == 0);
+    DOCTEST_CHECK(mentat::Utf8(line->text) ==
+        "Fleet: keep ships at Sol or destroy the base of the harvesters at Zeta: in 4 turns a stronger swarm appears there.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "5 turns later"));
+    beasts::State()->record[0].ends = MOX::stardate - 2;  // overdue (the swarm could not be placed): at least one turn
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_SWARM_BACK)->text), "in 1 turn a stronger swarm"));
+    beasts::State()->record[0].ends = MOX::stardate + 3;
+    beasts::State()->record[0].other = 1;  // the star of the loss is not a colony of the human
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SWARM_BACK));
+    beasts::State()->record[0].other = 0;
+    Put_Beast_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, 8, MOX::stardate, 0);  // the swarm is already there
+    advice = Advice_();
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_SWARM_BACK));
+    DOCTEST_CHECK(Has_Kind_(advice, mentat::ADVICE_HARVESTERS));
+}
+
+DOCTEST_TEST_CASE("beasts: the arrival alert only when the star was not in the memory of the previous turn") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    strcpy(state.stars[1].name, "Zeta");
+    MOX::NUM_STARS = 2;
+    // The first turn: no memory, so no alert about a change (the advice is there anyway).
+    Put_Beast_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, 6, MOX::stardate, 0);
+    DOCTEST_CHECK_FALSE(Stands_(mentat::ALERT_BEASTS));
+    mentat::Turn_Start(0);
+    DOCTEST_REQUIRE(mentat::Current() != nullptr);
+    DOCTEST_CHECK(mentat::Current()->alerts.empty());
+    DOCTEST_CHECK_FALSE(Stands_(mentat::ALERT_BEASTS));
+    // They are gone at the next turn start; at a star without a colony of the human they never count.
+    beasts::Clear();
+    ++MOX::stardate;
+    mentat::Turn_Start(0);
+    DOCTEST_CHECK_FALSE(Stands_(mentat::ALERT_BEASTS));
+    Put_Beast_(beasts::KIND_HARVESTERS, -1, 1, -1, 0, 6, MOX::stardate, 0);
+    ++MOX::stardate;
+    DOCTEST_CHECK_FALSE(Stands_(mentat::ALERT_BEASTS));
+    beasts::Clear();
+    // New at the colony star: the memory is of the turn before, with no harvesters there.
+    Put_Beast_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, 6, MOX::stardate, 0);
+    mentat::s_alert alert;
+    DOCTEST_REQUIRE(Stands_(mentat::ALERT_BEASTS, &alert));
+    DOCTEST_CHECK(mentat::Utf8(alert.text) == "Harvesters at Sol, where you have a colony: every 3 turns they take 25 BC.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(alert.why), "whoever destroys them gets 80 BC"));
+    mentat::Turn_Start(0);
+    DOCTEST_REQUIRE(mentat::Current() != nullptr);
+    DOCTEST_REQUIRE(mentat::Current()->alerts.size() == 1);
+    DOCTEST_CHECK(mentat::Current()->alerts[0].kind == mentat::ALERT_BEASTS);
+    DOCTEST_CHECK(mentat::Current()->alerts[0].text.mechanic == "events.beasts");
+    // A check made later in the same turn still compares with the previous turn.
+    DOCTEST_CHECK(Stands_(mentat::ALERT_BEASTS));
+    // The next turn they are in the memory: no alert, the advice goes on.
+    ++MOX::stardate;
+    mentat::Turn_Start(0);
+    DOCTEST_CHECK(mentat::Current()->alerts.empty());
+    DOCTEST_CHECK_FALSE(Stands_(mentat::ALERT_BEASTS));
+    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_HARVESTERS));
+    // After a load the memory is empty again.
+    mentat::Clear();
+    DOCTEST_CHECK_FALSE(Stands_(mentat::ALERT_BEASTS));
+    // The "?" of the lines leads to the mechanic of the beasts.
+    DOCTEST_CHECK(mentat::Mechanic_For_Key("mentat.advice.harvesters") == "events.beasts");
+    DOCTEST_CHECK(mentat::Mechanic_For_Key("mentat.advice_why.harvesters_base_estimate") == "events.beasts");
+    DOCTEST_CHECK(mentat::Mechanic_For_Key("mentat.advice.rescue") == "events.beasts");
+    DOCTEST_CHECK(mentat::Mechanic_For_Key("mentat.advice.swarm_back") == "events.beasts");
+    DOCTEST_CHECK(mentat::Mechanic_For_Key("mentat.alert.beasts_swallowed") == "events.beasts");
+}
+
+DOCTEST_TEST_CASE("recommend ships: a ship in the colony the harvesters strip, first in the area, none when a ship of yours is there") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+    me.ship_range = 3;
+    me.ship_speed = 1;
+    s_colony& sol = state.colonies[0];
+    sol.production[ECON_INDUSTRY] = 20;
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_HOUSING;
+    Design_(&state, 0, "Frigate", 0, 1, 40);
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
+    Put_Beast_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, 6, MOX::stardate, 0);
+    mentat::s_recommendations r = Recommend_();
+    // Built at the raided star itself: the ship appears among the harvesters (mentat.md 11.2).
+    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol: the ship appears right among the harvesters at Sol.");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_SHIPS), "Frigate gives the most size points for its price: 1 for 40 BC"));
+    DOCTEST_CHECK(Area_(r, mentat::AREA_SHIPS)[0]->urgent);
+    // At war the harvester line stays first, the combat design follows.
+    War_(&state, 0, 1);
+    r = Recommend_();
+    DOCTEST_REQUIRE(Area_(r, mentat::AREA_SHIPS).size() == 2);
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_SHIPS), "among the harvesters at Sol"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text), "(40 BC)"));
+    state.players[0].treaty[1] = 3;
+    state.players[1].treaty[0] = 3;
+    // The advice itself sits in the threats.
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_THREATS), "bring ships to Sol"));
+    // A ship of the human at the star: no line (a ship of another empire does not count).
+    Ship_(&state, 0, 1, 0, 100, 100);
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_SHIPS), "among the harvesters at Sol"));
+    Ship_(&state, 1, 0, 0, 100, 100);
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
+    // No design, or no colony that can build it: no line.
+    state.ships[1].owner = 2;
+    me.ship_designs[0].name[0] = 0;
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
+    me.ship_designs[0].name[0] = 'F';
+    sol.production[ECON_INDUSTRY] = 0;
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
+    sol.production[ECON_INDUSTRY] = 20;
+    // The design with the most size points for its price (a size-1 design at 40 against a size-0 design at 40).
+    Design_(&state, 1, "Destroyer", 1, 1, 40);
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_SHIPS), "build Destroyer"));
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "{"));
 }
 
 DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that is of use and affordable; else why not") {

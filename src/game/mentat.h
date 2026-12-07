@@ -120,7 +120,8 @@ namespace mentat {
         ALERT_WEARINESS = 9,      // the next stage of war weariness within WEARINESS_TURNS
         ALERT_CRISIS = 10,        // a crisis check of yours is due next turn
         ALERT_ANTARANS = 11,      // an Antaran ship detected near your colony
-        ALERT_COUNT = 12,
+        ALERT_BEASTS = 12,        // a ship of yours swallowed by a predator, or harvesters newly at a colony star of yours
+        ALERT_COUNT = 13,
     };
 
     struct s_alert {
@@ -198,7 +199,11 @@ namespace mentat {
         ADVICE_RIVAL_DROP = 53,      // drop a rival that is now much weaker, or that you are at peace and treaties with
         ADVICE_PIRATES_ARM = 54,     // arm pirates at the star of an enemy's colony near yours
         ADVICE_SECRET_SELL = 55,     // sell a held secret to the victim, your friend (detailed: estimate it can pay)
-        ADVICE_COUNT = 56,
+        // Beasts (mentat.md section 11): the harvesters and the predator of events beasts.
+        ADVICE_HARVESTERS = 56,    // harvesters at a colony star of yours: bring ships there
+        ADVICE_RESCUE = 57,        // a ship of yours is swallowed: move it away or bring a second one
+        ADVICE_SWARM_BACK = 58,    // the base's counter-strike is due at a colony star of yours
+        ADVICE_COUNT = 59,
     };
     struct s_advice {
         uint8_t kind = ADVICE_COUNT;

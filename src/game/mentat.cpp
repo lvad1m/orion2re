@@ -4,6 +4,7 @@
 #include "game/mentat_review.h"
 #include "game/texts.h"
 
+#include "game/beasts.h"
 #include "game/choices.h"
 #include "game/council.h"
 #include "game/crises.h"
@@ -450,6 +451,11 @@ namespace mentat {
             int8_t relations[MAX_PLAYERS] = {};
             int32_t ratings_stardate = 0;
             int32_t rank[RATINGS] = {};  // 0: none
+            // The stars with harvesters at the last Turn_Start and at the one before: a check made later in the same turn
+            // compares with the previous turn, not with this one (Check_Beasts_).
+            bool harvesters[MAX_STARS] = {};
+            bool harvesters_before[MAX_STARS] = {};
+            bool before_valid = false;
         };
         s_memory memory[MAX_PLAYERS];
         s_summary current;
@@ -461,6 +467,39 @@ namespace mentat {
         bool Human_(int16_t player) {
             return player >= 0 && player < Players_() && MOX::player[player].eliminated == 0 &&
                 MOX::player[player].objectives == PLAYER_OBJECTIVE_HUMAN;
+        }
+
+        // Beasts (mentat.md section 11): a ship of the player swallowed by a predator (it stands every turn while it can be
+        // saved), else harvesters at a colony star of the player that were not there at the previous Turn_Start (none after a
+        // load or on the first turn: the memory is empty then).
+        bool Check_Beasts_(int16_t player, s_alert* out) {
+            const beasts::s_state* state = beasts::State();
+            if (!beasts::enabled || state == nullptr) return false;
+            for (int32_t i = 0; i < state->count && i < beasts::MAX_RECORDS; ++i) {
+                const beasts::s_record& r = state->record[i];
+                if (r.kind != beasts::KIND_AMBUSH || r.option != 1 || r.player != player) continue;
+                out->text = Text_("mentat.alert.beasts_swallowed", {{"star", Star_Name_(r.target)}, {"turns", Num_(r.value)}});
+                out->why = Text_("mentat.why.beasts_swallowed", {{"star", Star_Name_(r.target)}, {"turns", Num_(r.value)},
+                                                                    {"save", Num_(beasts::AMBUSH_SAVE_TURNS)}});
+                return true;
+            }
+            const s_memory& mem = memory[player];
+            const bool same_turn = mem.stardate == MOX::stardate;
+            if (!(same_turn ? mem.before_valid : mem.valid)) return false;
+            const bool* known = same_turn ? mem.harvesters_before : mem.harvesters;
+            const std::vector<int32_t> colonies = Colony_Stars_(player);
+            for (int32_t i = 0; i < state->count && i < beasts::MAX_RECORDS; ++i) {
+                const beasts::s_record& r = state->record[i];
+                if (r.kind != beasts::KIND_HARVESTERS || r.target < 0 || r.target >= MAX_STARS || known[r.target]) continue;
+                if (std::find(colonies.begin(), colonies.end(), r.target) == colonies.end()) continue;
+                out->text = Text_("mentat.alert.beasts_harvesters",
+                    {{"star", Star_Name_(r.target)}, {"amount", Num_(beasts::HARVEST_BC)}, {"period", Num_(beasts::HARVEST_PERIOD)}});
+                out->why = Text_("mentat.why.beasts_harvesters",
+                    {{"star", Star_Name_(r.target)}, {"amount", Num_(beasts::HARVEST_BC)}, {"period", Num_(beasts::HARVEST_PERIOD)},
+                        {"salvage", Num_(beasts::SALVAGE_BC)}});
+                return true;
+            }
+            return false;
         }
 
         // The place of `player` among itself and the empires it has met in the last ranking (1 = best), 0 when absent.
@@ -782,6 +821,7 @@ namespace mentat {
             case ALERT_WEARINESS: stands = Check_Weariness_(player, &found); break;
             case ALERT_CRISIS: stands = Check_Crisis_(player, &found); break;
             case ALERT_ANTARANS: stands = Check_Antarans_(player, &found); break;
+            case ALERT_BEASTS: stands = Check_Beasts_(player, &found); break;
             default: break;
         }
         if (!stands) return false;
@@ -887,6 +927,14 @@ namespace mentat {
         opens_panel = open_request;
         // The figures the next summary compares with.
         s_memory& mem = memory[player];
+        std::copy(std::begin(mem.harvesters), std::end(mem.harvesters), std::begin(mem.harvesters_before));
+        mem.before_valid = mem.valid;
+        std::fill(std::begin(mem.harvesters), std::end(mem.harvesters), false);
+        const beasts::s_state* beast_state = beasts::State();
+        for (int32_t i = 0; beasts::enabled && beast_state != nullptr && i < beast_state->count && i < beasts::MAX_RECORDS; ++i) {
+            const beasts::s_record& r = beast_state->record[i];
+            if (r.kind == beasts::KIND_HARVESTERS && r.target >= 0 && r.target < MAX_STARS) mem.harvesters[r.target] = true;
+        }
         mem.valid = true;
         mem.stardate = MOX::stardate;
         mem.bc = MOX::player[player].bc;
