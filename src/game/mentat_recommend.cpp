@@ -237,13 +237,14 @@ namespace mentat {
                                 {"building", item}, {"cost", Num_(plan.cost)}};
                             break;
                         default:  // NEED_GROWTH
-                            if (colony.n_pops >= colony.max_population) {
+                            const int32_t max_population = Colony_Max_Population(colony);
+                            if (colony.n_pops >= max_population) {
                                 why_key = "mentat.recommend_why.build.growth_full";
-                                why = {{"star", star}, {"pops", Num_(colony.n_pops)}, {"max", Num_(colony.max_population)}, {"building", item},
+                                why = {{"star", star}, {"pops", Num_(colony.n_pops)}, {"max", Num_(max_population)}, {"building", item},
                                     {"cost", Num_(plan.cost)}};
                             } else {
                                 why_key = "mentat.recommend_why.build.growth_room";
-                                why = {{"star", star}, {"room", Num_(colony.max_population - colony.n_pops)}, {"building", item},
+                                why = {{"star", star}, {"room", Num_(max_population - colony.n_pops)}, {"building", item},
                                     {"cost", Num_(plan.cost)}};
                             }
                             break;

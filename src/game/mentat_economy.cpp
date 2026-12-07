@@ -410,6 +410,11 @@ namespace mentat {
         return -1;
     }
 
+    int32_t Colony_Max_Population(const s_colony& colony) {
+        if (colony.planet < 0 || colony.planet >= MAX_PLANETS) return 0;
+        return COLCALC::Planet_Max_Population_For_Player(&MOX::planet[colony.planet], colony.owner);
+    }
+
     std::vector<s_colony_plan> Colony_Plans(int16_t player) {
         std::vector<s_colony_plan> plans;
         if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return plans;
@@ -432,7 +437,8 @@ namespace mentat {
             plan.average = average;
             const int32_t unmet = colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD];
             const int32_t research = colony.production[ECON_RESEARCH];
-            const bool full = colony.n_pops >= colony.max_population;
+            const int32_t max_population = Colony_Max_Population(colony);
+            const bool full = colony.n_pops >= max_population;
             const int16_t head = colony.producing[0];
             const bool empty = head == COLONY_PRODUCTION_NONE || head == BUILDING_NO_BUILDING;
 
@@ -467,7 +473,7 @@ namespace mentat {
                         if (applies) building = Candidate_(&colony, RESEARCH_BUILDINGS, &queued);
                         break;
                     default:  // NEED_GROWTH
-                        applies = full || colony.max_population - colony.n_pops >= GROWTH_ROOM;
+                        applies = full || max_population - colony.n_pops >= GROWTH_ROOM;
                         max_turns = PLAN_TURNS;
                         if (applies) {
                             building = full ? Candidate_(&colony, GROWTH_FULL_BUILDINGS, &queued)

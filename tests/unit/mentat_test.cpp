@@ -3394,7 +3394,8 @@ namespace {
         state->colonies[1].owner = 0;
         state->colonies[1].planet = 1;
         state->colonies[1].n_pops = 2;
-        state->colonies[1].max_population = 2;
+        state->planets[1].size = 0;      // 5 at most
+        state->colonies[1].climate = 6;  // 40%: a limit of 2 (COLCALC::Size_And_Climate_Max_Population)
         for (int16_t& item : state->colonies[1].producing) item = COLONY_PRODUCTION_HOUSING;
         MOX::NUM_COLONIES = 2;
     }
@@ -3410,7 +3411,9 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     Second_Colony_(&state);
     s_colony& sol = state.colonies[0];
     sol.n_pops = 4;
-    sol.max_population = 10;
+    state.planets[0].size = 1;  // 10 at most
+    sol.climate = 9;            // 100%: a limit of 10
+    DOCTEST_REQUIRE(mentat::Colony_Max_Population(sol) == 10);
     sol.production[ECON_INDUSTRY] = 12;
     sol.maintenance[ECON_INDUSTRY] = 2;  // 10 a turn after upkeep
     Food_(&state, 7, 7);
@@ -3491,7 +3494,7 @@ DOCTEST_TEST_CASE("recommend build: up to five colonies below detailed, all at d
         colony.owner = 0;
         colony.planet = static_cast<int16_t>(c);
         colony.n_pops = 1;
-        colony.max_population = 1;
+        state.planets[c].size = 0;  // with climate 0 (25%): a limit of 1
         colony.production[ECON_INDUSTRY] = 5;
         for (int16_t& item : colony.producing) item = COLONY_PRODUCTION_NONE;
     }

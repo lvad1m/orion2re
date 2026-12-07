@@ -63,5 +63,8 @@ namespace mentat {
         bool first = false;     // the head of the queue is less urgent: move the product there (else the queue is empty)
     };
     std::vector<s_colony_plan> Colony_Plans(int16_t player);
+    // The colony's population limit as the game shows it (COLCALC::Planet_Max_Population_For_Player; reads only).
+    // s_colony::max_population is not kept by the engine (the playtest of 07.12.2026: "full (3 of 0)").
+    int32_t Colony_Max_Population(const s_colony& colony);
 
 } // namespace mentat
