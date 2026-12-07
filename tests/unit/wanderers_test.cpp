@@ -4,9 +4,11 @@
 #include "../fixtures/game_state.h"
 #include "../fixtures/texts_fixture.h"
 #include "game/choices.h"
+#include "game/chronicle.h"
 #include "game/projects.h"
 #include "game/random.h"
 #include "game/serialization.h"
+#include "game/techdata.h"
 #include "game/wanderers.h"
 
 #include <memory>
@@ -358,9 +360,24 @@ DOCTEST_TEST_CASE("choices: a human at the trader's star is offered the applicat
     DOCTEST_CHECK(text.count == 2);
     DOCTEST_CHECK(std::string(text.body).size() > 40);
     DOCTEST_CHECK(std::string(text.option[0]).find(std::to_string(price)) != std::string::npos);
+    test::s_saved_value<bool> chronicle_on{chronicle::enabled};
+    test::s_saved_value<int8_t> game_type{MOX::game_type};
+    chronicle::enabled = true;
+    MOX::game_type = 0;
+    chronicle::Clear();
     DOCTEST_REQUIRE(choices::Apply_Pending(1, 0));  // buy
     DOCTEST_CHECK(state.players[1].bc == 1000 - price);
     DOCTEST_CHECK(state.players[1].tech_applications[app] == TECH_RESEARCH_STATUS_RESEARCHED);
+    // The chronicle names what was bought (the offer kept it unknown).
+    DOCTEST_REQUIRE(chronicle::Count() == 1);
+    const chronicle::s_entry* bought = chronicle::Nth(0);
+    DOCTEST_CHECK(bought->player == 1);
+    DOCTEST_CHECK(bought->key == "chronicle.wanderers.trader_bought_tech");
+    DOCTEST_CHECK(chronicle::Utf8(*bought).find(std::to_string(price)) != std::string::npos);
+    bool named = false;
+    for (const auto& arg : bought->args) named = named || (arg.first == "tech" && arg.second == TECHDATA::technology_applications[app].name);
+    DOCTEST_CHECK(named);
+    chronicle::Clear();
     DOCTEST_CHECK(wanderers::State()->wanderer[0].value == price);
 }
 

@@ -676,7 +676,7 @@
     collapsed_none: "Mentat",
     hint: "F11 closes",
     waiting: "The summary appears at the start of your turn.",
-    none_threats: "No threats.",
+    none_threats: "No urgent threats.",
     advice_none: "No advice this turn.",
     focus: {
       weapons: "weapons",
@@ -1669,6 +1669,7 @@
       storm_rod: "The lightning rod of the colony at {star} turned the storm's hit aside.",
       storm_hit: "The storm hit the colony at {star}: {pops} population and {buildings} buildings lost.",
       trader_bought: "A technology was bought from the wandering trader for {amount} BC.",
+      trader_bought_tech: "Bought from the wandering trader for {amount} BC: {tech}.",
       trader_nothing: "A wandering trader stopped at {star}, but you bought nothing.",
     },
     world_events: {
