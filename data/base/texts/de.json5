@@ -920,6 +920,7 @@
         outpost: "{screen}: Bauen Sie ein Außenpostenschiff in der Kolonie {star} ({cost} Produktion).",
         scout: "{screen}: Bauen Sie {design} in der Kolonie {star} ({cost} Produktion) und schicken Sie es auf Erkundung.",
         slow: "{screen}: In der Kolonie {star} bräuchte {item} {turns|Spielzug|Spielzüge} ({cost} Produktion): Steigern Sie zuerst die Industrie der Kolonien.",
+        slow_queue: "{screen}: In der Kolonie {star} wäre {item} erst in {turns|Spielzug|Spielzügen} fertig, denn die Bauliste der Kolonie hält davor noch {ahead} Produktion. Steigern Sie zuerst die Industrie der Kolonien.",
         harvesters: "{screen}: Bauen Sie {design} in der Kolonie {star} und schicken Sie es zu den Sammler-Schwärmen bei {target}.",
         harvesters_here: "{screen}: Bauen Sie {design} in der Kolonie {star}: Das Schiff erscheint direkt bei den Sammler-Schwärmen bei {target}.",
       },

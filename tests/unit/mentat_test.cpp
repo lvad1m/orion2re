@@ -3821,6 +3821,28 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
                                                                           " production): raise the colonies' industry first.");
     DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->why) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0.");
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(mentat::DETAIL_BRIEF), mentat::AREA_SHIPS), "build an outpost ship"));
+    // The builder's queue counts: behind a Spaceport of its own cost the outpost ship comes out after about twice the turns
+    // (the author's game on turn 13: a second outpost ship advised at a colony 33 turns into the first).
+    {
+        int16_t saved_queue[sizeof(sol.producing) / sizeof(sol.producing[0])];
+        std::memcpy(saved_queue, sol.producing, sizeof(saved_queue));
+        const auto saved_spent = sol.production_spent;
+        for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+        Building_(&state, BUILDING_SPACEPORT, outpost_ship_cost, "Spaceport", true);
+        sol.producing[0] = BUILDING_SPACEPORT;
+        sol.production_spent = 10;
+        const int32_t net = sol.production[ECON_INDUSTRY] - sol.maintenance[ECON_INDUSTRY];
+        const int32_t ready = (2 * outpost_ship_cost - 10 + net - 1) / net;
+        DOCTEST_REQUIRE(ready > mentat::SHIP_TURNS);
+        r = Recommend_();
+        DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("Colony: an outpost ship in the colony Sol I would be ready only in " +
+                                                          std::to_string(ready) + " turns: its queue holds " +
+                                                          std::to_string(outpost_ship_cost - 10) +
+                                                          " production before it. Raise the colonies' industry first.").c_str()));
+        DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build an outpost ship"));
+        std::memcpy(sol.producing, saved_queue, sizeof(saved_queue));
+        sol.production_spent = saved_spent;
+    }
     sol.production[ECON_INDUSTRY] = 20;
     // A colony ship queued, an outpost ship in orbit: neither again (the waiting ship has its own line).
     sol.producing[2] = COLONY_PRODUCTION_COLONY_SHIP;

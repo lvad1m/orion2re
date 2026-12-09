@@ -322,16 +322,37 @@ namespace mentat {
             return best;
         }
 
-        // A ship line at `builder`. A ship that takes it more than SHIP_TURNS turns at its industry after upkeep is no next
-        // step: the line says how long and asks for industry first (the author's game on turn 10 was told to build a
-        // colony ship of 500 production at a colony making 1 a turn). The reason stays: the need is real.
+        // The production a colony's queue holds before a new item: its items' costs less what is paid of the head (spent
+        // and bought); trade goods and housing never end and leave the queue when an item is added.
+        int32_t Queue_Ahead_(s_colony& colony) {
+            int32_t ahead = 0;
+            for (const int16_t item : colony.producing) {
+                if (item == COLONY_PRODUCTION_NONE || item == COLONY_PRODUCTION_TRADE_GOODS || item == COLONY_PRODUCTION_HOUSING) continue;
+                ahead += std::max(0, COLCALC::Colony_Product_Cost(&colony, item));
+            }
+            return std::max(0, ahead - colony.production_spent - colony.bought_outright);
+        }
+
+        // A ship line at `builder`. A ship that comes out after more than SHIP_TURNS turns at its industry after upkeep is
+        // no next step: the line says how long and asks for industry first (the author's game on turn 10 was told to build
+        // a colony ship of 500 production at a colony making 1 a turn). The turns count the builder's queue ahead of the
+        // ship (on turn 13 a second outpost ship was advised at a colony 33 turns into the first); when only the queue
+        // makes it slow, the line says so. The reason stays: the need is real.
         s_recommendation Ship_Line_(int16_t player, int32_t builder, int16_t product, const std::string& key, t_args args,
                                     const std::string& why_key, t_args why) {
             s_colony& colony = MOX::colony[builder];
             const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];  // > 0 (Builder_)
             const int32_t cost = COLCALC::Colony_Product_Cost(&colony, product);
+            const int32_t ahead = Queue_Ahead_(colony);
             const int32_t turns = net > 0 ? (cost + net - 1) / net : INT32_MAX;
-            if (turns <= SHIP_TURNS) return Line_(AREA_SHIPS, key, std::move(args), why_key, std::move(why));
+            const int32_t ready = net > 0 ? (ahead + cost + net - 1) / net : INT32_MAX;
+            if (ready <= SHIP_TURNS) return Line_(AREA_SHIPS, key, std::move(args), why_key, std::move(why));
+            if (turns <= SHIP_TURNS) {
+                return Line_(AREA_SHIPS, "mentat.recommend.ships.slow_queue",
+                    {{"screen", Screen_("colony")}, {"item", Product_Name_(player, product)}, {"star", Colony_Star_(builder)},
+                        {"turns", Num_(ready)}, {"ahead", Num_(ahead)}},
+                    why_key, std::move(why));
+            }
             return Line_(AREA_SHIPS, "mentat.recommend.ships.slow",
                 {{"screen", Screen_("colony")}, {"item", Product_Name_(player, product)}, {"star", Colony_Star_(builder)},
                     {"turns", Num_(net > 0 ? turns : 0)}, {"cost", Num_(cost)}},
@@ -929,7 +950,9 @@ namespace mentat {
         // A ship too slow to build is no next step: it comes after the others, so the brief list (one line an area) shows a
         // ship that can be built (the author's game on turn 11: the slow colony ship hid the outpost ship).
         std::stable_partition(areas[AREA_SHIPS].begin(), areas[AREA_SHIPS].end(),
-            [](const s_recommendation& line) { return line.text.key != "mentat.recommend.ships.slow"; });
+            [](const s_recommendation& line) {
+                return line.text.key != "mentat.recommend.ships.slow" && line.text.key != "mentat.recommend.ships.slow_queue";
+            });
 
         if (areas[AREA_THREATS].empty()) areas[AREA_THREATS].push_back(None_(AREA_THREATS, "threats"));
         if (areas[AREA_BUILD].empty()) areas[AREA_BUILD].push_back(None_(AREA_BUILD, "build"));
