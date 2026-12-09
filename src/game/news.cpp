@@ -291,7 +291,8 @@ namespace news {
     void Turn() {
         if (!enabled) return;
         Notice_Eliminations_();
-        if (MOX::stardate % RATING_PERIOD == 0) Make_Ratings();
+        // Not on the game's first stardate: every empire starts equal there, and ties would crown player 0.
+        if (MOX::stardate % RATING_PERIOD == 0 && MOX::stardate > FIRST_STARDATE) Make_Ratings();
         if (!intelligence || MOX::stardate % INTEL_PERIOD != INTEL_PHASE) return;
         for (int16_t reader = 0; reader < Players_(); ++reader) {
             for (int16_t subject = 0; subject < Players_(); ++subject) {

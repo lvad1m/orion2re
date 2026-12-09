@@ -27,6 +27,7 @@ namespace news {
     // Programming choices (README.md 10.9: tuned on the big bench).
     constexpr int32_t NEWS_ITEMS = 32;
     constexpr int32_t RATING_PERIOD = 25;           // ratings are made on stardate % RATING_PERIOD == 0
+    constexpr int32_t FIRST_STARDATE = 35000;       // a game's first stardate: no ratings there (all start equal)
     constexpr int32_t INTEL_PERIOD = 10;            // spies report on stardate % INTEL_PERIOD == INTEL_PHASE
     constexpr int32_t INTEL_PHASE = 5;
     constexpr int32_t GATHER_DIVISOR = 3;           // a star with at least a third of the fleet is a gathering

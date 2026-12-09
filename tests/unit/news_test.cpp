@@ -151,6 +151,20 @@ DOCTEST_TEST_CASE("ratings rank the empires by population, fleet and technologie
     DOCTEST_CHECK(news::Count() == count);
 }
 
+DOCTEST_TEST_CASE("no ratings on the game's first stardate: every empire starts equal, and ties would crown player 0") {
+    s_news_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    for (int i = 0; i < 3; ++i) state.players[i].total_pop = 8;
+    MOX::stardate = news::FIRST_STARDATE;
+    news::Turn();
+    DOCTEST_CHECK(news::Ratings().stardate == 0);
+    DOCTEST_CHECK(news::Count() == 0);
+    MOX::stardate = news::FIRST_STARDATE + news::RATING_PERIOD;
+    news::Turn();
+    DOCTEST_CHECK(news::Ratings().stardate == news::FIRST_STARDATE + news::RATING_PERIOD);
+}
+
 DOCTEST_TEST_CASE("an elimination is noticed after the first look")
 {
     s_news_scope scope;
