@@ -54,6 +54,7 @@ namespace mentat {
         constexpr int32_t SCIENCE_GROUPS = 8;          // the science screen's groups: MOX::first_field_in_group[1..8]
         constexpr int32_t RESEARCH_DONE = 3;           // a field researched (s_player::tech_fields)
         constexpr int32_t RESEARCH_FRONTIER = 2;       // the field of its group being worked on, offered on the science screen
+        constexpr int32_t SHIP_TURNS = 40;             // a ship its best builder makes in more turns is no next step
 
         int16_t Players_() {
             return static_cast<int16_t>(std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS));
@@ -317,6 +318,22 @@ namespace mentat {
             return best;
         }
 
+        // A ship line at `builder`. A ship that takes it more than SHIP_TURNS turns at its industry after upkeep is no next
+        // step: the line says how long and asks for industry first (the author's game on turn 10 was told to build a
+        // colony ship of 500 production at a colony making 1 a turn). The reason stays: the need is real.
+        s_recommendation Ship_Line_(int16_t player, int32_t builder, int16_t product, const std::string& key, t_args args,
+                                    const std::string& why_key, t_args why) {
+            s_colony& colony = MOX::colony[builder];
+            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];  // > 0 (Builder_)
+            const int32_t cost = COLCALC::Colony_Product_Cost(&colony, product);
+            const int32_t turns = net > 0 ? (cost + net - 1) / net : INT32_MAX;
+            if (turns <= SHIP_TURNS) return Line_(AREA_SHIPS, key, std::move(args), why_key, std::move(why));
+            return Line_(AREA_SHIPS, "mentat.recommend.ships.slow",
+                {{"screen", Screen_("colony")}, {"item", Product_Name_(player, product)}, {"star", Colony_Star_(builder)},
+                    {"turns", Num_(net > 0 ? turns : 0)}, {"cost", Num_(cost)}},
+                why_key, std::move(why));
+        }
+
         // The queue slots of the player's colonies that hold `product`.
         int32_t Queued_Count_(int16_t player, int16_t product) {
             int32_t count = 0;
@@ -386,7 +403,8 @@ namespace mentat {
             const std::string name = Design_Name_(d);
             t_args why = {{"design", name}, {"attack", Num_(best_power.attack)}, {"hits", Num_(best_power.hits)}, {"cost", Num_(d.cost)}};
             if (!war.empty()) why.emplace_back("name", war);
-            s_recommendation line = Line_(AREA_SHIPS, "mentat.recommend.ships.combat",
+            s_recommendation line = Ship_Line_(player, builder, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(best)),
+                "mentat.recommend.ships.combat",
                 {{"screen", Screen_("colony")}, {"design", name}, {"star", Colony_Star_(builder)}, {"cost", Num_(d.cost)}},
                 war.empty() ? "mentat.recommend_why.ships.combat_threat" : "mentat.recommend_why.ships.combat_war", std::move(why));
             line.urgent = threat;
@@ -465,7 +483,7 @@ namespace mentat {
                 const int32_t builder = Builder_(player, s.product);
                 if (builder < 0) continue;
                 const int32_t cost = COLCALC::Colony_Product_Cost(&MOX::colony[builder], s.product);
-                lines.push_back(Line_(AREA_SHIPS, std::string("mentat.recommend.ships.") + s.name,
+                lines.push_back(Ship_Line_(player, builder, s.product, std::string("mentat.recommend.ships.") + s.name,
                     {{"screen", screen}, {"star", Colony_Star_(builder)}, {"cost", Num_(cost)}},
                     std::string("mentat.recommend_why.ships.") + s.name, {{s.count_arg, Num_(s.free)}, {"ships", Num_(ships)}}));
             }
@@ -491,7 +509,8 @@ namespace mentat {
                 }
                 if (best >= 0) {
                     const s_ship_design& d = me.ship_designs[best];
-                    lines.push_back(Line_(AREA_SHIPS, "mentat.recommend.ships.scout",
+                    lines.push_back(Ship_Line_(player, builder, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(best)),
+                        "mentat.recommend.ships.scout",
                         {{"screen", screen}, {"design", Design_Name_(d)}, {"star", Colony_Star_(builder)}, {"cost", Num_(d.cost)}},
                         "mentat.recommend_why.ships.scout", {{"explored", Num_(self.stars_explored)}, {"total", Num_(self.stars_total)}}));
                 }

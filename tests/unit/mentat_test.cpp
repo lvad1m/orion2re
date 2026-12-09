@@ -3785,6 +3785,20 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build a colony ship in the colony Sol I (" + colony_cost + " production).");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0.");
     DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text) == "Colony: build an outpost ship in the colony Sol I (" + outpost_cost + " production).");
+    // A builder that needs more than 40 turns (the author's game on turn 10: 500 production at 1 a turn): how long, and
+    // industry first; the reason stays. The cheap outpost ship is still a step.
+    const int32_t colony_ship_cost = COLCALC::Colony_Product_Cost(&sol, COLONY_PRODUCTION_COLONY_SHIP);
+    const int32_t outpost_ship_cost = COLCALC::Colony_Product_Cost(&sol, COLONY_PRODUCTION_OUTPOST_SHIP);
+    DOCTEST_REQUIRE(colony_ship_cost > 2 * outpost_ship_cost);
+    sol.production[ECON_INDUSTRY] = static_cast<int16_t>((outpost_ship_cost + 39) / 40);  // the outpost ship in 40 turns at most
+    const int32_t slow_turns = (colony_ship_cost + sol.production[ECON_INDUSTRY] - 1) / sol.production[ECON_INDUSTRY];
+    DOCTEST_REQUIRE(slow_turns > 40);
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: building a colony ship in the colony Sol I would take " + std::to_string(slow_turns) +
+                                                       " turns (" + colony_cost + " production): raise the colonies' industry first.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0.");
+    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text) == "Colony: build an outpost ship in the colony Sol I (" + outpost_cost + " production).");
+    sol.production[ECON_INDUSTRY] = 20;
     // A colony ship queued, an outpost ship in orbit: neither again (the waiting ship has its own line).
     sol.producing[2] = COLONY_PRODUCTION_COLONY_SHIP;
     Ship_(&state, 0, 0, 0, 100, 100);

@@ -919,6 +919,7 @@
         colony: "{screen}: construisez un vaisseau colonial dans la colonie {star} ({cost} de production).",
         outpost: "{screen}: construisez un vaisseau avant-poste dans la colonie {star} ({cost} de production).",
         scout: "{screen}: construisez {design} dans la colonie {star} ({cost} de production) et envoyez-le explorer.",
+        slow: "{screen}: dans la colonie {star}, {item} prendrait {turns|tour|tours} ({cost} de production): augmentez d'abord l'industrie des colonies.",
         harvesters: "{screen}: construisez {design} dans la colonie {star} et envoyez-le vers les moissonneurs à {target}.",
         harvesters_here: "{screen}: construisez {design} dans la colonie {star}: le vaisseau apparaît directement parmi les moissonneurs à {target}.",
       },

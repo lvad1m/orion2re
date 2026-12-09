@@ -919,6 +919,7 @@
         colony: "{screen}: build a colony ship in the colony {star} ({cost} production).",
         outpost: "{screen}: build an outpost ship in the colony {star} ({cost} production).",
         scout: "{screen}: build {design} in the colony {star} ({cost} production) and send it exploring.",
+        slow: "{screen}: building {item} in the colony {star} would take {turns|turn|turns} ({cost} production): raise the colonies' industry first.",
         harvesters: "{screen}: build {design} in the colony {star} and send it to the harvesters at {target}.",
         harvesters_here: "{screen}: build {design} in the colony {star}: the ship appears right among the harvesters at {target}.",
       },
