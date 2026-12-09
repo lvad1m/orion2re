@@ -194,10 +194,18 @@ namespace mentat {
         const int32_t spare = me.n_freighters - me.settlers_freighted * 5 - me.food_freighted;
         const bool freighters = spare < deficit;
         // Freighters already at the head of a queue that builds: when they come and their price now, not a second order.
+        // Bought this turn (bought_outright), they come at the turn's end and cost nothing more (the author's game on
+        // turn 9: bought, and the advice still offered them for 100 BC in 12 turns).
         int32_t order = -1, order_turns = 0, order_price = 0;
+        bool order_bought = false;
         for (int32_t i = 0; freighters && i < MOX::NUM_COLONIES && order < 0; ++i) {
             s_colony& builder = MOX::colony[i];
             if (!Settled_(builder, player) || builder.producing[0] != COLONY_PRODUCTION_FREIGHTERS) continue;
+            if (builder.bought_outright != 0) {
+                order = i;
+                order_bought = true;
+                break;
+            }
             const int32_t net = builder.production[ECON_INDUSTRY] - builder.maintenance[ECON_INDUSTRY];
             if (net <= 0) continue;
             const int32_t left = std::max(0, COLCALC::Colony_Product_Cost(&builder, COLONY_PRODUCTION_FREIGHTERS) - builder.production_spent);
@@ -206,17 +214,20 @@ namespace mentat {
             order_price = COLCALC::Colony_Cost_To_Buy_Given_Product(&builder, COLONY_PRODUCTION_FREIGHTERS, builder.production_spent);
         }
         if (farm >= 0) {
-            fix.name = order >= 0 ? "food_elsewhere_ordered" : (freighters ? "food_elsewhere_freighters" : "food_elsewhere");
+            fix.name = order >= 0 ? (order_bought ? "food_elsewhere_bought" : "food_elsewhere_ordered")
+                                  : (freighters ? "food_elsewhere_freighters" : "food_elsewhere");
             fix.args.emplace_back("farm", Colony_Name_(MOX::colony[farm]));
         } else if (order >= 0) {
-            fix.name = "food_ordered";
+            fix.name = order_bought ? "food_bought" : "food_ordered";
         } else if (freighters) {
             fix.name = "food_freighters";
         }
         if (order >= 0) {
             fix.args.emplace_back("builder", Colony_Name_(MOX::colony[order]));
-            fix.args.emplace_back("turns", Num_(order_turns));
-            fix.args.emplace_back("price", Num_(order_price));
+            if (!order_bought) {
+                fix.args.emplace_back("turns", Num_(order_turns));
+                fix.args.emplace_back("price", Num_(order_price));
+            }
         } else if (freighters) {
             fix.args.emplace_back("free", Num_(std::max(0, spare)));
         }

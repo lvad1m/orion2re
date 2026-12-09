@@ -2583,6 +2583,18 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
                       " turns (buying them now: " + price + " BC).");
     state.players[0].surplus_food = -1;
     DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "put more colonists on farms at Sol II; the freighters ordered"));
+    // Bought this turn (the author's game on turn 9): they come at the turn's end, nothing more to pay.
+    builder.bought_outright = static_cast<int16_t>(cost - 3);
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD),
+                            "put more colonists on farms at Sol II; the freighters bought in the colony Sol II are ready next turn."));
+    state.players[0].surplus_food = 0;
+    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
+                  "Colony: the colony Sol I is 1 food short: the freighters bought in the colony Sol II are ready next turn.");
+    builder.production[ECON_INDUSTRY] = 0;  // bought: they come even with no industry
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "bought in the colony Sol II"));
+    builder.production[ECON_INDUSTRY] = 3;
+    builder.bought_outright = 0;
+    state.players[0].surplus_food = -1;
     // Not at the head: nothing is built there now, so they are asked for.
     builder.producing[1] = COLONY_PRODUCTION_FREIGHTERS;
     builder.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
