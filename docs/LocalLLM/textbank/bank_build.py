@@ -48,13 +48,13 @@ def merge_more(race):
         for pers, by_sit in more.get("lines", {}).items():
             for sit, cell in by_sit.items():
                 target = data["lines"].setdefault(pers, {}).setdefault(sit, {"ru": [], "en": []})
-                for lang in ("ru", "en"):
+                for lang in tb.LANGS:
                     for text in cell.get(lang, []):
                         if text not in target.setdefault(lang, []):
                             target[lang].append(text)
                             added += 1
         os.replace(os.path.join(BANK, name), os.path.join(BANK, name[:-5] + ".merged"))
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
     print(f"{race}: merged {added} new lines")
 
@@ -84,14 +84,14 @@ def apply_fixes(path):
             if r2 == race:
                 continue
             for p2, by in data["lines"].items():
-                probs += [f"too close to {r2}/{p2}: {t}" for t in by[sit][lang] if tb.jaccard(new, t) > 0.6]
+                probs += [f"too close to {r2}/{p2}: {t}" for t in by[sit].get(lang, []) if tb.jaccard(new, t) > 0.6]
         if probs:
             rejected.append((fx, "; ".join(probs)))
             continue
         cell[cell.index(old)] = new
         applied += 1
     for race, data in banks.items():
-        with open(os.path.join(BANK, f"{race}.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(BANK, f"{race}.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
     print(f"applied {applied}, rejected {len(rejected)}")
     for fx, why in rejected:
@@ -107,9 +107,15 @@ def check_race(race, data):
             if not cell:
                 problems.append(f"missing: {pers}/{sit}")
                 continue
-            for lang in ("ru", "en"):
+            for lang in tb.LANGS:
                 variants = cell.get(lang) or []
-                if not MIN_VARIANTS <= len(variants) <= TARGET_VARIANTS:
+                if lang in ("de", "fr"):
+                    # Translations: absent while a race is not translated yet; once there, one per English variant.
+                    if lang not in cell:
+                        continue
+                    if len(variants) != len(cell.get("en") or []):
+                        problems.append(f"{pers}/{sit}/{lang}: {len(variants)} variants for {len(cell.get('en') or [])} English ones")
+                elif not MIN_VARIANTS <= len(variants) <= TARGET_VARIANTS:
                     problems.append(f"{pers}/{sit}/{lang}: {len(variants)} variants (expected {MIN_VARIANTS}..{TARGET_VARIANTS})")
                 for i, text in enumerate(variants):
                     fl = tb.flags_for(text, race, sit, lang)
@@ -119,6 +125,8 @@ def check_race(race, data):
                     for j in range(i):
                         if tb.jaccard(text, variants[j]) > 0.6:
                             fl.append(f"near-duplicate of #{j}")
+                    if lang in ("de", "fr") and i < len(cell.get("en") or []) and tb.jaccard(text, cell["en"][i]) > 0.5:
+                        fl.append("reads like the English line")
                     lines.append({"key": f"{race}/{pers}/{sit}/{lang}", "race": race, "personality": pers,
                                   "situation": sit, "lang": lang, "variant": i, "text": text, "flags": fl,
                                   "author": "claude-opus-5-5"})
@@ -160,7 +168,7 @@ def main():
         return
 
     os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, "lines.jsonl"), "w", encoding="utf-8") as f:
+    with open(os.path.join(OUT, "lines.jsonl"), "w", encoding="utf-8", newline="\n") as f:
         for l in all_lines:
             f.write(json.dumps(l, ensure_ascii=False) + "\n")
     for race in races:
@@ -173,7 +181,7 @@ def main():
     for race, n, nf, probs in summary:
         md.append(f"| {race} | {n} | {nf} | {'; '.join(probs[:5]) + (' …' if len(probs) > 5 else '') if probs else '—'} |")
     md.append(f"\nВсего: {len(all_lines)} строк, с пометками {sum(s[2] for s in summary)}.")
-    open(os.path.join(OUT, "summary.md"), "w", encoding="utf-8").write("\n".join(md))
+    open(os.path.join(OUT, "summary.md"), "w", encoding="utf-8", newline="\n").write("\n".join(md))
     print("\n".join(md))
 
 

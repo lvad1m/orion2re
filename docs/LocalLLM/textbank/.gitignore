@@ -1,2 +1,5 @@
 out/
 __pycache__/
+# unit files of the writers and translators, merged into bank/<race>.json by bank_build.py --merge
+bank/*.more.*.json
+bank/*.merged

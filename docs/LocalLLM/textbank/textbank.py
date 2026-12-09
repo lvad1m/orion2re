@@ -86,11 +86,17 @@ SITUATIONS = {
 PILOT_RACES = ["psilons", "klackons"]
 PILOT_SITUATIONS = ["first_contact", "reject_trade", "accept_peace", "declare_war", "demand_tribute", "caught_spy"]
 
-PLACEHOLDER = {"ru": "{СУММА}", "en": "{AMOUNT}"}
+PLACEHOLDER = {"ru": "{СУММА}", "en": "{AMOUNT}", "de": "{AMOUNT}", "fr": "{AMOUNT}"}
+# German and French (translated from English, 09.12.2026) keep to what the original German and French game fonts draw:
+# ASCII letters, their own accented letters (French capitals carry no accent there), plain ASCII punctuation; no dashes,
+# ellipsis characters or quotation marks (data/base/texts/<lang>.json5 follow the same rule).
 PATTERN = {
     "ru": "^[А-Яа-яЁё0-9 .,:;!?()«»—–…%{}-]*$",
     "en": "^[A-Za-z0-9 .,:;!?()'—–…%{}-]*$",
+    "de": "^[A-Za-zÄÖÜäöüß0-9 .,:;!?()'%{}-]*$",
+    "fr": "^[A-Za-zàâçéèêîïôûù0-9 .,:;!?()'%{}-]*$",
 }
+LANGS = ("ru", "en", "de", "fr")  # ru and en written independently; de and fr translated from en, variant by variant
 
 SYSTEM = """You write the lines that alien leaders say to another empire's ruler on the diplomacy screen of Master of Orion II.
 The game engine has ALREADY made the decision. Each line must express exactly that decision and never change it.
@@ -142,7 +148,28 @@ RX = {
            "accept_ok": r"\b(yes|agree|agreed|agrees|accept|accepted|accepts|gladly)\b",
            "council": r"council|vot", "treaty": r"treaty|pact|agreement|alliance",
            "gift": r"thank|gift|grateful"},
+    "de": {"accept": r"\b(wir akzeptieren|wir stimmen zu|wir willigen ein|mit freuden an|gerne an)\b",
+           "reject_ok": r"\b(nein|nicht|nie|niemals|kein|keine|keinen|keinem|keiner|keines|ablehn\w*|lehnen|lehnt|abgelehnt|"
+                        r"verweiger\w*|zurückgewiesen|ausgeschlossen|unmöglich)\b",
+           "peace": r"friede", "war": r"krieg", "spy": r"spion|agent|spitzel|kundschafter|eindringling",
+           "narration": r"\b(sagt|knurrt|zischt|faucht|brüllt) (er|sie)\b|\*",  # bare "sagt" is also the Ihr imperative
+           "we": r"\b(wir|uns|unser\w*)\b",
+           "accept_ok": r"\b(ja|einverstanden|angenommen|annehm\w*|nehmen|nimmt|akzeptier\w*|zustimm\w*|stimmen|stimmt|willigen|"
+                        r"eingewilligt|gern|gerne|besiegelt|abgemacht|zugestimmt)\b",
+           "council": r"\brat|rates|stimm|wahl|wähl", "treaty": r"vertrag|verträg|pakt|abkommen|bündnis|allianz|vereinbarung",
+           "gift": r"dank|geschenk|gabe|präsent"},
+    "fr": {"accept": r"\b(nous acceptons|nous sommes d'accord|nous consentons)\b",
+           "reject_ok": r"\b(non|ne|pas|jamais|aucun\w*|refus\w*|rejet\w*|rejeter|déclin\w*|repouss\w*|impossible)\b|\bn'",
+           "peace": r"\bpaix", "war": r"guerre", "spy": r"espion|agent|infiltr",
+           "narration": r"\b(grogne|siffle|feule|rugit|s'écrie)\b|\*",
+           "we": r"\b(nous|notre|nos)\b",
+           "accept_ok": r"\b(oui|accept\w*|d'accord|consent\w*|volontiers|avec plaisir|approuv\w*|entendu)\b",
+           "council": r"conseil|vot|voix|suffrage", "treaty": r"traité|pacte|accord|alliance|entente",
+           "gift": r"merci|remerci|cadeau|\bdons?\b|présent|reconnaiss|offrande"},
 }
+
+# A German or French line that still reads as English (an untranslated or half-translated variant).
+ENGLISH_WORDS = re.compile(r"\b(the|you|your|our|and|with|this|that|they|their)\b", re.I)
 
 
 def flags_for(text, race, sit, lang):
@@ -174,10 +201,13 @@ def flags_for(text, race, sit, lang):
         f.append("no word for war")
     if check == "spy" and not re.search(rx["spy"], low):
         f.append("no word for spy")
-    if re.search(rx["narration"], low):
-        f.append("narration")
+    narration = re.search(rx["narration"], low)
+    if narration:
+        f.append(f"narration ({narration.group(0)})")
     if race == "klackons" and not re.search(rx["we"], low):
         f.append("hive does not say 'we'")
+    if lang in ("de", "fr") and ENGLISH_WORDS.search(text):
+        f.append("English word")
     return f
 
 
@@ -227,7 +257,7 @@ def write_review(lines, path, model_label):
           f"Строк: {total}, с пометками: {flagged}. ⚑ — автоматическая пометка (строка не удалена).\n"]
     for (race, sit), group in sorted(by.items()):
         rv.append(f"\n## {RACES[race][1]} — {sit}\n")
-        for lang in ("ru", "en"):
+        for lang in LANGS:
             rv.append(f"**{lang}**\n")
             for ln in sorted((g for g in group if g["lang"] == lang), key=lambda x: (x["personality"], x["variant"])):
                 mark = (" ⚑ " + "; ".join(ln["flags"])) if ln["flags"] else ""
