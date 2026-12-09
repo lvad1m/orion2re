@@ -11,8 +11,10 @@ out/
 /CMakeUserPresets.json
 /cmake/local-user.cmake
 /src/config/generated/
+/data/saves/
 /.venv/
 build-*/
 Testing
 /.oracle/
+/crashes/
 *.pyc

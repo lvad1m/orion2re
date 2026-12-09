@@ -32,7 +32,7 @@ namespace MOX2 {
         }
     }
 
-    void __cdecl Screen_Control() {
+    static void Run_Screens() {
         while (true) {
             fields::Reset_Mouse_Wheel_Input();
             MOX::global_esc = 0;
@@ -52,7 +52,9 @@ namespace MOX2 {
             switch (current_screen) {
                 case SCREEN_MAIN:
                     MAINSCR::Main_Screen();
-                    MOX::previous_screen = SCREEN_MAIN;
+                    if (MOX::current_screen != SCREEN_MAIN_MENU) {
+                        MOX::previous_screen = SCREEN_MAIN;
+                    }
                     break;
                 case SCREEN_COLONY:
                     COLONY::Colony_Screen();
@@ -215,6 +217,69 @@ namespace MOX2 {
                     break;
                 default:
                     break;
+            }
+        }
+    }
+
+    static void SDLCALL Show_Session_End_Notice(void* data) {
+        const bool saved = *static_cast<const netcode::e_session_end_reason*>(data) ==
+            netcode::e_session_end_reason::host_saved_and_ended;
+        const char* message = saved
+            ? "The host has ended the multiplayer game"
+            : "The connection to the multiplayer game was lost. You will return to the main menu.";
+        if (!Show_Message_Box(platform::g_main_window, message, saved ? "Game ended" : "Connection lost")) {
+            SDL_Log("Unable to show multiplayer session end dialog: %s", SDL_GetError());
+        }
+    }
+
+    void __cdecl Screen_Control() {
+        const int32_t initial_block_stack_depth = allocate::mark_stack_pos[0];
+        while (true) {
+            try {
+                Run_Screens();
+                return;
+            } catch (const netcode::session_lost& ended) {
+                NETSTART::Mox_Net_Uninit();
+                NETMOX::net = {};
+                NETMOX::in_receive_message = 0;
+                NETMOX::is_updating = 0;
+                NETMOX::sending_msg = 0;
+                CHAT::chat_info = nullptr;
+                COMBFIND::current_star_has_player = nullptr;
+                COMBFIND::current_star_has_nonplayer = nullptr;
+
+                fields::Deactivate_Auto_Function();
+                fields::function = nullptr;
+                fields::Deactivate_Help_List();
+                fields::Clear_Fields();
+                fields::Enable_Draw_All_Fields();
+                TEXTBOX::field_save_ix = 0;
+                mouse::Set_Mouse_List(&MOX::mouse_list_arrow, 1);
+                mouse::Enable_Mouse();
+                video::Clip_Off();
+                graphics::Reset_Window();
+                sound::Stop_All_Sounds();
+                JIM::Stop_Background_Music();
+
+                // The interrupted screen may have left arena marks or a swapped-out text box.
+                swap::Restore_Block_From_Drive();
+                while (allocate::mark_stack_pos[0] > initial_block_stack_depth) {
+                    allocate::Pop_Block(nullptr);
+                }
+
+                auto reason = ended.reason;
+                if (reason != netcode::e_session_end_reason::local_save &&
+                    !SDL_RunOnMainThread(Show_Session_End_Notice, &reason, true)) {
+                    SDL_Log("Unable to dispatch multiplayer session end dialog: %s", SDL_GetError());
+                }
+                platform::Check_Exit();
+                MOX2::pan_main_menu_panel = 0;
+                MOX::game_type = 0;
+                MOX::current_screen = SCREEN_MAIN_MENU;
+                MOX::return_screen = SCREEN_MAIN_MENU;
+                MOX::previous_screen = SCREEN_MULTI_PLAYER;
+                MOX::FULL_DRAW_SCREEN_FLAG = 1;
+                // The normal main menu transition restores launch config and reloads screen resources.
             }
         }
     }
@@ -492,69 +557,24 @@ namespace MOX2 {
     }
 
     void __cdecl Set_Mox_Alt_Path() {
-        char alternate_path[61] = {};
-        std::string error_message = "Unable to read ORIONCD.INI.";
-        FILE* config_file;
-        const char* error_text = nullptr;
-
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "mox2: Set_Mox_Alt_Path start");
 
-        if (use_explicit_game_directory) {
-            if (vfs::File_Exists("diplomat.lbx") == 0) {
-                error_message = "Cannot locate original game assets in game-dir.";
-                Append_Missing_Data_File_Hint_(&error_message, "diplomat.lbx");
-                exitm::Exit_With_Message(error_message.c_str());
+        if (!use_explicit_game_directory) {
+            constexpr char ini_name[] = "orioncd.ini";
+            char matched_name[sizeof(ini_name)];
+            char alternate_path[61] = {};
+            if (dos::DIR(ini_name, matched_name, sizeof(matched_name))) {
+                if (FILE* config_file = fopen_case(ini_name, "rt")) {
+                    if (fgets(alternate_path, sizeof(alternate_path), config_file) != nullptr) {
+                        alternate_path[strcspn(alternate_path, "\r\n")] = '\0';
+                    } else {
+                        alternate_path[0] = '\0';
+                    }
+                    fclose(config_file);
+                }
             }
-            return;
-        }
-
-        if (!dos::DIR("orioncd.ini", alternate_path, sizeof(alternate_path))) {
-            if (MOX::settings.language == 0) {
-                error_text = "ORIONCD.INI not found. Please Re-Install Orion ][.";
-            } else if (MOX::settings.language == 1) {
-                error_text = "ORIONCD.INI nicht gefunden. Bitte Orion II neu installieren.";
-            } else if (MOX::settings.language == 2) {
-                error_text = "ORIONCD.INI introuvable. Veuillez r\x82installer Orion II.";
-            } else if (MOX::settings.language == 3) {
-                error_text = "ORIONCD.INI no se ha encontrado. Vuelve a instalar Orion ][.";
-            } else if (MOX::settings.language == 4) {
-                error_text = "Non trovo il file ORIONCD.INI. Bisogna reinstallare Orion II.";
-            }
-
-            if (error_text != nullptr) {
-                error_message = error_text;
-            }
-
-            Append_Missing_Data_File_Hint_(&error_message, "ORIONCD.INI");
-            exitm::Exit_With_Message(error_message.c_str());
-            return;
-        }
-
-        config_file = fopen_case("orioncd.ini", "rt");
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "mox2: opened orioncd.ini");
-        if (config_file == nullptr || fgets(alternate_path, sizeof(alternate_path), config_file) == nullptr) {
-            if (config_file != nullptr) {
-                fclose(config_file);
-            }
-            Append_Missing_Data_File_Hint_(&error_message, "ORIONCD.INI");
-            exitm::Exit_With_Message(error_message.c_str());
-            return;
-        }
-        fclose(config_file);
-
-        alternate_path[strcspn(alternate_path, "\r\n")] = '\0';
-        if (alternate_path[0] == '\0') {
-            Append_Missing_Data_File_Hint_(&error_message, "ORIONCD.INI");
-            exitm::Exit_With_Message(error_message.c_str());
-            return;
-        }
-
-        farload::Set_Alternate_Path(alternate_path);
-        vfs::Set_Raw_Fallback_Path(farload::secondary_drive_path);
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "mox2: alternate asset path parsed '%s'", alternate_path);
-
-        if (alternate_path[strlen(alternate_path) - 1] != '\\') {
-            strlcat(alternate_path, "\\", sizeof(alternate_path));
+            farload::Set_Alternate_Path(alternate_path);
+            vfs::Set_Raw_Fallback_Path(farload::secondary_drive_path);
         }
 
         if (vfs::File_Exists("diplomat.lbx") != 0) {
@@ -562,10 +582,9 @@ namespace MOX2 {
             return;
         }
 
-        error_text = nullptr;
-
-        if (MOX::settings.language == 0) {
-            error_text = "Cannot locate all game files.  Please insert CD or re-install.";
+        const char* error_text = "Cannot locate all game files.  Please insert CD or re-install.";
+        if (use_explicit_game_directory) {
+            error_text = "Cannot locate original game assets in game-dir.";
         } else if (MOX::settings.language == 1) {
             error_text = "Nicht alle Spieldateien auffindbar. Bitte CD einlegen oder neu installieren.";
         } else if (MOX::settings.language == 2) {
@@ -576,10 +595,7 @@ namespace MOX2 {
             error_text = "Non riesco a trovare qualche file. Bisogna reinserire il CD o reinstallare il gioco.";
         }
 
-        if (error_text != nullptr) {
-            error_message = error_text;
-        }
-
+        std::string error_message = error_text;
         Append_Missing_Data_File_Hint_(&error_message, "diplomat.lbx");
         exitm::Exit_With_Message(error_message.c_str());
     }

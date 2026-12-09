@@ -58,6 +58,7 @@ namespace turn_oracle {
             MOX::settings = settings;
             MOX::stardate = metadata.stardate;
             MOX::game_type = metadata.game_type;
+            SHIPMOVE::Allocate_New_Ship_Slots();
             RUSS::all_ai_game = 1;
             BILL::Cache_Player_Scientist_Anim();
             if (MOX::NUM_NEBULAS != 0) MAPGEN::Load_Nebula_Pictures();
@@ -162,7 +163,7 @@ namespace turn_oracle {
     bool Prepare(const startup::s_startup_options* options, std::string* error) {
         if (options->oracle_record.empty() && options->oracle_replay.empty()) return true;
         recording = !options->oracle_record.empty();
-        record_seed = options->oracle_seed;
+        record_seed = options->oracle_seed != 0 ? options->oracle_seed : (options->seed != 0 ? options->seed : 1);
         record_difficulty = options->oracle_difficulty;
         record_tactical = options->oracle_tactical;
         record_players = options->oracle_players;

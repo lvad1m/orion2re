@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "legacy_ids.h"
 #include "game/tactical_battles.h"
+#include "string_overrides.h"
 
 namespace {
     constexpr int kPlayerRemapPaletteStart = 144;
@@ -370,6 +371,7 @@ namespace COMBINIT {
     }
 
     int16_t __cdecl Tactical_Combat(int16_t* plr1_ships, int16_t plr1_ship_count, int16_t* plr2_ships, int16_t plr2_ship_count, int16_t star_idx, int16_t colony_idx, int16_t retreat_flag) {
+        string_overrides::s_combat_message_cache_scope message_cache;
         int8_t abort_tactical = 0;
         bool no_defender_ships = star_idx != MOX::NUM_STARS;
         int16_t has_tractor_beam = 0;
@@ -2117,8 +2119,10 @@ namespace COMBINIT {
                 struct_damage_total += arc_struct_damage;
             }
 
-            if (MOX::apply_damage_to_planet == 1 && MOX::super_fast_flag == 0) {
+            if (MOX::apply_damage_to_planet == 1) {
                 MOX::cur_ship = i;
+            }
+            if (MOX::apply_damage_to_planet == 1 && MOX::super_fast_flag == 0) {
                 if (CMBTDRW1::Ship_Completely_On_Screen(i) == 0) {
                     COMBINIT::Snap_Center_Combat_Screen(ship->x, ship->y);
                 }
@@ -2150,6 +2154,13 @@ namespace COMBINIT {
         }
     }
 
+
+    int16_t __cdecl Combat_Planet_Size() {
+        if (MOX::cmbt_colony_id < 0) {
+            return 2; // Antares: no colony
+        }
+        return (int16_t)MOX::planet[MOX::colony[MOX::cmbt_colony_id].planet].size;
+    }
 
     void __cdecl Ship_Center_Offsets(int16_t ship_idx, int16_t* out_x, int16_t* out_y) {
         int16_t result_offset = 0;

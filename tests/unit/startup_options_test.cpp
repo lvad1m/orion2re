@@ -22,7 +22,9 @@ DOCTEST_TEST_CASE("startup defaults do not select a config or save") {
     DOCTEST_CHECK(options.config_path == "orion2re.cfg");
     DOCTEST_CHECK_FALSE(options.config_selected);
     DOCTEST_CHECK_FALSE(options.skip_intro);
+    DOCTEST_CHECK_FALSE(options.log_requested);
     DOCTEST_CHECK(options.load_save == 0);
+    DOCTEST_CHECK(options.seed == 0);
     DOCTEST_CHECK(options.game_directory.empty());
     DOCTEST_CHECK(error.empty());
 #if defined(_WIN32)
@@ -54,6 +56,19 @@ DOCTEST_TEST_CASE("startup switches accept native prefixes and preserve path arg
     }
 }
 
+DOCTEST_TEST_CASE("logging accepts a valueless opt-in with either platform prefix") {
+    for (char prefix : {'/', '-'}) {
+        const std::string flag = std::string(1, prefix) + "log";
+        startup::s_startup_options options;
+        std::string error;
+        DOCTEST_REQUIRE(Parse_({flag}, prefix, &options, &error));
+        DOCTEST_CHECK(options.log_requested);
+
+        DOCTEST_REQUIRE(Parse_({}, prefix, &options, &error));
+        DOCTEST_CHECK_FALSE(options.log_requested);
+    }
+}
+
 DOCTEST_TEST_CASE("startup rejects malformed unknown and repeated options") {
     for (char prefix : {'/', '-'}) {
         const std::string p(1, prefix);
@@ -70,8 +85,14 @@ DOCTEST_TEST_CASE("startup rejects malformed unknown and repeated options") {
             {p + "skip-intro=true"},
             {p + "skip-intro="},
             {p + "skip-intro", p + "skip-intro"},
+            {p + "log=true"},
+            {p + "log", p + "log"},
             {p + "config=a.cfg", p + "config", "b.cfg"},
             {p + "load-save=1", p + "load-save=2"},
+            {p + "seed"},
+            {p + "seed="},
+            {p + "seed", p + "skip-intro"},
+            {p + "seed=1", p + "seed=2"},
             {p + "profile", "classic"},
             {p + "no-exit-message"},
             {p + "skip-into"},
@@ -123,6 +144,31 @@ DOCTEST_TEST_CASE("load-save requires a whole save number from one through ten")
     }
 }
 
+DOCTEST_TEST_CASE("seed accepts nonzero unsigned 32-bit decimal values with either prefix") {
+    for (char prefix : {'/', '-'}) {
+        const std::string p(1, prefix);
+        startup::s_startup_options options;
+        std::string error;
+        for (uint32_t seed : {1u, 12345u, 2147483648u, 4294967295u}) {
+            DOCTEST_CAPTURE(seed);
+            DOCTEST_REQUIRE(Parse_({p + "seed=" + std::to_string(seed)}, prefix, &options, &error));
+            DOCTEST_CHECK(options.seed == seed);
+            DOCTEST_CHECK(error.empty());
+        }
+        DOCTEST_REQUIRE(Parse_({p + "seed", "42", p + "skip-intro"}, prefix, &options, &error));
+        DOCTEST_CHECK(options.seed == 42);
+        DOCTEST_CHECK(options.skip_intro);
+        DOCTEST_REQUIRE(Parse_({}, prefix, &options, &error));
+        DOCTEST_CHECK(options.seed == 0);
+
+        for (const char* value : {"0", "-1", "+1", " 1", "1 ", "1x", "1.0", "0x10", "4294967296", "999999999999999999999999"}) {
+            DOCTEST_CAPTURE(value);
+            DOCTEST_CHECK_FALSE(Parse_({p + "seed=" + value}, prefix, &options, &error));
+            DOCTEST_CHECK(error == p + "seed expects a whole number from 1 to 4294967295");
+        }
+    }
+}
+
 DOCTEST_TEST_CASE("generic command-line definitions are independent of startup switches") {
     const command_line::s_option_definition definitions[] = {
         {"verbose", false},
@@ -154,7 +200,7 @@ DOCTEST_TEST_CASE("oracle switches are debug-only and validate conflicting modes
     DOCTEST_REQUIRE(Parse_({"-oracle-record=.oracle/baseline", "-oracle-turns=12"}, '-', &options, &error));
     DOCTEST_CHECK(options.oracle_record == ".oracle/baseline");
     DOCTEST_CHECK(options.oracle_turns == 12);
-    DOCTEST_CHECK(options.oracle_seed == 1);
+    DOCTEST_CHECK(options.oracle_seed == 0);
     DOCTEST_CHECK(options.oracle_difficulty == -1);
     DOCTEST_CHECK_FALSE(options.oracle_tactical);
     DOCTEST_CHECK(options.oracle_players == -1);
@@ -163,6 +209,10 @@ DOCTEST_TEST_CASE("oracle switches are debug-only and validate conflicting modes
     DOCTEST_CHECK(options.oracle_seed == 17);
     DOCTEST_CHECK(options.oracle_difficulty == 3);
     DOCTEST_CHECK(options.oracle_tactical);
+    DOCTEST_REQUIRE(Parse_({"-oracle-record=.oracle/seeded", "-oracle-turns=100", "-seed=42"}, '-', &options, &error));
+    DOCTEST_CHECK(options.oracle_record == ".oracle/seeded");
+    DOCTEST_CHECK(options.oracle_turns == 100);
+    DOCTEST_CHECK(options.seed == 42);
     DOCTEST_REQUIRE(Parse_({"/oracle-replay=some path"}, '/', &options, &error));
     DOCTEST_CHECK(options.oracle_replay == "some path");
     DOCTEST_REQUIRE(Parse_({"-oracle-record=a", "-oracle-human-save=ui/SAVE9.GAM"}, '-', &options, &error));

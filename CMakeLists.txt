@@ -157,7 +157,7 @@ if(APPLE AND ORION2RE_BUILD_TESTS)
     set(ORION2RE_ENABLE_ASAN_DEFAULT ON)
 endif()
 option(ORION2RE_ENABLE_ASAN "Enable AddressSanitizer (and UBSan with GCC/Clang) for supported debug builds" ${ORION2RE_ENABLE_ASAN_DEFAULT})
-option(ORION2RE_RELEASE_DEBUG_INFO "Emit debug info for non-Debug MSVC builds" OFF)
+option(ORION2RE_RELEASE_DEBUG_INFO "Generate a PDB for the MSVC Release game build" OFF)
 if(APPLE AND ORION2RE_BUILD_TESTS AND NOT ORION2RE_ENABLE_ASAN)
     message(FATAL_ERROR
         "macOS tests require ASan and UBSan. Configure a Debug build with "
@@ -248,7 +248,8 @@ function(orion2re_enable_sanitizers TARGET_NAME)
             # A system library is not ours to instrument.
             return()
         endif()
-        target_compile_options(${TARGET_NAME} PRIVATE ${ORION2RE_SANITIZER_COMPILE_OPTIONS})
+        target_compile_options(${TARGET_NAME} PRIVATE
+            "$<$<COMPILE_LANGUAGE:C,CXX>:${ORION2RE_SANITIZER_COMPILE_OPTIONS}>")
         if(TARGET_TYPE STREQUAL "STATIC_LIBRARY")
             target_link_options(${TARGET_NAME} INTERFACE ${ORION2RE_SANITIZER_LINK_OPTIONS})
         else()
@@ -738,7 +739,10 @@ if(ORION2RE_BUILD_GAME OR ORION2RE_BUILD_CONFIG_TOOL)
     list(REMOVE_ITEM ORION2RE_SOURCES ${ORION2RE_SCALER_SOURCES})
     list(REMOVE_ITEM ORION2RE_SOURCES ${ORION2RE_SMACKER_FFMPEG_SOURCES})
     list(APPEND ORION2RE_SOURCES ${ORION2RE_CONFIG_GENERATED_FILES})
-    list(REMOVE_ITEM ORION2RE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
+    list(REMOVE_ITEM ORION2RE_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/windows_crash_dump.cpp"
+    )
     # imgui_stb.cpp is compiled by the orion2re_imgui OBJECT library when
     # the prebuilt system library is used; keep it out of the game
     # objects or the stb symbols would be defined twice. When the
@@ -892,6 +896,16 @@ if(ORION2RE_BUILD_GAME)
         ${ORION2RE_LIBSMACKER_SOURCES}
         ${ORION2RE_YYJSON_SOURCES}
     )
+    if(WIN32)
+        set_source_files_properties(src/windows_crash_dump.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        target_sources(orion2re PRIVATE src/windows_crash_dump.cpp)
+        target_link_libraries(orion2re PRIVATE dbghelp)
+
+        add_executable(test_windows_crash_dump EXCLUDE_FROM_ALL
+            tests/windows/crash_dump_smoke.cpp src/windows_crash_dump.cpp)
+        target_include_directories(test_windows_crash_dump PRIVATE src)
+        target_link_libraries(test_windows_crash_dump PRIVATE dbghelp)
+    endif()
 
     if(ORION2RE_EXCLUDE_RUNTIME_FROM_ALL)
         set_target_properties(orion2re PROPERTIES EXCLUDE_FROM_ALL YES)
@@ -976,12 +990,25 @@ if(ORION2RE_BUILD_GAME)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_compile_definitions(orion2re PRIVATE
             ORION2RE_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/orion2re")
+        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/orion2re.desktop"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" COMPONENT Runtime)
+        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/orion2re.svg"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps" COMPONENT Runtime)
+        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/orion2re.png"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps" COMPONENT Runtime)
     endif()
     install(TARGETS orion2re RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime)
     install(FILES "${ORION2RE_PACKAGED_BASE_ARCHIVE}" "${ORION2RE_DEFAULT_CONFIG}"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/orion2re/data" COMPONENT Runtime)
     install(FILES ${ORION2RE_SUPPORTED_MOD_ARCHIVES}
         DESTINATION "${CMAKE_INSTALL_DATADIR}/orion2re/data/mods" COMPONENT Runtime)
+    if(WIN32)
+        enable_language(RC)
+        configure_file(cmake/orion2re.rc.in generated/orion2re.rc @ONLY)
+        target_sources(orion2re PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/orion2re.rc")
+        set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/orion2re.rc" APPEND PROPERTY
+            OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/orion2re.ico")
+    endif()
     if(ORION2RE_BUILD_CONFIG_TOOL)
         add_dependencies(orion2re config-regenerate)
     endif()
@@ -1013,9 +1040,13 @@ if(ORION2RE_BUILD_GAME)
             set(ORION2RE_APP_CONTENTS "${ORION2RE_APP_DIR}/Orion2 Redone.app/Contents")
             add_custom_command(TARGET orion2re-app POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${ORION2RE_APP_CONTENTS}/MacOS"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${ORION2RE_APP_CONTENTS}/Resources"
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${CMAKE_CURRENT_BINARY_DIR}/generated/orion2re.Info.plist"
                     "${ORION2RE_APP_CONTENTS}/Info.plist"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/orion2re.icns"
+                    "${ORION2RE_APP_CONTENTS}/Resources/orion2re.icns"
                 COMMAND ${CMAKE_COMMAND} -E create_symlink
                     "../../../$<TARGET_FILE_NAME:orion2re>"
                     "${ORION2RE_APP_CONTENTS}/MacOS/orion2re"
@@ -1350,8 +1381,12 @@ if(ORION2RE_GAME_DIR AND TARGET orion2re)
 endif()
 
 if(MSVC)
+    # Keep debug info with the objects until the game links its final PDB.
+    set(ORION2RE_RELEASE_DEBUG_COMPILE_OPTION
+        $<$<AND:$<CONFIG:Release>,$<BOOL:${ORION2RE_RELEASE_DEBUG_INFO}>>:/Z7>)
     if(TARGET orion2re)
-        target_compile_options(orion2re PRIVATE /W3 /permissive-)
+        target_compile_options(orion2re PRIVATE
+            "$<$<COMPILE_LANGUAGE:C,CXX>:/W3;/permissive-;${ORION2RE_RELEASE_DEBUG_COMPILE_OPTION}>")
     endif()
     target_compile_options(orion2re-router PRIVATE /W3 /permissive-)
     if(TARGET config-tool)
@@ -1361,7 +1396,7 @@ if(MSVC)
         target_compile_options(config-generator PRIVATE /W3 /permissive-)
     endif()
     if(TARGET orion2re_game_objects)
-        target_compile_options(orion2re_game_objects PRIVATE /W3 /permissive-)
+        target_compile_options(orion2re_game_objects PRIVATE /W3 /permissive- ${ORION2RE_RELEASE_DEBUG_COMPILE_OPTION})
         target_compile_definitions(orion2re_game_objects PRIVATE
             WIN32
             _CRT_SECURE_NO_DEPRECATE
@@ -1388,21 +1423,17 @@ if(MSVC)
 
     if(TARGET orion2re)
         target_compile_options(orion2re PRIVATE
-            $<$<AND:$<CONFIG:Debug>,$<NOT:$<BOOL:${ORION2RE_ENABLE_ASAN}>>>:/RTC1>
-            $<$<CONFIG:Debug>:/GS>
-            $<$<CONFIG:Release>:/Gy>
-            $<$<CONFIG:Release>:/Oi>
-            $<$<CONFIG:Release>:/GS>
-            $<$<AND:$<CONFIG:Release>,$<BOOL:${ORION2RE_RELEASE_DEBUG_INFO}>>:/Zi>
-            $<$<AND:$<CONFIG:Release>,$<BOOL:${ORION2RE_RELEASE_DEBUG_INFO}>>:/Zo>
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:Debug>,$<NOT:$<BOOL:${ORION2RE_ENABLE_ASAN}>>>:/RTC1>
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:Debug>>:/GS>
+            "$<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:Release>>:/Gy;/Oi;/GS>"
         )
 
         target_link_options(orion2re PRIVATE
             /DYNAMICBASE
             /NXCOMPAT
+            $<$<AND:$<CONFIG:Release>,$<BOOL:${ORION2RE_RELEASE_DEBUG_INFO}>>:/DEBUG:FULL>
             $<$<CONFIG:Release>:/OPT:REF>
             $<$<CONFIG:Release>:/OPT:ICF>
-            $<$<AND:$<CONFIG:Release>,$<BOOL:${ORION2RE_RELEASE_DEBUG_INFO}>>:/DEBUG>
         )
     endif()
     if(TARGET config-tool)
