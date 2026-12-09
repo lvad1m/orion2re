@@ -768,6 +768,8 @@
         food_elsewhere: "{screen}: the colony {star} is {deficit} food short, and its farmers grow nothing: put more colonists on farms at {farm}.",
         food_elsewhere_freighters: "{screen}: the colony {star} is {deficit} food short, and its farmers grow nothing: put more colonists on farms at {farm} and build freighters to carry the food ({free} free now).",
         food_freighters: "{screen}: the colony {star} is {deficit} food short: build freighters to carry food there ({free} free now).",
+        food_elsewhere_ordered: "{screen}: the colony {star} is {deficit} food short, and its farmers grow nothing: put more colonists on farms at {farm}; the freighters ordered in the colony {builder} are ready in {turns|turn|turns} (buying them now: {price} BC).",
+        food_ordered: "{screen}: the colony {star} is {deficit} food short: the freighters ordered in the colony {builder} are ready in {turns|turn|turns} (buying them now: {price} BC).",
         food_surplus: "{screen}: the colony {star} has {surplus} food to spare and little industry: move some farmers to the workers.",
         idle: "{screen}: the build queue is empty in {count|colony|colonies}, the first is {star}: give it a project.",
         build_production: "{screen}: the colony {star} can build {building} in {turns|turn|turns}: more industry for good.",

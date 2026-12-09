@@ -2568,6 +2568,25 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
     state.players[0].food_freighted = 5;
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
                   "Colony: the colony Sol I is 1 food short: build freighters to carry food there (0 free now).");
+    // Freighters at the head of Sol II's queue (3 industry a turn, 3 spent): when they come, not a second order
+    // (the author's game on turn 5 asked for freighters already ordered).
+    s_colony& builder = state.colonies[1];
+    builder.producing[0] = COLONY_PRODUCTION_FREIGHTERS;
+    builder.production[ECON_INDUSTRY] = 3;
+    builder.production_spent = 3;
+    const int32_t cost = COLCALC::Colony_Product_Cost(&builder, COLONY_PRODUCTION_FREIGHTERS);
+    DOCTEST_REQUIRE(cost > 3);
+    const std::string turns = std::to_string((cost - 3 + 2) / 3);
+    const std::string price = std::to_string(COLCALC::Colony_Cost_To_Buy_Given_Product(&builder, COLONY_PRODUCTION_FREIGHTERS, 3));
+    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
+                  "Colony: the colony Sol I is 1 food short: the freighters ordered in the colony Sol II are ready in " + turns +
+                      " turns (buying them now: " + price + " BC).");
+    state.players[0].surplus_food = -1;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "put more colonists on farms at Sol II; the freighters ordered"));
+    // Not at the head: nothing is built there now, so they are asked for.
+    builder.producing[1] = COLONY_PRODUCTION_FREIGHTERS;
+    builder.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "build freighters to carry the food"));
 }
 
 DOCTEST_TEST_CASE("economy: a starving colony gets a food building if one is known, else farmers") {

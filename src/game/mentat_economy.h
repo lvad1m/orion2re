@@ -66,7 +66,8 @@ namespace mentat {
 
     // The answer to colony `colony` of `player` being `deficit` food short when no food building helps: farmers there;
     // when its farmers grow nothing (a barren world), farmers at the colony that grows the most per farmer while the
-    // empire is short of food, and freighters when too few are free to carry it. Its text is
+    // empire is short of food, and freighters when too few are free to carry it (or, when some are at the head of a
+    // queue, when they come and their price now). Its text is
     // mentat.advice.economy.<name>, with these args besides {screen}.
     struct s_food_fix {
         const char* name = "food_farmers";
