@@ -10,13 +10,14 @@
 
 namespace ui_script {
     namespace {
-        enum e_kind { WAIT, KEY, CLICK, RCLICK, MOVE, WHEEL, SHOT, LOG, QUIT };
+        enum e_kind { WAIT, KEY, CLICK, RCLICK, MOVE, WHEEL, DRAG, SHOT, LOG, QUIT };
 
         struct s_step {
             e_kind kind = WAIT;
             int32_t a = 0;  // ms, x
             int32_t b = 0;  // y
-            int32_t c = 0;  // wheel notches; 2 for a double click
+            int32_t c = 0;  // wheel notches; 2 for a double click; a drag's end x
+            int32_t d = 0;  // a drag's end y
             SDL_Keycode key = SDLK_UNKNOWN;
             std::string text;  // shot path, log text
             int32_t line = 0;
@@ -27,12 +28,15 @@ namespace ui_script {
         constexpr Uint64 MOVE_SETTLE_MS = 250;
         constexpr Uint64 BUTTON_HOLD_MS = 90;   // a button stays down this long; polling screens see the press
         constexpr Uint64 AFTER_INPUT_MS = 60;   // after a key or a click, before the next command
+        constexpr int32_t DRAG_STEPS = 12;      // a drag moves the held mouse in this many steps, one per DRAG_STEP_MS
+        constexpr Uint64 DRAG_STEP_MS = 50;
 
         std::vector<s_step> steps;
         size_t next_step = 0;
         bool enabled = false;
         Uint64 resume_at = 0;
-        // A click in progress: 1 = moved, press next; 2 = pressed, release next; 3 = moved, turn the wheel next.
+        // A click in progress: 1 = moved, press next; 2 = pressed, release next; 3 = moved, turn the wheel next;
+        // 4 = a drag's button is down, move it on (the release follows the last step).
         int32_t click_phase = 0;
         uint8_t click_button = 0;
         int32_t click_button_notches = 0;
@@ -40,6 +44,12 @@ namespace ui_script {
         float click_y = 0.0f;
         uint8_t click_count = 1;   // the press's click count (SDL's `clicks`): 2 for the second press of a "dclick"
         bool click_again = false;  // a "dclick": press once more after the release
+        bool click_drag = false;   // a "drag": after the press, move to drag_x drag_y in steps
+        float drag_from_x = 0.0f;
+        float drag_from_y = 0.0f;
+        float drag_x = 0.0f;
+        float drag_y = 0.0f;
+        int32_t drag_step = 0;
         std::string pending_shot;
         bool finished_logged = false;
 
@@ -66,6 +76,11 @@ namespace ui_script {
                 step->kind = word == "click" || word == "dclick" ? CLICK : (word == "rclick" ? RCLICK : MOVE);
                 step->c = word == "dclick" ? 2 : 0;
                 if (!(in >> step->a >> step->b) || step->a < 0 || step->b < 0) return fail("expects x y in window pixels");
+            } else if (word == "drag") {
+                step->kind = DRAG;
+                if (!(in >> step->a >> step->b >> step->c >> step->d) || step->a < 0 || step->b < 0 || step->c < 0 || step->d < 0) {
+                    return fail("drag expects x1 y1 x2 y2 in window pixels");
+                }
             } else if (word == "wheel") {
                 step->kind = WHEEL;
                 if (!(in >> step->a >> step->b >> step->c) || step->a < 0 || step->b < 0 || step->c == 0) return fail("wheel expects x y notches");
@@ -166,8 +181,24 @@ namespace ui_script {
         if (now < resume_at) return false;
         if (click_phase == 1) {
             Push_Button_(window, click_button, true, click_x, click_y, click_count);
-            click_phase = 2;
+            click_phase = click_drag ? 4 : 2;
+            drag_step = 0;
             resume_at = now + BUTTON_HOLD_MS;
+            return true;
+        }
+        if (click_phase == 4) {
+            ++drag_step;
+            const float f = (float)drag_step / (float)DRAG_STEPS;
+            click_x = drag_from_x + (drag_x - drag_from_x) * f;
+            click_y = drag_from_y + (drag_y - drag_from_y) * f;
+            Push_Motion_(window, click_x, click_y);
+            if (drag_step >= DRAG_STEPS) {
+                click_drag = false;
+                click_phase = 2;
+                resume_at = now + MOVE_SETTLE_MS;  // the held mouse rests at the end before the release
+            } else {
+                resume_at = now + DRAG_STEP_MS;
+            }
             return true;
         }
         if (click_phase == 3) {
@@ -217,8 +248,10 @@ namespace ui_script {
             case RCLICK:
             case MOVE:
             case WHEEL:
+            case DRAG:
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: line %d %s %d %d", (int)step.line,
-                    step.kind == CLICK ? (step.c == 2 ? "dclick" : "click") : (step.kind == RCLICK ? "rclick" : (step.kind == WHEEL ? "wheel" : "move")),
+                    step.kind == CLICK ? (step.c == 2 ? "dclick" : "click")
+                                       : (step.kind == RCLICK ? "rclick" : (step.kind == WHEEL ? "wheel" : (step.kind == DRAG ? "drag" : "move"))),
                     (int)step.a, (int)step.b);
                 click_x = (float)step.a;
                 click_y = (float)step.b;
@@ -227,9 +260,16 @@ namespace ui_script {
                     click_button_notches = step.c;
                     click_phase = 3;
                 } else if (step.kind != MOVE) {
-                    click_button = step.kind == CLICK ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+                    click_button = step.kind == RCLICK ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
                     click_count = 1;
                     click_again = step.kind == CLICK && step.c == 2;
+                    click_drag = step.kind == DRAG;
+                    if (click_drag) {
+                        drag_from_x = click_x;
+                        drag_from_y = click_y;
+                        drag_x = (float)step.c;
+                        drag_y = (float)step.d;
+                    }
                     click_phase = 1;
                 }
                 resume_at = now + MOVE_SETTLE_MS;
@@ -254,7 +294,15 @@ namespace ui_script {
 
     void On_Present(SDL_Renderer* renderer) {
         if (!enabled || pending_shot.empty() || renderer == nullptr) return;
+        // The whole window: the game's letterbox presentation would limit the read to the 4:3 picture and leave out
+        // the bars at its sides, where the F11 panel may stand in a wide window.
+        int logical_w = 0;
+        int logical_h = 0;
+        SDL_RendererLogicalPresentation logical_mode = SDL_LOGICAL_PRESENTATION_DISABLED;
+        const bool logical = SDL_GetRenderLogicalPresentation(renderer, &logical_w, &logical_h, &logical_mode);
+        if (logical) (void)SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
         SDL_Surface* surface = SDL_RenderReadPixels(renderer, nullptr);
+        if (logical) (void)SDL_SetRenderLogicalPresentation(renderer, logical_w, logical_h, logical_mode);
         if (surface == nullptr) {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "ui-script: cannot read pixels for %s: %s", pending_shot.c_str(), SDL_GetError());
         } else {
