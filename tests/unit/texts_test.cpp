@@ -361,3 +361,106 @@ DOCTEST_TEST_CASE("the mechanics texts (mechanics.*): every mechanic of the laun
         DOCTEST_CHECK(ru.count(std::string("mechanics.ui.") + ui) == 1);
     }
 }
+
+namespace {
+    // The letters the German and French game fonts draw besides ASCII letters and digits: the original releases put
+    // them on ASCII positions (estrGERM.lbx writes "n[chste" for "nächste", EVENTMSF.lbx "o}" for "où"), so the ASCII punctuation on those
+    // positions is not drawable either. The same tables as tools/texts_l10n.py (LANGUAGES, PUNCTUATION).
+    const std::set<uint32_t>& Font_Letters_(const std::string& language) {
+        static const std::set<uint32_t> german = {0xE4, 0xF6, 0xFC, 0xC4, 0xD6, 0xDC, 0xDF};                 // ä ö ü Ä Ö Ü ß
+        static const std::set<uint32_t> french = {0xE9, 0xE8, 0xEA, 0xE0, 0xE2, 0xE7, 0xEF, 0xEE, 0xF4, 0xFB, 0xF9};  // é è ê à â ç ï î ô û ù
+        return language == "de" ? german : french;
+    }
+
+    // The drawn part of a text: the placeholder names removed (their plural forms stay), and the setting names with
+    // underscores that the English text has (diplomacy council_bribery) removed.
+    std::string Drawn_Part_(const std::string& text, const std::string& english) {
+        std::string drawn;
+        for (size_t i = 0; i < text.size();) {
+            const size_t close = text[i] == '{' ? text.find('}', i) : std::string::npos;
+            if (close == std::string::npos) {
+                drawn += text[i++];
+                continue;
+            }
+            const std::string body = text.substr(i + 1, close - i - 1);
+            const size_t bar = body.find('|');
+            if (bar != std::string::npos) {
+                std::string forms = body.substr(bar + 1);
+                std::replace(forms.begin(), forms.end(), '|', ' ');  // the bar between the forms is not drawn
+                drawn += forms;
+            }
+            i = close + 1;
+        }
+        for (size_t start = 0; start < english.size();) {
+            const size_t under = english.find('_', start);
+            if (under == std::string::npos) break;
+            size_t from = under, to = under;
+            while (from > 0 && (std::isalnum((unsigned char)english[from - 1]) || english[from - 1] == '_')) --from;
+            while (to < english.size() && (std::isalnum((unsigned char)english[to]) || english[to] == '_')) ++to;
+            const std::string identifier = english.substr(from, to - from);
+            for (size_t at = drawn.find(identifier); at != std::string::npos; at = drawn.find(identifier)) drawn.erase(at, identifier.size());
+            start = to;
+        }
+        return drawn;
+    }
+
+    // The characters of a UTF-8 text the language's font cannot draw (empty when all are drawable).
+    std::string Undrawable_(const std::string& drawn, const std::string& language) {
+        static const std::string punctuation = " !\"%'()+,-./:;?\n";
+        std::string bad;
+        for (size_t i = 0; i < drawn.size();) {
+            uint32_t codepoint = 0;
+            const size_t length = text_language::Decode_Utf8(drawn, i, &codepoint);
+            if (length == 0) return "malformed UTF-8";
+            const bool ascii_ok = codepoint < 0x80 && (std::isalnum((int)codepoint) || punctuation.find((char)codepoint) != std::string::npos);
+            if (!ascii_ok && Font_Letters_(language).count(codepoint) == 0) bad += drawn.substr(i, length);
+            i += length;
+        }
+        return bad;
+    }
+
+    // Characters of a UTF-8 text, the bytes it takes in the game (one per drawable letter).
+    size_t Game_Length_(const std::string& utf8) {
+        size_t count = 0;
+        for (size_t i = 0; i < utf8.size(); ++count) {
+            uint32_t codepoint = 0;
+            const size_t length = text_language::Decode_Utf8(utf8, i, &codepoint);
+            i += length == 0 ? 1 : length;
+        }
+        return count;
+    }
+} // namespace
+
+DOCTEST_TEST_CASE("the German and French text files: every English key, the same placeholders, two plural forms, drawable characters")
+{
+    s_texts_scope scope;
+    const std::map<std::string, std::string> en = Read_Flat_("en.json5");
+    choices::s_text sizes;
+    for (const std::string language : {"de", "fr"}) {
+        DOCTEST_CAPTURE(language);
+        const std::map<std::string, std::string> table = Read_Flat_((std::string(language) + ".json5").c_str());
+        for (const auto& [key, text] : table) {
+            DOCTEST_CAPTURE(key);
+            DOCTEST_CHECK(en.count(key) == 1);  // no key English does not have
+        }
+        for (const auto& [key, english] : en) {
+            DOCTEST_CAPTURE(key);
+            const auto found = table.find(key);
+            DOCTEST_REQUIRE(found != table.end());  // the window is whole in this language
+            const std::string& text = found->second;
+            DOCTEST_CHECK(Placeholders_(text) == Placeholders_(english));
+            DOCTEST_CHECK(Plural_Form_Counts_(text).size() == Plural_Form_Counts_(english).size());
+            for (const size_t bars : Plural_Form_Counts_(text)) DOCTEST_CHECK(bars == 2);  // two forms, as in English
+            DOCTEST_CHECK(std::count(text.begin(), text.end(), '\n') == std::count(english.begin(), english.end(), '\n'));
+            DOCTEST_CHECK(Undrawable_(Drawn_Part_(text, english), language) == "");
+            if (!english.empty()) DOCTEST_CHECK(!text.empty());
+            if (key.rfind("choices.", 0) != 0) continue;
+            size_t capacity = 0;
+            if (key.size() >= 6 && key.compare(key.size() - 6, 6, ".title") == 0) capacity = sizeof(sizes.title);
+            else if (key.size() >= 5 && key.compare(key.size() - 5, 5, ".body") == 0) capacity = sizeof(sizes.body);
+            else if (key.find(".option") != std::string::npos) capacity = sizeof(sizes.option[0]);
+            else continue;
+            DOCTEST_CHECK(Game_Length_(Worst_Case_(text)) < capacity);
+        }
+    }
+}
