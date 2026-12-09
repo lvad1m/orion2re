@@ -970,6 +970,14 @@ DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, colony ships, 
     DOCTEST_REQUIRE(colonize != nullptr);
     DOCTEST_REQUIRE(focus != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(colonize->text), "1 free planets"));
+    // Only what there is: no outpost ships for 0 sites (the author's game, turn 2); an asteroid belt alone is a site.
+    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(colonize->text), "outpost"));
+    state.planets[1].planet_type = PLANET_TYPE_ASTEROID;
+    const std::vector<mentat::s_advice> only_sites = Advice_();
+    const mentat::s_advice* outposts = Find_(only_sites, mentat::ADVICE_COLONIZE);
+    DOCTEST_REQUIRE(outposts != nullptr);
+    DOCTEST_CHECK(mentat::Utf8(outposts->text) == "Colony: build outpost ships (1 sites) within reach.");
+    state.planets[1].planet_type = PLANET_TYPE_PLANET;
     DOCTEST_CHECK(mentat::Utf8(focus->text) == "Science: research Fuel Cells for more range.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(focus->why), "1 of 3 stars explored"));
     // A drive is not range; once the research is on the fuel cells the advice goes.

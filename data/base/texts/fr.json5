@@ -724,6 +724,8 @@
       war: "{screen}: envisagez une guerre contre {name}. (Estimation du mentat.)",
       focus: "{screen}: étudiez {tech} pour gagner en portée.",
       colonize: "{screen}: construisez des vaisseaux coloniaux ({planets} planètes libres) et des vaisseaux avant-postes ({sites} sites) à portée.",
+      colonize_planets: "{screen}: construisez des vaisseaux coloniaux ({planets} planètes libres) à portée.",
+      colonize_sites: "{screen}: construisez des vaisseaux avant-postes ({sites} sites) à portée.",
       net_sabotage: "{screen}: dépensez vos points de réseau avant qu'ils ne soient perdus: {op}, cible: l'empire des {name}.",
       net_unrest: "{screen}: dépensez vos points de réseau avant qu'ils ne soient perdus: {op}, cible: votre rival, l'empire des {name}.",
       net_data: "{screen}: dépensez vos points de réseau avant qu'ils ne soient perdus: {op}, cible: l'empire des {name}.",

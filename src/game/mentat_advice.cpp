@@ -393,9 +393,13 @@ namespace mentat {
             }
             if (d.weights[advisor::WEIGHT_COLONIZATION] >= advisor::LEVEL_HIGH &&
                 (self.free_planets_in_reach > 0 || self.free_outpost_sites_in_reach > 0)) {
+                // Only what there is: no outpost ships for 0 sites, no colony ships for 0 free planets.
+                const bool planets = self.free_planets_in_reach > 0;
+                const bool sites = self.free_outpost_sites_in_reach > 0;
                 b->Add(ADVICE_COLONIZE, "colony",
                     {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}},
-                    {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}});
+                    {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}}, nullptr, false,
+                    planets && sites ? nullptr : (planets ? "colonize_planets" : "colonize_sites"));
             }
         }
         // ---- M2b: advice on the actions of the human's Espionage and Diplomacy tabs (events human_actions) ----

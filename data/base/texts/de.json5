@@ -724,6 +724,8 @@
       war: "{screen}: Erwägen Sie einen Krieg gegen {name}. (Schätzung des Mentats.)",
       focus: "{screen}: Erforschen Sie {tech} für mehr Reichweite.",
       colonize: "{screen}: Bauen Sie Kolonieschiffe ({planets} freie Planeten) und Außenpostenschiffe ({sites} Standorte) in Reichweite.",
+      colonize_planets: "{screen}: Bauen Sie Kolonieschiffe ({planets} freie Planeten) in Reichweite.",
+      colonize_sites: "{screen}: Bauen Sie Außenpostenschiffe ({sites} Standorte) in Reichweite.",
       net_sabotage: "{screen}: Setzen Sie Ihre Netzpunkte ein, bevor sie verfallen: {op}, Ziel: das Imperium der {name}.",
       net_unrest: "{screen}: Setzen Sie Ihre Netzpunkte ein, bevor sie verfallen: {op}, Ziel: Ihr Rivale, das Imperium der {name}.",
       net_data: "{screen}: Setzen Sie Ihre Netzpunkte ein, bevor sie verfallen: {op}, Ziel: das Imperium der {name}.",
