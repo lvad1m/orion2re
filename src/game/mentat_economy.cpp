@@ -149,6 +149,15 @@ namespace mentat {
             return NEED_MORALE;
         }
 
+        // The settling ship a queue item builds: SHIP_TYPE_COLONY, SHIP_TYPE_OUTPOST, or -1.
+        int32_t Settler_Type_(int16_t item) {
+            if (item == COLONY_PRODUCTION_COLONY_SHIP) return SHIP_TYPE_COLONY;
+            if (item == COLONY_PRODUCTION_OUTPOST_SHIP) return SHIP_TYPE_OUTPOST;
+            const s_ship_data* ship = Queued_Ship(item);
+            if (ship != nullptr && (ship->d.ship_type == SHIP_TYPE_COLONY || ship->d.ship_type == SHIP_TYPE_OUTPOST)) return ship->d.ship_type;
+            return -1;
+        }
+
         // The field that opens one of `list`: the first researchable building whose field the science screen offers now or
         // has on its way (*path: the field offered, Research_Path_Field); -1 when none.
         template <size_t N>
@@ -172,6 +181,15 @@ namespace mentat {
             return texts::Get((std::string("mentat.focus.") + NAMES[focus]).c_str());
         }
     } // namespace
+
+    const s_ship_data* Queued_Ship(int16_t item) {
+        constexpr int8_t SHIP_STATUS_QUEUED = 6;  // build_queue.cpp, colbldg.cpp
+        if (!COLBLDG::Colony_Production_Is_Queued_Ship(item)) return nullptr;
+        const int32_t index = COLBLDG::Colony_Production_Ship_Index(item);
+        if (index < 0 || index >= MOX::NUM_SHIPS) return nullptr;
+        const s_ship_data& ship = MOX::ship[index];
+        return ship.status == SHIP_STATUS_QUEUED ? &ship : nullptr;
+    }
 
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit) {
         const s_colony& hungry = MOX::colony[colony];
@@ -298,7 +316,7 @@ namespace mentat {
             const bool key = COLBLDG::Colony_Production_Is_Building(item)
                 ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(MORALE_BUILDINGS, item) ||
                       Is_In_(POLLUTION_BUILDINGS, item))
-                : (item == COLONY_PRODUCTION_COLONY_SHIP || item == COLONY_PRODUCTION_OUTPOST_SHIP);
+                : Settler_Type_(item) >= 0;
             if (key && colony.bought_outright == 0) {
                 const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
                 if (price > 0 && price <= BUY_CHEAP_BC && me.bc - price >= reserve && (buy < 0 || price < buy_price)) {
@@ -373,8 +391,9 @@ namespace mentat {
         if (buy >= 0) {
             const s_colony& colony = MOX::colony[buy];
             const int16_t item = colony.producing[0];
-            const std::string name = item == COLONY_PRODUCTION_COLONY_SHIP ? texts::Get("mentat.item.colony_ship")
-                : item == COLONY_PRODUCTION_OUTPOST_SHIP ? texts::Get("mentat.item.outpost_ship") : Building_Name_(item);
+            const int32_t settler = Settler_Type_(item);
+            const std::string name = settler == SHIP_TYPE_COLONY ? texts::Get("mentat.item.colony_ship")
+                : settler == SHIP_TYPE_OUTPOST ? texts::Get("mentat.item.outpost_ship") : Building_Name_(item);
             Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Colony_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
                 {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"reserve", Num_(reserve)}});
         }

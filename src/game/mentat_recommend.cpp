@@ -173,6 +173,11 @@ namespace mentat {
                 const s_player& me = MOX::player[player];
                 if (index >= 0 && index < static_cast<int32_t>(std::size(me.ship_designs))) return Design_Name_(me.ship_designs[index]);
             }
+            if (const s_ship_data* ship = Queued_Ship(product)) {
+                if (ship->d.ship_type == SHIP_TYPE_COLONY) return texts::Get("mentat.item.colony_ship");
+                if (ship->d.ship_type == SHIP_TYPE_OUTPOST) return texts::Get("mentat.item.outpost_ship");
+                return Design_Name_(ship->d);
+            }
             switch (product) {
                 case COLONY_PRODUCTION_COLONY_SHIP: return texts::Get("mentat.item.colony_ship");
                 case COLONY_PRODUCTION_OUTPOST_SHIP: return texts::Get("mentat.item.outpost_ship");
@@ -334,13 +339,15 @@ namespace mentat {
         }
 
         // The queue slots of the player's colonies that hold `product`.
-        int32_t Queued_Count_(int16_t player, int16_t product) {
+        // With `ship_type` >= 0, a ship of that type made for a queue counts too (Queued_Ship: how the game queues ships).
+        int32_t Queued_Count_(int16_t player, int16_t product, int32_t ship_type = -1) {
             int32_t count = 0;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
                 if (colony.owner != player) continue;
                 for (const int16_t item : colony.producing) {
-                    if (item == product) ++count;
+                    const s_ship_data* ship = Queued_Ship(item);
+                    if (item == product || (ship != nullptr && ship->d.ship_type == ship_type)) ++count;
                 }
             }
             return count;
@@ -348,6 +355,19 @@ namespace mentat {
 
         bool Queued_Anywhere_(int16_t player, int16_t product) {
             return Queued_Count_(player, product) > 0;
+        }
+
+        // An unarmed combat ship made for a queue of the player's colonies: a scout on its way.
+        bool Scout_Queued_(int16_t player) {
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (colony.owner != player) continue;
+                for (const int16_t item : colony.producing) {
+                    const s_ship_data* ship = Queued_Ship(item);
+                    if (ship != nullptr && ship->d.ship_type == SHIP_TYPE_COMBAT && Design_Power_(ship->d).attack == 0) return true;
+                }
+            }
+            return false;
         }
 
         // The player's live ships of `ship_type`.
@@ -477,7 +497,7 @@ namespace mentat {
             } settlers[] = {{self.free_planets_in_reach, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY, "colony", "planets"},
                 {self.free_outpost_sites_in_reach, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST, "outpost", "sites"}};
             for (const auto& s : settlers) {
-                const int32_t ships = Ships_Of_Type_(player, s.ship_type) + Queued_Count_(player, s.product);
+                const int32_t ships = Ships_Of_Type_(player, s.ship_type) + Queued_Count_(player, s.product, s.ship_type);
                 if (s.free <= ships) continue;
                 const int32_t builder = Builder_(player, s.product);
                 if (builder < 0) continue;
@@ -493,7 +513,7 @@ namespace mentat {
                     const s_ship_design& d = me.ship_designs[i];
                     return Design_Used_(d) && d.ship_type == SHIP_TYPE_COMBAT && Design_Power_(d).attack == 0;
                 };
-                bool queued = false;  // a scout is on its way
+                bool queued = Scout_Queued_(player);  // a scout is on its way
                 for (int32_t i = 0; i < designs && !queued; ++i) {
                     queued = unarmed(i) && Queued_Anywhere_(player, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i)));
                 }

@@ -2765,6 +2765,17 @@ DOCTEST_TEST_CASE("economy: buy a cheap key item, never into debt") {
     advice = Advice_();
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_BUY));
     DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_BUY), "a colony ship"));
+    // As the game queues it: the ship made at queueing (status 6), its index in the slot (the author's game, turn 12).
+    Ship_(&state, 0, 0, 0, 100, 100);
+    state.ships[0].status = 6;
+    state.ships[0].d.ship_type = SHIP_TYPE_OUTPOST;
+    state.ships[0].d.cost = 40;
+    colony.producing[0] = COLBLDG::Colony_Production_From_Ship_Index(0);
+    advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_BUY));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_BUY), "an outpost ship"));
+    state.ships[0].d.ship_type = SHIP_TYPE_COMBAT;  // a warship is no key item
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
 }
 
 DOCTEST_TEST_CASE("economy: research not set, and a field that opens a building the empire needs") {
@@ -3830,6 +3841,16 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build an outpost ship"));
     sol.producing[4] = COLONY_PRODUCTION_COLONY_SHIP;
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "build a colony ship"));
+    // As the game queues it: the ship made at queueing (status 6), its index in the slot (the author's game on turn 12:
+    // an outpost ship queued, "in a queue: 0"). It does not wait in orbit, and names itself at a queue's head.
+    Ship_(&state, 1, 0, 0, 100, 100);  // slot 1: a higher one would raise NUM_SHIPS over empty slots
+    state.ships[1].status = 6;
+    state.ships[1].d.ship_type = SHIP_TYPE_COLONY;
+    sol.producing[4] = COLBLDG::Colony_Production_From_Ship_Index(1);
+    r = Recommend_();
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build a colony ship"));
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_SHIPS), "1 settling ship waits in orbit"));
+    state.ships[1].status = 5;
     sol.producing[4] = COLONY_PRODUCTION_HOUSING;
     MOX::planet_count = 3;
     // Two of three stars not explored, no unarmed ship out: the cheapest unarmed design.
@@ -3845,6 +3866,13 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
     state.ships[1].owner = 1;
     sol.producing[3] = COLBLDG::Colony_Production_From_Ship_Design_Index(3);  // a scout in a queue
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
+    sol.producing[3] = COLONY_PRODUCTION_HOUSING;
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
+    // As the game queues it: an unarmed ship made at queueing (status 6), its index in the slot.
+    Ship_(&state, 2, 0, 0, 100, 100);
+    state.ships[2].status = 6;
+    sol.producing[3] = COLBLDG::Colony_Production_From_Ship_Index(2);
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
 }
 

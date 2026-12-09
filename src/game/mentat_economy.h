@@ -35,6 +35,12 @@ namespace mentat {
     // The turns the settled colony with the most industry after upkeep needs for `product`; INT32_MAX with no industry.
     int32_t Best_Build_Turns(int16_t player, int16_t product);
 
+    // The ship a queue slot builds. The game makes the ship when it is queued (status 6) and keeps its index in the slot
+    // (COLBLDG, BUILD_QUEUE, the computer's builds alike): the build list's ids (COLONY_PRODUCTION_COLONY_SHIP, a design)
+    // are not what a queue holds (the author's game on turn 12: an outpost ship queued, Recommend counted 0). nullptr for
+    // other items and for a refit (status 4: the ship is out already).
+    const s_ship_data* Queued_Ship(int16_t item);
+
     // The field the science screen offers now on the way to `field` (TECH::Init_Entry_Data's rule: in the field's group,
     // the first field in progress, status 2, at or before it in the chain): `field` itself when it is offered, an earlier
     // one of its group when the way goes through it; -1 when the way has no such field (researched, or out of the chains).
