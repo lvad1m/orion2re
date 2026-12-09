@@ -3192,6 +3192,34 @@ DOCTEST_TEST_CASE("recommend: research - a needed building first, then war, then
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: Field Now is in progress, 14 turns left; there is nothing else to choose from yet.");
 }
 
+DOCTEST_TEST_CASE("recommend: research - a field that opens a needed building itself offers that building, not another on the way") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+    me.research_produced = 9;
+    me.current_research_field = 0;
+    // The author's game on turn 6: Astrobiology (group 1, first field 18) offers Biospheres before the Hydroponic Farm,
+    // and the Subterranean Farms come after it (field 19). Short of food, no food building known.
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 60, "Hydroponic Farm", false, 18);
+    Building_(&state, BUILDING_SUBTERRANEAN_FARMS, 150, "Subterranean Farms", false, 19);
+    Field_(&state, 18, "Astrobiology", 35, 100 + BUILDING_BIOSPHERES, "Biospheres");
+    TECHDATA::technology_fields[18].tech[1] = static_cast<int16_t>(100 + BUILDING_HYDROPONIC_FARM);
+    TECHDATA::technology_applications[100 + BUILDING_HYDROPONIC_FARM].name = const_cast<char*>("Hydroponic Farm");
+    TECHDATA::technology_fields[18].next_field_id = 19;
+    TECHDATA::technology_fields[19].name = const_cast<char*>("Macrogenetics");
+    TECHDATA::technology_fields[19].next_field_id = 0;
+    DOCTEST_REQUIRE(mentat::Research_Path_Field(me, 19) == 18);
+    Food_(&state, 0, 1);
+    const mentat::s_recommendations r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Hydroponic Farm (Astrobiology).");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "Astrobiology opens Hydroponic Farm"));
+    for (const mentat::s_recommendation* line : Area_(r, mentat::AREA_RESEARCH)) {
+        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->text), "Biospheres"));  // one line a field
+    }
+}
+
 DOCTEST_TEST_CASE("recommend: treaties - the best partner for trade and for research, never at war, a rival or under an embargo") {
     s_scope scope;
     s_recommend_scope tables;

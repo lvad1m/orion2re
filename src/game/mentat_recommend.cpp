@@ -592,6 +592,7 @@ namespace mentat {
             int16_t field = 0;
             int16_t app = 0;
             int32_t rank = 0;  // lower first: a needed building (by need), war (weapons, armour, shields), range, the cheapest
+            bool direct = false;  // the needed building's own application (else an application on the way to its field)
             int32_t cost = 0;
             std::string why_key;
             t_args why_args;
@@ -644,6 +645,7 @@ namespace mentat {
                             if (Research_Path_Field(me, target) != field) continue;
                             if (target == field && building_app != static_cast<uint16_t>(app)) continue;
                             pick.rank = static_cast<int32_t>(n);
+                            pick.direct = target == field;
                             const std::string building_name = Table_Name_(TECHDATA::buildings[building].name);
                             const std::string target_name = Table_Name_(TECHDATA::technology_fields[target].name);
                             if (target == field) {
@@ -677,8 +679,12 @@ namespace mentat {
                     picks.push_back(std::move(pick));
                 }
             }
+            // A field that opens the needed building itself is answered by that building's application: another one of the
+            // same field, ranked by a building further on (the author's game: Biospheres "on the way to" Subterranean
+            // Farms in the field of the Hydroponic Farm), comes after it, and the line a field keeps is the first.
             std::stable_sort(picks.begin(), picks.end(), [](const s_research_pick& a, const s_research_pick& b) {
                 if (a.rank != b.rank) return a.rank < b.rank;
+                if (a.direct != b.direct) return a.direct;
                 return a.cost < b.cost;
             });
             // One line a field: the player picks one application in it.
