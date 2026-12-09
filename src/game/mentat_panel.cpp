@@ -43,8 +43,12 @@ namespace mentat {
     namespace {
         bool g_collapsed = false;
         bool g_refresh = false;  // the content is worked out again on the next frame (back from the bar, Recommend)
-        bool g_switch_place = false;
+        bool g_switch_place = false;  // the window or the bar takes g_place now, open (the other one stood there)
         ImVec2 g_place = ImVec2(8.0f, 8.0f);
+        // The folded bar is mostly its button, so dragging the button moves the bar (the author, 09.12.2026: the panel
+        // goes anywhere on the screen); a release after a drag does not open the window.
+        bool g_bar_dragged = false;
+        ImVec2 g_bar_origin = ImVec2(0.0f, 0.0f);
 
         constexpr ImVec4 k_threat_color = ImVec4(1.0f, 0.55f, 0.45f, 1.0f);
         constexpr ImVec4 k_head_color = ImVec4(0.55f, 0.8f, 1.0f, 1.0f);
@@ -653,13 +657,21 @@ namespace mentat {
                 const std::string text = new_count > 0
                     ? Utf8(s_text{"mentat.collapsed", {{"count", std::to_string(new_count)}}})
                     : std::string(texts::Get_Utf8("mentat.collapsed_none"));
-                if (ImGui::Button((text + "###mentat_expand").c_str())) {
+                const bool pressed = ImGui::Button((text + "###mentat_expand").c_str());
+                if (ImGui::IsItemActivated()) g_bar_origin = ImGui::GetWindowPos();
+                if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+                    g_bar_dragged = true;
+                    const ImVec2 moved = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
+                    ImGui::SetWindowPos(ImVec2(g_bar_origin.x + moved.x, g_bar_origin.y + moved.y));
+                }
+                if (pressed && !g_bar_dragged) {
                     g_collapsed = false;
                     g_switch_place = true;
                     g_refresh = true;
                 }
-                g_place = ImGui::GetWindowPos();
+                if (!ImGui::IsItemActive()) g_bar_dragged = false;
             }
+            g_place = ImGui::GetWindowPos();
             ImGui::End();
         }
 
@@ -1150,6 +1162,8 @@ namespace mentat {
             }
             const ImGuiIO& io = ImGui::GetIO();
             ImGui::SetNextWindowPos(g_place, g_switch_place ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
+            // Back from the bar or opened by a situation: the whole window, even when its title bar had folded it.
+            if (g_switch_place) ImGui::SetNextWindowCollapsed(false, ImGuiCond_Always);
             g_switch_place = false;
             // The first size grows with the text (the font was 18 units when these sizes were chosen) and with the
             // window: the tabs and their lists need room, so a large window gets a large panel (45 % x 80 %).
@@ -1163,8 +1177,8 @@ namespace mentat {
             bool open = true;
             const bool shown = ImGui::Begin(Label_("mentat.title", "mentat_window").c_str(), &open);
             Fold_On_Title_Click_();
+            g_place = ImGui::GetWindowPos();  // also while folded by the title bar: a folded window may be dragged too
             if (shown) {
-                g_place = ImGui::GetWindowPos();
                 if (ImGui::Button(Label_("mentat.button.collapse", "mentat_collapse").c_str())) {
                     g_collapsed = true;
                     g_switch_place = true;
