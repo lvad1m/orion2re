@@ -1098,6 +1098,31 @@ namespace mentat {
 
         // A tab's content scrolls in its own region under the tab bar, so the tabs stay in view (ImGui::EndChild
         // always follows, whatever this returns).
+        // A click on the title bar folds the window or opens it again, as the arrow does: the whole title bar, as windows
+        // usually behave. Not a drag (that moves the window), not on the arrow or the close button (items). A double
+        // click is ImGui's own fold (on its second press), so a single click acts once the double-click time has passed
+        // with no second press (ImGui's way to tell them apart): one fold or one opening each, however fast the clicks.
+        // Between Begin and End, folded or not, every frame the window is drawn.
+        bool g_title_click = false;
+
+        void Fold_On_Title_Click_() {
+            const ImGuiIO& io = ImGui::GetIO();
+            const ImGuiMouseButton left = ImGuiMouseButton_Left;
+            if (ImGui::IsMouseClicked(left)) g_title_click = false;  // a new press forgets an earlier click
+            if (ImGui::IsMouseReleased(left)) {
+                const ImVec2 min = ImGui::GetWindowPos();
+                const ImVec2 max(min.x + ImGui::GetWindowWidth(), min.y + ImGui::GetFrameHeight());
+                const auto on_title = [&](const ImVec2& p) { return p.x >= min.x && p.x < max.x && p.y >= min.y && p.y < max.y; };
+                g_title_click = io.MouseClickedLastCount[left] == 1 &&
+                    io.MouseDragMaxDistanceSqr[left] <= io.MouseDragThreshold * io.MouseDragThreshold &&
+                    !ImGui::IsAnyItemHovered() && ImGui::IsWindowHovered() && on_title(io.MouseClickedPos[left]) && on_title(io.MousePos);
+            }
+            if (g_title_click && ImGui::IsMouseReleasedWithDelay(left, io.MouseDoubleClickTime)) {
+                g_title_click = false;
+                ImGui::SetWindowCollapsed(!ImGui::IsWindowCollapsed());
+            }
+        }
+
         bool Begin_Tab_Content_(const char* id) {
             return ImGui::BeginChild(id, ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_None);
         }
@@ -1136,7 +1161,9 @@ namespace mentat {
                 ImVec2(io.DisplaySize.x, io.DisplaySize.y));
             ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 0.35f);  // a disabled button reads clearly as one
             bool open = true;
-            if (ImGui::Begin(Label_("mentat.title", "mentat_window").c_str(), &open)) {
+            const bool shown = ImGui::Begin(Label_("mentat.title", "mentat_window").c_str(), &open);
+            Fold_On_Title_Click_();
+            if (shown) {
                 g_place = ImGui::GetWindowPos();
                 if (ImGui::Button(Label_("mentat.button.collapse", "mentat_collapse").c_str())) {
                     g_collapsed = true;
