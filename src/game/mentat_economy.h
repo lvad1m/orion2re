@@ -25,6 +25,7 @@ namespace mentat {
     struct s_building_need {
         const char* why = nullptr;       // mentat.advice_why.economy.<why>: research_need_food / _morale / _production
         std::vector<int16_t> buildings;  // the buildings that would answer it, in the list's order
+        int32_t colony = -1;             // the colony that shows it, named by the reason (morale: the gloomiest); -1 none
     };
     std::vector<s_building_need> Building_Needs(int16_t player);
 

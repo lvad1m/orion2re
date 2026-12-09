@@ -309,11 +309,14 @@ namespace mentat {
         }
         // The colonies with a starving colony or a low-morale one that no building known to the empire can help.
         bool food_need = starving >= 0 || me.surplus_food < 0;
-        bool morale_need = false;
-        for (int32_t i = 0; i < MOX::NUM_COLONIES && !morale_need; ++i) {
+        int32_t gloomiest = -1;  // the settled colony with the lowest morale at or under MORALE_LOW (named by the reason)
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
             const s_colony& colony = MOX::colony[i];
-            morale_need = Settled_(colony, player) && colony.morale <= MORALE_LOW;
+            if (Settled_(colony, player) && colony.morale <= MORALE_LOW && (gloomiest < 0 || colony.morale < MOX::colony[gloomiest].morale)) {
+                gloomiest = i;
+            }
         }
+        const bool morale_need = gloomiest >= 0;
 
         // Food.
         if (starving >= 0) {
@@ -383,6 +386,7 @@ namespace mentat {
             int32_t field = -1;
             int32_t path = -1;
             const char* why = nullptr;
+            int32_t why_colony = -1;
             if (food_need && !Any_Known_(me, FOOD_BUILDINGS)) {
                 field = Field_For_(me, FOOD_BUILDINGS, &building, &path);
                 why = "research_need_food";
@@ -390,6 +394,7 @@ namespace mentat {
             if (field < 0 && morale_need && !Any_Known_(me, MORALE_BUILDINGS)) {
                 field = Field_For_(me, MORALE_BUILDINGS, &building, &path);
                 why = "research_need_morale";
+                why_colony = gloomiest;
             }
             if (field < 0 && production_need && !Any_Known_(me, PRODUCTION_BUILDINGS)) {
                 field = Field_For_(me, PRODUCTION_BUILDINGS, &building, &path);
@@ -397,7 +402,8 @@ namespace mentat {
             }
             if (field >= 0 && path != me.current_research_field) {
                 const char* field_name = TECHDATA::technology_fields[field].name;
-                const t_args why_args = {{"field", field_name != nullptr ? field_name : "?"}, {"building", Building_Name_(building)}};
+                t_args why_args = {{"field", field_name != nullptr ? field_name : "?"}, {"building", Building_Name_(building)}};
+                if (why_colony >= 0) why_args.emplace_back("star", Colony_Name_(MOX::colony[why_colony]));
                 if (path == field) {
                     Add_(out, ADVICE_ECON_RESEARCH, 2, "science", "research_need", why_args, why_args, why);
                 } else {
@@ -433,13 +439,13 @@ namespace mentat {
         if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return needs;
         const s_player& me = MOX::player[player];
         bool starving = me.surplus_food < 0;
-        bool gloomy = false;
+        int32_t gloomy = -1;  // the gloomiest settled colony at or under MORALE_LOW
         bool industry = false;
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
             const s_colony& colony = MOX::colony[i];
             if (!Settled_(colony, player)) continue;
             if (colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD] > 0) starving = true;
-            if (colony.morale <= MORALE_LOW) gloomy = true;
+            if (colony.morale <= MORALE_LOW && (gloomy < 0 || colony.morale < MOX::colony[gloomy].morale)) gloomy = i;
             if (colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY] >= PRODUCTION_NEED) industry = true;
         }
         const auto add = [&needs](const char* why, const auto& list) {
@@ -449,7 +455,10 @@ namespace mentat {
             needs.push_back(std::move(need));
         };
         if (starving && !Any_Known_(me, FOOD_BUILDINGS)) add("research_need_food", FOOD_BUILDINGS);
-        if (gloomy && !Any_Known_(me, MORALE_BUILDINGS)) add("research_need_morale", MORALE_BUILDINGS);
+        if (gloomy >= 0 && !Any_Known_(me, MORALE_BUILDINGS)) {
+            add("research_need_morale", MORALE_BUILDINGS);
+            needs.back().colony = gloomy;
+        }
         if (industry && !Any_Known_(me, PRODUCTION_BUILDINGS)) add("research_need_production", PRODUCTION_BUILDINGS);
         return needs;
     }

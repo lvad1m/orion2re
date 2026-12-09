@@ -863,7 +863,7 @@
         buy: "Der Preis beträgt {price} MC. Sie haben {bc} MC und halten {reserve} MC als Reserve zurück.",
         no_research: "Ihre {rp} Forschungspunkte pro Spielzug verpuffen, bis ein Gebiet gewählt ist.",
         research_need_food: "Dem Imperium fehlt Nahrung, und Sie kennen noch kein Nahrungsgebäude: {field} erschließt {building}.",
-        research_need_morale: "Die Moral einer Kolonie ist niedrig, und Sie kennen noch kein Gebäude dafür: {field} erschließt {building}.",
+        research_need_morale: "Die Moral der Kolonie {star} ist niedrig, und Sie kennen noch kein Gebäude dafür: {field} erschließt {building}.",
         research_need_production: "Ihre Kolonien haben Industrie, und Sie kennen noch kein Produktionsgebäude: {field} erschließt {building}.",
         focus: "Der Berater wägt die Bedürfnisse des Imperiums ab und stellt {focus} an die erste Stelle.",
         expand: "Freie Planeten in Reichweite: {planets}, Standorte für Außenposten: {sites}. Jede Kolonie bringt Produktion und Stimmen.",
@@ -938,7 +938,7 @@
         war_shield: "Sie befinden sich im Krieg mit {name}: Schilde lenken einen Teil des Feuers ab.",
         cheapest: "Kein Bedarf sticht hervor: Das billigste Gebiet ({cost|Punkt|Punkte}) liefert am schnellsten eine neue Technologie.",
         path_food: "Dem Imperium fehlt Nahrung, und Sie kennen noch kein Nahrungsgebäude: {target} erschließt {building}, und der Weg dorthin führt über {field}.",
-        path_morale: "Die Moral einer Kolonie ist niedrig, und Sie kennen noch kein Gebäude dafür: {target} erschließt {building}, und der Weg dorthin führt über {field}.",
+        path_morale: "Die Moral der Kolonie {star} ist niedrig, und Sie kennen noch kein Gebäude dafür: {target} erschließt {building}, und der Weg dorthin führt über {field}.",
         path_production: "Ihre Kolonien haben Industrie, und Sie kennen noch kein Produktionsgebäude: {target} erschließt {building}, und der Weg dorthin führt über {field}.",
       },
       treaties: {

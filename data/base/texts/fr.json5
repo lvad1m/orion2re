@@ -863,7 +863,7 @@
         buy: "Le prix est de {price} BC. Vous avez {bc} BC et gardez {reserve} BC en réserve.",
         no_research: "Vos {rp} points de recherche par tour sont perdus tant qu'aucun domaine n'est choisi.",
         research_need_food: "L'empire manque de nourriture et vous ne connaissez encore aucun bâtiment pour la nourriture: {field} donne accès à {building}.",
-        research_need_morale: "Le moral d'une colonie est bas et vous ne connaissez encore aucun bâtiment pour le relever: {field} donne accès à {building}.",
+        research_need_morale: "Le moral de la colonie {star} est bas et vous ne connaissez encore aucun bâtiment pour le relever: {field} donne accès à {building}.",
         research_need_production: "Vos colonies ont de l'industrie et vous ne connaissez encore aucun bâtiment de production: {field} donne accès à {building}.",
         focus: "Le conseiller pèse les besoins de l'empire et place {focus} en premier.",
         expand: "Planètes libres à portée: {planets}, sites d'avant-postes: {sites}. Chaque colonie apporte de la production et des voix.",
@@ -938,7 +938,7 @@
         war_shield: "Vous êtes en guerre avec {name}: les boucliers détournent une partie des tirs.",
         cheapest: "Aucun besoin ne se détache: le domaine le moins cher ({cost|point|points}) donne une nouvelle technologie le plus vite.",
         path_food: "L'empire manque de nourriture et vous ne connaissez encore aucun bâtiment pour la nourriture: {target} donne accès à {building}, et le chemin passe par {field}.",
-        path_morale: "Le moral d'une colonie est bas et vous ne connaissez encore aucun bâtiment pour le relever: {target} donne accès à {building}, et le chemin passe par {field}.",
+        path_morale: "Le moral de la colonie {star} est bas et vous ne connaissez encore aucun bâtiment pour le relever: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_production: "Vos colonies ont de l'industrie et vous ne connaissez encore aucun bâtiment de production: {target} donne accès à {building}, et le chemin passe par {field}.",
       },
       treaties: {

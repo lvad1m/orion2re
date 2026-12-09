@@ -675,6 +675,7 @@ namespace mentat {
                                 pick.why_key = std::string("mentat.recommend_why.research.path_") + (needs[n].why + std::strlen("research_need_"));
                                 pick.why_args = {{"target", target_name}, {"building", building_name}, {"field", Table_Name_(data.name)}};
                             }
+                            if (needs[n].colony >= 0) pick.why_args.emplace_back("star", Colony_Star_(needs[n].colony));
                             break;
                         }
                     }

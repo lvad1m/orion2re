@@ -3457,6 +3457,8 @@ DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - th
     const mentat::s_recommendations r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "Positronics opens Pleasure Dome, and the way there goes through Chemistry"));
+    // The reason names the gloomiest colony (the author's game on turn 10: "a colony's morale is low", which one?).
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "The morale of the colony Sol I is low"));
     // No way on the screen (22 researched, 9 not yet offered): neither names a field.
     me.current_research_field = 3;
     me.tech_fields[22] = 3;

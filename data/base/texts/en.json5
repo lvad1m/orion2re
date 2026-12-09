@@ -863,7 +863,7 @@
         buy: "The price is {price} BC. You have {bc} BC and keep {reserve} BC in reserve.",
         no_research: "Your {rp} research points a turn go nowhere until a field is chosen.",
         research_need_food: "The empire is short of food and knows no food building yet: {field} opens {building}.",
-        research_need_morale: "A colony's morale is low and you know no building for it yet: {field} opens {building}.",
+        research_need_morale: "The morale of the colony {star} is low and you know no building for it yet: {field} opens {building}.",
         research_need_production: "Your colonies have industry and you know no production building yet: {field} opens {building}.",
         focus: "The advisor weighs the empire's needs and puts {focus} first.",
         expand: "Free planets in reach: {planets}, outpost sites: {sites}. Every colony adds production and votes.",
@@ -938,7 +938,7 @@
         war_shield: "You are at war with {name}: shields turn part of its fire away.",
         cheapest: "No need stands out: the cheapest field ({cost|point|points}) gives a new technology soonest.",
         path_food: "The empire is short of food and knows no food building yet: {target} opens {building}, and the way there goes through {field}.",
-        path_morale: "A colony's morale is low and you know no building for it yet: {target} opens {building}, and the way there goes through {field}.",
+        path_morale: "The morale of the colony {star} is low and you know no building for it yet: {target} opens {building}, and the way there goes through {field}.",
         path_production: "Your colonies have industry and you know no production building yet: {target} opens {building}, and the way there goes through {field}.",
       },
       treaties: {
