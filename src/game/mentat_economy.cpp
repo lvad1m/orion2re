@@ -434,6 +434,23 @@ namespace mentat {
         }
     }
 
+    int32_t Best_Build_Turns(int16_t player, int16_t product) {
+        int32_t best = -1;
+        int32_t best_net = 0;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (!Settled_(colony, player)) continue;
+            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+            if (net > best_net) {
+                best = i;
+                best_net = net;
+            }
+        }
+        if (best < 0) return INT32_MAX;
+        const int32_t cost = COLCALC::Colony_Product_Cost(&MOX::colony[best], product);
+        return (std::max(0, cost) + best_net - 1) / best_net;
+    }
+
     std::vector<s_building_need> Building_Needs(int16_t player) {
         std::vector<s_building_need> needs;
         if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return needs;

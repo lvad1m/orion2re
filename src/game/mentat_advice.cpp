@@ -388,10 +388,11 @@ namespace mentat {
             }
             if (d.weights[advisor::WEIGHT_COLONIZATION] >= advisor::LEVEL_HIGH &&
                 (self.free_planets_in_reach > 0 || self.free_outpost_sites_in_reach > 0)) {
-                // Only what there is: no outpost ships for 0 sites, no colony ships for 0 free planets.
-                const bool planets = self.free_planets_in_reach > 0;
-                const bool sites = self.free_outpost_sites_in_reach > 0;
-                b->Add(ADVICE_COLONIZE, "colony",
+                // Only what there is: no outpost ships for 0 sites, no colony ships for 0 free planets; and only ships the
+                // best builder makes within SHIP_TURNS (Recommend says how long the others take).
+                const bool planets = self.free_planets_in_reach > 0 && Best_Build_Turns(player, COLONY_PRODUCTION_COLONY_SHIP) <= SHIP_TURNS;
+                const bool sites = self.free_outpost_sites_in_reach > 0 && Best_Build_Turns(player, COLONY_PRODUCTION_OUTPOST_SHIP) <= SHIP_TURNS;
+                if (planets || sites) b->Add(ADVICE_COLONIZE, "colony",
                     {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}},
                     {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}}, nullptr, false,
                     planets && sites ? nullptr : (planets ? "colonize_planets" : "colonize_sites"));

@@ -54,7 +54,6 @@ namespace mentat {
         constexpr int32_t SCIENCE_GROUPS = 8;          // the science screen's groups: MOX::first_field_in_group[1..8]
         constexpr int32_t RESEARCH_DONE = 3;           // a field researched (s_player::tech_fields)
         constexpr int32_t RESEARCH_FRONTIER = 2;       // the field of its group being worked on, offered on the science screen
-        constexpr int32_t SHIP_TURNS = 40;             // a ship its best builder makes in more turns is no next step
 
         int16_t Players_() {
             return static_cast<int16_t>(std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS));
@@ -907,6 +906,10 @@ namespace mentat {
         }
         Counter_Spy_Line_(player, view, &areas[AREA_SPIES]);
         for (s_recommendation& line : Fleet_Lines_(player, view)) areas[AREA_SHIPS].push_back(std::move(line));
+        // A ship too slow to build is no next step: it comes after the others, so the brief list (one line an area) shows a
+        // ship that can be built (the author's game on turn 11: the slow colony ship hid the outpost ship).
+        std::stable_partition(areas[AREA_SHIPS].begin(), areas[AREA_SHIPS].end(),
+            [](const s_recommendation& line) { return line.text.key != "mentat.recommend.ships.slow"; });
 
         if (areas[AREA_THREATS].empty()) areas[AREA_THREATS].push_back(None_(AREA_THREATS, "threats"));
         if (areas[AREA_BUILD].empty()) areas[AREA_BUILD].push_back(None_(AREA_BUILD, "build"));

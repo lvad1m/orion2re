@@ -952,6 +952,7 @@ DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, colony ships, 
     state.stars[2].x = 800;
     MOX::NUM_STARS = 3;
     state.players[0].ship_range = 3;
+    state.colonies[0].production[ECON_INDUSTRY] = 20;  // a colony ship within SHIP_TURNS
     MOX::stardate = 35050;
     // Range is a fuel cell the science screen offers (field 5 being worked on); nothing offered, no range advice.
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_FOCUS) == nullptr);
@@ -978,6 +979,11 @@ DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, colony ships, 
     DOCTEST_REQUIRE(outposts != nullptr);
     DOCTEST_CHECK(mentat::Utf8(outposts->text) == "Colony: build outpost ships (1 sites) within reach.");
     state.planets[1].planet_type = PLANET_TYPE_PLANET;
+    // A colony ship the best builder needs more than 40 turns for is not asked for (the author's game on turn 11: 3 a turn).
+    state.colonies[0].production[ECON_INDUSTRY] = 1;
+    DOCTEST_REQUIRE(mentat::Best_Build_Turns(0, COLONY_PRODUCTION_COLONY_SHIP) > mentat::SHIP_TURNS);
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COLONIZE) == nullptr);
+    state.colonies[0].production[ECON_INDUSTRY] = 20;
     DOCTEST_CHECK(mentat::Utf8(focus->text) == "Science: research Fuel Cells for more range.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(focus->why), "1 of 3 stars explored"));
     // A drive is not range; once the research is on the fuel cells the advice goes.
@@ -3796,10 +3802,14 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     const int32_t slow_turns = (colony_ship_cost + sol.production[ECON_INDUSTRY] - 1) / sol.production[ECON_INDUSTRY];
     DOCTEST_REQUIRE(slow_turns > 40);
     r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: building a colony ship in the colony Sol I would take " + std::to_string(slow_turns) +
-                                                       " turns (" + colony_cost + " production): raise the colonies' industry first.");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0.");
-    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text) == "Colony: build an outpost ship in the colony Sol I (" + outpost_cost + " production).");
+    // The ship that can be built first: the brief list shows one line an area (the author's game on turn 11).
+    DOCTEST_REQUIRE(Area_(r, mentat::AREA_SHIPS).size() == 2);
+    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build an outpost ship in the colony Sol I (" + outpost_cost + " production).");
+    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text) == "Colony: building a colony ship in the colony Sol I would take " +
+                                                                          std::to_string(slow_turns) + " turns (" + colony_cost +
+                                                                          " production): raise the colonies' industry first.");
+    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->why) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0.");
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(mentat::DETAIL_BRIEF), mentat::AREA_SHIPS), "build an outpost ship"));
     sol.production[ECON_INDUSTRY] = 20;
     // A colony ship queued, an outpost ship in orbit: neither again (the waiting ship has its own line).
     sol.producing[2] = COLONY_PRODUCTION_COLONY_SHIP;

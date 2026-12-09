@@ -29,6 +29,12 @@ namespace mentat {
     };
     std::vector<s_building_need> Building_Needs(int16_t player);
 
+    // A ship its best builder makes in more turns than this is no next step (the author's game on turn 10: a colony ship
+    // of 500 production at 3 a turn): Recommend says how long instead, the colonize advice leaves it out.
+    constexpr int32_t SHIP_TURNS = 40;
+    // The turns the settled colony with the most industry after upkeep needs for `product`; INT32_MAX with no industry.
+    int32_t Best_Build_Turns(int16_t player, int16_t product);
+
     // The field the science screen offers now on the way to `field` (TECH::Init_Entry_Data's rule: in the field's group,
     // the first field in progress, status 2, at or before it in the chain): `field` itself when it is offered, an earlier
     // one of its group when the way goes through it; -1 when the way has no such field (researched, or out of the chains).
