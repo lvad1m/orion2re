@@ -3648,7 +3648,7 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     // Production, paid in 6 turns; housing at the head is the least urgent.
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) ==
         "Colony: Sol I: move Automated Factory to the head of the queue (now Housing); about 6 turns.");
-    DOCTEST_CHECK(First_Why_(Recommend_(), mentat::AREA_BUILD) == "Automated Factory costs 60 BC; the colony makes 10 industry a turn after upkeep.");
+    DOCTEST_CHECK(First_Why_(Recommend_(), mentat::AREA_BUILD) == "Automated Factory costs 60 production; the colony makes 10 industry a turn after upkeep.");
     sol.producing[0] = COLONY_PRODUCTION_NONE;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) == "Colony: Sol I: add Automated Factory to the queue; about 6 turns.");
     // In the queue already, or a ship at its head: in order.
@@ -3679,7 +3679,7 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: Sol I: add Research Laboratory to the queue; about 6 turns.");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) ==
-        "Sol I makes 6 research against the colonies' average of 4: Research Laboratory (60 BC) adds most where scientists already work.");
+        "Sol I makes 6 research against the colonies' average of 4: Research Laboratory (60 production) adds most where scientists already work.");
     sol.production[ECON_RESEARCH] = 1;  // below the average (1 and 6: 3): no research building
     state.colonies[1].production[ECON_RESEARCH] = 6;
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "Research Laboratory"));
@@ -3688,11 +3688,11 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     Building_(&state, BUILDING_BIOSPHERES, 70, "Biospheres", true);
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: Sol I: add Cloning Center to the queue; about 9 turns.");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "Sol I has room for 6 more colonists: Cloning Center (90 BC) speeds up its growth.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "Sol I has room for 6 more colonists: Cloning Center (90 production) speeds up its growth.");
     sol.n_pops = 10;
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: Sol I: add Biospheres to the queue; about 7 turns.");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "Sol I is full (10 of 10 colonists): Biospheres (70 BC) makes room for more.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "Sol I is full (10 of 10 colonists): Biospheres (70 production) makes room for more.");
     // Nothing short and the queue empty: trade goods or a ship.
     sol.buildings[BUILDING_BIOSPHERES] = 1;
     r = Recommend_();
@@ -3754,17 +3754,17 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     sol.production[ECON_INDUSTRY] = 20;
     sol.buildings[BUILDING_STAR_BASE] = 1;  // large hulls
     for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_HOUSING;
-    // A frigate: attack 10, hits 10, 40 BC; a cruiser: attack 40, hits 40, 200 BC (more power for its price).
+    // A frigate: attack 10, hits 10, 40 production; a cruiser: attack 40, hits 40, 200 production (more power for its price).
     Design_(&state, 0, "Frigate", 0, 1, 40);
     Design_(&state, 1, "Cruiser", 2, 4, 200);
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
     War_(&state, 0, 1);
     mentat::s_recommendations r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build Cruiser in the colony Sol I (200 BC).");
+    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build Cruiser in the colony Sol I (200 production).");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) ==
-        "You are at war with Bbbb. Of your designs Cruiser gives the most fighting power for its price: attack 40, hits 40, 200 BC.");
+        "You are at war with Bbbb. Of your designs Cruiser gives the most fighting power for its price: attack 40, hits 40, 200 production.");
     sol.buildings[BUILDING_STAR_BASE] = 0;  // the cruiser cannot be built here: the frigate
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I (40 BC).");
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I (40 production).");
     state.players[0].treaty[1] = 3;
     state.players[1].treaty[0] = 3;
     // A free planet and an outpost site in reach (visited star, range): a colony ship, an outpost ship.
@@ -3782,9 +3782,9 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     const std::string outpost_cost = std::to_string(COLCALC::Colony_Product_Cost(&sol, COLONY_PRODUCTION_OUTPOST_SHIP));
     r = Recommend_();
     DOCTEST_REQUIRE(Area_(r, mentat::AREA_SHIPS).size() == 2);
-    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build a colony ship in the colony Sol I (" + colony_cost + " BC).");
+    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build a colony ship in the colony Sol I (" + colony_cost + " production).");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0.");
-    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text) == "Colony: build an outpost ship in the colony Sol I (" + outpost_cost + " BC).");
+    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text) == "Colony: build an outpost ship in the colony Sol I (" + outpost_cost + " production).");
     // A colony ship queued, an outpost ship in orbit: neither again (the waiting ship has its own line).
     sol.producing[2] = COLONY_PRODUCTION_COLONY_SHIP;
     Ship_(&state, 0, 0, 0, 100, 100);
@@ -3799,7 +3799,7 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     state.planets[3].planet_type = PLANET_TYPE_PLANET;
     MOX::planet_count = 4;
     r = Recommend_();
-    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("Colony: build a colony ship in the colony Sol I (" + colony_cost + " BC).").c_str()));
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("Colony: build a colony ship in the colony Sol I (" + colony_cost + " production).").c_str()));
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), "Free planets in reach: 2; colony ships of yours out or in a queue: 1."));
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build an outpost ship"));
     sol.producing[4] = COLONY_PRODUCTION_COLONY_SHIP;
@@ -3813,7 +3813,7 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     Design_(&state, 2, "Scout", 0, 0, 15);
     Design_(&state, 3, "Big Scout", 2, 0, 30);
     r = Recommend_();
-    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), "Colony: build Scout in the colony Sol I (15 BC) and send it exploring."));
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), "Colony: build Scout in the colony Sol I (15 production) and send it exploring."));
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), "1 of 3 stars explored, and no unarmed ship of yours is out scouting."));
     Ship_(&state, 1, 0, 0, 100, 100);  // an unarmed ship out
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
@@ -4016,14 +4016,14 @@ DOCTEST_TEST_CASE("recommend ships: a ship in the colony the harvesters strip, f
     mentat::s_recommendations r = Recommend_();
     // Built at the raided star itself: the ship appears among the harvesters (mentat.md 11.2).
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I: the ship appears right among the harvesters at Sol.");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_SHIPS), "Frigate gives the most size points for its price: 1 for 40 BC"));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_SHIPS), "Frigate gives the most size points for its price: 1 for 40 production"));
     DOCTEST_CHECK(Area_(r, mentat::AREA_SHIPS)[0]->urgent);
     // At war the harvester line stays first, the combat design follows.
     War_(&state, 0, 1);
     r = Recommend_();
     DOCTEST_REQUIRE(Area_(r, mentat::AREA_SHIPS).size() == 2);
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_SHIPS), "among the harvesters at Sol"));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text), "(40 BC)"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text), "(40 production)"));
     state.players[0].treaty[1] = 3;
     state.players[1].treaty[0] = 3;
     // The advice itself sits in the threats.
