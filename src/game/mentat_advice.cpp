@@ -86,12 +86,7 @@ namespace mentat {
 
         std::string Colony_Star_Name_(int32_t colony) {
             if (colony < 0 || colony >= MOX::NUM_COLONIES) return "?";
-            const int32_t planet = MOX::colony[colony].planet;
-            if (planet < 0 || planet >= MAX_PLANETS) return "?";
-            const int32_t star = MOX::planet[planet].star_index;
-            if (star < 0 || star >= MAX_STARS) return "?";
-            const s_star_data& data = MOX::star[star];
-            return std::string(data.name, strnlen(data.name, sizeof(data.name)));
+            return Planet_Name(MOX::colony[colony].planet);
         }
 
         std::string Star_Name_(int32_t star) {

@@ -154,13 +154,10 @@ namespace mentat {
 
         // ---- names ----
 
-        // The star of the human's colony `index`; "?" when out of the tables.
+        // The name of the human's colony `index` (its planet's, as the game writes it); "?" when out of the tables.
         std::string Colony_Star_(int32_t index) {
             if (index < 0 || index >= MOX::NUM_COLONIES) return "?";
-            const int32_t planet = MOX::colony[index].planet;
-            const int32_t star = planet >= 0 && planet < MAX_PLANETS ? MOX::planet[planet].star_index : -1;
-            if (star < 0 || star >= MAX_STARS) return "?";
-            return std::string(MOX::star[star].name, strnlen(MOX::star[star].name, sizeof(MOX::star[star].name)));
+            return Planet_Name(MOX::colony[index].planet);
         }
 
         std::string Design_Name_(const s_ship_design& d) {
@@ -197,7 +194,9 @@ namespace mentat {
                 s_recommendation line;
                 if (plan.need == NEED_FOOD && plan.product < 0) {
                     const int32_t deficit = colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD];
-                    line = Line_(AREA_BUILD, "mentat.advice.economy.food_farmers", {{"screen", screen}, {"star", star}, {"deficit", Num_(deficit)}},
+                    s_food_fix fix = Food_Fix(player, plan.colony, deficit);
+                    fix.args.insert(fix.args.begin(), {"screen", screen});
+                    line = Line_(AREA_BUILD, std::string("mentat.advice.economy.") + fix.name, std::move(fix.args),
                         "mentat.advice_why.economy.food",
                         {{"star", star}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
                             {"deficit", Num_(deficit)}});

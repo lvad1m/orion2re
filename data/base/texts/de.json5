@@ -765,6 +765,9 @@
       economy: {
         food_build: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung: Bauen Sie dort {building}.",
         food_farmers: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung: Setzen Sie mehr Kolonisten auf Farmen.",
+        food_elsewhere: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung, und ihre Farmer bauen nichts an: Setzen Sie mehr Kolonisten auf Farmen in {farm}.",
+        food_elsewhere_freighters: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung, und ihre Farmer bauen nichts an: Setzen Sie mehr Kolonisten auf Farmen in {farm} und bauen Sie Frachter für den Transport ({free} jetzt frei).",
+        food_freighters: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung: Bauen Sie Frachter, die Nahrung dorthin bringen ({free} jetzt frei).",
         food_surplus: "{screen}: Die Kolonie {star} hat {surplus} Nahrung übrig und kaum Industrie: Setzen Sie einige Farmer als Arbeiter ein.",
         idle: "{screen}: Die Bauliste ist in {count|Kolonie|Kolonien} leer, die erste ist {star}: Geben Sie ihr ein Projekt.",
         build_production: "{screen}: Die Kolonie {star} kann in {turns|Spielzug|Spielzügen} {building} bauen: dauerhaft mehr Industrie.",

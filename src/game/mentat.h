@@ -88,6 +88,8 @@ namespace mentat {
     };
     std::string Utf8(const s_text& text);
     std::string Game(const s_text& text);
+    // A colony's planet as the colonies screen and the turn summary name it ("Sol III"): a star can hold several colonies.
+    std::string Planet_Name(int32_t planet);
     // The lines that count the choices waiting for `player`'s answer (the summary's, the advice's and its reason) are
     // of the turn's start, and the human answers within the turn: the panel shows them through this, with the count
     // of now. False: none waits any more, the line is not shown. Any other line comes back as it is.

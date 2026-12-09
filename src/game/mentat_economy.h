@@ -63,6 +63,16 @@ namespace mentat {
         bool first = false;     // the head of the queue is less urgent: move the product there (else the queue is empty)
     };
     std::vector<s_colony_plan> Colony_Plans(int16_t player);
+
+    // The answer to colony `colony` of `player` being `deficit` food short when no food building helps: farmers there;
+    // when its farmers grow nothing (a barren world), farmers at the colony that grows the most per farmer while the
+    // empire is short of food, and freighters when too few are free to carry it. Its text is
+    // mentat.advice.economy.<name>, with these args besides {screen}.
+    struct s_food_fix {
+        const char* name = "food_farmers";
+        std::vector<std::pair<std::string, std::string>> args;
+    };
+    s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit);
     // The colony's population limit as the game shows it (COLCALC::Planet_Max_Population_For_Player; reads only).
     // s_colony::max_population is not kept by the engine (the playtest of 07.12.2026: "full (3 of 0)").
     int32_t Colony_Max_Population(const s_colony& colony);

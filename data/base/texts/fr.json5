@@ -765,6 +765,9 @@
       economy: {
         food_build: "{screen}: la colonie {star} manque de {deficit} de nourriture: construisez-y {building}.",
         food_farmers: "{screen}: la colonie {star} manque de {deficit} de nourriture: mettez plus de colons aux fermes.",
+        food_elsewhere: "{screen}: la colonie {star} manque de {deficit} de nourriture, et ses fermiers ne produisent rien: mettez plus de colons aux fermes de {farm}.",
+        food_elsewhere_freighters: "{screen}: la colonie {star} manque de {deficit} de nourriture, et ses fermiers ne produisent rien: mettez plus de colons aux fermes de {farm} et construisez des cargos pour transporter la nourriture ({free} libres maintenant).",
+        food_freighters: "{screen}: la colonie {star} manque de {deficit} de nourriture: construisez des cargos pour lui apporter de la nourriture ({free} libres maintenant).",
         food_surplus: "{screen}: la colonie {star} a {surplus} de nourriture en trop et peu d'industrie: faites passer quelques fermiers aux ouvriers.",
         idle: "{screen}: la file de construction est vide dans {count|colonie|colonies}, la première est {star}: donnez-lui un projet.",
         build_production: "{screen}: la colonie {star} peut construire {building} en {turns|tour|tours}: plus d'industrie pour de bon.",

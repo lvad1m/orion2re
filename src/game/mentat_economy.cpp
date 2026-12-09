@@ -53,13 +53,9 @@ namespace mentat {
             return std::to_string(value);
         }
 
-        std::string Star_Name_(const s_colony& colony) {
-            const int32_t planet = colony.planet;
-            if (planet < 0 || planet >= MAX_PLANETS) return "?";
-            const int32_t star = MOX::planet[planet].star_index;
-            if (star < 0 || star >= MAX_STARS) return "?";
-            const s_star_data& data = MOX::star[star];
-            return std::string(data.name, strnlen(data.name, sizeof(data.name)));
+        // A colony's name: its planet's, as the game writes it.
+        std::string Colony_Name_(const s_colony& colony) {
+            return Planet_Name(colony.planet);
         }
 
         std::string Building_Name_(int16_t building) {
@@ -177,6 +173,36 @@ namespace mentat {
         }
     } // namespace
 
+    s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit) {
+        const s_colony& hungry = MOX::colony[colony];
+        s_food_fix fix;
+        fix.args = {{"star", Colony_Name_(hungry)}, {"deficit", Num_(deficit)}};
+        if (COLCALC::Colony_Food2_Per_Farmer(&hungry, player, nullptr) > 0) return fix;  // its own farms can feed it
+        const s_player& me = MOX::player[player];
+        int32_t farm = -1, farm_food = 0;
+        if (me.surplus_food < 0) {
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                if (i == colony || !Settled_(MOX::colony[i], player)) continue;
+                const int32_t food = COLCALC::Colony_Food2_Per_Farmer(&MOX::colony[i], player, nullptr);
+                if (food > farm_food) {
+                    farm = i;
+                    farm_food = food;
+                }
+            }
+        }
+        // Food goes by freighter, one unit each (colcalc_main.cpp Pass_Out_Imports): those not carrying settlers or food.
+        const int32_t spare = me.n_freighters - me.settlers_freighted * 5 - me.food_freighted;
+        const bool freighters = spare < deficit;
+        if (farm >= 0) {
+            fix.name = freighters ? "food_elsewhere_freighters" : "food_elsewhere";
+            fix.args.emplace_back("farm", Colony_Name_(MOX::colony[farm]));
+        } else if (freighters) {
+            fix.name = "food_freighters";
+        }
+        if (freighters) fix.args.emplace_back("free", Num_(std::max(0, spare)));
+        return fix;
+    }
+
     void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, int32_t research_focus, std::vector<s_advice>* out) {
         if (out == nullptr || player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return;
         const s_player& me = MOX::player[player];
@@ -262,13 +288,14 @@ namespace mentat {
         if (starving >= 0) {
             s_colony& colony = MOX::colony[starving];
             const int16_t building = First_Buildable_(&colony, FOOD_BUILDINGS);
-            const t_args why = {{"star", Star_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])},
+            const t_args why = {{"star", Colony_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])},
                 {"need", Num_(colony.maintenance[ECON_FOOD])}, {"deficit", Num_(starving_deficit)}};
             if (building >= 0) {
                 Add_(out, ADVICE_ECON_FOOD, 1, "colony", "food_build",
-                    {{"star", Star_Name_(colony)}, {"deficit", Num_(starving_deficit)}, {"building", Building_Name_(building)}}, why, "food");
+                    {{"star", Colony_Name_(colony)}, {"deficit", Num_(starving_deficit)}, {"building", Building_Name_(building)}}, why, "food");
             } else {
-                Add_(out, ADVICE_ECON_FOOD, 1, "colony", "food_farmers", {{"star", Star_Name_(colony)}, {"deficit", Num_(starving_deficit)}}, why, "food");
+                s_food_fix fix = Food_Fix(player, starving, starving_deficit);
+                Add_(out, ADVICE_ECON_FOOD, 1, "colony", fix.name, std::move(fix.args), why, "food");
             }
         }
         // Research that is not set.
@@ -278,35 +305,35 @@ namespace mentat {
         }
         if (idle >= 0) {
             const s_colony& colony = MOX::colony[idle];
-            Add_(out, ADVICE_ECON_IDLE, 1, "colony", "idle", {{"star", Star_Name_(colony)}, {"count", Num_(idle_count)}},
-                {{"star", Star_Name_(colony)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
+            Add_(out, ADVICE_ECON_IDLE, 1, "colony", "idle", {{"star", Colony_Name_(colony)}, {"count", Num_(idle_count)}},
+                {{"star", Colony_Name_(colony)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
         }
         if (gloomy >= 0) {
             s_colony& colony = MOX::colony[gloomy];
             const int16_t building = First_Buildable_(&colony, MORALE_BUILDINGS);
             Add_(out, ADVICE_ECON_MORALE, 1, "colony", "morale",
-                {{"star", Star_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}, {"building", Building_Name_(building)}},
-                {{"star", Star_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}});
+                {{"star", Colony_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}, {"building", Building_Name_(building)}},
+                {{"star", Colony_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}});
         }
         if (polluted >= 0) {
             s_colony& colony = MOX::colony[polluted];
             const int16_t building = First_Buildable_(&colony, POLLUTION_BUILDINGS);
             Add_(out, ADVICE_ECON_POLLUTION, 1, "colony", "pollution",
-                {{"star", Star_Name_(colony)}, {"pollution", Num_(polluted_value)}, {"building", Building_Name_(building)}},
-                {{"star", Star_Name_(colony)}, {"pollution", Num_(polluted_value)}});
+                {{"star", Colony_Name_(colony)}, {"pollution", Num_(polluted_value)}, {"building", Building_Name_(building)}},
+                {{"star", Colony_Name_(colony)}, {"pollution", Num_(polluted_value)}});
         }
         if (surplus >= 0) {
             const s_colony& colony = MOX::colony[surplus];
             Add_(out, ADVICE_ECON_FOOD_SURPLUS, 2, "colony", "food_surplus",
-                {{"star", Star_Name_(colony)}, {"surplus", Num_(surplus_food)}},
-                {{"star", Star_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
+                {{"star", Colony_Name_(colony)}, {"surplus", Num_(surplus_food)}},
+                {{"star", Colony_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
                     {"empire", Num_(me.surplus_food)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
         }
         if (builder >= 0) {
             s_colony& colony = MOX::colony[builder];
             const int16_t building = First_Buildable_(&colony, PRODUCTION_BUILDINGS);
             Add_(out, ADVICE_ECON_BUILD, 2, "colony", "build_production",
-                {{"star", Star_Name_(colony)}, {"building", Building_Name_(building)}, {"turns", Num_(builder_turns)}},
+                {{"star", Colony_Name_(colony)}, {"building", Building_Name_(building)}, {"turns", Num_(builder_turns)}},
                 {{"building", Building_Name_(building)}, {"cost", Num_(COLCALC::Colony_Product_Cost(&colony, building))}, {"net", Num_(builder_net)}});
         }
         if (buy >= 0) {
@@ -314,7 +341,7 @@ namespace mentat {
             const int16_t item = colony.producing[0];
             const std::string name = item == COLONY_PRODUCTION_COLONY_SHIP ? texts::Get("mentat.item.colony_ship")
                 : item == COLONY_PRODUCTION_OUTPOST_SHIP ? texts::Get("mentat.item.outpost_ship") : Building_Name_(item);
-            Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Star_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
+            Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Colony_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
                 {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"reserve", Num_(reserve)}});
         }
 

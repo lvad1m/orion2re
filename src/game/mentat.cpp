@@ -11,6 +11,7 @@
 #include "game/debug_overlay.h"
 #include "game/espionage.h"
 #include "game/gendraw.h"
+#include "game/haccess.h"
 #include "game/hostages.h"
 #include "game/msg.h"
 #include "game/news.h"
@@ -295,14 +296,15 @@ namespace mentat {
                 if (unstable) severity += stability::rebellion_threshold - stability_now + 1 + unrest * 5;
                 if (severity <= worst) continue;
                 worst = severity;
+                const std::string name = Planet_Name(colony.planet);
                 if (unstable && unrest >= stability::UNREST_TURNS) {
-                    text = Text_("mentat.alert.secession", {{"star", Star_Name_(star)}});
+                    text = Text_("mentat.alert.secession", {{"star", name}});
                 } else if (unstable) {
-                    text = Text_("mentat.alert.unrest", {{"star", Star_Name_(star)}});
+                    text = Text_("mentat.alert.unrest", {{"star", name}});
                 } else {
-                    text = Text_("mentat.alert.rebels", {{"star", Star_Name_(star)}, {"count", Num_(rebels)}});
+                    text = Text_("mentat.alert.rebels", {{"star", name}, {"count", Num_(rebels)}});
                 }
-                why = Text_("mentat.why.unrest", {{"star", Star_Name_(star)}, {"rebels", Num_(rebels)}, {"stability", Num_(stability_now)},
+                why = Text_("mentat.why.unrest", {{"star", name}, {"rebels", Num_(rebels)}, {"stability", Num_(stability_now)},
                                                      {"turns", Num_(unrest)}, {"limit", Num_(stability::UNREST_TURNS)}});
             }
             if (worst == 0) return false;
@@ -800,6 +802,17 @@ namespace mentat {
     bool Available() {
         if (mode == MODE_OFF) return false;
         return !(MOX::game_type == 2 || MOX::game_type == 3 || NETMOX::net.is_network_active != 0);
+    }
+
+    std::string Planet_Name(int32_t planet) {
+        if (planet < 0 || planet >= MAX_PLANETS) return "?";
+        const int32_t star = MOX::planet[planet].star_index;
+        if (star < 0 || star >= MAX_STARS) return "?";
+        // The name of the colonies screen and the turn summary (Get_Planet_Name_No_Prime): the first planet is "I";
+        // the other variant puts a message there ("Один" in the Russian game).
+        char name[64] = {};
+        HACCESS::Do_Get_Planet_Name(static_cast<int16_t>(planet), name, 0);
+        return std::string(name);
     }
 
     std::string Game(const s_text& text) {

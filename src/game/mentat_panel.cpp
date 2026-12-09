@@ -971,7 +971,7 @@ namespace mentat {
             for (const auto& [value, c] : held) {
                 char planet_name[64] = {};
                 const int32_t planet = MOX::colony[c].planet;
-                if (planet >= 0 && planet < MAX_PLANETS) HACCESS::Do_Get_Planet_Name(static_cast<int16_t>(planet), planet_name, 1);
+                if (planet >= 0 && planet < MAX_PLANETS) HACCESS::Do_Get_Planet_Name(static_cast<int16_t>(planet), planet_name, 0);
                 const std::string star = text_language::To_Utf8(planet_name[0] != 0 ? std::string(planet_name) : chronicle::Colony(c));
                 if (value > stability::rebellion_threshold) {
                     Bullet_(texts::Expand("why.colonies.line", {{"star", star}, {"value", Signed_(value)}}, true), value < 0 ? &k_threat_color : nullptr);
