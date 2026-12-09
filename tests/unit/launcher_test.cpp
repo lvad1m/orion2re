@@ -373,3 +373,73 @@ DOCTEST_TEST_CASE("the mentat combos are written and read back") {
     settings.mentat.open = launcher::MENTAT_OPEN_PERIOD;
     DOCTEST_CHECK(Has_(launcher::Build_User_Cfg(settings), "\ninterface mentat_period = 50;\n"));
 }
+
+DOCTEST_TEST_CASE("German and French: written to user.cfg and launcher.ini, read back, folders fall back to English") {
+    DOCTEST_CHECK(std::string(launcher::Language_Id(launcher::LANGUAGE_GERMAN)) == "de");
+    DOCTEST_CHECK(std::string(launcher::Language_Id(launcher::LANGUAGE_FRENCH)) == "fr");
+    DOCTEST_CHECK(std::string(launcher::Language_Id(static_cast<launcher::e_language>(9))) == "en");
+    DOCTEST_CHECK(launcher::Language_From_Id("fr") == launcher::LANGUAGE_FRENCH);
+    DOCTEST_CHECK(launcher::Language_From_Id("xx") == launcher::LANGUAGE_ENGLISH);
+    // The schema has the values the launcher writes.
+    const std::string block = Schema_Block_(Schema_(), "language");
+    DOCTEST_CHECK(Has_(Schema_(), "values: { en: 0, ru: 1, de: 2, fr: 3 }"));
+    DOCTEST_CHECK(block.size() > 0);
+
+    launcher::s_settings settings = Settings_(launcher::PRESET_CLASSIC);
+    settings.language = launcher::LANGUAGE_GERMAN;
+    const std::string de = launcher::Build_User_Cfg(settings);
+    DOCTEST_CHECK(Has_(de, "\ninterface language = de;\n"));
+    DOCTEST_CHECK(Has_(de, "\n# language: de\n"));
+    Parse_(de);
+    launcher::s_settings read;
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(de, &read));
+    DOCTEST_CHECK(read.language == launcher::LANGUAGE_GERMAN);
+    settings.language = launcher::LANGUAGE_FRENCH;
+    DOCTEST_CHECK(Has_(launcher::Build_User_Cfg(settings), "\ninterface language = fr;\n"));
+
+    settings.game_dir[launcher::LANGUAGE_ENGLISH] = "E:\\Games\\MOO2\\v1_31eng";
+    settings.game_dir[launcher::LANGUAGE_FRENCH] = "E:\\Games\\MOO2\\v1_31french";
+    launcher::s_settings ini;
+    launcher::Read_Launcher_Ini(launcher::Build_Launcher_Ini(settings), &ini);
+    DOCTEST_CHECK(ini.language == launcher::LANGUAGE_FRENCH);
+    DOCTEST_CHECK(ini.game_dir[launcher::LANGUAGE_FRENCH] == "E:\\Games\\MOO2\\v1_31french");
+    DOCTEST_CHECK(ini.game_dir[launcher::LANGUAGE_GERMAN].empty());
+    std::vector<std::string> args = launcher::Game_Arguments("orion2re.exe", ini);
+    DOCTEST_REQUIRE(args.size() == 3);
+    DOCTEST_CHECK(args[2] == "E:\\Games\\MOO2\\v1_31french");
+    ini.language = launcher::LANGUAGE_GERMAN;  // no German folder: the English one, where the original keeps every language
+    args = launcher::Game_Arguments("orion2re.exe", ini);
+    DOCTEST_REQUIRE(args.size() == 3);
+    DOCTEST_CHECK(args[2] == "E:\\Games\\MOO2\\v1_31eng");
+
+    DOCTEST_CHECK(launcher::Language_For_Game_Dir("E:\\Games\\MOO2\\v1_31German") == launcher::LANGUAGE_GERMAN);
+    DOCTEST_CHECK(launcher::Language_For_Game_Dir("D:\\MOO2_deutsch") == launcher::LANGUAGE_GERMAN);
+    DOCTEST_CHECK(launcher::Language_For_Game_Dir("E:\\Games\\MOO2\\v1_31french") == launcher::LANGUAGE_FRENCH);
+    DOCTEST_CHECK(launcher::Language_For_Game_Dir("C:\\Jeux\\MOO2_francais") == launcher::LANGUAGE_FRENCH);
+}
+
+DOCTEST_TEST_CASE("the mechanics page reads its Russian, German and French titles from the game's texts") {
+    launcher::s_mechanics_list list;
+    DOCTEST_REQUIRE(launcher::Parse_Mechanics_List(Mechanics_Text_(), &list));
+    for (const char* name : {"ru.json5", "de.json5", "fr.json5"}) {
+        DOCTEST_CAPTURE(name);
+        std::ifstream in(std::string(LAUNCHER_TEXTS_DIR) + "/" + name, std::ios::binary);
+        std::ostringstream buffer;
+        buffer << in.rdbuf();
+        launcher::t_mechanic_texts texts;
+        DOCTEST_REQUIRE(launcher::Parse_Mechanic_Texts(buffer.str(), &texts));
+        for (const launcher::s_mechanic_category& category : list.categories) {
+            for (const launcher::s_mechanic_ref& ref : category.settings) {
+                const auto found = texts.find(ref.name_space + "." + ref.name);
+                DOCTEST_CHECK_MESSAGE(found != texts.end(), ref.name_space << "." << ref.name);
+                if (found != texts.end()) DOCTEST_CHECK(!found->second.body.empty());
+            }
+        }
+    }
+    launcher::t_mechanic_texts texts;
+    DOCTEST_CHECK(launcher::Parse_Mechanic_Texts(R"({mechanics: {loyalty: {leaders: {title: "Loyalität", body: "b"}, odd: "x"}}})", &texts));
+    DOCTEST_CHECK(texts.size() == 1);
+    DOCTEST_CHECK(texts["loyalty.leaders"].title == "Loyalität");
+    DOCTEST_CHECK_FALSE(launcher::Parse_Mechanic_Texts("{nonsense", &texts));
+    DOCTEST_CHECK(texts.empty());
+}

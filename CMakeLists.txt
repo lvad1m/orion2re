@@ -1304,6 +1304,16 @@ if(ORION2RE_BUILD_GAME AND TARGET orion2re_imgui AND NOT ORION2RE_IMGUI_USE_PREB
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/launcher/mechanics.json5"
             "$<TARGET_FILE_DIR:orion2re-launcher>/mechanics.json5"
     )
+    # The game's own Russian, German and French texts give the mechanics page its titles in those languages.
+    set(ORION2RE_LAUNCHER_TEXTS
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/base/texts/ru.json5"
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/base/texts/de.json5"
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/base/texts/fr.json5"
+    )
+    add_custom_command(TARGET orion2re-launcher POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:orion2re-launcher>/texts"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ORION2RE_LAUNCHER_TEXTS} "$<TARGET_FILE_DIR:orion2re-launcher>/texts"
+    )
     if(TARGET settings-catalog)
         add_dependencies(orion2re-launcher settings-catalog)
         add_custom_command(TARGET orion2re-launcher POST_BUILD
@@ -1314,6 +1324,7 @@ if(ORION2RE_BUILD_GAME AND TARGET orion2re_imgui AND NOT ORION2RE_IMGUI_USE_PREB
     endif()
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/launcher/mechanics.json5"
         DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime)
+    install(FILES ${ORION2RE_LAUNCHER_TEXTS} DESTINATION "${CMAKE_INSTALL_BINDIR}/texts" COMPONENT Runtime)
     install(TARGETS orion2re-launcher RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime)
     if(WIN32)
         set_target_properties(orion2re-launcher PROPERTIES WIN32_EXECUTABLE YES)
@@ -1332,6 +1343,8 @@ if(ORION2RE_BUILD_GAME AND TARGET orion2re_imgui AND NOT ORION2RE_IMGUI_USE_PREB
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${CMAKE_CURRENT_SOURCE_DIR}/tools/launcher/mechanics.json5"
                 "${ORION2RE_GAME_DIR}/mechanics.json5"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${ORION2RE_GAME_DIR}/texts"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ORION2RE_LAUNCHER_TEXTS} "${ORION2RE_GAME_DIR}/texts"
         )
         if(TARGET settings-catalog)
             add_custom_command(TARGET orion2re-launcher POST_BUILD

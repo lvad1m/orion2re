@@ -2563,10 +2563,16 @@ namespace EVENTS {
             append_text(append_str);
 
             if (old_out_len == 0 && out_len > 0) {
+                // The German and French fonts draw ä, é and the rest on ASCII positions, where - 0x20 would make
+                // punctuation of them; Capital knows them. The English font keeps the original arithmetic.
+                const uint8_t font = text_language::Font_Language();
+                const auto capital = [&](char letter) {
+                    return russian || font == 1 || font == 2 ? text_language::Capital(letter, russian, font) : static_cast<char>(letter - 0x20);
+                };
                 if (c == '\x8F') {
-                    out_str[1] = russian ? text_language::Capital(out_str[1], true) : static_cast<char>(out_str[1] - 0x20);
+                    out_str[1] = capital(out_str[1]);
                 } else if (c == '\x90') {
-                    out_str[0] = russian ? text_language::Capital(out_str[0], true) : static_cast<char>(out_str[0] - 0x20);
+                    out_str[0] = capital(out_str[0]);
                 }
             }
         }

@@ -464,3 +464,113 @@ DOCTEST_TEST_CASE("the German and French text files: every English key, the same
         }
     }
 }
+
+namespace {
+    struct s_font_scope {
+        ~s_font_scope() { text_language::Set_Font_Language(0); }
+    };
+} // namespace
+
+DOCTEST_TEST_CASE("German and French texts: in their own font's letters while it is loaded, else spelled out; UTF-8 as written")
+{
+    const s_texts_scope scope;
+    const s_font_scope restore;
+    DOCTEST_REQUIRE(texts::Load_Source(text_language::LANGUAGE_EN, R"({a: "Size", only_en: "English only"})"));
+    DOCTEST_REQUIRE(texts::Load_Source(text_language::LANGUAGE_DE, R"({a: "Größe für {x}"})"));
+    DOCTEST_REQUIRE(texts::Load_Source(text_language::LANGUAGE_FR, R"({a: "Élève à {x}"})"));
+
+    text_language::language = text_language::LANGUAGE_DE;
+    text_language::Set_Font_Language(0);  // the English font
+    DOCTEST_CHECK(std::string(texts::Get("a")) == "Groesse fuer {x}");
+    text_language::Set_Font_Language(1);  // the original German font
+    DOCTEST_CHECK(std::string(texts::Get("a")) == "Gr}|e f#r {x}");
+    text_language::Set_Font_Language(2);  // the French font: German letters are spelled out
+    DOCTEST_CHECK(std::string(texts::Get("a")) == "Groesse fuer {x}");
+    DOCTEST_CHECK(std::string(texts::Get_Utf8("a")) == "Größe für {x}");
+    DOCTEST_CHECK(std::string(texts::Get("only_en")) == "English only");
+    DOCTEST_CHECK(std::string(texts::Get_Utf8("only_en")) == "English only");
+
+    text_language::language = text_language::LANGUAGE_FR;
+    DOCTEST_CHECK(std::string(texts::Get("a")) == "El>ve & {x}");
+    text_language::Set_Font_Language(0);
+    DOCTEST_CHECK(std::string(texts::Get("a")) == "Eleve a {x}");
+    DOCTEST_CHECK(std::string(texts::Get_Utf8("a")) == "Élève à {x}");
+
+    text_language::language = text_language::LANGUAGE_EN;
+    DOCTEST_CHECK(std::string(texts::Get("a")) == "Size");
+}
+
+DOCTEST_TEST_CASE("German and French placeholders are filled before the conversion: ß, ö, ô, ù draw with the marks { } |")
+{
+    const s_texts_scope scope;
+    const s_font_scope restore;
+    DOCTEST_REQUIRE(texts::Load_Source(text_language::LANGUAGE_DE, R"({t: "Öl für {n|Fuß|Füße} bei {who}"})"));
+    DOCTEST_REQUIRE(texts::Load_Source(text_language::LANGUAGE_FR, R"({t: "{n|côte|côtes} où {who}"})"));
+    char out[64];
+    text_language::language = text_language::LANGUAGE_DE;
+    text_language::Set_Font_Language(1);
+    texts::Format(out, sizeof(out), "t", {{"n", "1"}, {"who", "Kr[mer"}});
+    DOCTEST_CHECK(std::string(out) == "{l f#r 1 Fu| bei Kr[mer");
+    texts::Format(out, sizeof(out), "t", {{"n", "2"}, {"who", "x"}});
+    DOCTEST_CHECK(std::string(out) == "{l f#r 2 F#|e bei x");
+    text_language::Set_Font_Language(0);
+    texts::Format(out, sizeof(out), "t", {{"n", "2"}, {"who", "x"}});
+    DOCTEST_CHECK(std::string(out) == "Oel fuer 2 Fuesse bei x");
+    texts::Format_Utf8(out, sizeof(out), "t", {{"n", "1"}, {"who", "x"}});
+    DOCTEST_CHECK(std::string(out) == "Öl für 1 Fuß bei x");
+    text_language::language = text_language::LANGUAGE_FR;
+    text_language::Set_Font_Language(2);
+    texts::Format(out, sizeof(out), "t", {{"n", "0"}, {"who", "y"}});
+    DOCTEST_CHECK(std::string(out) == "0 c{te o} y");
+    texts::Format(out, sizeof(out), "t", {{"n", "3"}, {"who", "y"}});
+    DOCTEST_CHECK(std::string(out) == "3 c{tes o} y");
+}
+
+DOCTEST_TEST_CASE("plural forms: German one for 1 only, French one for 0 and 1")
+{
+    const s_texts_scope scope;
+    DOCTEST_REQUIRE(texts::Load_Source(text_language::LANGUAGE_DE, R"({t: "in {n|Spielzug|Spielzuegen}"})"));
+    DOCTEST_REQUIRE(texts::Load_Source(text_language::LANGUAGE_FR, R"({t: "dans {n|tour|tours}"})"));
+    char out[64];
+    text_language::language = text_language::LANGUAGE_DE;
+    texts::Format(out, sizeof(out), "t", {{"n", "0"}});
+    DOCTEST_CHECK(std::string(out) == "in 0 Spielzuegen");
+    texts::Format(out, sizeof(out), "t", {{"n", "1"}});
+    DOCTEST_CHECK(std::string(out) == "in 1 Spielzug");
+    texts::Format(out, sizeof(out), "t", {{"n", "2"}});
+    DOCTEST_CHECK(std::string(out) == "in 2 Spielzuegen");
+    text_language::language = text_language::LANGUAGE_FR;
+    texts::Format(out, sizeof(out), "t", {{"n", "0"}});
+    DOCTEST_CHECK(std::string(out) == "dans 0 tour");
+    texts::Format(out, sizeof(out), "t", {{"n", "1"}});
+    DOCTEST_CHECK(std::string(out) == "dans 1 tour");
+    texts::Format(out, sizeof(out), "t", {{"n", "2"}});
+    DOCTEST_CHECK(std::string(out) == "dans 2 tours");
+    texts::Format(out, sizeof(out), "t", {{"n", "-1"}});
+    DOCTEST_CHECK(std::string(out) == "dans -1 tour");
+}
+
+DOCTEST_TEST_CASE("the shipped German and French files load whole, in both byte forms, without a character the font cannot draw")
+{
+    const s_texts_scope scope;
+    const s_font_scope restore;
+    for (const auto& file : {std::pair{text_language::LANGUAGE_DE, "de.json5"}, std::pair{text_language::LANGUAGE_FR, "fr.json5"}}) {
+        DOCTEST_CAPTURE(file.second);
+        const std::string source = test::Read_Base_Text_File(file.second);
+        DOCTEST_REQUIRE(texts::Load_Source(file.first, source, file.second));
+        text_language::language = file.first;
+        const uint8_t own_font = text_language::Original_Language(file.first);
+        for (const auto& [key, utf8] : Read_Flat_(file.second)) {
+            text_language::Set_Font_Language(own_font);
+            std::string expected;
+            DOCTEST_CHECK_MESSAGE(text_language::From_Utf8_Font(utf8, own_font, &expected), key);
+            DOCTEST_CHECK_MESSAGE(std::string(texts::Get(key.c_str())) == expected, key);
+            if (utf8.find_first_of("{}|") == std::string::npos) {  // the braces and bars of placeholders are letters in the font
+                DOCTEST_CHECK_MESSAGE(text_language::To_Utf8(texts::Get(key.c_str())) == utf8, key);  // the panel reads the letters back
+            }
+            text_language::Set_Font_Language(0);
+            const std::string spelled = texts::Get(key.c_str());
+            DOCTEST_CHECK_MESSAGE(std::all_of(spelled.begin(), spelled.end(), [](char c) { return static_cast<uint8_t>(c) < 0x80; }), key);
+        }
+    }
+}

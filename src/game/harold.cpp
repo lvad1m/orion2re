@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "string_overrides.h"
+#include "text_language.h"
 
 namespace HAROLD {
     s_mouse_list saved_mouse_list[10];
@@ -167,6 +168,7 @@ namespace HAROLD {
         font_file_path[0] = '\0';
         Get_Font_File(font_file_path);
         fonts::Load_Font_File(font_file_path);
+        text_language::Set_Font_Language(MOX::settings.language);  // the new texts follow the font (texts.cpp)
     }
 
     int16_t __cdecl Get_Scaled_Value(int16_t value) {

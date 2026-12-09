@@ -5,6 +5,7 @@
 // game's command line. The game reads `<exe dir>/data/user.cfg` after its main config, so the
 // launcher never touches `orion2re.cfg`.
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -19,11 +20,18 @@ namespace launcher {
         PRESET_COUNT = 5,
     };
 
+    // The interface language (setting "interface language": en, ru, de, fr) and the launcher's own language.
     enum e_language : int {
         LANGUAGE_ENGLISH = 0,
         LANGUAGE_RUSSIAN = 1,
-        LANGUAGE_COUNT = 2,
+        LANGUAGE_GERMAN = 2,
+        LANGUAGE_FRENCH = 3,
+        LANGUAGE_COUNT = 4,
     };
+
+    // "en", "ru", "de", "fr" (an unknown value: "en"), and back (an unknown id: English).
+    const char* Language_Id(e_language language);
+    e_language Language_From_Id(const std::string& id);
 
     // Slider positions: 0 = off, 1 = normal, 2 = strong.
     struct s_mechanics {
@@ -66,7 +74,7 @@ namespace launcher {
     struct s_settings {
         e_preset preset = PRESET_LIVING_RIVALS;
         e_language language = LANGUAGE_ENGLISH;
-        std::string game_dir[LANGUAGE_COUNT];  // original data folder per language (v1_31eng, v1_31rus)
+        std::string game_dir[LANGUAGE_COUNT];  // original data folder per language (v1_31eng, v1_31rus, ...)
         s_mechanics mechanics;                 // used by PRESET_CUSTOM
         std::vector<std::string> mods;         // extra `enable <id>;` for PRESET_CUSTOM
         std::vector<std::string> new_mechanics;  // checked boxes of the mechanics page, "namespace.name"
@@ -98,9 +106,17 @@ namespace launcher {
         size_t Count() const;
     };
 
+    // The title and the explanation of a mechanic in the game's own texts (texts/<lang>.json5, "mechanics.<namespace>.<name>").
+    struct s_mechanic_text {
+        std::string title, body;
+    };
+    using t_mechanic_texts = std::map<std::string, s_mechanic_text>;  // "namespace.name" -> its texts
+
     // False (and the output cleared) when the text is not the expected JSON / JSON5.
     bool Parse_Catalog(const std::string& json, s_catalog* catalog);
     bool Parse_Mechanics_List(const std::string& json5, s_mechanics_list* list);
+    // The "mechanics" object of a texts/<lang>.json5 file: every entry with a title.
+    bool Parse_Mechanic_Texts(const std::string& json5, t_mechanic_texts* texts);
 
     // The boxes of the mechanics page: keys are "namespace.name".
     bool Mechanic_On(const s_settings& settings, const std::string& name_space, const std::string& name);
@@ -115,7 +131,7 @@ namespace launcher {
     // The complete user.cfg text for `settings` (marker line, comments, statements). `list` is the
     // mechanics list: PRESET_ALL_NEW turns every box of it on; for PRESET_CUSTOM only boxes in it are
     // written. Without a list (nullptr) PRESET_ALL_NEW is Living rivals and custom boxes are written as is.
-    // The text language is written as `interface language = ru;` (nothing for English).
+    // The text language is written as `interface language = ru;` (de, fr; nothing for English).
     std::string Build_User_Cfg(const s_settings& settings, const s_mechanics_list* list = nullptr);
 
     // True when `text` was written by the launcher (starts with USER_CFG_MARKER).
@@ -125,7 +141,8 @@ namespace launcher {
     // `settings` unchanged) when the text does not parse or was not written by the launcher.
     bool Read_User_Cfg(const std::string& text, s_settings* settings);
 
-    // The language whose texts a data folder holds: Russian when its name contains "rus".
+    // The language whose texts a data folder holds: Russian when its name contains "rus", German for "germ" or "deut",
+    // French for "fren" or "fran", else English.
     e_language Language_For_Game_Dir(const std::string& game_dir);
 
     // The launcher's own settings file (launcher.ini next to the executable), key=value lines.
@@ -133,7 +150,8 @@ namespace launcher {
     void Read_Launcher_Ini(const std::string& text, s_settings* settings);
 
     // Arguments to start the game: executable path, then /game-dir <folder of the chosen language>
-    // when that folder is set.
+    // when that folder is set. German and French without a folder of their own use the English one (the
+    // original releases put every language's data in one folder).
     std::vector<std::string> Game_Arguments(const std::string& game_exe, const s_settings& settings);
 
 } // namespace launcher

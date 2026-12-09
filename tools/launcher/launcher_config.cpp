@@ -47,7 +47,7 @@ namespace launcher {
             }
             return false;
         }
-        const char* const LANGUAGE_IDS[LANGUAGE_COUNT] = {"en", "ru"};
+        const char* const LANGUAGE_IDS[LANGUAGE_COUNT] = {"en", "ru", "de", "fr"};
 
         void Line_(std::string* out, const std::string& line) {
             *out += line;
@@ -456,6 +456,24 @@ namespace launcher {
         return true;
     }
 
+    bool Parse_Mechanic_Texts(const std::string& json5, t_mechanic_texts* texts) {
+        if (texts == nullptr) return false;
+        texts->clear();
+        s_json root;
+        if (!Json_Reader_(json5).Parse(&root) || root.kind != s_json::OBJECT) return false;
+        const s_json* mechanics = root.Get("mechanics");
+        if (mechanics == nullptr || mechanics->kind != s_json::OBJECT) return false;
+        for (const auto& name_space : mechanics->members) {
+            if (name_space.second.kind != s_json::OBJECT) continue;
+            for (const auto& setting : name_space.second.members) {
+                if (setting.second.kind != s_json::OBJECT) continue;
+                s_mechanic_text text{setting.second.Str("title"), setting.second.Str("body")};
+                if (!text.title.empty()) (*texts)[name_space.first + "." + setting.first] = std::move(text);
+            }
+        }
+        return true;
+    }
+
     bool Mechanic_On(const s_settings& settings, const std::string& name_space, const std::string& name) {
         const std::string key = name_space + "." + name;
         return std::find(settings.new_mechanics.begin(), settings.new_mechanics.end(), key) != settings.new_mechanics.end();
@@ -505,7 +523,7 @@ namespace launcher {
         Line_(&out, std::string("# preset: ") + PRESET_IDS[preset]);
         Line_(&out, "# mechanics: " + Mechanics_Text_(m));
         Line_(&out, "# mods: " + Join_(mods));
-        Line_(&out, std::string("# language: ") + LANGUAGE_IDS[settings.language == LANGUAGE_RUSSIAN ? 1 : 0]);
+        Line_(&out, std::string("# language: ") + Language_Id(settings.language));
         Line_(&out, "# new_mechanics: " + box_keys);
         Line_(&out, "");
         for (const std::string& id : mods) Line_(&out, "enable " + id + ";");
@@ -556,7 +574,9 @@ namespace launcher {
                 Line_(&out, "interface mentat_font_size = " + std::to_string(mentat.font_size) + ";");
             }
         }
-        if (settings.language == LANGUAGE_RUSSIAN) Line_(&out, "interface language = ru;");
+        if (Language_From_Id(Language_Id(settings.language)) != LANGUAGE_ENGLISH) {
+            Line_(&out, std::string("interface language = ") + Language_Id(settings.language) + ";");
+        }
         return out;
     }
 
@@ -576,7 +596,7 @@ namespace launcher {
             } else if (Starts_With_(line, "# mechanics:", &rest)) {
                 Read_Mechanics_(rest, &read.mechanics);
             } else if (Starts_With_(line, "# language:", &rest)) {
-                read.language = rest == "ru" ? LANGUAGE_RUSSIAN : LANGUAGE_ENGLISH;
+                read.language = Language_From_Id(rest);
             } else if (Starts_With_(line, "# mentat:", &rest)) {
                 const std::vector<std::string> parts = Split_(rest);
                 s_mentat m = read.mentat;
@@ -604,20 +624,34 @@ namespace launcher {
         return true;
     }
 
+    const char* Language_Id(e_language language) {
+        return language >= 0 && language < LANGUAGE_COUNT ? LANGUAGE_IDS[language] : LANGUAGE_IDS[LANGUAGE_ENGLISH];
+    }
+
+    e_language Language_From_Id(const std::string& id) {
+        for (int i = 0; i < LANGUAGE_COUNT; ++i) {
+            if (id == LANGUAGE_IDS[i]) return static_cast<e_language>(i);
+        }
+        return LANGUAGE_ENGLISH;
+    }
+
     e_language Language_For_Game_Dir(const std::string& game_dir) {
         std::string lower = game_dir;
         for (char& c : lower) {
             if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
         }
-        return lower.find("rus") != std::string::npos ? LANGUAGE_RUSSIAN : LANGUAGE_ENGLISH;
+        const auto has = [&](const char* part) { return lower.find(part) != std::string::npos; };
+        if (has("rus")) return LANGUAGE_RUSSIAN;
+        if (has("germ") || has("deut")) return LANGUAGE_GERMAN;
+        if (has("fren") || has("fran")) return LANGUAGE_FRENCH;
+        return LANGUAGE_ENGLISH;
     }
 
     std::string Build_Launcher_Ini(const s_settings& settings) {
         std::string out;
-        Line_(&out, std::string("language=") + LANGUAGE_IDS[settings.language == LANGUAGE_RUSSIAN ? 1 : 0]);
+        Line_(&out, std::string("language=") + Language_Id(settings.language));
         Line_(&out, std::string("preset=") + PRESET_IDS[(settings.preset >= 0 && settings.preset < PRESET_COUNT) ? settings.preset : PRESET_CUSTOM]);
-        Line_(&out, "game_dir_en=" + settings.game_dir[LANGUAGE_ENGLISH]);
-        Line_(&out, "game_dir_ru=" + settings.game_dir[LANGUAGE_RUSSIAN]);
+        for (int i = 0; i < LANGUAGE_COUNT; ++i) Line_(&out, std::string("game_dir_") + LANGUAGE_IDS[i] + "=" + settings.game_dir[i]);
         Line_(&out, "mechanics=" + Mechanics_Text_(settings.mechanics));
         Line_(&out, "mods=" + Join_(settings.mods));
         Line_(&out, "new_mechanics=" + Join_(settings.new_mechanics));
@@ -631,11 +665,12 @@ namespace launcher {
             if (eq == std::string::npos) continue;
             const std::string key = Trim_(line.substr(0, eq));
             const std::string value = Trim_(line.substr(eq + 1));
-            if (key == "language") settings->language = value == "ru" ? LANGUAGE_RUSSIAN : LANGUAGE_ENGLISH;
+            if (key == "language") settings->language = Language_From_Id(value);
             else if (key == "preset") settings->preset = Preset_From_Id_(value, settings->preset);
-            else if (key == "game_dir_en") settings->game_dir[LANGUAGE_ENGLISH] = value;
-            else if (key == "game_dir_ru") settings->game_dir[LANGUAGE_RUSSIAN] = value;
-            else if (key == "mechanics") Read_Mechanics_(value, &settings->mechanics);
+            else if (key.rfind("game_dir_", 0) == 0) {
+                const e_language language = Language_From_Id(key.substr(9));
+                if (key.substr(9) == Language_Id(language)) settings->game_dir[language] = value;
+            } else if (key == "mechanics") Read_Mechanics_(value, &settings->mechanics);
             else if (key == "new_mechanics") {
                 settings->new_mechanics.clear();
                 for (const std::string& item : Split_(value)) {
@@ -653,7 +688,9 @@ namespace launcher {
 
     std::vector<std::string> Game_Arguments(const std::string& game_exe, const s_settings& settings) {
         std::vector<std::string> args{game_exe};
-        const std::string& dir = settings.game_dir[settings.language == LANGUAGE_RUSSIAN ? 1 : 0];
+        const e_language language = Language_From_Id(Language_Id(settings.language));
+        const bool own_folder = !settings.game_dir[language].empty() || language == LANGUAGE_RUSSIAN;
+        const std::string& dir = settings.game_dir[own_folder ? language : LANGUAGE_ENGLISH];
         if (!dir.empty()) {
 #if defined(_WIN32)
             args.push_back("/game-dir");

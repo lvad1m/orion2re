@@ -27,73 +27,89 @@ namespace {
     struct s_text {
         const char* en;
         const char* ru;
+        const char* de;
+        const char* fr;
     };
 
-    const s_text TEXT_TITLE = {"Orion2 Redone - Launcher", "Orion2 Redone - запуск"};
-    const s_text TEXT_LANGUAGE = {"Language of the game", "Язык игры"};
-    const s_text TEXT_FOLDER = {"Original game data folder", "Папка с данными оригинальной игры"};
-    const s_text TEXT_FOLDER_HINT = {"for example E:\\Games\\MOO2\\v1_31eng", "например E:\\Games\\MOO2\\v1_31rus"};
-    const s_text TEXT_RULES = {"Rules", "Правила"};
+    const s_text TEXT_TITLE = {"Orion2 Redone - Launcher", "Orion2 Redone - запуск", "Orion2 Redone - Starter", "Orion2 Redone - Lanceur"};
+    const s_text TEXT_LANGUAGE = {"Language of the game", "Язык игры", "Sprache des Spiels", "Langue du jeu"};
+    const s_text TEXT_FOLDER = {"Original game data folder", "Папка с данными оригинальной игры", "Ordner mit den Daten des Originalspiels", "Dossier des données du jeu original"};
+    const s_text TEXT_FOLDER_HINT = {"for example E:\\Games\\MOO2\\v1_31eng", "например E:\\Games\\MOO2\\v1_31rus", "zum Beispiel E:\\Games\\MOO2\\v1_31german", "par exemple E:\\Games\\MOO2\\v1_31french"};
+    const s_text TEXT_RULES = {"Rules", "Правила", "Regeln", "Règles"};
     const s_text TEXT_PRESETS[launcher::PRESET_COUNT] = {
-        {"Classic: the original game", "Классика: оригинальная игра"},
-        {"1.50: the community patch", "1.50: патч сообщества"},
-        {"Living rivals: computer empires that adapt", "Живые соперники: компьютерные империи, которые приспосабливаются"},
+        {"Classic: the original game", "Классика: оригинальная игра", "Klassisch: das Originalspiel", "Classique: le jeu original"},
+        {"1.50: the community patch", "1.50: патч сообщества", "1.50: der Community-Patch", "1.50: le patch de la communauté"},
+        {"Living rivals: computer empires that adapt", "Живые соперники: компьютерные империи, которые приспосабливаются", "Lebendige Rivalen: Computerimperien, die sich anpassen", "Rivaux vivants: des empires de l'ordinateur qui s'adaptent"},
         {"All new mechanics: Living rivals plus every new switch (playtest)",
-            "Все новые механики: Живые соперники и все новые переключатели (проверка игрой)"},
-        {"Custom", "Своя настройка"},
+            "Все новые механики: Живые соперники и все новые переключатели (проверка игрой)", "Alle neuen Mechaniken: Lebendige Rivalen und jeder neue Schalter (Testspiel)", "Toutes les nouvelles mécaniques: Rivaux vivants et chaque nouvel interrupteur (test de jeu)"},
+        {"Custom", "Своя настройка", "Eigene Einstellung", "Personnalisé"},
     };
-    const s_text TEXT_ADVISOR = {"Advisor for computer empires", "Советник компьютерных империй"};
-    const s_text TEXT_ESPIONAGE = {"Espionage", "Шпионаж"};
+    const s_text TEXT_ADVISOR = {"Advisor for computer empires", "Советник компьютерных империй", "Berater der Computerimperien", "Conseiller des empires de l'ordinateur"};
+    const s_text TEXT_ESPIONAGE = {"Espionage", "Шпионаж", "Spionage", "Espionnage"};
     const s_text TEXT_ESPIONAGE_LEVELS[3] = {
-        {"off", "выкл."}, {"spy missions", "задания шпионов"}, {"strong: spies cost 60 PP", "сильный: шпион за 60 PP"}};
-    const s_text TEXT_EXPANSION = {"Expansion", "Экспансия"};
+        {"off", "выкл.", "aus", "désactivé"}, {"spy missions", "задания шпионов", "Spionagemissionen", "missions d'espions"}, {"strong: spies cost 60 PP", "сильный: шпион за 60 PP", "stark: ein Spion kostet 60 PP", "fort: un espion coûte 60 PP"}};
+    const s_text TEXT_EXPANSION = {"Expansion", "Экспансия", "Expansion", "Expansion"};
     const s_text TEXT_EXPANSION_LEVELS[3] = {
-        {"off", "выкл."}, {"colony ships", "колонизаторы"}, {"also outposts (weaker in long games)", "и аванпосты (слабее в долгих партиях)"}};
+        {"off", "выкл.", "aus", "désactivé"}, {"colony ships", "колонизаторы", "Kolonieschiffe", "vaisseaux coloniaux"}, {"also outposts (weaker in long games)", "и аванпосты (слабее в долгих партиях)", "auch Außenposten (schwächer in langen Partien)", "aussi les avant-postes (plus faible en partie longue)"}};
     const s_text TEXT_ADAPT = {"Rivals adapt: objectives, range research, Lanchester, counter-design",
-        "Соперники приспосабливаются: цели, дальность, Ланчестер, контр-дизайн"};
+        "Соперники приспосабливаются: цели, дальность, Ланчестер, контр-дизайн", "Rivalen passen sich an: Ziele, Reichweitenforschung, Lanchester, Gegenkonstruktion", "Les rivaux s'adaptent: objectifs, recherche de portée, Lanchester, contre-conception"};
     const s_text TEXT_DIPLOMACY = {"Diplomacy: coalition against the leader, Byzantine doctrine",
-        "Дипломатия: коалиция против лидера, византийская доктрина"};
+        "Дипломатия: коалиция против лидера, византийская доктрина", "Diplomatie: Koalition gegen den Führenden, byzantinische Doktrin", "Diplomatie: coalition contre le meneur, doctrine byzantine"};
     const s_text TEXT_PHASES = {"Play for victory: a leader conquers, everyone resists a would-be winner",
-        "Игра на победу: лидер завоёвывает, все поднимаются против претендента"};
-    const s_text TEXT_RESEARCH_FIX = {"Fix the original AI research estimate", "Исправить ошибку оригинала в выборе исследований ИИ"};
+        "Игра на победу: лидер завоёвывает, все поднимаются против претендента", "Spiel auf Sieg: der Führende erobert, alle wehren sich gegen den Anwärter", "Jouer pour gagner: le meneur conquiert, tous résistent au prétendant"};
+    const s_text TEXT_RESEARCH_FIX = {"Fix the original AI research estimate", "Исправить ошибку оригинала в выборе исследований ИИ", "Fehler des Originals in der Forschungswahl der KI beheben", "Corriger l'erreur de l'original dans le choix des recherches de l'IA"};
     const s_text TEXT_MEMORY = {"Diplomatic memory: trust heals, grievances fade, empires tire of costly wars",
-        "Дипломатическая память: доверие восстанавливается, обиды забываются, дорогие войны утомляют"};
+        "Дипломатическая память: доверие восстанавливается, обиды забываются, дорогие войны утомляют", "Diplomatisches Gedächtnis: Vertrauen heilt, Groll verblasst, teure Kriege ermüden", "Mémoire diplomatique: la confiance revient, les griefs s'effacent, les guerres coûteuses lassent"};
     const s_text TEXT_DEFENCE = {"Stubborn defence: computer empires hold their systems instead of fleeing early",
-        "Упорная оборона: компьютерные империи держат свои системы, а не бегут при первой угрозе"};
-    const s_text TEXT_MECHANICS = {"New mechanics", "Новые механики"};
-    const s_text TEXT_ALL_ON = {"all on", "все вкл."};
-    const s_text TEXT_ALL_OFF = {"all off", "все выкл."};
+        "Упорная оборона: компьютерные империи держат свои системы, а не бегут при первой угрозе", "Zähe Verteidigung: Computerimperien halten ihre Systeme, statt früh zu fliehen", "Défense obstinée: les empires de l'ordinateur tiennent leurs systèmes au lieu de fuir tôt"};
+    const s_text TEXT_MECHANICS = {"New mechanics", "Новые механики", "Neue Mechaniken", "Nouvelles mécaniques"};
+    const s_text TEXT_ALL_ON = {"all on", "все вкл.", "alle an", "tout activer"};
+    const s_text TEXT_ALL_OFF = {"all off", "все выкл.", "alle aus", "tout désactiver"};
     const s_text TEXT_NO_CATALOG = {
         "settings_catalog.json is not next to the launcher: the titles and descriptions of the new mechanics are missing.",
-        "Рядом с лаунчером нет settings_catalog.json: названий и описаний новых механик нет."};
+        "Рядом с лаунчером нет settings_catalog.json: названий и описаний новых механик нет.", "settings_catalog.json liegt nicht neben dem Starter: Titel und Beschreibungen der neuen Mechaniken fehlen.", "settings_catalog.json n'est pas à côté du lanceur: les titres et descriptions des nouvelles mécaniques manquent."};
     const s_text TEXT_NO_LIST = {"mechanics.json5 is not next to the launcher: the list of new mechanics is missing.",
-        "Рядом с лаунчером нет mechanics.json5: списка новых механик нет."};
+        "Рядом с лаунчером нет mechanics.json5: списка новых механик нет.", "mechanics.json5 liegt nicht neben dem Starter: die Liste der neuen Mechaniken fehlt.", "mechanics.json5 n'est pas à côté du lanceur: la liste des nouvelles mécaniques manque."};
     const s_text TEXT_ALL_NEW_NOTE = {"%d new switches are turned on besides what Living rivals sets.",
-        "Включено %d новых переключателей сверх того, что ставят Живые соперники."};
-    const s_text TEXT_MODS = {"Mods", "Моды"};
-    const s_text TEXT_PREVIEW = {"user.cfg that will be written", "Будущий user.cfg"};
-    const s_text TEXT_START = {"Start", "Старт"};
-    const s_text TEXT_SAVE = {"Save", "Сохранить"};
-    const s_text TEXT_RESET = {"Reset to the main config", "Сбросить к основному конфигу"};
+        "Включено %d новых переключателей сверх того, что ставят Живые соперники.", "%d neue Schalter sind zusätzlich zu Lebendige Rivalen eingeschaltet.", "%d nouveaux interrupteurs sont activés en plus de Rivaux vivants."};
+    const s_text TEXT_MODS = {"Mods", "Моды", "Mods", "Mods"};
+    const s_text TEXT_PREVIEW = {"user.cfg that will be written", "Будущий user.cfg", "user.cfg, die geschrieben wird", "user.cfg qui sera écrit"};
+    const s_text TEXT_START = {"Start", "Старт", "Start", "Lancer"};
+    const s_text TEXT_SAVE = {"Save", "Сохранить", "Speichern", "Enregistrer"};
+    const s_text TEXT_RESET = {"Reset to the main config", "Сбросить к основному конфигу", "Auf die Hauptkonfiguration zurücksetzen", "Revenir à la configuration principale"};
     const s_text TEXT_FOREIGN = {"data/user.cfg was written by hand; it is kept as user.cfg.bak when you save.",
-        "data/user.cfg написан вручную; при сохранении он останется как user.cfg.bak."};
-    const s_text TEXT_MENTAT = {"Mentat (the advisor panel, F11 in the game)", "Ментат (панель советника, F11 в игре)"};
-    const s_text TEXT_MENTAT_MODE = {"Mode", "Режим"};
-    const s_text TEXT_MENTAT_DETAIL = {"Detail", "Подробность"};
-    const s_text TEXT_MENTAT_OPEN = {"Opens by itself", "Открывается сам"};
-    const s_text TEXT_MENTAT_PERIOD = {"Every N turns", "Раз в N ходов"};
-    const s_text TEXT_MENTAT_FONT = {"Text size (11: as the game's text)", "Размер текста (11: как текст игры)"};
+        "data/user.cfg написан вручную; при сохранении он останется как user.cfg.bak.", "data/user.cfg wurde von Hand geschrieben; beim Speichern bleibt sie als user.cfg.bak erhalten.", "data/user.cfg a été écrit à la main; il est conservé en user.cfg.bak à l'enregistrement."};
+    const s_text TEXT_MENTAT = {"Mentat (the advisor panel, F11 in the game)", "Ментат (панель советника, F11 в игре)", "Mentat (das Beraterfenster, F11 im Spiel)", "Mentat (le panneau du conseiller, F11 dans le jeu)"};
+    const s_text TEXT_MENTAT_MODE = {"Mode", "Режим", "Modus", "Mode"};
+    const s_text TEXT_MENTAT_DETAIL = {"Detail", "Подробность", "Ausführlichkeit", "Détail"};
+    const s_text TEXT_MENTAT_OPEN = {"Opens by itself", "Открывается сам", "Öffnet sich selbst", "S'ouvre tout seul"};
+    const s_text TEXT_MENTAT_PERIOD = {"Every N turns", "Раз в N ходов", "Alle N Spielzüge", "Tous les N tours"};
+    const s_text TEXT_MENTAT_FONT = {"Text size (11: as the game's text)", "Размер текста (11: как текст игры)", "Textgröße (11: wie der Text des Spiels)", "Taille du texte (11: comme le texte du jeu)"};
     const s_text TEXT_MENTAT_MODES[launcher::MENTAT_MODE_COUNT] = {
-        {"Off", "Выключен"}, {"Turn summary", "Сводка хода"}, {"Summary and advice", "Сводка и советы"}};
+        {"Off", "Выключен", "Aus", "Désactivé"}, {"Turn summary", "Сводка хода", "Spielzugübersicht", "Résumé du tour"}, {"Summary and advice", "Сводка и советы", "Übersicht und Ratschläge", "Résumé et conseils"}};
     const s_text TEXT_MENTAT_DETAILS[launcher::MENTAT_DETAIL_COUNT] = {
-        {"Brief", "Кратко"}, {"Medium", "Средне"}, {"Detailed (with other empires' reckoning)", "Подробно (с расчетами других империй)"}};
-    const s_text TEXT_MENTAT_OPENS[launcher::MENTAT_OPEN_COUNT] = {{"Every turn", "Каждый ход"}, {"Every N turns", "Раз в N ходов"},
-        {"On a critical situation", "При критической ситуации"}, {"Never: only the F11 key", "Никогда: только по клавише F11"}};
-    const s_text TEXT_NO_GAME = {"The game executable is not next to the launcher.", "Рядом с лаунчером нет исполняемого файла игры."};
-    const s_text TEXT_STARTED = {"The game has been started.", "Игра запущена."};
-    const s_text TEXT_SAVED = {"Saved.", "Сохранено."};
-    const s_text TEXT_RESET_DONE = {"user.cfg removed: the game uses its main config.", "user.cfg удалён: игра использует основной конфиг."};
-    const s_text TEXT_WRITE_FAILED = {"Could not write data/user.cfg.", "Не удалось записать data/user.cfg."};
+        {"Brief", "Кратко", "Knapp", "Bref"}, {"Medium", "Средне", "Mittel", "Moyen"}, {"Detailed (with other empires' reckoning)", "Подробно (с расчетами других империй)", "Ausführlich (mit den Rechnungen der anderen Imperien)", "Détaillé (avec les calculs des autres empires)"}};
+    const s_text TEXT_MENTAT_OPENS[launcher::MENTAT_OPEN_COUNT] = {{"Every turn", "Каждый ход", "Jeden Spielzug", "A chaque tour"}, {"Every N turns", "Раз в N ходов", "Alle N Spielzüge", "Tous les N tours"},
+        {"On a critical situation", "При критической ситуации", "Bei einer kritischen Lage", "En cas de situation critique"}, {"Never: only the F11 key", "Никогда: только по клавише F11", "Nie: nur mit der Taste F11", "Jamais: seulement avec la touche F11"}};
+    const s_text TEXT_NO_GAME = {"The game executable is not next to the launcher.", "Рядом с лаунчером нет исполняемого файла игры.", "Die ausführbare Datei des Spiels liegt nicht neben dem Starter.", "L'exécutable du jeu n'est pas à côté du lanceur."};
+    const s_text TEXT_STARTED = {"The game has been started.", "Игра запущена.", "Das Spiel wurde gestartet.", "Le jeu a été lancé."};
+    const s_text TEXT_SAVED = {"Saved.", "Сохранено.", "Gespeichert.", "Enregistré."};
+    const s_text TEXT_RESET_DONE = {"user.cfg removed: the game uses its main config.", "user.cfg удалён: игра использует основной конфиг.", "user.cfg entfernt: das Spiel nutzt seine Hauptkonfiguration.", "user.cfg supprimé: le jeu utilise sa configuration principale."};
+    // The categories of mechanics.json5 (written in English there), by id.
+    struct s_category_title {
+        const char* id;
+        s_text title;
+    };
+    const s_category_title CATEGORY_TITLES[] = {
+        {"interface_and_presentation", {"Interface and presentation", "Интерфейс и оформление", "Oberfläche und Darstellung", "Interface et présentation"}},
+        {"colonies_and_economy", {"Colonies and economy", "Колонии и экономика", "Kolonien und Wirtschaft", "Colonies et économie"}},
+        {"tactical_combat", {"Tactical combat", "Тактический бой", "Taktischer Kampf", "Combat tactique"}},
+        {"ai_and_diplomacy", {"AI and diplomacy", "ИИ и дипломатия", "KI und Diplomatie", "IA et diplomatie"}},
+        {"espionage", {"Espionage", "Шпионаж", "Spionage", "Espionnage"}},
+        {"galaxy_and_events", {"Galaxy and events", "Галактика и события", "Galaxie und Ereignisse", "Galaxie et événements"}},
+        {"government_and_victory", {"Government and victory", "Правление и победа", "Regierung und Sieg", "Gouvernement et victoire"}},
+    };
+    const s_text TEXT_WRITE_FAILED = {"Could not write data/user.cfg.", "Не удалось записать data/user.cfg.", "data/user.cfg konnte nicht geschrieben werden.", "Impossible d'écrire data/user.cfg."};
 
     struct s_app {
         launcher::s_settings settings;
@@ -105,6 +121,9 @@ namespace {
         std::vector<std::string> available_mods;
         launcher::s_catalog catalog;          // settings_catalog.json: titles and descriptions
         launcher::s_mechanics_list list;      // mechanics.json5: the boxes of the mechanics page
+        // texts/<lang>.json5 next to the launcher (the game's own texts): the mechanics' titles and explanations in
+        // Russian, German and French; English keeps the catalog's.
+        launcher::t_mechanic_texts mechanic_texts[launcher::LANGUAGE_COUNT];
         bool have_catalog = false;
         bool have_list = false;
         char folder[launcher::LANGUAGE_COUNT][1024] = {};
@@ -122,7 +141,27 @@ namespace {
     }
 
     const char* T(const s_app& app, const s_text& text) {
-        return app.settings.language == launcher::LANGUAGE_RUSSIAN ? text.ru : text.en;
+        switch (app.settings.language) {
+            case launcher::LANGUAGE_RUSSIAN: return text.ru;
+            case launcher::LANGUAGE_GERMAN: return text.de;
+            case launcher::LANGUAGE_FRENCH: return text.fr;
+            default: return text.en;
+        }
+    }
+
+    std::string Category_Title_(const s_app& app, const launcher::s_mechanic_category& category) {
+        for (const s_category_title& entry : CATEGORY_TITLES) {
+            if (category.id == entry.id) return T(app, entry.title);
+        }
+        return category.title;
+    }
+
+    // The mechanic's texts in the launcher's language, nullptr for English and when texts/<lang>.json5 has none.
+    const launcher::s_mechanic_text* Mechanic_Text_(const s_app& app, const launcher::s_mechanic_ref& ref) {
+        const int language = app.settings.language;
+        if (language <= launcher::LANGUAGE_ENGLISH || language >= launcher::LANGUAGE_COUNT) return nullptr;
+        const auto found = app.mechanic_texts[language].find(ref.name_space + "." + ref.name);
+        return found == app.mechanic_texts[language].end() ? nullptr : &found->second;
     }
 
     std::string Read_File_(const fs::path& path) {
@@ -163,6 +202,10 @@ namespace {
         }
         app->have_catalog = launcher::Parse_Catalog(Read_File_(app->base / "settings_catalog.json"), &app->catalog);
         app->have_list = launcher::Parse_Mechanics_List(Read_File_(app->base / "mechanics.json5"), &app->list);
+        for (int i = launcher::LANGUAGE_RUSSIAN; i < launcher::LANGUAGE_COUNT; ++i) {
+            const std::string file = std::string(launcher::Language_Id(static_cast<e_language>(i))) + ".json5";
+            launcher::Parse_Mechanic_Texts(Read_File_(app->base / "texts" / file), &app->mechanic_texts[i]);
+        }
         for (int i = 0; i < launcher::LANGUAGE_COUNT; ++i) {
             std::strncpy(app->folder[i], app->settings.game_dir[i].c_str(), sizeof(app->folder[i]) - 1);
         }
@@ -223,7 +266,7 @@ namespace {
                 return;
             }
         }
-        io.Fonts->AddFontDefault();  // no Cyrillic glyphs: Russian labels show as '?'
+        io.Fonts->AddFontDefault();  // Latin-1 only: German and French show, Russian labels show as '?'
     }
 
     // The mechanics page: one collapsing header per category, one checkbox per setting.
@@ -239,7 +282,7 @@ namespace {
                 if (launcher::Mechanic_On(app->settings, ref.name_space, ref.name)) ++on;
             }
             char label[256];
-            std::snprintf(label, sizeof(label), "%s (%d/%d)###%s", category.title.c_str(), on,
+            std::snprintf(label, sizeof(label), "%s (%d/%d)###%s", Category_Title_(*app, category).c_str(), on,
                 static_cast<int>(category.settings.size()), category.id.c_str());
             if (!ImGui::CollapsingHeader(label)) continue;
             ImGui::PushID(category.id.c_str());
@@ -252,11 +295,18 @@ namespace {
             }
             for (const launcher::s_mechanic_ref& ref : category.settings) {
                 const launcher::s_catalog_entry* entry = app->catalog.Find(ref.name_space, ref.name);
-                const std::string title = entry != nullptr && !entry->title.empty() ? entry->title : ref.name_space + " " + ref.name;
+                const launcher::s_mechanic_text* own = Mechanic_Text_(*app, ref);
+                const std::string title = own != nullptr ? own->title
+                    : entry != nullptr && !entry->title.empty() ? entry->title : ref.name_space + " " + ref.name;
                 const std::string id = "##" + ref.name_space + "." + ref.name;
                 bool checked = launcher::Mechanic_On(app->settings, ref.name_space, ref.name);
                 if (ImGui::Checkbox((title + id).c_str(), &checked)) launcher::Set_Mechanic(&app->settings, ref.name_space, ref.name, checked);
-                if (entry != nullptr && !entry->description.empty() && ImGui::BeginItemTooltip()) {
+                if (own != nullptr && !own->body.empty() && ImGui::BeginItemTooltip()) {
+                    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 36.0f);
+                    ImGui::TextUnformatted(own->body.c_str());
+                    ImGui::PopTextWrapPos();
+                    ImGui::EndTooltip();
+                } else if (own == nullptr && entry != nullptr && !entry->description.empty() && ImGui::BeginItemTooltip()) {
                     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 36.0f);
                     ImGui::TextUnformatted(entry->description.c_str());
                     if (!entry->remarks.empty()) {
@@ -286,6 +336,10 @@ namespace {
         ImGui::RadioButton("English", &language, launcher::LANGUAGE_ENGLISH);
         ImGui::SameLine();
         ImGui::RadioButton("Русский", &language, launcher::LANGUAGE_RUSSIAN);
+        ImGui::SameLine();
+        ImGui::RadioButton("Deutsch", &language, launcher::LANGUAGE_GERMAN);
+        ImGui::SameLine();
+        ImGui::RadioButton("Français", &language, launcher::LANGUAGE_FRENCH);
         app->settings.language = static_cast<e_language>(language);
         ImGui::TextUnformatted(T(*app, TEXT_FOLDER));
         ImGui::SetNextItemWidth(-FLT_MIN);

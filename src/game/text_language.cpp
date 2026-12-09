@@ -74,6 +74,30 @@ namespace text_language {
             return true;
         }
 
+        // The files of the original game's German and French data: everything the original opens by language
+        // (Get_Font_File, Load_H_Strings, ESTRINGS, textbox help, design technology, officer data and skills, credits,
+        // diplomacy and event messages). The rest of the original files hold every language.
+        constexpr const char* GERMAN_FILES[] = {"fontsg.lbx", "estrGERM.lbx", "HGSTRNGS.LBX", "maingerm.lbx", "GER_HELP.LBX",
+            "GERTECD.LBX", "HERODATG.LBX", "GERSKLLS.LBX", "GERCRDTS.LBX", "DIPLOMSG.LBX", "EVENTMSG.LBX"};
+        constexpr const char* FRENCH_FILES[] = {"fontsf.lbx", "estrFREN.lbx", "HFSTRNGS.LBX", "mainfren.lbx", "FRE_HELP.LBX",
+            "FRETECD.LBX", "HERODATF.LBX", "FRESKLLS.LBX", "FRECRDTS.LBX", "DIPLOMSF.LBX", "EVENTMSF.LBX"};
+
+        // An accented Latin letter (and a few typographic marks) spelled out in ASCII, for a font that does not draw it.
+        struct s_spelling {
+            uint32_t codepoint;
+            const char* ascii;
+        };
+        constexpr s_spelling SPELLINGS[] = {
+            {0xE4, "ae"}, {0xF6, "oe"}, {0xFC, "ue"}, {0xC4, "Ae"}, {0xD6, "Oe"}, {0xDC, "Ue"}, {0xDF, "ss"},
+            {0xE0, "a"}, {0xE1, "a"}, {0xE2, "a"}, {0xE7, "c"}, {0xE8, "e"}, {0xE9, "e"}, {0xEA, "e"}, {0xEB, "e"},
+            {0xEC, "i"}, {0xED, "i"}, {0xEE, "i"}, {0xEF, "i"}, {0xF2, "o"}, {0xF3, "o"}, {0xF4, "o"}, {0xF9, "u"},
+            {0xFA, "u"}, {0xFB, "u"}, {0xFF, "y"}, {0xC0, "A"}, {0xC1, "A"}, {0xC2, "A"}, {0xC7, "C"}, {0xC8, "E"},
+            {0xC9, "E"}, {0xCA, "E"}, {0xCB, "E"}, {0xCE, "I"}, {0xCF, "I"}, {0xD4, "O"}, {0xD9, "U"}, {0xDB, "U"},
+            {0x0153, "oe"}, {0x0152, "OE"}, {0xE6, "ae"}, {0xC6, "AE"}, {0x0178, "Y"},
+            {0xA0, " "}, {0xAB, "\""}, {0xBB, "\""}, {0x2018, "'"}, {0x2019, "'"}, {0x201C, "\""}, {0x201D, "\""},
+            {0x201E, "\""}, {0x2013, "-"}, {0x2014, "-"}, {0x2026, "..."},
+        };
+
         // CP866 0xB0..0xDF: block elements and box drawing.
         constexpr uint16_t PSEUDOGRAPHICS[48] = {
             0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556, 0x2555, 0x2563, 0x2551, 0x2557,
@@ -97,6 +121,24 @@ namespace text_language {
         for (const s_twin& entry : TWINS) {
             if (key == entry.twin) return entry.original;
         }
+        return nullptr;
+    }
+
+    uint8_t Original_Language(uint8_t language_value) {
+        if (language_value == LANGUAGE_DE) return 1;
+        if (language_value == LANGUAGE_FR) return 2;
+        return 0;
+    }
+
+    const char* Missing_Original_File(uint8_t original_language) {
+        const auto first_missing = [](const auto& files) -> const char* {
+            for (const char* file : files) {
+                if (!vfs::File_Exists(file)) return file;
+            }
+            return nullptr;
+        };
+        if (original_language == 1) return first_missing(GERMAN_FILES);
+        if (original_language == 2) return first_missing(FRENCH_FILES);
         return nullptr;
     }
 
@@ -168,13 +210,15 @@ namespace text_language {
         }();
         std::string out;
         out.reserve(bytes.size());
+        const uint8_t font = language == LANGUAGE_RU ? 0 : Font_Language();
         for (const char c : bytes) {
             const uint8_t byte = static_cast<uint8_t>(c);
-            if (byte < 0x80 || language != LANGUAGE_RU) {
+            const uint32_t letter = font != 0 ? Font_Letter(font, byte) : 0;
+            if (letter == 0 && (byte < 0x80 || language != LANGUAGE_RU)) {
                 out += byte < 0x80 ? c : '?';
                 continue;
             }
-            const uint32_t codepoint = table[byte];
+            const uint32_t codepoint = letter != 0 ? letter : table[byte];
             if (codepoint == 0) {
                 out += '?';
             } else if (codepoint < 0x800) {
@@ -240,6 +284,41 @@ namespace text_language {
                 exact = false;
             }
             i += length;
+        }
+        return exact;
+    }
+
+    bool From_Utf8_Font(std::string_view utf8, uint8_t original_language, std::string* bytes) {
+        bytes->clear();
+        bytes->reserve(utf8.size());
+        bool exact = true;
+        for (size_t i = 0; i < utf8.size();) {
+            uint32_t codepoint = 0;
+            const size_t length = Decode_Utf8(utf8, i, &codepoint);
+            if (length == 0) {
+                bytes->push_back('?');
+                exact = false;
+                ++i;
+                continue;
+            }
+            i += length;
+            uint8_t byte = 0;
+            if (codepoint < 0x80) {
+                bytes->push_back(static_cast<char>(codepoint));
+            } else if (Font_From_Codepoint(original_language, codepoint, &byte)) {
+                bytes->push_back(static_cast<char>(byte));
+            } else {
+                const char* ascii = nullptr;
+                for (const s_spelling& entry : SPELLINGS) {
+                    if (entry.codepoint == codepoint) ascii = entry.ascii;
+                }
+                if (ascii != nullptr) {
+                    bytes->append(ascii);
+                } else {
+                    bytes->push_back('?');
+                    exact = false;
+                }
+            }
         }
         return exact;
     }

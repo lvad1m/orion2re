@@ -128,10 +128,10 @@
     text_language: {
       title: "Interface language",
       description: "Selects the language of the game's own texts.",
-      remarks: "en keeps the original files. ru reads the Russian twin of each original file when it is in the game folder.",
+      remarks: "en keeps the original files. ru reads the Russian twin of each original file when it is in the game folder. de and fr switch the original game to its own German or French data when the game folder holds all of it.",
       kind: "enum",
       base_type: "uint8",
-      values: { en: 0, ru: 1 },
+      values: { en: 0, ru: 1, de: 2, fr: 3 },
     },
     mentat_mode: {
       title: "Mentat mode",
@@ -4044,8 +4044,8 @@
     language: {
       title: "Interface language",
       description: "Selects the language of the game's own texts (dialogs, diplomacy, events, council, help, names, technology descriptions, fonts) and of the texts the new mechanics add.",
-      remarks: "en keeps the original files. ru reads the Russian twin of each original file when it is in the game folder; buttons and pictures stay English. Read at startup: changing it needs a restart.",
-      examples: ["interface language = ru;"],
+      remarks: "en keeps the original files. ru reads the Russian twin of each original file when it is in the game folder; buttons and pictures stay English. de and fr show the new texts in German or French and switch the original game to its own German or French data (fontsg.lbx, estrGERM.lbx, HGSTRNGS.LBX and the rest; fontsf.lbx, estrFREN.lbx for French) when the game folder holds all of it, whatever language.ini says; without that data the original stays as language.ini sets it and the new texts spell their accented letters out (ae, e). Read at startup: changing it needs a restart.",
+      examples: ["interface language = ru;", "interface language = de;"],
       group: "interface",
       namespace: "interface",
       type: "text_language",

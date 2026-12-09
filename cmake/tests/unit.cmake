@@ -388,6 +388,7 @@ target_include_directories(test_launcher PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/to
 target_compile_definitions(test_launcher PRIVATE
     CONFIG_MAIN_SCHEMA_PATH="${CMAKE_CURRENT_SOURCE_DIR}/specs/config/main.json5"
     LAUNCHER_MECHANICS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/tools/launcher/mechanics.json5"
+    LAUNCHER_TEXTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/base/texts"
 )
 
 orion2re_add_unit_test(test_config_enums

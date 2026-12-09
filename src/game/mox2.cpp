@@ -3,6 +3,7 @@
 #include "config/config_loader.h"
 #include "game/config_refresh.h"
 #include "game/turn_oracle.h"
+#include "game/text_language.h"
 
 namespace ALLOC = allocate;
 
@@ -318,7 +319,20 @@ namespace MOX2 {
         if (language < 0 || language > 5) {
             language = 0;
         }
+        // The interface language German or French (setting "interface language") runs the original game in its own
+        // German or French data, whatever language.ini says, when the game folder holds all of it; without it
+        // language.ini stays in force and the new texts spell their accented letters out.
+        const uint8_t wanted = text_language::Original_Language(text_language::language);
+        if (wanted != 0) {
+            if (const char* missing = text_language::Missing_Original_File(wanted)) {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "mox2: the original %s data is incomplete (no %s), the original game keeps language %d",
+                    wanted == 1 ? "German" : "French", missing, language);
+            } else {
+                language = wanted;
+            }
+        }
         MOX::settings.language = static_cast<uint8_t>(language);
+        text_language::Set_Font_Language(MOX::settings.language);  // the font main2 picks next (Get_Font_File)
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "mox2: Set_Mox_Language complete language=%d", (int)MOX::settings.language);
     }
 

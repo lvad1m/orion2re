@@ -15,11 +15,34 @@ namespace texts {
 
     namespace {
         using t_table = std::map<std::string, std::string, std::less<>>;
-        t_table english;
-        t_table russian;
-        t_table russian_utf8;  // the same Russian texts as written, for the Unicode windows
+        // The texts of one language: `bytes` in the game's bytes (English as written, Russian in CP866, German and
+        // French with their letters on the positions of the language's own original font), `spelled` the German and
+        // French texts with every accented letter spelled out in ASCII (for any other font: ä -> ae), `utf8` as written.
+        struct s_language_texts {
+            t_table bytes;
+            t_table spelled;
+            t_table utf8;
+        };
+        s_language_texts tables[text_language::LANGUAGE_COUNT];
+        t_table& english = tables[text_language::LANGUAGE_EN].bytes;
         std::set<std::string> reported;  // missing keys already logged
         bool loaded = false;
+
+        // The font whose bytes the German or French texts take: their own while it is loaded, else the English one
+        // (0: accented letters spelled out).
+        uint8_t Text_Font_(uint8_t original) {
+            return text_language::Font_Language() == original ? original : 0;
+        }
+
+        // The table of the current language that Get reads: German and French in their own font's bytes while that font
+        // is loaded, else spelled out; nullptr for English and an unknown language.
+        const t_table* Current_Bytes_() {
+            const uint8_t language = text_language::language;
+            if (language == text_language::LANGUAGE_EN || language >= text_language::LANGUAGE_COUNT) return nullptr;
+            const uint8_t original = text_language::Original_Language(language);
+            if (original != 0 && Text_Font_(original) == 0) return &tables[language].spelled;
+            return &tables[language].bytes;
+        }
 
         void Report_Missing_(const char* key) {
             if (reported.insert(key).second) {
@@ -62,16 +85,31 @@ namespace texts {
                 doc ? "" : ": ", doc ? "" : error.msg, doc ? 0 : (int)error.pos);
             return false;
         }
+        if (language < 0 || language >= text_language::LANGUAGE_COUNT) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "texts: %s: unknown language %d, file skipped", origin, language);
+            return false;
+        }
         t_table flat;
         Flatten_(yyjson_doc_get_root(doc.get()), std::string(), &flat, origin);
-        const bool russian_text = language == text_language::LANGUAGE_RU;
+        s_language_texts& table = tables[language];
+        const uint8_t original = text_language::Original_Language(static_cast<uint8_t>(language));
         for (auto& entry : flat) {
             std::string bytes = entry.second;
-            if (russian_text && !text_language::From_Utf8(entry.second, &bytes)) {
+            if (language == text_language::LANGUAGE_RU && !text_language::From_Utf8(entry.second, &bytes)) {
                 SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "texts: %s: %s has a character outside CP866", origin, entry.first.c_str());
             }
-            if (russian_text) russian_utf8[entry.first] = entry.second;
-            (russian_text ? russian : english)[entry.first] = std::move(bytes);
+            if (original != 0) {
+                std::string spelled;
+                const bool exact = text_language::From_Utf8_Font(entry.second, original, &bytes);
+                text_language::From_Utf8_Font(entry.second, 0, &spelled);
+                if (!exact) {
+                    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "texts: %s: %s has a character the original font cannot draw", origin,
+                        entry.first.c_str());
+                }
+                table.spelled[entry.first] = std::move(spelled);
+            }
+            if (language != text_language::LANGUAGE_EN) table.utf8[entry.first] = entry.second;
+            table.bytes[entry.first] = std::move(bytes);
         }
         return true;
     }
@@ -82,6 +120,8 @@ namespace texts {
         static const struct { int language; const char* path; } files[] = {
             {text_language::LANGUAGE_EN, "texts/en.json5"},
             {text_language::LANGUAGE_RU, "texts/ru.json5"},
+            {text_language::LANGUAGE_DE, "texts/de.json5"},
+            {text_language::LANGUAGE_FR, "texts/fr.json5"},
         };
         for (const auto& file : files) {
             // Layers come from the highest priority down; merge the lowest first so a higher layer wins.
@@ -100,14 +140,17 @@ namespace texts {
             }
             for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) Load_Source(file.language, *layer, file.path);
         }
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "texts: %d English and %d Russian texts, language %d", (int)english.size(), (int)russian.size(),
-            (int)text_language::language);
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "texts: %d English, %d Russian, %d German and %d French texts, language %d",
+            (int)english.size(), (int)tables[text_language::LANGUAGE_RU].bytes.size(), (int)tables[text_language::LANGUAGE_DE].bytes.size(),
+            (int)tables[text_language::LANGUAGE_FR].bytes.size(), (int)text_language::language);
     }
 
     void Reset() {
-        english.clear();
-        russian.clear();
-        russian_utf8.clear();
+        for (s_language_texts& table : tables) {
+            table.bytes.clear();
+            table.spelled.clear();
+            table.utf8.clear();
+        }
         reported.clear();
         loaded = false;
     }
@@ -115,8 +158,8 @@ namespace texts {
     const char* Get(const char* key) {
         if (!key) return "";
         if (!loaded) Load();
-        if (text_language::language == text_language::LANGUAGE_RU) {
-            if (const char* text = Find_(russian, key)) return text;
+        if (const t_table* current = Current_Bytes_()) {
+            if (const char* text = Find_(*current, key)) return text;
         }
         if (const char* text = Find_(english, key)) return text;
         Report_Missing_(key);
@@ -126,8 +169,9 @@ namespace texts {
     const char* Get_Utf8(const char* key) {
         if (!key) return "";
         if (!loaded) Load();
-        if (text_language::language == text_language::LANGUAGE_RU) {
-            if (const char* text = Find_(russian_utf8, key)) return text;
+        const uint8_t language = text_language::language;
+        if (language != text_language::LANGUAGE_EN && language < text_language::LANGUAGE_COUNT) {
+            if (const char* text = Find_(tables[language].utf8, key)) return text;
         }
         if (const char* text = Find_(english, key)) return text;
         Report_Missing_(key);
@@ -135,7 +179,8 @@ namespace texts {
     }
 
     namespace {
-        // The plural form index for the integer n: Russian 0 (1, 21), 1 (2-4, 22-24), 2 (the rest); others 0 (|n| == 1) or 1.
+        // The plural form index for the integer n: Russian 0 (1, 21), 1 (2-4, 22-24), 2 (the rest); French 0 (|n| <= 1:
+        // "0 tour", "1 tour") or 1; the others 0 (|n| == 1) or 1.
         size_t Plural_Index_(long long n) {
             const unsigned long long a = n < 0 ? 0ULL - static_cast<unsigned long long>(n) : static_cast<unsigned long long>(n);
             if (text_language::language == text_language::LANGUAGE_RU) {
@@ -143,6 +188,7 @@ namespace texts {
                 if (a % 10 >= 2 && a % 10 <= 4 && (a % 100 < 12 || a % 100 > 14)) return 1;
                 return 2;
             }
+            if (text_language::language == text_language::LANGUAGE_FR) return a <= 1 ? 0 : 1;
             return a == 1 ? 0 : 1;
         }
 
@@ -209,13 +255,22 @@ namespace texts {
     } // namespace
 
     std::string Expand(const char* key, const t_args& args, bool utf8) {
-        const std::string_view text = utf8 ? Get_Utf8(key) : Get(key);
-        return Substitute_(text, [&](std::string_view name) -> const std::string* {
+        const auto lookup = [&](std::string_view name) -> const std::string* {
             for (const auto& arg : args) {
                 if (name == arg.first) return &arg.second;
             }
             return nullptr;
-        });
+        };
+        // German and French fill their placeholders in the text as written and convert the result to the font's bytes:
+        // the fonts draw ö, ß, ô, ù and the rest with '{', '}' and '|', the placeholders' own marks. The values are game
+        // bytes, ASCII in these languages, and pass through unchanged.
+        const uint8_t original = text_language::Original_Language(text_language::language);
+        if (!utf8 && original != 0) {
+            std::string bytes;
+            text_language::From_Utf8_Font(Substitute_(Get_Utf8(key), lookup), Text_Font_(original), &bytes);
+            return bytes;
+        }
+        return Substitute_(utf8 ? Get_Utf8(key) : Get(key), lookup);
     }
 
     void Format_Utf8(char* out, size_t size, const char* key, std::initializer_list<std::pair<const char*, std::string>> args) {
