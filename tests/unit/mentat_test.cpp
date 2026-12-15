@@ -3476,6 +3476,37 @@ DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - th
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "Positronics opens Pleasure Dome, and the way there goes through Chemistry"));
     // The reason names the gloomiest colony (the author's game on turn 10: "a colony's morale is low", which one?).
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "The morale of the colony Sol I is low"));
+    // No unexplored star within the ships' range, at peace (the author's game on turn 13: the scout at Galos reached none):
+    // range is the need right after food, before the way to the morale building (the author's decision of 09.12.2026).
+    const int16_t range_app = First_App_(TECHDATA::drives);
+    DOCTEST_REQUIRE(range_app > 0);
+    Field_(&state, 57, "Field Range", 400, range_app, "Range Drive");
+    state.stars[0].visited = 1;
+    state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
+    for (const int star : {1, 2}) state.stars[star].wormhole_star_id = -1;
+    state.stars[1].x = 400;  // 300 map units from Sol
+    state.stars[2].x = 800;
+    MOX::NUM_STARS = 3;
+    me.ship_range = 4;  // 4 parsecs = 120 map units (SHIPMOVE: 30 a parsec): neither star
+    mentat::s_recommendations boxed = Recommend_();
+    DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Range Drive (Field Range).");
+    DOCTEST_CHECK(First_Why_(boxed, mentat::AREA_RESEARCH) ==
+                  "1 of 3 stars explored, and no unexplored star lies within your ships' range: until the range grows they can "
+                  "explore nothing more.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(boxed, mentat::AREA_RESEARCH)[1]->text), "Autolab (Chemistry)"));
+    // A star within range: the way to the building first again (range, with stars unexplored, after the needs).
+    me.ship_range = 12;  // 360 map units: star 1
+    boxed = Recommend_();
+    DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(boxed, mentat::AREA_RESEARCH)[1]->why), "1 of 3 stars explored: more range"));
+    // Every star visited: nothing to reach, no boxed rank.
+    me.ship_range = 4;
+    state.stars[1].visited = state.stars[2].visited = 1;
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
+    state.stars[1].visited = state.stars[2].visited = 0;
+    // At war: the needs first, as before.
+    War_(&state, 0, 1);
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
     // No way on the screen (22 researched, 9 not yet offered): neither names a field.
     me.current_research_field = 3;
     me.tech_fields[22] = 3;

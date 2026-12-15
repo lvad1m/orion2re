@@ -941,6 +941,7 @@
         path_food: "L'empire manque de nourriture et vous ne connaissez encore aucun bâtiment pour la nourriture: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_morale: "Le moral de la colonie {star} est bas et vous ne connaissez encore aucun bâtiment pour le relever: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_production: "Vos colonies ont de l'industrie et vous ne connaissez encore aucun bâtiment de production: {target} donne accès à {building}, et le chemin passe par {field}.",
+        boxed: "{explored} étoiles explorées sur {total}, et aucune étoile inexplorée n'est à portée de vos vaisseaux: tant que la portée ne grandit pas, ils ne peuvent plus rien explorer.",
       },
       treaties: {
         both: "Relations: {trade} {trade_relations}, {research} {research_relations}. Le commerce rapporte un revenu, un traité scientifique accélère la recherche.",

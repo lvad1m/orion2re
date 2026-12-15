@@ -14,6 +14,7 @@
 #include "game/embargo.h"
 #include "game/mox.h"
 #include "game/officer.h"
+#include "game/shipmove.h"
 #include "game/techdata.h"
 
 // "Recommend" (docs/LocalLLM/mentat.md section 10): the next step in every area, worked out when the human asks. It reads
@@ -650,12 +651,38 @@ namespace mentat {
         struct s_research_pick {
             int16_t field = 0;
             int16_t app = 0;
-            int32_t rank = 0;  // lower first: a needed building (by need), war (weapons, armour, shields), range, the cheapest
+            int32_t rank = 0;  // lower first: RANK_* (a needed building by need, war, range, the cheapest)
             bool direct = false;  // the needed building's own application (else an application on the way to its field)
             int32_t cost = 0;
             std::string why_key;
             t_args why_args;
         };
+
+        // The research ranks, lower first. A needed building ranks by its need's place in Building_Needs, ten apart (food,
+        // first when the empire starves, on its own). While the empire's ships reach no unexplored star (Boxed_In_), at
+        // peace and under half the galaxy explored, range is the need right after food: the author's decision of
+        // 09.12.2026 (their game on turn 13: the scout at Galos reached no star, and the line chose the long way to a
+        // morale building). War ranks as the fourth need did before (weapons tie with it).
+        constexpr int32_t RANK_FOOD = 10;
+        constexpr int32_t RANK_RANGE_BOXED = 15;
+        constexpr int32_t RANK_NEED = 20;      // + 10 a need's place
+        constexpr int32_t RANK_WAR = 50;       // weapons; armour + 10, shields + 20
+        constexpr int32_t RANK_RANGE = 80;
+        constexpr int32_t RANK_CHEAPEST = 90;
+
+        // No star the player has not visited lies within its ships' range (SHIPMOVE's own test: the player's normal range
+        // from its colonies, an ally's, black holes and wormholes): its ships can explore nothing more. False when no star
+        // is left to visit.
+        bool Boxed_In_(int16_t player) {
+            bool unvisited = false;
+            for (int32_t i = 0; i < MOX::NUM_STARS; ++i) {
+                s_star_data& star = MOX::star[i];
+                if (star.spectral_class == STAR_CLASS_BLACK_HOLE || ((star.visited >> (player & 0x1F)) & 1) != 0) continue;
+                unvisited = true;
+                if (SHIPMOVE::Star_In_Normal_Range_Of_Player(&star, player)) return false;
+            }
+            return unvisited;
+        }
 
         // The field of `group` the science screen offers now; 0 when none.
         int16_t Frontier_Field_(const s_player& me, int32_t group) {
@@ -679,6 +706,7 @@ namespace mentat {
             }
             const bool explore = 2 * view.self.stars_explored < view.self.stars_total ||
                 (has_directive && d.research_focus == advisor::RESEARCH_PROPULSION);
+            const bool boxed = enemy.empty() && 2 * view.self.stars_explored < view.self.stars_total && Boxed_In_(player);
 
             std::vector<s_research_pick> picks;
             for (int32_t group = 1; group <= SCIENCE_GROUPS; ++group) {
@@ -703,7 +731,8 @@ namespace mentat {
                             const int32_t target = TECHDATA::technology_applications[building_app].tech_field_id;
                             if (Research_Path_Field(me, target) != field) continue;
                             if (target == field && building_app != static_cast<uint16_t>(app)) continue;
-                            pick.rank = static_cast<int32_t>(n);
+                            pick.rank = std::strcmp(needs[n].why, "research_need_food") == 0 ? RANK_FOOD
+                                                                                             : RANK_NEED + 10 * static_cast<int32_t>(n);
                             pick.direct = target == field;
                             const std::string building_name = Table_Name_(TECHDATA::buildings[building].name);
                             const std::string target_name = Table_Name_(TECHDATA::technology_fields[target].name);
@@ -721,18 +750,18 @@ namespace mentat {
                     }
                     const e_app_kind kind = App_Kind_(app);
                     if (pick.rank < 0 && !enemy.empty() && (kind == KIND_WEAPON || kind == KIND_ARMOR || kind == KIND_SHIELD)) {
-                        pick.rank = 3 + (kind == KIND_WEAPON ? 0 : kind == KIND_ARMOR ? 1 : 2);
+                        pick.rank = RANK_WAR + (kind == KIND_WEAPON ? 0 : kind == KIND_ARMOR ? 10 : 20);
                         const char* what = kind == KIND_WEAPON ? "weapon" : kind == KIND_ARMOR ? "armor" : "shield";
                         pick.why_key = std::string("mentat.recommend_why.research.war_") + what;
                         pick.why_args = {{"name", enemy}};
                     }
-                    if (pick.rank < 0 && explore && kind == KIND_RANGE) {
-                        pick.rank = 6;
-                        pick.why_key = "mentat.advice_why.focus";
+                    if (pick.rank < 0 && (explore || boxed) && kind == KIND_RANGE) {
+                        pick.rank = boxed ? RANK_RANGE_BOXED : RANK_RANGE;
+                        pick.why_key = boxed ? "mentat.recommend_why.research.boxed" : "mentat.advice_why.focus";
                         pick.why_args = {{"explored", Num_(view.self.stars_explored)}, {"total", Num_(view.self.stars_total)}};
                     }
                     if (pick.rank < 0) {
-                        pick.rank = 7;
+                        pick.rank = RANK_CHEAPEST;
                         pick.why_key = "mentat.recommend_why.research.cheapest";
                         pick.why_args = {{"cost", Num_(cost)}};
                     }
