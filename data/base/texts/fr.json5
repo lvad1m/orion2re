@@ -806,7 +806,7 @@
       alliance: "Les relations avec {name} sont {relations}: un allié vous défend et vote pour vous au conseil.",
       opinion: "Selon l'estimation du mentat, {name} vous en veut: {reason} ({value}).",
       war: "Selon l'estimation du mentat, {name} est une cible adaptée: force visible {theirs} contre vos {mine}.",
-      focus: "{explored} étoiles explorées sur {total}: plus de portée ouvre plus de planètes aux vaisseaux coloniaux.",
+      focus: "{explored} sur {total} étoiles explorées: plus de portée ouvre plus de planètes aux vaisseaux coloniaux.",
       colonize: "Planètes libres à portée: {planets}, sites d'avant-postes: {sites}. Chaque colonie apporte production et voix.",
       net_sabotage: "Vos points de réseau sur l'empire des {name}: {points} sur {cap} (+{gain} par tour), l'opération coûte {cost}. Vous êtes en guerre avec lui: le sabotage ralentit son industrie.",
       net_unrest: "Vos points de réseau sur l'empire des {name}: {points} sur {cap} (+{gain} par tour), l'opération coûte {cost}. C'est votre rival: les troubles affaiblissent ses colonies.",
@@ -941,7 +941,7 @@
         path_food: "L'empire manque de nourriture et vous ne connaissez encore aucun bâtiment pour la nourriture: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_morale: "Le moral de la colonie {star} est bas et vous ne connaissez encore aucun bâtiment pour le relever: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_production: "Vos colonies ont de l'industrie et vous ne connaissez encore aucun bâtiment de production: {target} donne accès à {building}, et le chemin passe par {field}.",
-        boxed: "{explored} étoiles explorées sur {total}, et aucune étoile inexplorée n'est à portée de vos vaisseaux: tant que la portée ne grandit pas, ils ne peuvent plus rien explorer.",
+        boxed: "{explored} sur {total} étoiles explorées, et aucune étoile inexplorée n'est à portée de vos vaisseaux: tant que la portée n'augmente pas, ils ne peuvent plus rien explorer.",
       },
       treaties: {
         both: "Relations: {trade} {trade_relations}, {research} {research_relations}. Le commerce rapporte un revenu, un traité scientifique accélère la recherche.",
@@ -959,7 +959,7 @@
         combat_threat: "Des vaisseaux de guerre ennemis sont près de vos colonies. Parmi vos plans, {design} donne le plus de puissance de combat pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",
         colony: "Planètes libres à portée: {planets}; vaisseaux coloniaux à vous en route ou dans une file: {ships}.",
         outpost: "Sites d'avant-postes à portée: {sites}; vaisseaux avant-poste à vous en route ou dans une file: {ships}.",
-        scout: "{explored} étoiles explorées sur {total}, et aucun vaisseau non armé à vous n'est en exploration.",
+        scout: "{explored} sur {total} étoiles explorées, et aucun vaisseau non armé à vous n'est en exploration.",
         harvesters: "Des moissonneurs pillent votre colonie et aucun de vos vaisseaux n'y est. Parmi vos plans, {design} donne le plus de points de taille pour son prix: {points} pour {cost} de production; chaque point use l'essaim à chaque tour.",
       },
       leaders: {
