@@ -795,6 +795,8 @@
         focus: "{screen}: Forschungsschwerpunkt des Beraters: {focus}.",
         expand: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite.",
         expand_to: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite; die nächste ist {world}.",
+        expand_here_outpost: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit, und die freie Welt {world} liegt im selben System: Wählen Sie die Flotte bei {star} und drücken Sie BUILD OUTPOST.",
+        expand_here_colony: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit, und die freie Welt {world} liegt im selben System: Wählen Sie die Flotte bei {star} und drücken Sie die Kolonisierungsschaltfläche.",
         explore: "{screen}: {count|Schiff wartet|Schiffe warten} im Orbit, und {stars|unerforschter Stern liegt|unerforschte Sterne liegen} in Reichweite: Erkunden Sie den nächsten, {parsecs|Parsec|Parsec} {direction} von {from}.",
       },
     },

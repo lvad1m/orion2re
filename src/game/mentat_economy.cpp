@@ -517,9 +517,13 @@ namespace mentat {
 
         // Expansion: settling ships idle in orbit with a place to go (the planets the human has explored, in its reach). The
         // line names the free world of a waiting ship's kind nearest to it (advisor::Free_World_In_Reach, the rule the
-        // counts come from; the author's game on turn 22: an outpost ship waited at Nazin and no star was named).
+        // counts come from; the author's game on turn 22: an outpost ship waited at Nazin and no star was named). A world in
+        // the system where the ship stands is settled from the fleet window (FLEETPOP outpost_btn_active,
+        // colonize_btn_active): the turn-start dialog, once closed, is not shown again for that star
+        // (star.ignore_colony_ships; the author's game on turn 47: the ship stood at Galos and the line said "send").
         int32_t waiting = 0;
         int32_t nearest = -1;
+        int32_t nearest_ship = -1;
         int64_t nearest_sq = 0;
         const game::s_view world = legacy_world::World();
         for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
@@ -535,6 +539,7 @@ namespace mentat {
                 const int64_t dy = static_cast<int64_t>(star.y) - ship.y;
                 if (nearest < 0 || dx * dx + dy * dy < nearest_sq) {
                     nearest = p;
+                    nearest_ship = i;
                     nearest_sq = dx * dx + dy * dy;
                 }
             }
@@ -542,7 +547,12 @@ namespace mentat {
         if (waiting > 0) {
             t_args args = {{"count", Num_(waiting)}};
             if (nearest >= 0) args.emplace_back("world", Planet_Name(nearest));
-            Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", nearest >= 0 ? "expand_to" : "expand", std::move(args),
+            const char* key = nearest >= 0 ? "expand_to" : "expand";
+            if (nearest >= 0 && MOX::planet[nearest].star_index == MOX::ship[nearest_ship].location) {
+                key = MOX::ship[nearest_ship].d.ship_type == SHIP_TYPE_OUTPOST ? "expand_here_outpost" : "expand_here_colony";
+                args.emplace_back("star", Star_Name(MOX::ship[nearest_ship].location));
+            }
+            Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", key, std::move(args),
                 {{"planets", Num_(free_planets)}, {"sites", Num_(free_sites)}}, "expand");
         }
 

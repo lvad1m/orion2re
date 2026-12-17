@@ -795,6 +795,8 @@
         focus: "{screen}: priorité de recherche du conseiller: {focus}.",
         expand: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée.",
         expand_to: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée; le plus proche est {world}.",
+        expand_here_outpost: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite, et le monde libre {world} se trouve dans le même système: sélectionnez la flotte à {star} et appuyez sur BUILD OUTPOST.",
+        expand_here_colony: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite, et le monde libre {world} se trouve dans le même système: sélectionnez la flotte à {star} et appuyez sur le bouton de colonisation.",
         explore: "{screen}: {count|vaisseau attend|vaisseaux attendent} en orbite et {stars|étoile inexplorée est|étoiles inexplorées sont} à portée: explorez la plus proche, à {parsecs|parsec|parsecs} {direction} de l'étoile {from}.",
       },
     },

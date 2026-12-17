@@ -2917,10 +2917,21 @@ DOCTEST_TEST_CASE("economy: the advisor's focus in words, settling ships idle in
     state.planets[1].planet_type = PLANET_TYPE_PLANET;
     MOX::planet_count = 2;
     state.stars[0].visited = 1;
+    // The ship stands in that system: the fleet window settles it (the author's game on turn 47: the dialog at Galos was
+    // closed, the game does not ask again, and the line said "send").
+    DOCTEST_CHECK(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND) == "Fleet: 1 settling ship waits in orbit, and the free world " +
+        mentat::Planet_Name(1) + " lies in the same system: select the fleet at Sol and press the colonize button.");
+    state.ships[0].location = 1;  // elsewhere
     DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND),
         ("to the free worlds in reach; the nearest is " + mentat::Planet_Name(1) + ".").c_str()));
+    state.ships[0].location = 0;
     state.planets[1].planet_type = PLANET_TYPE_ASTEROID;  // an asteroid belt is no world for a colony ship
     DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "nearest"));
+    DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "same system"));
+    state.ships[0].d.ship_type = SHIP_TYPE_OUTPOST;  // an outpost ship at Sol and the asteroid belt there
+    MOX::planet_count = 2;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 1), mentat::ADVICE_ECON_EXPAND), "select the fleet at Sol and press BUILD OUTPOST."));
+    state.ships[0].d.ship_type = SHIP_TYPE_COLONY;
     MOX::planet_count = 1;
     DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 3), mentat::ADVICE_ECON_EXPAND));  // a colony ship wants a planet, not a site
     Ship_(&state, 1, 0, 0, 100, 100);
