@@ -909,8 +909,8 @@
         spies: "Rien d'urgent: espions à l'étranger {abroad}, contre-espions au pays {home}.",
         leaders: "Aucun leader n'attend d'être engagé: les nouveaux proposent leurs services au début d'un tour.",
         leaders_no_ships: "{count|leader attend|leaders attendent} d'être engagé, tous des capitaines de vaisseau, et vous n'avez aucun vaisseau de combat pour eux.",
-        leaders_wait: "{name} attend d'être engagé pour {cost} BC et {upkeep} BC par tour; le trésor contient {bc} BC, le revenu est de {income} par tour, et {reserve} BC restent en réserve: attendez.",
-        leaders_wait_buy: "{name} attend d'être engagé pour {cost} BC et {upkeep} BC par tour; le trésor contient {bc} BC, dont {buy} BC iront à l'achat conseillé plus haut, et {reserve} BC restent en réserve: attendez.",
+        leaders_wait: "{name} attend d'être engagé pour {cost} BC et {upkeep} BC par tour (part dans {turns|tour|tours}); le trésor contient {bc} BC, le revenu est de {income} par tour, et {reserve} BC restent en réserve: attendez.",
+        leaders_wait_buy: "{name} attend d'être engagé pour {cost} BC et {upkeep} BC par tour (part dans {turns|tour|tours}); le trésor contient {bc} BC, dont {buy} BC iront à l'achat conseillé plus haut, et {reserve} BC restent en réserve: attendez.",
       },
       research: {
         choose: "{screen}: choisissez {tech} ({field}).",
@@ -942,7 +942,7 @@
       leaders: {
         hire: "{screen}: engagez {name}, {kind}, pour {cost} BC ({upkeep} BC par tour).",
         offer_hire: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur HIRE dans la fenêtre de l'offre.",
-        offer_reject: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur REJECT; le chef attend alors d'être engagé à l'écran des chefs.",
+        offer_reject: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur REJECT; le chef attend alors d'être engagé à l'écran des chefs pendant {pool|tour|tours}.",
       },
       leader_kind: {
         ship: "leader de vaisseau",

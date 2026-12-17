@@ -543,6 +543,7 @@ namespace mentat {
         // ---- leaders (R3) ----
 
         constexpr int8_t LEADER_FOR_HIRE = 4;        // s_leader_data::status: waits in its player's pool for hire
+        constexpr int32_t LEADER_POOL_TURNS = 30;    // OFFICER::Decrement_Officer_ETA: a pool leader's eta counts up; at 30 it leaves
 
         std::string Leader_Name_(const s_leader_data& leader) {
             return std::string(leader.name, strnlen(leader.name, sizeof(leader.name)));
@@ -569,7 +570,7 @@ namespace mentat {
                 const int32_t upkeep = OFFICER::Officer_Maintenance(player, offered);
                 const t_args args = {{"name", Leader_Name_(leader)},
                     {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
-                    {"cost", Num_(cost)}, {"upkeep", Num_(upkeep)}};
+                    {"cost", Num_(cost)}, {"upkeep", Num_(upkeep)}, {"pool", Num_(LEADER_POOL_TURNS)}};  // turned down: eta 0
                 if (ship && view.self.combat_ships <= 0) {
                     return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args, "mentat.recommend_why.leaders.offer_no_ships", {})};
                 }
@@ -614,7 +615,9 @@ namespace mentat {
             if (best < 0) {
                 return {None_(AREA_LEADERS, buying > 0 ? "leaders_wait_buy" : "leaders_wait",
                     {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)},
-                        {"upkeep", Num_(OFFICER::Officer_Maintenance(player, cheapest))}, {"bc", Num_(me.bc)}, {"income", Num_(me.surplus_bc)},
+                        {"upkeep", Num_(OFFICER::Officer_Maintenance(player, cheapest))},
+                        {"turns", Num_(std::max<int32_t>(1, LEADER_POOL_TURNS - MOX::leaders[cheapest].eta))},  // the author's game: Garron left on turn 38
+                        {"bc", Num_(me.bc)}, {"income", Num_(me.surplus_bc)},
                         {"reserve", Num_(reserve)}, {"buy", Num_(buying)}})};
             }
             const s_leader_data& leader = MOX::leaders[best];

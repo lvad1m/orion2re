@@ -909,8 +909,8 @@
         spies: "Nichts Dringendes: Spione im Ausland {abroad}, Gegenspione zu Hause {home}.",
         leaders: "Kein Anführer wartet auf Anwerbung: Neue bieten ihre Dienste zu Beginn eines Spielzugs an.",
         leaders_no_ships: "{count|Anführer wartet|Anführer warten} auf Anwerbung, alles Schiffsanführer, und Sie haben kein Kriegsschiff für sie.",
-        leaders_wait: "{name} wartet auf Anwerbung für {cost} MC und {upkeep} MC pro Spielzug; die Schatzkammer enthält {bc} MC, das Einkommen beträgt {income} pro Spielzug, und {reserve} MC bleiben als Reserve: Warten Sie.",
-        leaders_wait_buy: "{name} wartet auf Anwerbung für {cost} MC und {upkeep} MC pro Spielzug; die Schatzkammer enthält {bc} MC, davon gehen {buy} MC an den oben empfohlenen Kauf, und {reserve} MC bleiben als Reserve: Warten Sie.",
+        leaders_wait: "{name} wartet auf Anwerbung für {cost} MC und {upkeep} MC pro Spielzug (bleibt noch {turns|Spielzug|Spielzüge}); die Schatzkammer enthält {bc} MC, das Einkommen beträgt {income} pro Spielzug, und {reserve} MC bleiben als Reserve: Warten Sie.",
+        leaders_wait_buy: "{name} wartet auf Anwerbung für {cost} MC und {upkeep} MC pro Spielzug (bleibt noch {turns|Spielzug|Spielzüge}); die Schatzkammer enthält {bc} MC, davon gehen {buy} MC an den oben empfohlenen Kauf, und {reserve} MC bleiben als Reserve: Warten Sie.",
       },
       research: {
         choose: "{screen}: Wählen Sie {tech} ({field}).",
@@ -942,7 +942,7 @@
       leaders: {
         hire: "{screen}: Werben Sie {name}, {kind}, für {cost} MC an ({upkeep} MC pro Spielzug).",
         offer_hire: "{name}, {kind}, bietet seine Dienste für {cost} MC an ({upkeep} MC pro Spielzug): Drücken Sie HIRE im Angebotsfenster.",
-        offer_reject: "{name}, {kind}, bietet seine Dienste für {cost} MC an ({upkeep} MC pro Spielzug): Drücken Sie REJECT; der Anführer wartet dann im Anführer-Bildschirm auf Anwerbung.",
+        offer_reject: "{name}, {kind}, bietet seine Dienste für {cost} MC an ({upkeep} MC pro Spielzug): Drücken Sie REJECT; der Anführer wartet dann {pool|Spielzug|Spielzüge} lang im Anführer-Bildschirm auf Anwerbung.",
       },
       leader_kind: {
         ship: "Schiffsanführer",

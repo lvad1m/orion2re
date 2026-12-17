@@ -4294,6 +4294,12 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     r = Recommend_();
     DOCTEST_CHECK(Area_(r, mentat::AREA_LEADERS)[0]->none);
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), ("Ottar waits for hire for " + cost + " BC").c_str()));
+    // A pool leader leaves after 30 turns (OFFICER::Decrement_Officer_ETA; the author's game: Garron left on turn 38 while
+    // the line said "wait"): the line says when.
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "BC a turn (leaves in 30 turns); the treasury"));
+    state.leaders[3].eta = 29;
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_LEADERS), "(leaves in 1 turn)"));
+    state.leaders[3].eta = 0;
     // The upkeep would sink the income.
     me.bc = 1000;
     me.surplus_bc = 0;
@@ -4315,7 +4321,7 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "no less than the reserve of 100 BC"));
     me.bc = 50;  // the price would break into the reserve: turn it down, the leader waits in the pool
     r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == offer + "press REJECT; the leader then waits for hire on the Leaders screen.");
+    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == offer + "press REJECT; the leader then waits for hire on the Leaders screen for 30 turns.");
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "The treasury holds 50 BC, 100 BC are kept in reserve"));
     me.bc = 1000;
     state.leaders[6].type = LEADER_TYPE_SHIP;  // a ship leader with no warship to command

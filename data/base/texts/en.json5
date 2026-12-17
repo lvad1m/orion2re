@@ -909,8 +909,8 @@
         spies: "Nothing urgent: spies abroad {abroad}, counter-spies at home {home}.",
         leaders: "No leader waits for hire: new ones offer their services at the start of a turn.",
         leaders_no_ships: "{count|leader waits|leaders wait} for hire, all ship leaders, and you have no warship for them.",
-        leaders_wait: "{name} waits for hire for {cost} BC and {upkeep} BC a turn; the treasury holds {bc} BC, the income is {income} a turn, and {reserve} BC are kept in reserve: wait.",
-        leaders_wait_buy: "{name} waits for hire for {cost} BC and {upkeep} BC a turn; the treasury holds {bc} BC, {buy} BC of them go to the purchase advised above, and {reserve} BC are kept in reserve: wait.",
+        leaders_wait: "{name} waits for hire for {cost} BC and {upkeep} BC a turn (leaves in {turns|turn|turns}); the treasury holds {bc} BC, the income is {income} a turn, and {reserve} BC are kept in reserve: wait.",
+        leaders_wait_buy: "{name} waits for hire for {cost} BC and {upkeep} BC a turn (leaves in {turns|turn|turns}); the treasury holds {bc} BC, {buy} BC of them go to the purchase advised above, and {reserve} BC are kept in reserve: wait.",
       },
       research: {
         choose: "{screen}: choose {tech} ({field}).",
@@ -942,7 +942,7 @@
       leaders: {
         hire: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn).",
         offer_hire: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press HIRE in the offer window.",
-        offer_reject: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press REJECT; the leader then waits for hire on the Leaders screen.",
+        offer_reject: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press REJECT; the leader then waits for hire on the Leaders screen for {pool|turn|turns}.",
       },
       leader_kind: {
         ship: "ship leader",
