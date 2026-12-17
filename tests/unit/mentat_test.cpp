@@ -3149,6 +3149,8 @@ namespace {
         return out;
     }
 
+    constexpr int8_t LEADER_POSTED_ = 1;  // s_leader_data::status: posted to a system or a ship
+
     std::vector<const mentat::s_recommendation*> Area_(const mentat::s_recommendations& r, mentat::e_area area) {
         std::vector<const mentat::s_recommendation*> lines;
         for (const mentat::s_recommendation& line : r.lines) {
@@ -4314,7 +4316,7 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_LEADERS), "(leaves in 1 turn)"));
     // The author's rule (17.12.2026): a leader leaving within 3 turns may be hired below the reserve, in peace only,
     // with the price in the treasury and a positive income after the upkeep that refills the reserve within 10 turns.
-    state.leaders[4].status = 0;  // Sirius hired: Ottar alone waits
+    state.leaders[4].status = LEADER_POSTED_;  // Sirius hired and posted: Ottar alone waits
     const int32_t ottar_upkeep = OFFICER::Officer_Maintenance(0, 3);
     state.leaders[3].eta = 28;
     me.bc = hire_cost + 20;
@@ -4348,7 +4350,7 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
     // Only a ship leader waits, and there is no warship.
     me.surplus_bc = 20;
-    state.leaders[3].status = 0;  // hired
+    state.leaders[3].status = LEADER_POSTED_;  // hired and posted
     state.ships[0].owner = 1;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_LEADERS) == "1 leader waits for hire, all ship leaders, and you have no warship for them.");
     // A leader offers service in the window at the start of the turn (the author's game on turn 35: Gelis for 30 BC, and
@@ -4368,6 +4370,67 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     me.bc = 1000;
     state.leaders[6].type = LEADER_TYPE_SHIP;  // a ship leader with no warship to command
     DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS), "A ship leader commands a warship, and you have none."));
+}
+
+DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is told where to go") {
+    // The author's game: Gelis, hired on turn 35, sat in the HQ to turn 52 (no bonus: COLCALC::Colony_Officer reads the
+    // star's officer_index) while the line spoke only of the pool.
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+    me.bc = 1000;
+    me.surplus_bc = 20;
+    state.stars[0].officer_index[0] = -1;
+    const auto hired = [&state](int index, const char* name, uint8_t type) {
+        s_leader_data& l = state.leaders[index];
+        strncpy(l.name, name, sizeof(l.name) - 1);
+        l.type = type;
+        l.player_index = 0;
+        l.status = 0;  // in the HQ (OFFICER::Set_Officer_To_Player)
+        l.location = -1;
+    };
+    hired(3, "Gelis", LEADER_TYPE_COLONY);
+    const std::string upkeep = std::to_string(OFFICER::Officer_Maintenance(0, 3));
+    mentat::s_recommendations r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "Leaders: Gelis, a colony leader, idles in the Officers HQ: post them to Sol; the Colony "
+        "Leaders tab, the arrows above the system map to Sol, then the leader's portrait and YES.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_LEADERS) == "A colony leader's skills count only in the system they govern, and in the HQ they "
+        "draw " + upkeep + " BC a turn for nothing. Sol is your most populous system without a leader.");
+    DOCTEST_CHECK(Area_(r, mentat::AREA_LEADERS).size() == 1);  // the pool's "no leader waits for hire" stays out
+    // Sol has a leader: nowhere to post, the pool's line.
+    state.stars[0].officer_index[0] = 7;
+    DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    state.stars[0].officer_index[0] = -1;
+    // An idle ship leader waits for a warship; with one, the Ship Officers tab. A pool leader's hire line follows.
+    hired(4, "Altos", LEADER_TYPE_SHIP);
+    s_leader_data& ottar = state.leaders[5];
+    strncpy(ottar.name, "Ottar", sizeof(ottar.name) - 1);
+    ottar.type = LEADER_TYPE_COLONY;
+    ottar.player_index = 0;
+    ottar.status = 4;  // in the pool
+    r = Recommend_();
+    DOCTEST_REQUIRE(Area_(r, mentat::AREA_LEADERS).size() == 2);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_LEADERS)[1]->text), "hire Ottar, a colony leader"));
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    r = Recommend_();
+    const std::vector<const mentat::s_recommendation*> lines = Area_(r, mentat::AREA_LEADERS);
+    DOCTEST_REQUIRE(lines.size() == 3);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[0]->text), "Gelis, a colony leader, idles in the Officers HQ"));
+    DOCTEST_CHECK(mentat::Utf8(lines[1]->text) == "Leaders: Altos, a ship leader, idles in the Officers HQ: give them a warship; the Ship "
+        "Officers tab, a warship in the grid, then the leader's portrait and YES (the leader takes a few turns to get there).");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[1]->why), "Warships without a leader: 1."));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[2]->text), "hire Ottar"));
+    // The warship has a leader already: Altos waits.
+    s_leader_data& posted = state.leaders[6];
+    posted.type = LEADER_TYPE_SHIP;
+    posted.player_index = 0;
+    posted.status = LEADER_POSTED_;
+    r = Recommend_();
+    DOCTEST_CHECK(Area_(r, mentat::AREA_LEADERS).size() == 2);
+    DOCTEST_CHECK(!Has_Text_(First_(r, mentat::AREA_LEADERS) + mentat::Utf8(Area_(r, mentat::AREA_LEADERS)[1]->text), "Altos"));
 }
 
 DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest unexplored star in reach") {

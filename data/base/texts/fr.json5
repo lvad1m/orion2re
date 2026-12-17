@@ -946,6 +946,8 @@
         hire_leaving: "{screen}: engagez maintenant {name}, {kind}, pour {cost} BC ({upkeep} BC par tour): le chef part dans {turns|tour|tours}; {path}.",
         offer_hire: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur HIRE dans la fenêtre de l'offre.",
         offer_reject: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur REJECT; le chef attend alors d'être engagé à l'écran des chefs pendant {pool|tour|tours}.",
+        post_colony: "{screen}: {name}, {kind}, attend sans affectation au QG des officiers: affectez-le à {star}; onglet Colony Leaders, choisissez {star} avec les flèches au-dessus de la carte du système, puis le portrait du chef et YES.",
+        post_ship: "{screen}: {name}, {kind}, attend sans affectation au QG des officiers: donnez-lui un vaisseau de guerre; onglet Ship Officers, un vaisseau de guerre dans la grille, puis le portrait du chef et YES (le chef met quelques tours à arriver).",
       },
       leader_kind: {
         ship: "leader de vaisseau",
@@ -994,6 +996,8 @@
         offer_dear: "Le trésor contient {bc} BC, {reserve} BC restent en réserve et le revenu est de {income} par tour: le prix ou l'entretien ne passe pas encore. Refusé, le chef n'est pas perdu: il attend d'être engagé.",
         offer_dear_buy: "Le trésor contient {bc} BC, dont {buy} BC iront à l'achat conseillé plus haut, {reserve} BC restent en réserve et le revenu est de {income} par tour: le prix ou l'entretien ne passe pas encore. Refusé, le chef n'est pas perdu: il attend d'être engagé.",
         offer_no_ships: "Un chef de vaisseau commande un vaisseau de guerre, et vous n'en avez aucun. Refusé, le chef n'est pas perdu: engagez-le quand vous en aurez un.",
+        post_colony: "Les compétences d'un chef de colonie ne comptent que dans le système qu'il gouverne, et au QG il coûte {upkeep} BC par tour pour rien. {star} est votre système le plus peuplé sans chef.",
+        post_ship: "Les compétences d'un chef de vaisseau ne comptent que sur le vaisseau qu'il commande, et au QG il coûte {upkeep} BC par tour pour rien. Vaisseaux de guerre sans chef: {ships}.",
       },
     },
     review: {

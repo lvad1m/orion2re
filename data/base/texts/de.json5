@@ -946,6 +946,8 @@
         hire_leaving: "{screen}: Werben Sie jetzt {name}, {kind}, für {cost} MC an ({upkeep} MC pro Spielzug): Der Anführer geht in {turns|Spielzug|Spielzügen}; {path}.",
         offer_hire: "{name}, {kind}, bietet seine Dienste für {cost} MC an ({upkeep} MC pro Spielzug): Drücken Sie HIRE im Angebotsfenster.",
         offer_reject: "{name}, {kind}, bietet seine Dienste für {cost} MC an ({upkeep} MC pro Spielzug): Drücken Sie REJECT; der Anführer wartet dann {pool|Spielzug|Spielzüge} lang im Anführer-Bildschirm auf Anwerbung.",
+        post_colony: "{screen}: {name}, {kind}, ist untätig im Hauptquartier der Offiziere: Setzen Sie den Anführer in {star} ein; Reiter Colony Leaders, mit den Pfeilen über der Systemkarte {star} wählen, dann das Porträt des Anführers und YES.",
+        post_ship: "{screen}: {name}, {kind}, ist untätig im Hauptquartier der Offiziere: Geben Sie dem Anführer ein Kriegsschiff; Reiter Ship Officers, ein Kriegsschiff im Raster, dann das Porträt des Anführers und YES (der Anführer braucht einige Spielzüge bis dorthin).",
       },
       leader_kind: {
         ship: "Schiffsanführer",
@@ -994,6 +996,8 @@
         offer_dear: "Die Schatzkammer enthält {bc} MC, {reserve} MC bleiben als Reserve, und das Einkommen beträgt {income} pro Spielzug: Preis oder Unterhalt passen noch nicht. Abgelehnt geht der Anführer nicht verloren: Er wartet auf Anwerbung.",
         offer_dear_buy: "Die Schatzkammer enthält {bc} MC, davon gehen {buy} MC an den oben empfohlenen Kauf, {reserve} MC bleiben als Reserve, und das Einkommen beträgt {income} pro Spielzug: Preis oder Unterhalt passen noch nicht. Abgelehnt geht der Anführer nicht verloren: Er wartet auf Anwerbung.",
         offer_no_ships: "Ein Schiffsanführer befehligt ein Kriegsschiff, und Sie haben keines. Abgelehnt geht der Anführer nicht verloren: Werben Sie ihn an, sobald Sie eines haben.",
+        post_colony: "Die Fähigkeiten eines Kolonieanführers wirken nur in dem System, das er verwaltet, und im Hauptquartier kostet er {upkeep} MC pro Spielzug ohne Nutzen. {star} ist Ihr bevölkerungsreichstes System ohne Anführer.",
+        post_ship: "Die Fähigkeiten eines Schiffsanführers wirken nur auf dem Schiff, das er befehligt, und im Hauptquartier kostet er {upkeep} MC pro Spielzug ohne Nutzen. Kriegsschiffe ohne Anführer: {ships}.",
       },
     },
     review: {

@@ -946,6 +946,8 @@
         hire_leaving: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn) now: the leader leaves the pool in {turns|turn|turns}; {path}.",
         offer_hire: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press HIRE in the offer window.",
         offer_reject: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press REJECT; the leader then waits for hire on the Leaders screen for {pool|turn|turns}.",
+        post_colony: "{screen}: {name}, a {kind}, idles in the Officers HQ: post them to {star}; the Colony Leaders tab, the arrows above the system map to {star}, then the leader's portrait and YES.",
+        post_ship: "{screen}: {name}, a {kind}, idles in the Officers HQ: give them a warship; the Ship Officers tab, a warship in the grid, then the leader's portrait and YES (the leader takes a few turns to get there).",
       },
       leader_kind: {
         ship: "ship leader",
@@ -994,6 +996,8 @@
         offer_dear: "The treasury holds {bc} BC, {reserve} BC are kept in reserve and the income is {income} a turn: the price or the upkeep does not fit yet. Turned down, the leader is not lost: they wait for hire.",
         offer_dear_buy: "The treasury holds {bc} BC, {buy} BC of them go to the purchase advised above, {reserve} BC are kept in reserve and the income is {income} a turn: the price or the upkeep does not fit yet. Turned down, the leader is not lost: they wait for hire.",
         offer_no_ships: "A ship leader commands a warship, and you have none. Turned down, the leader is not lost: hire them when you have one.",
+        post_colony: "A colony leader's skills count only in the system they govern, and in the HQ they draw {upkeep} BC a turn for nothing. {star} is your most populous system without a leader.",
+        post_ship: "A ship leader's skills count only on the ship they command, and in the HQ they draw {upkeep} BC a turn for nothing. Warships without a leader: {ships}.",
       },
     },
     review: {
