@@ -2890,7 +2890,18 @@ DOCTEST_TEST_CASE("economy: the advisor's focus in words, settling ships idle in
     DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPAND));
     advice = Economy_(2, 0);
     DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND) ==
-        "Fleet: 1 settling ship waits in orbit: send them to the free worlds in reach.");
+        "Fleet: 1 settling ship waits in orbit: send the settlers to the free worlds in reach.");
+    // A free planet at Sol, visited and in reach: the line names it (the author's game on turn 22: no star was named).
+    state.planets[1].star_index = 0;
+    state.planets[1].colony_index = -1;
+    state.planets[1].planet_type = PLANET_TYPE_PLANET;
+    MOX::planet_count = 2;
+    state.stars[0].visited = 1;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND),
+        ("to the free worlds in reach; the nearest is " + mentat::Planet_Name(1) + ".").c_str()));
+    state.planets[1].planet_type = PLANET_TYPE_ASTEROID;  // an asteroid belt is no world for a colony ship
+    DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "nearest"));
+    MOX::planet_count = 1;
     DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 3), mentat::ADVICE_ECON_EXPAND));  // a colony ship wants a planet, not a site
     Ship_(&state, 1, 0, 0, 100, 100);
     state.ships[1].d.ship_type = SHIP_TYPE_OUTPOST;

@@ -167,6 +167,12 @@ namespace advisor {
     // world is missing or the player is out of range or eliminated. Reads game state only.
     bool Build_Empire_View(const game::s_view* world, uint8_t player, s_empire_view* out);
 
+    // A free world for `player`'s settling ships, the AI's colonization targets (aimove.cpp Get_Colonizable_Planets): an
+    // uncolonized planet of the regular type, or with `outpost_sites` of the other types (asteroids, gas giants), at a star
+    // the empire has visited, within its extended reach. The view counts them (free_planets_in_reach,
+    // free_outpost_sites_in_reach); the mentat names the one nearest to an idle settling ship. Reads game state only.
+    bool Free_World_In_Reach(const game::s_view* world, uint8_t player, int32_t planet, bool outpost_sites);
+
     // Replaces `out` with a short English summary (about 20-40 lines) in the format the
     // benchmark used: facts tagged "[source, stardate, confidence]".
     void Format_Empire_Summary(const s_empire_view* view, std::string* out);

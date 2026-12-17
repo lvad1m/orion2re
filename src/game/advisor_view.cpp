@@ -121,14 +121,7 @@ namespace advisor {
         int32_t Count_Free_Planets_In_Reach_(const game::s_view* world, uint8_t player, bool outpost_sites = false) {
             int32_t count = 0;
             for (int32_t i = 0; i < world->Planet_Count(); ++i) {
-                const s_planet_data& planet = world->planets[i];
-                if (planet.colony_index != -1 || (planet.planet_type == PLANET_TYPE_PLANET) == outpost_sites
-                    || !Star_Visited_By(world, planet.star_index, player)) {
-                    continue;
-                }
-                if (Star_In_Extended_Range_(world, player, planet.star_index)) {
-                    ++count;
-                }
+                if (Free_World_In_Reach(world, player, i, outpost_sites)) ++count;
             }
             return count;
         }
@@ -396,6 +389,16 @@ namespace advisor {
             out->push_back('\n');
         }
     } // namespace
+
+    bool Free_World_In_Reach(const game::s_view* world, uint8_t player, int32_t planet_index, bool outpost_sites) {
+        if (world == nullptr || planet_index < 0 || planet_index >= world->Planet_Count()) return false;
+        const s_planet_data& planet = world->planets[planet_index];
+        if (planet.colony_index != -1 || (planet.planet_type == PLANET_TYPE_PLANET) == outpost_sites
+            || !Star_Visited_By(world, planet.star_index, player)) {
+            return false;
+        }
+        return Star_In_Extended_Range_(world, player, planet.star_index);
+    }
 
     bool Build_Empire_View(const game::s_view* world, uint8_t player, s_empire_view* out) {
         if (out == nullptr) {

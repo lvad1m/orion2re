@@ -782,7 +782,8 @@
         research_need: "{screen}: orientez la recherche vers {field}: elle débloque {building}.",
         research_need_path: "{screen}: orientez la recherche vers {path}: la voie vers {field}, qui débloque {building}.",
         focus: "{screen}: priorité de recherche du conseiller: {focus}.",
-        expand: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez-les vers les mondes libres à portée.",
+        expand: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée.",
+        expand_to: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée; le plus proche est {world}.",
       },
     },
     advice_why: {

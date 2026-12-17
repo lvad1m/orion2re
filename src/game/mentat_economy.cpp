@@ -4,8 +4,10 @@
 #include "game/texts.h"
 
 #include "game/advisor_directive.h"
+#include "game/advisor_view.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/legacy_world.h"
 #include "game/mox.h"
 #include "game/shipmove.h"
 #include "game/techdata.h"
@@ -496,16 +498,35 @@ namespace mentat {
             }
         }
 
-        // Expansion: settling ships idle in orbit with a place to go (the planets the human has explored, in its reach).
+        // Expansion: settling ships idle in orbit with a place to go (the planets the human has explored, in its reach). The
+        // line names the free world of a waiting ship's kind nearest to it (advisor::Free_World_In_Reach, the rule the
+        // counts come from; the author's game on turn 22: an outpost ship waited at Nazin and no star was named).
         int32_t waiting = 0;
+        int32_t nearest = -1;
+        int64_t nearest_sq = 0;
+        const game::s_view world = legacy_world::World();
         for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
             const s_ship_data& ship = MOX::ship[i];
             if (ship.owner != player || ship.status != 0) continue;
-            if ((ship.d.ship_type == SHIP_TYPE_COLONY && free_planets > 0) || (ship.d.ship_type == SHIP_TYPE_OUTPOST && free_sites > 0)) ++waiting;
+            const bool outpost = ship.d.ship_type == SHIP_TYPE_OUTPOST && free_sites > 0;
+            if (!outpost && !(ship.d.ship_type == SHIP_TYPE_COLONY && free_planets > 0)) continue;
+            ++waiting;
+            for (int32_t p = 0; p < world.Planet_Count(); ++p) {
+                if (!advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), p, outpost)) continue;
+                const s_star_data& star = MOX::star[MOX::planet[p].star_index];
+                const int64_t dx = static_cast<int64_t>(star.x) - ship.x;
+                const int64_t dy = static_cast<int64_t>(star.y) - ship.y;
+                if (nearest < 0 || dx * dx + dy * dy < nearest_sq) {
+                    nearest = p;
+                    nearest_sq = dx * dx + dy * dy;
+                }
+            }
         }
         if (waiting > 0) {
-            Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", "expand", {{"count", Num_(waiting)}},
-                {{"planets", Num_(free_planets)}, {"sites", Num_(free_sites)}});
+            t_args args = {{"count", Num_(waiting)}};
+            if (nearest >= 0) args.emplace_back("world", Planet_Name(nearest));
+            Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", nearest >= 0 ? "expand_to" : "expand", std::move(args),
+                {{"planets", Num_(free_planets)}, {"sites", Num_(free_sites)}}, "expand");
         }
 
         // The advisor's research focus, in words (propulsion has its own advice since M2).

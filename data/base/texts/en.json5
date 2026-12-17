@@ -782,7 +782,8 @@
         research_need: "{screen}: set research to {field}: it opens {building}.",
         research_need_path: "{screen}: set research to {path}: the way to {field}, which opens {building}.",
         focus: "{screen}: the advisor's research focus: {focus}.",
-        expand: "{screen}: {count|settling ship waits|settling ships wait} in orbit: send them to the free worlds in reach.",
+        expand: "{screen}: {count|settling ship waits|settling ships wait} in orbit: send the settlers to the free worlds in reach.",
+        expand_to: "{screen}: {count|settling ship waits|settling ships wait} in orbit: send the settlers to the free worlds in reach; the nearest is {world}.",
       },
     },
     advice_why: {

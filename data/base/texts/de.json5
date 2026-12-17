@@ -782,7 +782,8 @@
         research_need: "{screen}: Richten Sie die Forschung auf {field}: Sie schaltet {building} frei.",
         research_need_path: "{screen}: Richten Sie die Forschung auf {path}: der Weg zu {field}, das {building} freischaltet.",
         focus: "{screen}: Forschungsschwerpunkt des Beraters: {focus}.",
-        expand: "{screen}: Im Orbit {count|wartet ein Siedlerschiff|warten Siedlerschiffe}: Schicken Sie sie zu den freien Welten in Reichweite.",
+        expand: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite.",
+        expand_to: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite; die nächste ist {world}.",
       },
     },
     advice_why: {
