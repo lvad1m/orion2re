@@ -41,6 +41,12 @@ namespace mentat {
     // other items and for a refit (status 4: the ship is out already).
     const s_ship_data* Queued_Ship(int16_t item);
 
+    // No star the player has not visited lies within its ships' normal range (SHIPMOVE::Star_In_Normal_Range_Of_Player:
+    // from its colonies, an ally's, black holes and wormholes): its ships can explore nothing more. False when no star is
+    // left to visit. At peace and under half the galaxy explored, range research then comes right after food, in Recommend
+    // and in the advice (the author's decision of 09.12.2026).
+    bool Boxed_In(int16_t player);
+
     // The field the science screen offers now on the way to `field` (TECH::Init_Entry_Data's rule: in the field's group,
     // the first field in progress, status 2, at or before it in the chain): `field` itself when it is offered, an earlier
     // one of its group when the way goes through it; -1 when the way has no such field (researched, or out of the chains).

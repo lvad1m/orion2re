@@ -14,7 +14,6 @@
 #include "game/embargo.h"
 #include "game/mox.h"
 #include "game/officer.h"
-#include "game/shipmove.h"
 #include "game/techdata.h"
 
 // "Recommend" (docs/LocalLLM/mentat.md section 10): the next step in every area, worked out when the human asks. It reads
@@ -659,7 +658,7 @@ namespace mentat {
         };
 
         // The research ranks, lower first. A needed building ranks by its need's place in Building_Needs, ten apart (food,
-        // first when the empire starves, on its own). While the empire's ships reach no unexplored star (Boxed_In_), at
+        // first when the empire starves, on its own). While the empire's ships reach no unexplored star (Boxed_In), at
         // peace and under half the galaxy explored, range is the need right after food: the author's decision of
         // 09.12.2026 (their game on turn 13: the scout at Galos reached no star, and the line chose the long way to a
         // morale building). War ranks as the fourth need did before (weapons tie with it).
@@ -669,20 +668,6 @@ namespace mentat {
         constexpr int32_t RANK_WAR = 50;       // weapons; armour + 10, shields + 20
         constexpr int32_t RANK_RANGE = 80;
         constexpr int32_t RANK_CHEAPEST = 90;
-
-        // No star the player has not visited lies within its ships' range (SHIPMOVE's own test: the player's normal range
-        // from its colonies, an ally's, black holes and wormholes): its ships can explore nothing more. False when no star
-        // is left to visit.
-        bool Boxed_In_(int16_t player) {
-            bool unvisited = false;
-            for (int32_t i = 0; i < MOX::NUM_STARS; ++i) {
-                s_star_data& star = MOX::star[i];
-                if (star.spectral_class == STAR_CLASS_BLACK_HOLE || ((star.visited >> (player & 0x1F)) & 1) != 0) continue;
-                unvisited = true;
-                if (SHIPMOVE::Star_In_Normal_Range_Of_Player(&star, player)) return false;
-            }
-            return unvisited;
-        }
 
         // The field of `group` the science screen offers now; 0 when none.
         int16_t Frontier_Field_(const s_player& me, int32_t group) {
@@ -706,7 +691,7 @@ namespace mentat {
             }
             const bool explore = 2 * view.self.stars_explored < view.self.stars_total ||
                 (has_directive && d.research_focus == advisor::RESEARCH_PROPULSION);
-            const bool boxed = enemy.empty() && 2 * view.self.stars_explored < view.self.stars_total && Boxed_In_(player);
+            const bool boxed = enemy.empty() && 2 * view.self.stars_explored < view.self.stars_total && Boxed_In(player);
 
             std::vector<s_research_pick> picks;
             for (int32_t group = 1; group <= SCIENCE_GROUPS; ++group) {

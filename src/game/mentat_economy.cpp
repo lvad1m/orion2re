@@ -7,6 +7,7 @@
 #include "game/colbldg.h"
 #include "game/colcalc.h"
 #include "game/mox.h"
+#include "game/shipmove.h"
 #include "game/techdata.h"
 
 // The mentat's economy advice (docs/LocalLLM/mentat.md, M4). Every number is a stored field of the human's colony or player
@@ -189,6 +190,17 @@ namespace mentat {
         if (index < 0 || index >= MOX::NUM_SHIPS) return nullptr;
         const s_ship_data& ship = MOX::ship[index];
         return ship.status == SHIP_STATUS_QUEUED ? &ship : nullptr;
+    }
+
+    bool Boxed_In(int16_t player) {
+        bool unvisited = false;
+        for (int32_t i = 0; i < MOX::NUM_STARS; ++i) {
+            s_star_data& star = MOX::star[i];
+            if (star.spectral_class == STAR_CLASS_BLACK_HOLE || ((star.visited >> (player & 0x1F)) & 1) != 0) continue;
+            unvisited = true;
+            if (SHIPMOVE::Star_In_Normal_Range_Of_Player(&star, player)) return false;
+        }
+        return unvisited;
     }
 
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit) {

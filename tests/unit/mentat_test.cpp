@@ -986,6 +986,18 @@ DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, colony ships, 
     state.colonies[0].production[ECON_INDUSTRY] = 20;
     DOCTEST_CHECK(mentat::Utf8(focus->text) == "Science: research Fuel Cells for more range.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(focus->why), "1 of 3 stars explored"));
+    // No unexplored star within the ships' range (no colony star marked here), at peace: range before the research for a
+    // building, as Recommend ranks it (the author's decision of 09.12.2026); a star in reach: its usual place.
+    DOCTEST_CHECK(focus->urgency == 2);
+    state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
+    for (const int star : {1, 2}) state.stars[star].wormhole_star_id = -1;
+    state.players[0].ship_range = 12;  // star 1, 10 parsecs away
+    const std::vector<mentat::s_advice> in_reach = Advice_();
+    DOCTEST_REQUIRE(Find_(in_reach, mentat::ADVICE_FOCUS) != nullptr);
+    DOCTEST_CHECK(Find_(in_reach, mentat::ADVICE_FOCUS)->urgency == 4);
+    state.stars[0].has_colony = 0;
+    for (const int star : {1, 2}) state.stars[star].wormhole_star_id = 0;
+    state.players[0].ship_range = 3;
     // A drive is not range; once the research is on the fuel cells the advice goes.
     state.players[0].current_research_field = 5;
     state.players[0].current_research_application = TECH_APP_STANDARD_FUEL_CELLS;

@@ -936,6 +936,26 @@ namespace mentat {
         return true;
     }
 
+    namespace {
+        // No unexplored star within the ships' range, at peace, under half the galaxy explored: the range advice moves right
+        // after the research for food, before the research for a morale or production building, as Recommend ranks it
+        // (the author's decision of 09.12.2026; their game on turn 13 advised the long way to a morale building first).
+        void Boxed_Range_First_(int16_t player, const advisor::s_empire_view& view, std::vector<s_advice>* out) {
+            auto focus = std::find_if(out->begin(), out->end(), [](const s_advice& a) { return a.kind == ADVICE_FOCUS; });
+            if (focus == out->end() || 2 * view.self.stars_explored >= view.self.stars_total) return;
+            for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
+                if (At_War_(view.contacts[i])) return;
+            }
+            if (!Boxed_In(player)) return;
+            s_advice range = std::move(*focus);
+            out->erase(focus);
+            range.urgency = URGENCY[ADVICE_ECON_RESEARCH];
+            auto research = std::find_if(out->begin(), out->end(), [](const s_advice& a) { return a.kind == ADVICE_ECON_RESEARCH; });
+            if (research != out->end() && research->why.key == "mentat.advice_why.economy.research_need_food") ++research;
+            out->insert(research, std::move(range));
+        }
+    }
+
     void Collect_Advice(int16_t player, uint8_t detail_level, const s_advice_input& in, std::vector<s_advice>* out) {
         if (out == nullptr || in.view == nullptr) return;
         const advisor::s_empire_view& view = *in.view;
@@ -950,6 +970,7 @@ namespace mentat {
         Economy_Advice_(&builder, player, view, directive, has_directive);
         Economy_Advice(player, view.self.free_planets_in_reach, view.self.free_outpost_sites_in_reach,
             has_directive ? static_cast<int32_t>(directive.research_focus) : -1, out);
+        Boxed_Range_First_(player, view, out);
         if (detail_level >= DETAIL_DETAILED) Estimate_Advice_(&builder, player, view, directive, has_directive);
         Action_Advice_(&builder, player, detail_level, view, directive, has_directive);
     }
