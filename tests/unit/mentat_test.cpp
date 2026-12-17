@@ -1013,14 +1013,22 @@ DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, colony ships, 
     state.colonies[0].producing[0] = COLBLDG::Colony_Production_From_Ship_Index(1);
     DOCTEST_CHECK(mentat::Settler_Ships(0, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY) == 1);
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COLONIZE) == nullptr);
-    // An outpost ship there leaves the planet free; a long queue ahead of a new colony ship makes it too slow.
+    // An outpost ship there takes the planet when no outpost site is in reach (Planets_Covered: the author's decision of
+    // 17.12.2026); with an asteroid belt in reach it goes there and leaves the planet free. A long queue ahead of a new
+    // colony ship makes it too slow.
     state.ships[1].d.ship_type = SHIP_TYPE_OUTPOST;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COLONIZE) == nullptr);
+    state.planets[2].star_index = 0;
+    state.planets[2].colony_index = -1;
+    state.planets[2].planet_type = PLANET_TYPE_ASTEROID;
+    MOX::planet_count = 3;
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COLONIZE) != nullptr);
     state.ships[1].d.cost = 1000;
     DOCTEST_CHECK(mentat::Best_Build_Turns(0, COLONY_PRODUCTION_COLONY_SHIP) > mentat::SHIP_TURNS);
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COLONIZE) == nullptr);
     state.ships[1].status = 5;
     state.colonies[0].producing[0] = first_item;
+    MOX::planet_count = 2;
     DOCTEST_CHECK(mentat::Utf8(focus->text) == "Science: research Fuel Cells for more range.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(focus->why), "1 of 3 stars explored"));
     // No unexplored star within the ships' range (no colony star marked here), at peace: range before the research for a
@@ -4023,6 +4031,119 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     state.ships[2].status = 6;
     sol.producing[3] = COLBLDG::Colony_Production_From_Ship_Index(2);
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
+}
+
+DOCTEST_TEST_CASE("recommend ships: a colony ship too slow - a Colony Base for a planet of the system, an outpost ship for another") {
+    // The author's game on turn 57: both colonies on trade goods since turn 43, the colony ship 500 production in 84 turns,
+    // free planets at Nazin, Galos and Zaurak, and nothing advised. The author's decision of 17.12.2026: a Colony Base for
+    // the free planet of a settled colony's system, an outpost ship for one of another system, the one that opens
+    // unexplored stars first.
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+    me.ship_range = 3;  // 90 map units of normal range (SHIPMOVE: 30 a parsec), 135 of reach
+    me.ship_speed = 1;
+    me.tech_applications[TECH_APP_COLONY_SHIP] = TECH_RESEARCH_STATUS_RESEARCHED;
+    me.tech_applications[TECH_APP_OUTPOST_SHIP] = TECH_RESEARCH_STATUS_RESEARCHED;
+    Building_(&state, BUILDING_COLONY_BASE, 200, "Colony Base", true);
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    sol.production[ECON_INDUSTRY] = 6;
+    // Sol: the colony on planet 0 and the free planet 1. Zaurak, 2 parsecs east: the free planet 2. Star 2, 80 map units
+    // further east: not explored, out of the ships' range from Sol, in range from Zaurak.
+    strcpy(state.stars[1].name, "Zaurak");
+    state.stars[0].visited = 1;
+    state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
+    state.stars[1].x = 160;
+    state.stars[1].y = 100;
+    state.stars[1].visited = 1;
+    state.stars[2].x = 240;
+    state.stars[2].y = 100;
+    MOX::NUM_STARS = 3;
+    for (int s = 0; s < 3; ++s) {
+        for (int i = 0; i < 5; ++i) state.stars[s].planet_index[i] = -1;
+        state.stars[s].wormhole_star_id = -1;  // the fixture's 0 would be a wormhole to Sol: every star in range
+    }
+    state.stars[0].planet_index[0] = 0;
+    state.stars[0].planet_index[1] = 1;
+    state.stars[1].planet_index[0] = 2;
+    state.planets[0].planet_type = PLANET_TYPE_PLANET;
+    for (int p = 1; p < 3; ++p) {
+        state.planets[p].star_index = static_cast<int16_t>(p == 1 ? 0 : 1);
+        state.planets[p].colony_index = -1;
+        state.planets[p].planet_type = PLANET_TYPE_PLANET;
+    }
+    MOX::planet_count = 3;
+    const int32_t ship_cost = COLCALC::Colony_Product_Cost(&sol, COLONY_PRODUCTION_COLONY_SHIP);
+    const int32_t outpost_cost = COLCALC::Colony_Product_Cost(&sol, COLONY_PRODUCTION_OUTPOST_SHIP);
+    const int32_t base_cost = COLCALC::Colony_Product_Cost(&sol, BUILDING_COLONY_BASE);
+    const int32_t ship_turns = (ship_cost + 5) / 6;
+    const int32_t base_turns = (base_cost + 5) / 6;
+    DOCTEST_REQUIRE(ship_turns > mentat::SHIP_TURNS);
+    DOCTEST_REQUIRE(base_turns <= mentat::SHIP_TURNS);
+    DOCTEST_REQUIRE((outpost_cost + 5) / 6 <= mentat::SHIP_TURNS);
+    DOCTEST_REQUIRE((base_cost + outpost_cost + 5) / 6 > mentat::SHIP_TURNS);
+    mentat::s_recommendations r = Recommend_();
+    std::vector<const mentat::s_recommendation*> ships = Area_(r, mentat::AREA_SHIPS);
+    DOCTEST_REQUIRE(ships.size() == 2);
+    DOCTEST_CHECK(mentat::Utf8(ships[0]->text) == "Colony: build Colony Base in the colony Sol I (" + std::to_string(base_cost) +
+                                                     " production) for the free planet " + mentat::Planet_Name(1) + " of its system.");
+    DOCTEST_CHECK(mentat::Utf8(ships[0]->why) == "A colony ship would take " + std::to_string(ship_turns) +
+                                                    " turns; Colony Base settles a free planet of its own system in " +
+                                                    std::to_string(base_turns) + " turns.");
+    DOCTEST_CHECK(mentat::Utf8(ships[1]->text) == "Colony: build an outpost ship in the colony Sol I (" + std::to_string(outpost_cost) +
+                                                     " production) for the free planet " + mentat::Planet_Name(2) +
+                                                     ": an outpost there brings 1 unexplored star within your ships' range.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(ships[1]->why), "a colony ship can bring colonists to your own outpost later."));
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build a colony ship"));
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "raise the colonies' industry first"));
+    // The base queued takes the planet of Sol: no second base; the outpost ship now waits behind the base in the queue.
+    sol.producing[0] = BUILDING_COLONY_BASE;
+    r = Recommend_();
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build Colony Base"));
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("Colony: an outpost ship in the colony Sol I would be ready only in " +
+                                                      std::to_string((base_cost + outpost_cost + 5) / 6) + " turns").c_str()));
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build a colony ship"));
+    // Nearly paid, the base is worth buying (a key item), the reserve kept.
+    sol.production_spent = static_cast<int16_t>(base_cost - 10);
+    const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&sol, BUILDING_COLONY_BASE, sol.production_spent);
+    DOCTEST_REQUIRE(price > 0);
+    DOCTEST_REQUIRE(price <= 150);
+    DOCTEST_CHECK(mentat::Best_Buy(0).colony == 0);
+    sol.production_spent = 0;
+    // The base built and waiting still takes the planet.
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    sol.buildings[BUILDING_COLONY_BASE] = 1;
+    DOCTEST_CHECK(mentat::Planets_Covered(0, 0) == 1);
+    sol.buildings[BUILDING_COLONY_BASE] = 0;
+    // Star 2 explored: nothing to open, the nearest free planet out of the base's system.
+    state.stars[2].visited = 1;
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("(" + std::to_string(outpost_cost) + " production) for the free planet " +
+                                                      mentat::Planet_Name(2) + ".").c_str()));
+    // A colony ship it builds within SHIP_TURNS: the colony ship, as before.
+    sol.production[ECON_INDUSTRY] = 60;
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), "build a colony ship in the colony Sol I"));
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build Colony Base"));
+    sol.production[ECON_INDUSTRY] = 6;
+    state.stars[2].visited = 0;
+    // An outpost ship idle at Sol with no outpost site in reach: it takes the free planet that opens a star.
+    Ship_(&state, 0, 0, 0, 100, 100);
+    state.ships[0].d.ship_type = SHIP_TYPE_OUTPOST;
+    DOCTEST_CHECK(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND) ==
+        "Fleet: 1 settling ship waits in orbit: send the settlers to the free worlds in reach; an outpost on " + mentat::Planet_Name(2) +
+        " brings 1 unexplored star within your ships' range.");
+    // Nothing to open: the free planet of its own system, settled from the fleet window.
+    state.stars[2].visited = 1;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "select the fleet at Sol and press BUILD OUTPOST."));
+    // The outpost ship counts as taking a planet beyond the outpost sites.
+    DOCTEST_CHECK(mentat::Planets_Covered(0, 0) == 1);
+    DOCTEST_CHECK(mentat::Planets_Covered(0, 1) == 0);
 }
 
 DOCTEST_TEST_CASE("beasts: harvesters at a colony star - the advice with the numbers, the base, the estimate only at the detailed level") {

@@ -391,8 +391,9 @@ namespace mentat {
                 // Only what there is: no outpost ships for 0 sites, no colony ships for 0 free planets, none while the ships
                 // of the kind out and queued cover the free worlds (as Recommend; the author's game on turn 15 was told to
                 // build outposts for 3 sites with 2 outpost ships queued); and only ships the best builder makes within
-                // SHIP_TURNS after its queue (Recommend says how long the others take).
-                const bool planets = self.free_planets_in_reach > Settler_Ships(player, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY) &&
+                // SHIP_TURNS after its queue (Recommend says how long the others take). A Colony Base or an outpost ship on a
+                // planet takes a planet too (Planets_Covered).
+                const bool planets = self.free_planets_in_reach > Planets_Covered(player, self.free_outpost_sites_in_reach) &&
                     Best_Build_Turns(player, COLONY_PRODUCTION_COLONY_SHIP) <= SHIP_TURNS;
                 const bool sites = self.free_outpost_sites_in_reach > Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST) &&
                     Best_Build_Turns(player, COLONY_PRODUCTION_OUTPOST_SHIP) <= SHIP_TURNS;

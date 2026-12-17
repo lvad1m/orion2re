@@ -11,6 +11,7 @@
 #include "game/legacy_world.h"
 #include "game/mox.h"
 #include "game/shipmove.h"
+#include "game/struct.h"
 #include "game/techdata.h"
 
 // The mentat's economy advice (docs/LocalLLM/mentat.md, M4). Every number is a stored field of the human's colony or player
@@ -259,6 +260,71 @@ namespace mentat {
         return count;
     }
 
+    int32_t Planets_Covered(int16_t player, int32_t free_sites) {
+        int32_t bases = 0;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (colony.owner != player) continue;
+            if (colony.buildings[BUILDING_COLONY_BASE] != 0) ++bases;  // built: it settles the planet at the turn
+            for (const int16_t item : colony.producing) bases += item == BUILDING_COLONY_BASE ? 1 : 0;
+        }
+        const int32_t outposts = Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST);
+        return Settler_Ships(player, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY) + bases + std::max(0, outposts - free_sites);
+    }
+
+    namespace {
+        // A settled colony of `player` at `star` can build a Colony Base now (COLCALC::Colony_Can_Build_Product: the
+        // technology, a free planet of the regular type in its system, no base built and waiting).
+        bool Base_System_(int16_t player, int32_t star) {
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                s_colony& colony = MOX::colony[i];
+                if (Settled_(colony, player) && MOX::planet[colony.planet].star_index == star &&
+                    COLCALC::Colony_Can_Build_Product(&colony, BUILDING_COLONY_BASE) == 1) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    } // namespace
+
+    int32_t Outpost_Planet_Target(int16_t player, int32_t x, int32_t y, bool skip_base_systems, int32_t* opens) {
+        if (opens != nullptr) *opens = 0;
+        if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return -1;
+        std::vector<int32_t> unreached;  // the unexplored stars out of the ships' normal range now
+        for (int32_t s = 0; s < MOX::NUM_STARS && s < MAX_STARS; ++s) {
+            s_star_data& star = MOX::star[s];
+            if (star.spectral_class == STAR_CLASS_BLACK_HOLE || ((star.visited >> (player & 0x1F)) & 1) != 0) continue;
+            if (!SHIPMOVE::Star_In_Normal_Range_Of_Player(&star, player)) unreached.push_back(s);
+        }
+        const int64_t range = static_cast<int64_t>(MOX::player[player].ship_range) * 30;
+        const game::s_view world = legacy_world::World();
+        int32_t best = -1;
+        int32_t best_opens = 0;
+        int64_t best_sq = 0;
+        for (int32_t p = 0; p < world.Planet_Count(); ++p) {
+            if (!advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), p, false)) continue;
+            const int16_t at = MOX::planet[p].star_index;
+            if (skip_base_systems && Base_System_(player, at)) continue;
+            s_star_data& from = MOX::star[at];
+            int32_t count = 0;
+            for (const int32_t t : unreached) {
+                if (struct_::Test_Bit_Field(from.black_hole_blocks, static_cast<uint16_t>(t)) != 0) continue;
+                const int64_t dx = static_cast<int64_t>(MOX::star[t].x) - from.x;
+                const int64_t dy = static_cast<int64_t>(MOX::star[t].y) - from.y;
+                if (dx * dx + dy * dy <= range * range) ++count;
+            }
+            const int64_t dx = static_cast<int64_t>(from.x) - x;
+            const int64_t dy = static_cast<int64_t>(from.y) - y;
+            if (best < 0 || count > best_opens || (count == best_opens && dx * dx + dy * dy < best_sq)) {
+                best = p;
+                best_opens = count;
+                best_sq = dx * dx + dy * dy;
+            }
+        }
+        if (opens != nullptr) *opens = best_opens;
+        return best;
+    }
+
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit) {
         const s_colony& hungry = MOX::colony[colony];
         s_food_fix fix;
@@ -331,7 +397,7 @@ namespace mentat {
             const int16_t item = colony.producing[0];
             const bool key = COLBLDG::Colony_Production_Is_Building(item)
                 ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(MORALE_BUILDINGS, item) ||
-                      Is_In_(POLLUTION_BUILDINGS, item))
+                      Is_In_(POLLUTION_BUILDINGS, item) || item == BUILDING_COLONY_BASE)
                 : Settler_Type_(item) >= 0;
             if (!key) continue;
             const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
@@ -520,37 +586,52 @@ namespace mentat {
         // counts come from; the author's game on turn 22: an outpost ship waited at Nazin and no star was named). A world in
         // the system where the ship stands is settled from the fleet window (FLEETPOP outpost_btn_active,
         // colonize_btn_active): the turn-start dialog, once closed, is not shown again for that star
-        // (star.ignore_colony_ships; the author's game on turn 47: the ship stood at Galos and the line said "send").
+        // (star.ignore_colony_ships; the author's game on turn 47: the ship stood at Galos and the line said "send"). With no
+        // outpost site in reach an outpost ship holds a free planet, the one that brings the most unexplored stars within
+        // range (Outpost_Planet_Target; the author's decision of 17.12.2026), and the line says how many.
         int32_t waiting = 0;
         int32_t nearest = -1;
         int32_t nearest_ship = -1;
+        int32_t nearest_opens = 0;
         int64_t nearest_sq = 0;
         const game::s_view world = legacy_world::World();
+        const auto consider = [&](int32_t planet, int32_t ship_index, int32_t opens) {  // more stars opened first, then nearer
+            const s_star_data& star = MOX::star[MOX::planet[planet].star_index];
+            const int64_t dx = static_cast<int64_t>(star.x) - MOX::ship[ship_index].x;
+            const int64_t dy = static_cast<int64_t>(star.y) - MOX::ship[ship_index].y;
+            if (nearest < 0 || opens > nearest_opens || (opens == nearest_opens && dx * dx + dy * dy < nearest_sq)) {
+                nearest = planet;
+                nearest_ship = ship_index;
+                nearest_opens = opens;
+                nearest_sq = dx * dx + dy * dy;
+            }
+        };
         for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
             const s_ship_data& ship = MOX::ship[i];
             if (ship.owner != player || ship.status != 0) continue;
             const bool outpost = ship.d.ship_type == SHIP_TYPE_OUTPOST && free_sites > 0;
-            if (!outpost && !(ship.d.ship_type == SHIP_TYPE_COLONY && free_planets > 0)) continue;
+            const bool outpost_planet = ship.d.ship_type == SHIP_TYPE_OUTPOST && free_sites <= 0 && free_planets > 0;
+            if (!outpost && !outpost_planet && !(ship.d.ship_type == SHIP_TYPE_COLONY && free_planets > 0)) continue;
             ++waiting;
+            if (outpost_planet) {
+                int32_t opens = 0;
+                const int32_t planet = Outpost_Planet_Target(player, ship.x, ship.y, false, &opens);
+                if (planet >= 0) consider(planet, i, opens);
+                continue;
+            }
             for (int32_t p = 0; p < world.Planet_Count(); ++p) {
-                if (!advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), p, outpost)) continue;
-                const s_star_data& star = MOX::star[MOX::planet[p].star_index];
-                const int64_t dx = static_cast<int64_t>(star.x) - ship.x;
-                const int64_t dy = static_cast<int64_t>(star.y) - ship.y;
-                if (nearest < 0 || dx * dx + dy * dy < nearest_sq) {
-                    nearest = p;
-                    nearest_ship = i;
-                    nearest_sq = dx * dx + dy * dy;
-                }
+                if (advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), p, outpost)) consider(p, i, 0);
             }
         }
         if (waiting > 0) {
             t_args args = {{"count", Num_(waiting)}};
             if (nearest >= 0) args.emplace_back("world", Planet_Name(nearest));
-            const char* key = nearest >= 0 ? "expand_to" : "expand";
+            const char* key = nearest >= 0 ? (nearest_opens > 0 ? "expand_to_opens" : "expand_to") : "expand";
             if (nearest >= 0 && MOX::planet[nearest].star_index == MOX::ship[nearest_ship].location) {
                 key = MOX::ship[nearest_ship].d.ship_type == SHIP_TYPE_OUTPOST ? "expand_here_outpost" : "expand_here_colony";
                 args.emplace_back("star", Star_Name(MOX::ship[nearest_ship].location));
+            } else if (nearest_opens > 0) {
+                args.emplace_back("stars", Num_(nearest_opens));
             }
             Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", key, std::move(args),
                 {{"planets", Num_(free_planets)}, {"sites", Num_(free_sites)}}, "expand");

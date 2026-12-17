@@ -484,9 +484,99 @@ namespace mentat {
             return lines;
         }
 
+        // The turns `product` takes at `colony`'s industry after upkeep, alone or after its queue (Queue_Ahead); INT32_MAX
+        // with no industry.
+        int32_t Build_Turns_(s_colony& colony, int16_t product, bool after_queue) {
+            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+            if (net <= 0) return INT32_MAX;
+            const int32_t ahead = after_queue ? Queue_Ahead(colony) : 0;
+            return (ahead + std::max(0, COLCALC::Colony_Product_Cost(&colony, product)) + net - 1) / net;
+        }
+
+        // The settled colony that can build a Colony Base for a free planet of its system (Can_Build_: the technology, a
+        // free planet of the regular type there, no base built and waiting; the build list offers it while the system's
+        // queued bases are fewer than its free planets, BUILD_QUEUE Colony_Base_Available), the one with the most industry
+        // after upkeep; `planet` the system's first free planet. colony -1: none.
+        struct s_base_site_ {
+            int32_t colony = -1;
+            int32_t planet = -1;
+        };
+        s_base_site_ Base_Site_(int16_t player) {
+            s_base_site_ best;
+            int32_t best_net = 0;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                s_colony& colony = MOX::colony[i];
+                if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops <= 0 || colony.planet < 0 || colony.planet >= MAX_PLANETS) continue;
+                const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+                if (net <= best_net || !Can_Build_(&colony, BUILDING_COLONY_BASE)) continue;
+                const s_star_data& star = MOX::star[MOX::planet[colony.planet].star_index];
+                int32_t free = 0;
+                int32_t first = -1;
+                int32_t queued = 0;
+                for (int32_t orbit = 0; orbit < 5; ++orbit) {
+                    const int16_t p = star.planet_index[orbit];
+                    if (p < 0 || p >= MAX_PLANETS || MOX::planet[p].planet_type != PLANET_TYPE_PLANET) continue;
+                    const int16_t other = MOX::planet[p].colony_index;
+                    if (other < 0) {
+                        if (first < 0) first = p;
+                        ++free;
+                    } else if (MOX::colony[other].owner == player) {
+                        for (const int16_t item : MOX::colony[other].producing) queued += item == BUILDING_COLONY_BASE ? 1 : 0;
+                    }
+                }
+                if (first < 0 || queued >= free) continue;
+                best.colony = i;
+                best.planet = first;
+                best_net = net;
+            }
+            return best;
+        }
+
+        // The colony ship comes out only after more than SHIP_TURNS (the author's game on turn 57: 500 production in 84
+        // turns, both colonies on trade goods since turn 43, and "the queues are in order"). The author's decision of
+        // 17.12.2026: a free planet of a settled colony's system takes a Colony Base (it settles the planet: COLONIZE), one
+        // of another system an outpost ship (a colony ship can settle an outpost of its own later: FLEETPOP
+        // Planet_Is_Colonizable), the planet whose outpost brings the most unexplored stars within range first. Each only
+        // when its builder makes it within SHIP_TURNS of its own (Ship_Line_ says when the queue delays it); the outpost ship
+        // for a planet only while the outpost sites are taken (their own line comes first). Empty: neither.
+        std::vector<s_recommendation> Planet_Lines_(int16_t player, int32_t uncovered, int32_t free_sites, int32_t ship_turns) {
+            std::vector<s_recommendation> lines;
+            const std::string screen = Screen_("colony");
+            const s_base_site_ base = Base_Site_(player);
+            if (base.colony >= 0 && Build_Turns_(MOX::colony[base.colony], BUILDING_COLONY_BASE, false) <= SHIP_TURNS) {
+                s_colony& colony = MOX::colony[base.colony];
+                const std::string item = Product_Name_(player, BUILDING_COLONY_BASE);
+                lines.push_back(Ship_Line_(player, base.colony, BUILDING_COLONY_BASE, "mentat.recommend.ships.base",
+                    {{"screen", screen}, {"item", item}, {"star", Colony_Star_(base.colony)},
+                        {"cost", Num_(COLCALC::Colony_Product_Cost(&colony, BUILDING_COLONY_BASE))}, {"world", Planet_Name(base.planet)}},
+                    "mentat.recommend_why.ships.base",
+                    {{"ship_turns", Num_(ship_turns)}, {"item", item}, {"turns", Num_(Build_Turns_(colony, BUILDING_COLONY_BASE, true))}}));
+                --uncovered;
+            }
+            const int32_t builder = Builder_(player, COLONY_PRODUCTION_OUTPOST_SHIP);
+            if (uncovered <= 0 || builder < 0 || Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST) < free_sites ||
+                Build_Turns_(MOX::colony[builder], COLONY_PRODUCTION_OUTPOST_SHIP, false) > SHIP_TURNS) {
+                return lines;
+            }
+            s_colony& colony = MOX::colony[builder];
+            const s_star_data& at = MOX::star[MOX::planet[colony.planet].star_index];
+            int32_t opens = 0;
+            const int32_t target = Outpost_Planet_Target(player, at.x, at.y, true, &opens);
+            if (target < 0) return lines;
+            t_args args = {{"screen", screen}, {"star", Colony_Star_(builder)},
+                {"cost", Num_(COLCALC::Colony_Product_Cost(&colony, COLONY_PRODUCTION_OUTPOST_SHIP))}, {"world", Planet_Name(target)}};
+            if (opens > 0) args.emplace_back("stars", Num_(opens));
+            lines.push_back(Ship_Line_(player, builder, COLONY_PRODUCTION_OUTPOST_SHIP,
+                opens > 0 ? "mentat.recommend.ships.outpost_planet_opens" : "mentat.recommend.ships.outpost_planet", std::move(args),
+                "mentat.recommend_why.ships.outpost_planet",
+                {{"ship_turns", Num_(ship_turns)}, {"turns", Num_(Build_Turns_(colony, COLONY_PRODUCTION_OUTPOST_SHIP, true))}}));
+            return lines;
+        }
+
         // More free worlds in reach than settling ships of the kind out and queued (the playtest of 07.12.2026: the colony
         // ship of the start must not hide a second free planet): a colony ship, an outpost ship; less than half the galaxy
-        // explored and no unarmed ship out: the human's cheapest unarmed design.
+        // explored and no unarmed ship out: the human's cheapest unarmed design. A colony ship too slow to build gives way
+        // to a Colony Base and an outpost ship (Planet_Lines_).
         std::vector<s_recommendation> Fleet_Lines_(int16_t player, const advisor::s_empire_view& view) {
             std::vector<s_recommendation> lines;
             const std::string screen = Screen_("colony");
@@ -499,11 +589,22 @@ namespace mentat {
                 const char* count_arg;
             } settlers[] = {{self.free_planets_in_reach, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY, "colony", "planets"},
                 {self.free_outpost_sites_in_reach, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST, "outpost", "sites"}};
+            const int32_t free_sites = self.free_outpost_sites_in_reach;
             for (const auto& s : settlers) {
+                const bool planets = s.ship_type == SHIP_TYPE_COLONY;
                 const int32_t ships = Settler_Ships(player, s.product, s.ship_type);
-                if (s.free <= ships) continue;
+                const int32_t covered = planets ? Planets_Covered(player, free_sites) : ships;
+                if (s.free <= covered) continue;
                 const int32_t builder = Builder_(player, s.product);
                 if (builder < 0) continue;
+                const int32_t ship_turns = Build_Turns_(MOX::colony[builder], s.product, true);
+                if (planets && ship_turns > SHIP_TURNS) {
+                    std::vector<s_recommendation> others = Planet_Lines_(player, s.free - covered, free_sites, ship_turns);
+                    if (!others.empty()) {
+                        for (s_recommendation& line : others) lines.push_back(std::move(line));
+                        continue;
+                    }
+                }
                 const int32_t cost = COLCALC::Colony_Product_Cost(&MOX::colony[builder], s.product);
                 lines.push_back(Ship_Line_(player, builder, s.product, std::string("mentat.recommend.ships.") + s.name,
                     {{"screen", screen}, {"star", Colony_Star_(builder)}, {"cost", Num_(cost)}},

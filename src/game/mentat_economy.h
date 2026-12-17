@@ -57,6 +57,20 @@ namespace mentat {
     // in reach outnumber them.
     int32_t Settler_Ships(int16_t player, int16_t product, int8_t ship_type);
 
+    // The free planets in reach the player's settlers already take: colony ships out and queued (Settler_Ships), Colony
+    // Bases queued or built and waiting (COLONIZE settles a free planet of the base's system with one), and outpost ships
+    // beyond the free outpost sites (an outpost holds a planet too: the author's decision of 17.12.2026). Recommend and
+    // the colonize advice ask for more only while the free planets outnumber them.
+    int32_t Planets_Covered(int16_t player, int32_t free_sites);
+
+    // The free planet in reach (advisor::Free_World_In_Reach, the regular type) for an outpost ship when the colony ship
+    // takes too long (the author's decision of 17.12.2026): the one whose outpost brings the most unexplored stars within
+    // the ships' normal range (SHIPMOVE::Star_In_Range_Of_Player_Aux1: ship_range parsecs of 30 map units from a star of
+    // the empire, outposts included; black holes block), then the nearest to the map point (x, y). With
+    // `skip_base_systems`, not a planet of a system where a settled colony can build a Colony Base (the base takes it).
+    // -1 none; `opens` gets the stars.
+    int32_t Outpost_Planet_Target(int16_t player, int32_t x, int32_t y, bool skip_base_systems, int32_t* opens);
+
     // The treasury the mentat keeps after a purchase or a hire: 50 BC in peace (no contact with another empire, no
     // foreign warship near a colony, no deficit), else 100 BC plus five turns of a deficit. The author's decision of
     // 17.12.2026: their game piled up 154 BC by turn 21 with an outpost ship half built and nothing advised.
@@ -66,7 +80,7 @@ namespace mentat {
     bool In_Peace(int16_t player);
 
     // The purchase the economy advice names: the cheapest key item (a food, production, morale or pollution building, a
-    // colony or outpost ship) at the head of a settled colony's queue, not bought this turn, at most 150 BC, paid with the
+    // Colony Base, a colony or outpost ship) at the head of a settled colony's queue, not bought this turn, at most 150 BC, paid with the
     // treasury reserve kept. colony -1: none. Recommend's leader line counts it as spent (the author's game on turn 21 was
     // advised the outpost ship for 98 BC and a leader for 100 BC out of 154).
     struct s_buy {
