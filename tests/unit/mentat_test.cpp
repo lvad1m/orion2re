@@ -2782,7 +2782,7 @@ DOCTEST_TEST_CASE("economy: buy a cheap key item, never into debt") {
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_BUY));
     DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_BUY) ==
         "Colony: buy Robotic Factory in the colony Sol I for 40 BC: it is finished this turn.");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_BUY)->why), "You have 500 BC and keep 100 BC in reserve"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_BUY)->why), "You have 500 BC: 460 BC stay in the treasury, no less than the reserve of 100 BC."));
     // The treasury must stay above the reserve after the purchase: 130 - 40 < 100, 140 - 40 = 100.
     state.players[0].bc = 130;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
@@ -2796,7 +2796,7 @@ DOCTEST_TEST_CASE("economy: buy a cheap key item, never into debt") {
     state.players[0].bc = 90;  // 90 - 40 = 50
     const std::vector<mentat::s_advice> peace = Advice_();
     DOCTEST_REQUIRE(Has_Kind_(peace, mentat::ADVICE_ECON_BUY));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(peace, mentat::ADVICE_ECON_BUY)->why), "You have 90 BC and keep 50 BC in reserve"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(peace, mentat::ADVICE_ECON_BUY)->why), "You have 90 BC: 50 BC stay in the treasury, no less than the reserve of 50 BC."));
     state.players[0].bc = 89;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
     // A foreign warship at the colony's star: the full reserve again.

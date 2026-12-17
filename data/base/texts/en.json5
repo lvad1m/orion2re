@@ -873,7 +873,7 @@
         build_production: "{building} costs {cost} production; the colony makes {net} industry a turn after upkeep.",
         pollution: "Pollution {pollution} at {star} eats the colony's production.",
         morale: "Morale {morale}% at {star}: low morale cuts output and breeds unrest.",
-        buy: "The price is {price} BC. You have {bc} BC and keep {reserve} BC in reserve.",
+        buy: "The price is {price} BC. You have {bc} BC: {left} BC stay in the treasury, no less than the reserve of {reserve} BC.",
         no_research: "Your {rp} research points a turn go nowhere until a field is chosen.",
         research_need_food: "The empire is short of food and knows no food building yet: {field} opens {building}.",
         research_need_morale: "The morale of the colony {star} is low and you know no building for it yet: {field} opens {building}.",

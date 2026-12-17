@@ -873,7 +873,7 @@
         build_production: "{building} kostet {cost} Produktion; die Kolonie erzeugt nach Abzug des Unterhalts {net} Industrie pro Spielzug.",
         pollution: "Verschmutzung {pollution} bei {star} frisst die Produktion der Kolonie.",
         morale: "Moral {morale}% bei {star}: Niedrige Moral senkt den Ertrag und führt zu Unruhen.",
-        buy: "Der Preis beträgt {price} MC. Sie haben {bc} MC und halten {reserve} MC als Reserve zurück.",
+        buy: "Der Preis beträgt {price} MC. Sie haben {bc} MC: {left} MC bleiben in der Schatzkammer, nicht weniger als die Reserve von {reserve} MC.",
         no_research: "Ihre {rp} Forschungspunkte pro Spielzug verpuffen, bis ein Gebiet gewählt ist.",
         research_need_food: "Dem Imperium fehlt Nahrung, und Sie kennen noch kein Nahrungsgebäude: {field} erschließt {building}.",
         research_need_morale: "Die Moral der Kolonie {star} ist niedrig, und Sie kennen noch kein Gebäude dafür: {field} erschließt {building}.",

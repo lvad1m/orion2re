@@ -873,7 +873,7 @@
         build_production: "{building} coûte {cost} de production; la colonie produit {net} d'industrie par tour après l'entretien.",
         pollution: "La pollution {pollution} à {star} ronge la production de la colonie.",
         morale: "Moral {morale}% à {star}: un moral bas réduit le rendement et engendre des troubles.",
-        buy: "Le prix est de {price} BC. Vous avez {bc} BC et gardez {reserve} BC en réserve.",
+        buy: "Le prix est de {price} BC. Vous avez {bc} BC: {left} BC restent dans le trésor, pas moins que la réserve de {reserve} BC.",
         no_research: "Vos {rp} points de recherche par tour sont perdus tant qu'aucun domaine n'est choisi.",
         research_need_food: "L'empire manque de nourriture et vous ne connaissez encore aucun bâtiment pour la nourriture: {field} donne accès à {building}.",
         research_need_morale: "Le moral de la colonie {star} est bas et vous ne connaissez encore aucun bâtiment pour le relever: {field} donne accès à {building}.",

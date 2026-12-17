@@ -476,7 +476,7 @@ namespace mentat {
             const std::string name = settler == SHIP_TYPE_COLONY ? texts::Get("mentat.item.colony_ship")
                 : settler == SHIP_TYPE_OUTPOST ? texts::Get("mentat.item.outpost_ship") : Building_Name_(item);
             Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Colony_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
-                {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"reserve", Num_(reserve)}});
+                {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"left", Num_(me.bc - buy_price)}, {"reserve", Num_(reserve)}});
         }
 
         // Research: the field that opens a building the empire needs now (food, morale, production), or the field the
