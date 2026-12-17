@@ -332,19 +332,26 @@ namespace mentat {
             return COLCALC::Colony_Can_Build_Product(colony, product) == 1;
         }
 
-        // The settled colony with the most industry after upkeep that can build `product` now; -1 when none. With `star` >= 0
-        // only a colony at that star.
+        // The settled colony that can build `product` now and brings it out first: the fewest turns at its industry after
+        // upkeep with its queue ahead counted (Queue_Ahead), more industry on a tie (the author's game on turn 58: Nazin I,
+        // the most industry, had a Colony Base ahead and would give an outpost ship in 48 turns, while the queue of Nazin
+        // III held only trade goods). -1 when none. With `star` >= 0 only a colony at that star.
         int32_t Builder_(int16_t player, int16_t product, int32_t star = -1) {
             int32_t best = -1;
             int32_t best_net = 0;
+            int64_t best_turns = 0;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 s_colony& colony = MOX::colony[i];
                 if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops <= 0 || colony.planet < 0 || colony.planet >= MAX_PLANETS) continue;
                 if (star >= 0 && MOX::planet[colony.planet].star_index != star) continue;
                 const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-                if (net <= best_net || !Can_Build_(&colony, product)) continue;
+                if (net <= 0 || !Can_Build_(&colony, product)) continue;
+                const int64_t turns =
+                    (static_cast<int64_t>(Queue_Ahead(colony)) + std::max(0, COLCALC::Colony_Product_Cost(&colony, product)) + net - 1) / net;
+                if (best >= 0 && (turns > best_turns || (turns == best_turns && net <= best_net))) continue;
                 best = i;
                 best_net = net;
+                best_turns = turns;
             }
             return best;
         }

@@ -4108,6 +4108,30 @@ DOCTEST_TEST_CASE("recommend ships: a colony ship too slow - a Colony Base for a
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("Colony: an outpost ship in the colony Sol I would be ready only in " +
                                                       std::to_string((base_cost + outpost_cost + 5) / 6) + " turns").c_str()));
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build a colony ship"));
+    // A second colony with an empty queue brings the outpost ship out first and builds it, though Sol I has more industry
+    // (the author's game on turn 58: Nazin I had the base ahead, Nazin III only trade goods).
+    {
+        s_colony& second = state.colonies[1];
+        second.owner = 0;
+        second.planet = 3;
+        second.n_pops = 1;
+        second.production[ECON_INDUSTRY] = 5;
+        for (int16_t& item : second.producing) item = COLONY_PRODUCTION_NONE;
+        state.planets[3].star_index = 0;
+        state.planets[3].colony_index = 1;
+        state.planets[3].planet_type = PLANET_TYPE_PLANET;
+        state.stars[0].planet_index[2] = 3;
+        MOX::planet_count = 4;
+        MOX::NUM_COLONIES = 2;
+        DOCTEST_REQUIRE((COLCALC::Colony_Product_Cost(&second, COLONY_PRODUCTION_OUTPOST_SHIP) + 4) / 5 < (base_cost + outpost_cost + 5) / 6);
+        r = Recommend_();
+        DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("Colony: build an outpost ship in the colony " + mentat::Planet_Name(3) + " (").c_str()));
+        DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "would be ready only in"));
+        MOX::NUM_COLONIES = 1;
+        MOX::planet_count = 3;
+        state.stars[0].planet_index[2] = -1;
+        state.planets[3].colony_index = -1;
+    }
     // Queued behind trade goods (the build list adds after them; the author's game on turn 57): the base is never built
     // until they go, and the build line says so first.
     sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
