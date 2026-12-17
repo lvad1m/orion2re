@@ -799,6 +799,18 @@ namespace mentat {
 
     // ---- the public interface ----
 
+    bool Warships_Near_Colonies(int16_t player) {
+        if (MOX::ship == nullptr) return false;
+        for (const int32_t star : Colony_Stars_(player)) {
+            for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+                const s_ship_data& ship = MOX::ship[i];
+                if (!Ship_Alive_(ship) || ship.owner == player || Ship_Strength_(ship) == 0 || !Near_(ship, star)) continue;
+                if (SHIPSTAK::Is_Ship_Detected_By(static_cast<int16_t>(i), static_cast<uint8_t>(player))) return true;
+            }
+        }
+        return false;
+    }
+
     bool Available() {
         if (mode == MODE_OFF) return false;
         return !(MOX::game_type == 2 || MOX::game_type == 3 || NETMOX::net.is_network_active != 0);

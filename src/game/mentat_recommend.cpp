@@ -540,8 +540,6 @@ namespace mentat {
         // ---- leaders (R3) ----
 
         constexpr int8_t LEADER_FOR_HIRE = 4;        // s_leader_data::status: waits in its player's pool for hire
-        constexpr int32_t LEADER_RESERVE_BC = 100;   // the treasury kept after a hire (as M4 keeps after a purchase)
-        constexpr int32_t LEADER_RESERVE_TURNS = 5;  // ... plus this many turns of a deficit
 
         std::string Leader_Name_(const s_leader_data& leader) {
             return std::string(leader.name, strnlen(leader.name, sizeof(leader.name)));
@@ -552,7 +550,7 @@ namespace mentat {
         // "nothing urgent" with the reason.
         std::vector<s_recommendation> Leader_Lines_(int16_t player, const advisor::s_empire_view& view) {
             const s_player& me = MOX::player[player];
-            const int32_t reserve = LEADER_RESERVE_BC + LEADER_RESERVE_TURNS * std::max<int32_t>(0, -me.surplus_bc);
+            const int32_t reserve = Treasury_Reserve(player);  // as after a purchase
             int32_t waiting = 0;
             int16_t best = -1;
             int32_t best_cost = 0;

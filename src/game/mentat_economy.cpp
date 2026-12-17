@@ -31,8 +31,9 @@ namespace mentat {
         constexpr int32_t PRODUCTION_TURNS = 10;     // a production building worth advising is paid within this many turns
         constexpr int32_t PRODUCTION_NEED = 5;       // a colony with this net industry needs a production building
         constexpr int32_t BUY_CHEAP_BC = 150;        // a "cheap" item to finish
-        constexpr int32_t BUY_RESERVE_BC = 100;      // the treasury kept after a purchase
-        constexpr int32_t BUY_RESERVE_TURNS = 5;     // ... plus this many turns of a deficit, if the income is negative
+        constexpr int32_t RESERVE_BC = 100;          // the treasury kept after a purchase or a hire
+        constexpr int32_t RESERVE_PEACE_BC = 50;     // ... in peace (Treasury_Reserve)
+        constexpr int32_t RESERVE_DEFICIT_TURNS = 5; // ... plus this many turns of a deficit, if the income is negative
 
         constexpr int16_t FOOD_BUILDINGS[] = {BUILDING_HYDROPONIC_FARM, BUILDING_SUBTERRANEAN_FARMS, BUILDING_SOIL_ENRICHMENT,
             BUILDING_WEATHER_CONTROLLER, BUILDING_FOOD_REPLICATORS};
@@ -203,6 +204,15 @@ namespace mentat {
         return unvisited;
     }
 
+    int32_t Treasury_Reserve(int16_t player) {
+        const s_player& me = MOX::player[player];
+        if (me.surplus_bc < 0) return RESERVE_BC + RESERVE_DEFICIT_TURNS * -me.surplus_bc;
+        for (int32_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
+            if (i != player && me.contact[i] != 0 && MOX::player[i].eliminated == 0) return RESERVE_BC;
+        }
+        return Warships_Near_Colonies(player) ? RESERVE_BC : RESERVE_PEACE_BC;
+    }
+
     int32_t Queue_Ahead(s_colony& colony) {
         int32_t ahead = 0;
         for (const int16_t item : colony.producing) {
@@ -294,7 +304,7 @@ namespace mentat {
     void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, int32_t research_focus, std::vector<s_advice>* out) {
         if (out == nullptr || player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return;
         const s_player& me = MOX::player[player];
-        const int32_t reserve = BUY_RESERVE_BC + BUY_RESERVE_TURNS * std::max<int32_t>(0, -me.surplus_bc);
+        const int32_t reserve = Treasury_Reserve(player);
 
         int32_t starving = -1, starving_deficit = 0;       // the colony with the deepest food shortage
         int32_t surplus = -1, surplus_food = 0;            // the colony with the biggest spare food and little industry

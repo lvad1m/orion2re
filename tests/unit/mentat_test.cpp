@@ -2769,6 +2769,27 @@ DOCTEST_TEST_CASE("economy: buy a cheap key item, never into debt") {
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
     state.players[0].bc = 140;
     DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    // In peace (no contact with another empire, no foreign warship near a colony, no deficit) the reserve is 50 BC: the
+    // author's decision of 17.12.2026 (their game piled up 154 BC by turn 21 with an outpost ship half built).
+    DOCTEST_CHECK(mentat::Treasury_Reserve(0) == 100);
+    for (const int other : {1, 3}) state.players[0].contact[other] = 0;
+    DOCTEST_CHECK(mentat::Treasury_Reserve(0) == 50);
+    state.players[0].bc = 90;  // 90 - 40 = 50
+    const std::vector<mentat::s_advice> peace = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(peace, mentat::ADVICE_ECON_BUY));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(peace, mentat::ADVICE_ECON_BUY)->why), "You have 90 BC and keep 50 BC in reserve"));
+    state.players[0].bc = 89;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    // A foreign warship at the colony's star: the full reserve again.
+    Ship_(&state, 1, 1, -1, 100, 100);
+    DOCTEST_CHECK(mentat::Warships_Near_Colonies(0));
+    DOCTEST_CHECK(mentat::Treasury_Reserve(0) == 100);
+    state.ships[1].status = 5;
+    DOCTEST_CHECK(mentat::Treasury_Reserve(0) == 50);
+    state.players[0].surplus_bc = -30;  // a deficit: 100 and five turns of it
+    DOCTEST_CHECK(mentat::Treasury_Reserve(0) == 250);
+    state.players[0].surplus_bc = 10;
+    for (const int other : {1, 3}) state.players[0].contact[other] = 1;
     // A loss each turn widens the reserve (five turns of it): never advise buying into debt.
     state.players[0].bc = 200;
     state.players[0].surplus_bc = -30;

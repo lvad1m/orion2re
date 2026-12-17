@@ -57,6 +57,11 @@ namespace mentat {
     // in reach outnumber them.
     int32_t Settler_Ships(int16_t player, int16_t product, int8_t ship_type);
 
+    // The treasury the mentat keeps after a purchase or a hire: 50 BC in peace (no contact with another empire, no
+    // foreign warship near a colony, no deficit), else 100 BC plus five turns of a deficit. The author's decision of
+    // 17.12.2026: their game piled up 154 BC by turn 21 with an outpost ship half built and nothing advised.
+    int32_t Treasury_Reserve(int16_t player);
+
     // The field the science screen offers now on the way to `field` (TECH::Init_Entry_Data's rule: in the field's group,
     // the first field in progress, status 2, at or before it in the chain): `field` itself when it is offered, an earlier
     // one of its group when the way goes through it; -1 when the way has no such field (researched, or out of the chains).

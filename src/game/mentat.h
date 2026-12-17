@@ -275,6 +275,10 @@ namespace mentat {
     // Builds the summary of `player` at `detail`; reads only, and does not touch the memory.
     void Build_Summary(int16_t player, uint8_t detail, s_summary* out);
 
+    // A foreign armed ship (a monster's too) the player detects near one of its colonies, as the summary's army line
+    // counts them. Reads only.
+    bool Warships_Near_Colonies(int16_t player);
+
     // The memory kept between turns (the figures of the previous summary): treasury, relations, the ranking.
     // Not saved; a load starts it again. Clear forgets it.
     void Clear();
