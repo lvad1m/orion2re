@@ -1076,7 +1076,7 @@
       member: "Council session in {turns|turn|turns}: you hold {mine} of {total|vote|votes}; the nominees are {first} and {second}.",
     },
     pending: "Waiting for your decision: {count}.",
-    ranking_line: "Ranking of turn {turn}: {parts}.",
+    ranking_line: "Ranking of turn {turn} among the empires you know: {parts}.",
     ranking: {
       population: "population #{rank}{was}",
       fleet: "fleet #{rank}{was}",

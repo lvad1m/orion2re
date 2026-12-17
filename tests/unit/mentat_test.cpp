@@ -589,7 +589,26 @@ DOCTEST_TEST_CASE("the ranking and the colonies the news names are read through 
     mentat::Build_Summary(0, mentat::DETAIL_BRIEF, &summary);
     const std::string all = All_Lines_(summary);
     // Among the empires it knows (0, 1 and 3) the human is second by population (1 has more, 3 less).
-    DOCTEST_CHECK(Has_Text_(all, "Ranking of turn 100: population #2"));
+    DOCTEST_CHECK(Has_Text_(all, "Ranking of turn 100 among the empires you know: population #2"));
+}
+
+DOCTEST_TEST_CASE("the ranking counts the leader the galaxy news names, even one the human has not met") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    for (int j = 0; j < 4; ++j) state.players[0].contact[j] = 0;  // no empire met
+    state.players[0].total_pop = 10;
+    state.players[1].total_pop = 30;
+    state.players[2].total_pop = 20;
+    state.players[3].total_pop = 5;
+    news::enabled = true;
+    news::Make_Ratings();
+    mentat::s_summary summary;
+    mentat::Build_Summary(0, mentat::DETAIL_BRIEF, &summary);
+    // The news names empire 1 first by population: the human is second among the empires it knows, not first (the
+    // author's game on turn 25: "population #1" beside the news naming the Mrrshan first). Empire 2, unmet and not
+    // named, is not counted.
+    DOCTEST_CHECK(Has_Text_(All_Lines_(summary), "Ranking of turn 100 among the empires you know: population #2"));
 }
 
 DOCTEST_TEST_CASE("reading changes nothing: no draw from the game's random, no state altered") {

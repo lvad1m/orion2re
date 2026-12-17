@@ -514,7 +514,10 @@ namespace mentat {
             for (int32_t k = 0; k < news::RANK_SLOTS; ++k) {
                 const int32_t who = ratings.order[rating][k];
                 if (who < 0) break;
-                if (who != player && (!Alive_(who) || MOX::player[player].contact[who] == 0)) continue;
+                // Known to the human: a living empire it has met, and the first of each rating, whom the galaxy news names
+                // to all (news Make_Ratings; the author's game on turn 25: "population #1" beside the news naming the
+                // Mrrshan first, the human having met no one).
+                if (who != player && k != 0 && (!Alive_(who) || MOX::player[player].contact[who] == 0)) continue;
                 ++rank;
                 if (who == player) return rank;
             }

@@ -1076,7 +1076,7 @@
       member: "Сессия совета через {turns|ход|хода|ходов}: у вас {mine} из {total|голоса|голосов|голосов}; кандидаты: {first} и {second}.",
     },
     pending: "Ждут вашего решения: {count}.",
-    ranking_line: "Рейтинг хода {turn}: {parts}.",
+    ranking_line: "Рейтинг хода {turn} среди известных вам империй: {parts}.",
     ranking: {
       population: "население: место {rank}{was}",
       fleet: "флот: место {rank}{was}",

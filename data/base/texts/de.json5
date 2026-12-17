@@ -1076,7 +1076,7 @@
       member: "Ratssitzung in {turns|Spielzug|Spielzügen}: Sie halten {mine} von {total|Stimme|Stimmen}; die Kandidaten sind {first} und {second}.",
     },
     pending: "Warten auf Ihre Entscheidung: {count}.",
-    ranking_line: "Rangliste von Spielzug {turn}: {parts}.",
+    ranking_line: "Rangliste von Spielzug {turn} unter den Ihnen bekannten Imperien: {parts}.",
     ranking: {
       population: "Bevölkerung Platz {rank}{was}",
       fleet: "Flotte Platz {rank}{was}",

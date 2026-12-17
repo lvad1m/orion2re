@@ -1076,7 +1076,7 @@
       member: "Session du conseil dans {turns|tour|tours}: vous détenez {mine} sur {total|voix|voix}; les candidats sont {first} et {second}.",
     },
     pending: "En attente de votre décision: {count}.",
-    ranking_line: "Classement du tour {turn}: {parts}.",
+    ranking_line: "Classement du tour {turn} parmi les empires que vous connaissez: {parts}.",
     ranking: {
       population: "population rang {rank}{was}",
       fleet: "flotte rang {rank}{was}",
