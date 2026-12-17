@@ -192,10 +192,34 @@ namespace mentat {
 
         // ---- buildings (R2) ----
 
-        // A line per colony plan (mentat_economy.h Colony_Plans), the most urgent first.
+        // A line per colony plan (mentat_economy.h Colony_Plans), the most urgent first. Before them a queue headed by
+        // trade goods or housing with an item behind it: they never finish, and while one heads the queue the turn gives
+        // the items behind nothing (COLCALC: trade goods turn the production into BC). The build list adds a new item
+        // after them and asks on leaving whether to remove them (COLBLDG Handle_Queue_Blockers); the author's game on
+        // turn 57: the Colony Base went in behind trade goods.
         std::vector<s_recommendation> Build_Lines_(int16_t player) {
             std::vector<s_recommendation> lines;
             const std::string screen = Screen_("colony");
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops <= 0) continue;
+                const int16_t head = colony.producing[0];
+                if (head != COLONY_PRODUCTION_TRADE_GOODS && head != COLONY_PRODUCTION_HOUSING) continue;
+                int16_t behind = COLONY_PRODUCTION_NONE;
+                for (const int16_t item : colony.producing) {
+                    if (item == COLONY_PRODUCTION_NONE || item == COLONY_PRODUCTION_TRADE_GOODS || item == COLONY_PRODUCTION_HOUSING ||
+                        item == COLONY_PRODUCTION_REPEAT) {
+                        continue;
+                    }
+                    behind = item;
+                    break;
+                }
+                if (behind == COLONY_PRODUCTION_NONE) continue;
+                const std::string blocker = Product_Name_(player, head);
+                lines.push_back(Line_(AREA_BUILD, "mentat.recommend.build.blocked",
+                    {{"screen", screen}, {"star", Colony_Star_(i)}, {"blocker", blocker}, {"item", Product_Name_(player, behind)}},
+                    "mentat.recommend_why.build.blocked", {{"blocker", blocker}}));
+            }
             for (const s_colony_plan& plan : Colony_Plans(player)) {
                 const s_colony& colony = MOX::colony[plan.colony];
                 const std::string star = Colony_Star_(plan.colony);

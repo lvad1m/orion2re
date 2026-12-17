@@ -4108,6 +4108,18 @@ DOCTEST_TEST_CASE("recommend ships: a colony ship too slow - a Colony Base for a
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("Colony: an outpost ship in the colony Sol I would be ready only in " +
                                                       std::to_string((base_cost + outpost_cost + 5) / 6) + " turns").c_str()));
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build a colony ship"));
+    // Queued behind trade goods (the build list adds after them; the author's game on turn 57): the base is never built
+    // until they go, and the build line says so first.
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    sol.producing[1] = BUILDING_COLONY_BASE;
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: the queue of the colony Sol I starts with Trade Goods, which takes all "
+                                                   "production, and Colony Base waits behind it: press CHANGE and, on leaving "
+                                                   "the build list, answer YES to the question about removing it.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "Trade Goods never finishes: while it heads the queue, nothing behind it is built.");
+    sol.producing[0] = BUILDING_COLONY_BASE;
+    sol.producing[1] = COLONY_PRODUCTION_NONE;
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "press CHANGE"));
     // Nearly paid, the base is worth buying (a key item), the reserve kept.
     sol.production_spent = static_cast<int16_t>(base_cost - 10);
     const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&sol, BUILDING_COLONY_BASE, sol.production_spent);

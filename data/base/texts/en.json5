@@ -931,6 +931,7 @@
         add: "{screen}: {star}: add {item} to the queue; about {turns|turn|turns}.",
         first: "{screen}: {star}: move {item} to the head of the queue (now {head}); about {turns|turn|turns}.",
         idle: "{screen}: {star}: the queue is empty and nothing is short there: build Trade Goods or a ship from the Ships line.",
+        blocked: "{screen}: the queue of the colony {star} starts with {blocker}, which takes all production, and {item} waits behind it: press CHANGE and, on leaving the build list, answer YES to the question about removing it.",
       },
       ships: {
         combat: "{screen}: build {design} in the colony {star} ({cost} production).",
@@ -983,6 +984,7 @@
         research: "{star} makes {research} research against the colonies' average of {average}: {building} ({cost} production) adds most where scientists already work.",
         growth_room: "{star} has room for {room} more colonists: {building} ({cost} production) speeds up its growth.",
         growth_full: "{star} is full ({pops} of {max} colonists): {building} ({cost} production) makes room for more.",
+        blocked: "{blocker} never finishes: while it heads the queue, nothing behind it is built.",
       },
       ships: {
         combat_war: "You are at war with {name}. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} production.",

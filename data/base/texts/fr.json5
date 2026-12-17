@@ -931,6 +931,7 @@
         add: "{screen}: {star}: ajoutez {item} à la file; environ {turns|tour|tours}.",
         first: "{screen}: {star}: placez {item} en tête de la file (actuellement {head}); environ {turns|tour|tours}.",
         idle: "{screen}: {star}: la file est vide et rien n'y manque: construisez des biens commerciaux ou un vaisseau de la ligne Vaisseaux.",
+        blocked: "{screen}: la file de construction de la colonie {star} commence par l'élément {blocker}, qui prend toute la production, et {item} attend derrière lui: appuyez sur CHANGE et, en quittant la liste de construction, répondez YES à la question sur sa suppression.",
       },
       ships: {
         combat: "{screen}: construisez {design} dans la colonie {star} ({cost} de production).",
@@ -983,6 +984,7 @@
         research: "{star} produit {research} de recherche contre une moyenne de {average} pour les colonies: {building} ({cost} de production) rapporte le plus dans une colonie qui emploie déjà des scientifiques.",
         growth_room: "{star} a de la place pour {room} colons de plus: {building} ({cost} de production) accélère sa croissance.",
         growth_full: "{star} est pleine ({pops} sur {max} colons): {building} ({cost} de production) fait de la place pour d'autres.",
+        blocked: "L'élément {blocker} ne se termine jamais: tant qu'il est en tête de la file, rien derrière lui n'est construit.",
       },
       ships: {
         combat_war: "Vous êtes en guerre avec {name}. Parmi vos plans, {design} donne le plus de puissance de combat pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",

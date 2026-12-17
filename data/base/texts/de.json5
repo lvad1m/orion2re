@@ -931,6 +931,7 @@
         add: "{screen}: {star}: Setzen Sie {item} in die Warteschlange; etwa {turns|Spielzug|Spielzüge}.",
         first: "{screen}: {star}: Setzen Sie {item} an den Anfang der Warteschlange (derzeit {head}); etwa {turns|Spielzug|Spielzüge}.",
         idle: "{screen}: {star}: Die Warteschlange ist leer, und es fehlt dort an nichts: Bauen Sie Handelsgüter oder ein Schiff aus der Zeile Schiffe.",
+        blocked: "{screen}: Die Bauliste der Kolonie {star} beginnt mit dem Posten {blocker}, der die ganze Produktion nimmt, und {item} wartet dahinter: Drücken Sie CHANGE und beantworten Sie beim Verlassen der Bauliste die Frage nach dem Entfernen mit YES.",
       },
       ships: {
         combat: "{screen}: Bauen Sie {design} in der Kolonie {star} ({cost} Produktion).",
@@ -983,6 +984,7 @@
         research: "{star} erzeugt {research} Forschung bei einem Durchschnitt der Kolonien von {average}: {building} ({cost} Produktion) bringt dort am meisten, wo schon Wissenschaftler arbeiten.",
         growth_room: "{star} hat Platz für {room} weitere Kolonisten: {building} ({cost} Produktion) beschleunigt das Wachstum.",
         growth_full: "{star} ist voll ({pops} von {max} Kolonisten): {building} ({cost} Produktion) schafft Platz für mehr.",
+        blocked: "Der Posten {blocker} wird nie fertig: Solange er die Bauliste anführt, wird nichts dahinter gebaut.",
       },
       ships: {
         combat_war: "Sie befinden sich im Krieg mit {name}. Von Ihren Entwürfen bietet {design} die meiste Kampfkraft für den Preis: Angriff {attack}, Trefferpunkte {hits}, {cost} Produktion.",
