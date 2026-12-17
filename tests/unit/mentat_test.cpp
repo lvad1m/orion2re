@@ -4310,8 +4310,18 @@ DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest un
     me.contact[3] = 0;
     DOCTEST_CHECK(mentat::In_Peace(0));
     std::vector<mentat::s_advice> advice = Economy_(0, 0);
+    // The map shows an unexplored star with no name: the line says where it lies from the ship's star.
     DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_EXPLORE) ==
-        "Fleet: 1 ship waits in orbit while 2 unexplored stars lie in reach: explore the nearest, Near.");
+        "Fleet: 1 ship waits in orbit while 2 unexplored stars lie in reach: explore the nearest, 5 parsecs east of Sol.");
+    DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_EXPLORE), "Near"));
+    state.stars[2].x = 200;  // up and to the right on the map: north-east
+    state.stars[2].y = 0;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE), "parsecs north-east of Sol."));
+    state.stars[2].x = 100;  // straight down: south
+    state.stars[2].y = 250;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE), "5 parsecs south of Sol."));
+    state.stars[2].x = 250;
+    state.stars[2].y = 100;
     DOCTEST_REQUIRE(Find_(advice, mentat::ADVICE_ECON_EXPLORE) != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_EXPLORE)->why), "1 of 3 stars explored."));
     // A second ship already flies to Near: the line names the other star.
@@ -4319,7 +4329,7 @@ DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest un
     state.ships[1].status = 1;
     state.ships[1].location = static_cast<int16_t>(2 + SHIP_LOCATION_MOVING_OFFSET);
     DOCTEST_CHECK(Line_Of_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE) ==
-        "Fleet: 1 ship waits in orbit while 1 unexplored star lies in reach: explore the nearest, Far.");
+        "Fleet: 1 ship waits in orbit while 1 unexplored star lies in reach: explore the nearest, 10 parsecs east of Sol.");
     me.ship_range = 4;  // 120 map units: no star left in reach
     DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
     me.ship_range = 12;
@@ -4327,7 +4337,7 @@ DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest un
     DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
     state.stars[1].visited = 0;
     // Recommend puts it in the Ships area.
-    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_SHIPS), "explore the nearest, Far"));
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_SHIPS), "explore the nearest, 10 parsecs east of Sol"));
 }
 
 }

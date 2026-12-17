@@ -693,6 +693,17 @@
       housing: "Housing",
       other: "another project",
     },
+    // A compass point on the galaxy map, after a distance: "3 parsecs north of Galos" (the explore advice).
+    direction: {
+      n: "north",
+      ne: "north-east",
+      e: "east",
+      se: "south-east",
+      s: "south",
+      sw: "south-west",
+      w: "west",
+      nw: "north-west",
+    },
     screen: {
       diplomacy: "Diplomacy",
       spies: "Races/spies",
@@ -784,7 +795,7 @@
         focus: "{screen}: the advisor's research focus: {focus}.",
         expand: "{screen}: {count|settling ship waits|settling ships wait} in orbit: send the settlers to the free worlds in reach.",
         expand_to: "{screen}: {count|settling ship waits|settling ships wait} in orbit: send the settlers to the free worlds in reach; the nearest is {world}.",
-        explore: "{screen}: {count|ship waits|ships wait} in orbit while {stars|unexplored star lies|unexplored stars lie} in reach: explore the nearest, {star}.",
+        explore: "{screen}: {count|ship waits|ships wait} in orbit while {stars|unexplored star lies|unexplored stars lie} in reach: explore the nearest, {parsecs|parsec|parsecs} {direction} of {from}.",
       },
     },
     advice_why: {

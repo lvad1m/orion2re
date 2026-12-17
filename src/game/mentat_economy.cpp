@@ -7,6 +7,7 @@
 #include "game/advisor_view.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/geo.h"
 #include "game/legacy_world.h"
 #include "game/mox.h"
 #include "game/shipmove.h"
@@ -65,6 +66,17 @@ namespace mentat {
         std::string Building_Name_(int16_t building) {
             const char* name = TECHDATA::buildings[building].name;
             return name != nullptr ? std::string(name) : std::string("?");
+        }
+
+        // The compass point of a step (dx, dy) on the galaxy map, whose y grows southward: eight sectors of 45 degrees
+        // (tan 22.5 degrees = 0.414). The key of mentat.direction.
+        const char* Direction_(int32_t dx, int32_t dy) {
+            const int64_t ax = dx < 0 ? -static_cast<int64_t>(dx) : dx;
+            const int64_t ay = dy < 0 ? -static_cast<int64_t>(dy) : dy;
+            if (ay * 1000 < ax * 414) return dx > 0 ? "e" : "w";
+            if (ax * 1000 < ay * 414) return dy < 0 ? "n" : "s";
+            if (dy < 0) return dx > 0 ? "ne" : "nw";
+            return dx > 0 ? "se" : "sw";
         }
 
         void Add_(std::vector<s_advice>* out, e_advice kind, uint8_t urgency, const char* screen, const char* name, t_args args,
@@ -537,14 +549,15 @@ namespace mentat {
         // Exploration: in peace, ships idle in orbit while an unexplored star lies within the empire's reach (the author's
         // game on turn 25: 5 of 99 stars explored, no scout left, two frigates waiting at Nazin and nothing said). With an
         // empire met or a foreign warship near a colony the ships may be needed at home: no line. A star a ship of the
-        // human already flies to is no target; the line names the unexplored star nearest to a waiting ship.
+        // human already flies to is no target. The line says where the unexplored star nearest to a waiting ship lies from
+        // the ship's star, in parsecs and a compass point: the map shows an unexplored star with no name.
         if (In_Peace(player)) {
             bool heading[MAX_STARS] = {};
             std::vector<const s_ship_data*> idle;
             for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
                 s_ship_data& ship = MOX::ship[i];
                 if (ship.owner != player || ship.d.ship_type != SHIP_TYPE_COMBAT) continue;
-                if (ship.status == 0) {
+                if (ship.status == 0 && ship.location >= 0 && ship.location < MAX_STARS) {  // in orbit at a star
                     idle.push_back(&ship);
                 } else if (ship.status == 1 || ship.status == 2) {  // on its way (shipmove Make_Ships_Move_To)
                     const int16_t to = SHIPMOVE::Ship_Destination_Star(&ship);
@@ -554,6 +567,7 @@ namespace mentat {
             int32_t explored = 0;
             int32_t unexplored = 0;
             int32_t target = -1;
+            int32_t from = -1;
             int64_t target_sq = 0;
             for (int32_t s = 0; s < MOX::NUM_STARS && s < MAX_STARS && !idle.empty(); ++s) {
                 s_star_data& star = MOX::star[s];
@@ -570,13 +584,19 @@ namespace mentat {
                     const int64_t dy = static_cast<int64_t>(star.y) - ship->y;
                     if (target < 0 || dx * dx + dy * dy < target_sq) {
                         target = s;
+                        from = ship->location;
                         target_sq = dx * dx + dy * dy;
                     }
                 }
             }
             if (target >= 0) {
+                const s_star_data& start = MOX::star[from];
+                const s_star_data& goal = MOX::star[target];
+                const std::string direction = std::string("mentat.direction.") + Direction_(goal.x - start.x, goal.y - start.y);
                 Add_(out, ADVICE_ECON_EXPLORE, 2, "fleet", "explore",
-                    {{"count", Num_(static_cast<int32_t>(idle.size()))}, {"stars", Num_(unexplored)}, {"star", Star_Name(target)}},
+                    {{"count", Num_(static_cast<int32_t>(idle.size()))}, {"stars", Num_(unexplored)},
+                        {"parsecs", Num_(GEO::Parsecs_Between_Points(start.x, start.y, goal.x, goal.y))},
+                        {"direction", texts::Get(direction.c_str())}, {"from", Star_Name(from)}},
                     {{"explored", Num_(explored)}, {"total", Num_(MOX::NUM_STARS)}});
             }
         }

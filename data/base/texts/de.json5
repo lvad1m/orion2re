@@ -693,6 +693,17 @@
       housing: "Wohnraum",
       other: "ein anderes Projekt",
     },
+    // A compass point on the galaxy map, after a distance: "3 parsecs north of Galos" (the explore advice).
+    direction: {
+      n: "nördlich",
+      ne: "nordöstlich",
+      e: "östlich",
+      se: "südöstlich",
+      s: "südlich",
+      sw: "südwestlich",
+      w: "westlich",
+      nw: "nordwestlich",
+    },
     screen: {
       diplomacy: "Diplomatie",
       spies: "Völker/Spione",
@@ -784,7 +795,7 @@
         focus: "{screen}: Forschungsschwerpunkt des Beraters: {focus}.",
         expand: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite.",
         expand_to: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite; die nächste ist {world}.",
-        explore: "{screen}: {count|Schiff wartet|Schiffe warten} im Orbit, und {stars|unerforschter Stern liegt|unerforschte Sterne liegen} in Reichweite: Erkunden Sie den nächsten, {star}.",
+        explore: "{screen}: {count|Schiff wartet|Schiffe warten} im Orbit, und {stars|unerforschter Stern liegt|unerforschte Sterne liegen} in Reichweite: Erkunden Sie den nächsten, {parsecs|Parsec|Parsec} {direction} von {from}.",
       },
     },
     advice_why: {

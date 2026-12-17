@@ -693,6 +693,17 @@
       housing: "Logements",
       other: "un autre projet",
     },
+    // A compass point on the galaxy map, after a distance: "3 parsecs north of Galos" (the explore advice).
+    direction: {
+      n: "au nord",
+      ne: "au nord-est",
+      e: "à l'est",
+      se: "au sud-est",
+      s: "au sud",
+      sw: "au sud-ouest",
+      w: "à l'ouest",
+      nw: "au nord-ouest",
+    },
     screen: {
       diplomacy: "Diplomatie",
       spies: "Races/espions",
@@ -784,7 +795,7 @@
         focus: "{screen}: priorité de recherche du conseiller: {focus}.",
         expand: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée.",
         expand_to: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée; le plus proche est {world}.",
-        explore: "{screen}: {count|vaisseau attend|vaisseaux attendent} en orbite et {stars|étoile inexplorée est|étoiles inexplorées sont} à portée: explorez la plus proche, {star}.",
+        explore: "{screen}: {count|vaisseau attend|vaisseaux attendent} en orbite et {stars|étoile inexplorée est|étoiles inexplorées sont} à portée: explorez la plus proche, à {parsecs|parsec|parsecs} {direction} de l'étoile {from}.",
       },
     },
     advice_why: {
