@@ -206,13 +206,18 @@ namespace mentat {
         return unvisited;
     }
 
+    bool In_Peace(int16_t player) {
+        const s_player& me = MOX::player[player];
+        for (int32_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
+            if (i != player && me.contact[i] != 0 && MOX::player[i].eliminated == 0) return false;
+        }
+        return !Warships_Near_Colonies(player);
+    }
+
     int32_t Treasury_Reserve(int16_t player) {
         const s_player& me = MOX::player[player];
         if (me.surplus_bc < 0) return RESERVE_BC + RESERVE_DEFICIT_TURNS * -me.surplus_bc;
-        for (int32_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
-            if (i != player && me.contact[i] != 0 && MOX::player[i].eliminated == 0) return RESERVE_BC;
-        }
-        return Warships_Near_Colonies(player) ? RESERVE_BC : RESERVE_PEACE_BC;
+        return In_Peace(player) ? RESERVE_PEACE_BC : RESERVE_BC;
     }
 
     int32_t Queue_Ahead(s_colony& colony) {
@@ -527,6 +532,53 @@ namespace mentat {
             if (nearest >= 0) args.emplace_back("world", Planet_Name(nearest));
             Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", nearest >= 0 ? "expand_to" : "expand", std::move(args),
                 {{"planets", Num_(free_planets)}, {"sites", Num_(free_sites)}}, "expand");
+        }
+
+        // Exploration: in peace, ships idle in orbit while an unexplored star lies within the empire's reach (the author's
+        // game on turn 25: 5 of 99 stars explored, no scout left, two frigates waiting at Nazin and nothing said). With an
+        // empire met or a foreign warship near a colony the ships may be needed at home: no line. A star a ship of the
+        // human already flies to is no target; the line names the unexplored star nearest to a waiting ship.
+        if (In_Peace(player)) {
+            bool heading[MAX_STARS] = {};
+            std::vector<const s_ship_data*> idle;
+            for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+                s_ship_data& ship = MOX::ship[i];
+                if (ship.owner != player || ship.d.ship_type != SHIP_TYPE_COMBAT) continue;
+                if (ship.status == 0) {
+                    idle.push_back(&ship);
+                } else if (ship.status == 1 || ship.status == 2) {  // on its way (shipmove Make_Ships_Move_To)
+                    const int16_t to = SHIPMOVE::Ship_Destination_Star(&ship);
+                    if (to >= 0 && to < MAX_STARS) heading[to] = true;
+                }
+            }
+            int32_t explored = 0;
+            int32_t unexplored = 0;
+            int32_t target = -1;
+            int64_t target_sq = 0;
+            for (int32_t s = 0; s < MOX::NUM_STARS && s < MAX_STARS && !idle.empty(); ++s) {
+                s_star_data& star = MOX::star[s];
+                if (((star.visited >> (player & 0x1F)) & 1) != 0) {
+                    ++explored;
+                    continue;
+                }
+                if (heading[s] || star.spectral_class == STAR_CLASS_BLACK_HOLE || !SHIPMOVE::Star_In_Normal_Range_Of_Player(&star, player)) {
+                    continue;
+                }
+                ++unexplored;
+                for (const s_ship_data* ship : idle) {
+                    const int64_t dx = static_cast<int64_t>(star.x) - ship->x;
+                    const int64_t dy = static_cast<int64_t>(star.y) - ship->y;
+                    if (target < 0 || dx * dx + dy * dy < target_sq) {
+                        target = s;
+                        target_sq = dx * dx + dy * dy;
+                    }
+                }
+            }
+            if (target >= 0) {
+                Add_(out, ADVICE_ECON_EXPLORE, 2, "fleet", "explore",
+                    {{"count", Num_(static_cast<int32_t>(idle.size()))}, {"stars", Num_(unexplored)}, {"star", Star_Name(target)}},
+                    {{"explored", Num_(explored)}, {"total", Num_(MOX::NUM_STARS)}});
+            }
         }
 
         // The advisor's research focus, in words (propulsion has its own advice since M2).

@@ -114,6 +114,7 @@ namespace mentat {
                 case ADVICE_ECON_BUY:
                     return AREA_BUILD;
                 case ADVICE_ECON_EXPAND:
+                case ADVICE_ECON_EXPLORE:
                     return AREA_SHIPS;
                 case ADVICE_SPY_SEND:
                 case ADVICE_SPY_STEAL:

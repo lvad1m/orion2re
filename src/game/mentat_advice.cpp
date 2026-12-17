@@ -61,14 +61,14 @@ namespace mentat {
             "economy.food", "economy.food_surplus", "economy.idle", "economy.build_production", "economy.pollution",
             "economy.morale", "economy.buy", "economy.no_research", "economy.research_need", "economy.focus", "economy.expand",
             "clause", "pact_end", "guarantee_end", "embargo", "embargo_leave", "vassal_free", "divorce", "rival_drop", "pirates_arm",
-            "secret_sell", "harvesters", "rescue", "swarm_back",
+            "secret_sell", "harvesters", "rescue", "swarm_back", "economy.explore",
         };
         // The urgency of each kind: threats first, then decisions and the economy, spies, diplomacy, growth.
         const uint8_t URGENCY[ADVICE_COUNT] = {0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4,
             2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3,
             1, 2, 1, 2, 1, 1, 2, 1, 2, 4, 2,
             3, 3, 3, 3, 3, 3, 3, 3, 3, 2,
-            0, 0, 0};
+            0, 0, 0, 2};
 
         int16_t Players_() {
             return static_cast<int16_t>(std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS));

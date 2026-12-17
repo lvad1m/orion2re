@@ -784,6 +784,7 @@
         focus: "{screen}: priorité de recherche du conseiller: {focus}.",
         expand: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée.",
         expand_to: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée; le plus proche est {world}.",
+        explore: "{screen}: {count|vaisseau attend|vaisseaux attendent} en orbite et {stars|étoile inexplorée est|étoiles inexplorées sont} à portée: explorez la plus proche, {star}.",
       },
     },
     advice_why: {
@@ -868,6 +869,7 @@
         research_need_production: "Vos colonies ont de l'industrie et vous ne connaissez encore aucun bâtiment de production: {field} donne accès à {building}.",
         focus: "Le conseiller pèse les besoins de l'empire et place {focus} en premier.",
         expand: "Planètes libres à portée: {planets}, sites d'avant-postes: {sites}. Chaque colonie apporte de la production et des voix.",
+        explore: "{explored} sur {total} étoiles explorées. Aucun empire rencontré et aucun vaisseau de guerre étranger près de vos colonies: les vaisseaux peuvent partir, et une étoile explorée montre ses planètes à vos vaisseaux de colonisation.",
       },
     },
     recommend: {

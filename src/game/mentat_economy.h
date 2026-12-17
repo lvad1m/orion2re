@@ -61,6 +61,9 @@ namespace mentat {
     // foreign warship near a colony, no deficit), else 100 BC plus five turns of a deficit. The author's decision of
     // 17.12.2026: their game piled up 154 BC by turn 21 with an outpost ship half built and nothing advised.
     int32_t Treasury_Reserve(int16_t player);
+    // No empire met that still lives and no foreign warship near a colony of `player` (Warships_Near_Colonies): the
+    // treasury keeps the peace reserve, and the warships may leave home to explore.
+    bool In_Peace(int16_t player);
 
     // The purchase the economy advice names: the cheapest key item (a food, production, morale or pollution building, a
     // colony or outpost ship) at the head of a settled colony's queue, not bought this turn, at most 150 BC, paid with the

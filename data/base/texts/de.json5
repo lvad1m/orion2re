@@ -784,6 +784,7 @@
         focus: "{screen}: Forschungsschwerpunkt des Beraters: {focus}.",
         expand: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite.",
         expand_to: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite; die nächste ist {world}.",
+        explore: "{screen}: {count|Schiff wartet|Schiffe warten} im Orbit, und {stars|unerforschter Stern liegt|unerforschte Sterne liegen} in Reichweite: Erkunden Sie den nächsten, {star}.",
       },
     },
     advice_why: {
@@ -868,6 +869,7 @@
         research_need_production: "Ihre Kolonien haben Industrie, und Sie kennen noch kein Produktionsgebäude: {field} erschließt {building}.",
         focus: "Der Berater wägt die Bedürfnisse des Imperiums ab und stellt {focus} an die erste Stelle.",
         expand: "Freie Planeten in Reichweite: {planets}, Standorte für Außenposten: {sites}. Jede Kolonie bringt Produktion und Stimmen.",
+        explore: "{explored} von {total} Sternen erforscht. Kein Imperium getroffen und keine fremden Kriegsschiffe bei Ihren Kolonien: Die Schiffe können aufbrechen, und ein erforschter Stern zeigt Ihren Kolonieschiffen seine Planeten.",
       },
     },
     recommend: {

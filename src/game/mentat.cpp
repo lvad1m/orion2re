@@ -816,6 +816,10 @@ namespace mentat {
         return !(MOX::game_type == 2 || MOX::game_type == 3 || NETMOX::net.is_network_active != 0);
     }
 
+    std::string Star_Name(int32_t star) {
+        return Star_Name_(star);
+    }
+
     std::string Planet_Name(int32_t planet) {
         if (planet < 0 || planet >= MAX_PLANETS) return "?";
         const int32_t star = MOX::planet[planet].star_index;

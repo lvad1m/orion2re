@@ -90,6 +90,8 @@ namespace mentat {
     std::string Game(const s_text& text);
     // A colony's planet as the colonies screen and the turn summary name it ("Sol III"): a star can hold several colonies.
     std::string Planet_Name(int32_t planet);
+    // A star's name as the game writes it; "?" out of the table.
+    std::string Star_Name(int32_t star);
     // The lines that count the choices waiting for `player`'s answer (the summary's, the advice's and its reason) are
     // of the turn's start, and the human answers within the turn: the panel shows them through this, with the count
     // of now. False: none waits any more, the line is not shown. Any other line comes back as it is.
@@ -209,7 +211,8 @@ namespace mentat {
         ADVICE_HARVESTERS = 56,    // harvesters at a colony star of yours: bring ships there
         ADVICE_RESCUE = 57,        // a ship of yours is swallowed: move it away or bring a second one
         ADVICE_SWARM_BACK = 58,    // the base's counter-strike is due at a colony star of yours
-        ADVICE_COUNT = 59,
+        ADVICE_ECON_EXPLORE = 59,  // in peace, ships idle in orbit while an unexplored star lies in reach
+        ADVICE_COUNT = 60,
     };
     struct s_advice {
         uint8_t kind = ADVICE_COUNT;

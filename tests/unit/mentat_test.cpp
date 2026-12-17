@@ -4285,4 +4285,49 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_LEADERS) == "1 leader waits for hire, all ship leaders, and you have no warship for them.");
 }
 
+DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest unexplored star in reach") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+    state.stars[0].visited = 1;
+    state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
+    for (const int star : {1, 2}) {
+        state.stars[star].wormhole_star_id = -1;
+        state.stars[star].y = 100;
+    }
+    strcpy(state.stars[1].name, "Far");
+    strcpy(state.stars[2].name, "Near");
+    state.stars[1].x = 400;  // 300 map units from Sol
+    state.stars[2].x = 250;  // 150
+    MOX::NUM_STARS = 3;
+    me.ship_range = 12;  // 360 map units: both
+    Ship_(&state, 0, 0, 0, 100, 100);  // a warship in orbit at Sol
+    // The fixture has met two empires: the warship may be needed at home.
+    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+    me.contact[1] = 0;
+    me.contact[3] = 0;
+    DOCTEST_CHECK(mentat::In_Peace(0));
+    std::vector<mentat::s_advice> advice = Economy_(0, 0);
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_EXPLORE) ==
+        "Fleet: 1 ship waits in orbit while 2 unexplored stars lie in reach: explore the nearest, Near.");
+    DOCTEST_REQUIRE(Find_(advice, mentat::ADVICE_ECON_EXPLORE) != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_EXPLORE)->why), "1 of 3 stars explored."));
+    // A second ship already flies to Near: the line names the other star.
+    Ship_(&state, 1, 0, 0, 150, 100);
+    state.ships[1].status = 1;
+    state.ships[1].location = static_cast<int16_t>(2 + SHIP_LOCATION_MOVING_OFFSET);
+    DOCTEST_CHECK(Line_Of_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE) ==
+        "Fleet: 1 ship waits in orbit while 1 unexplored star lies in reach: explore the nearest, Far.");
+    me.ship_range = 4;  // 120 map units: no star left in reach
+    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+    me.ship_range = 12;
+    state.stars[1].visited = 1;  // both explored or targeted
+    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+    state.stars[1].visited = 0;
+    // Recommend puts it in the Ships area.
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_SHIPS), "explore the nearest, Far"));
+}
+
 }
