@@ -942,14 +942,18 @@
         harvesters_here: "{screen}: постройте {design} в колонии {star}: корабль появится прямо у жнецов у звезды {target}.",
       },
       leaders: {
-        hire: "{screen}: наймите лидера по имени {name} ({kind}) за {cost} МК, жалованье {upkeep} МК за ход.",
-        hire_leaving: "{screen}: наймите сейчас лидера по имени {name} ({kind}) за {cost} МК, жалованье {upkeep} МК за ход: он уйдет через {turns|ход|хода|ходов}.",
+        hire: "{screen}: наймите лидера по имени {name} ({kind}) за {cost} МК, жалованье {upkeep} МК за ход; {path}.",
+        hire_leaving: "{screen}: наймите сейчас лидера по имени {name} ({kind}) за {cost} МК, жалованье {upkeep} МК за ход: он уйдет через {turns|ход|хода|ходов}; {path}.",
         offer_hire: "Лидер по имени {name} ({kind}) предлагает службу за {cost} МК, жалованье {upkeep} МК за ход: нажмите HIRE в окне предложения.",
         offer_reject: "Лидер по имени {name} ({kind}) предлагает службу за {cost} МК, жалованье {upkeep} МК за ход: нажмите REJECT, лидер останется ждать найма на экране лидеров {pool|ход|хода|ходов}.",
       },
       leader_kind: {
         ship: "капитан",
         colony: "администратор",
+      },
+      leader_path: {
+        ship: "вкладка Ship Officers, кнопки POOL и HIRE, затем портрет лидера",
+        colony: "вкладка Colony Leaders, кнопки POOL и HIRE, затем портрет лидера",
       },
     },
     recommend_why: {

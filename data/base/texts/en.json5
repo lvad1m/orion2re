@@ -942,14 +942,18 @@
         harvesters_here: "{screen}: build {design} in the colony {star}: the ship appears right among the harvesters at {target}.",
       },
       leaders: {
-        hire: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn).",
-        hire_leaving: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn) now: the leader leaves the pool in {turns|turn|turns}.",
+        hire: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn); {path}.",
+        hire_leaving: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn) now: the leader leaves the pool in {turns|turn|turns}; {path}.",
         offer_hire: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press HIRE in the offer window.",
         offer_reject: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press REJECT; the leader then waits for hire on the Leaders screen for {pool|turn|turns}.",
       },
       leader_kind: {
         ship: "ship leader",
         colony: "colony leader",
+      },
+      leader_path: {
+        ship: "the Ship Officers tab, POOL, HIRE, then the leader's portrait",
+        colony: "the Colony Leaders tab, POOL, HIRE, then the leader's portrait",
       },
     },
     recommend_why: {

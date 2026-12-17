@@ -942,14 +942,18 @@
         harvesters_here: "{screen}: Bauen Sie {design} in der Kolonie {star}: Das Schiff erscheint direkt bei den Sammler-Schwärmen bei {target}.",
       },
       leaders: {
-        hire: "{screen}: Werben Sie {name}, {kind}, für {cost} MC an ({upkeep} MC pro Spielzug).",
-        hire_leaving: "{screen}: Werben Sie jetzt {name}, {kind}, für {cost} MC an ({upkeep} MC pro Spielzug): Der Anführer geht in {turns|Spielzug|Spielzügen}.",
+        hire: "{screen}: Werben Sie {name}, {kind}, für {cost} MC an ({upkeep} MC pro Spielzug); {path}.",
+        hire_leaving: "{screen}: Werben Sie jetzt {name}, {kind}, für {cost} MC an ({upkeep} MC pro Spielzug): Der Anführer geht in {turns|Spielzug|Spielzügen}; {path}.",
         offer_hire: "{name}, {kind}, bietet seine Dienste für {cost} MC an ({upkeep} MC pro Spielzug): Drücken Sie HIRE im Angebotsfenster.",
         offer_reject: "{name}, {kind}, bietet seine Dienste für {cost} MC an ({upkeep} MC pro Spielzug): Drücken Sie REJECT; der Anführer wartet dann {pool|Spielzug|Spielzüge} lang im Anführer-Bildschirm auf Anwerbung.",
       },
       leader_kind: {
         ship: "Schiffsanführer",
         colony: "Kolonieanführer",
+      },
+      leader_path: {
+        ship: "Reiter Ship Officers, POOL, HIRE, dann das Porträt des Anführers",
+        colony: "Reiter Colony Leaders, POOL, HIRE, dann das Porträt des Anführers",
       },
     },
     recommend_why: {

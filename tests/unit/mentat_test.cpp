@@ -4272,12 +4272,14 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     const std::string upkeep = std::to_string(OFFICER::Officer_Maintenance(0, 3));
     // No warship: the colony leader.
     mentat::s_recommendations r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "Leaders: hire Ottar, a colony leader, for " + cost + " BC (" + upkeep + " BC a turn).");
+    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "Leaders: hire Ottar, a colony leader, for " + cost + " BC (" + upkeep +
+        " BC a turn); the Colony Leaders tab, POOL, HIRE, then the leader's portrait.");
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "no less than the reserve of 100 BC"));
     // A warship to command: the more skilled ship leader.
     Armed_Ship_(&state, 0, 0, 0, 100, 100);
     r = Recommend_();
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "hire Sirius, a ship leader"));
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "; the Ship Officers tab, POOL, HIRE, then the leader's portrait."));
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "you have 1 warship."));
     // A purchase advised under Buildings is spent first (the author's game on turn 21: the outpost ship for 98 BC and a
     // leader for 100 BC out of 154): an outpost ship queued at Sol, 60 of 100 paid, costs 80 BC.
@@ -4321,7 +4323,7 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     me.contact[3] = 0;  // peace: the reserve is 50
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "Leaders: hire Ottar, a colony leader, for " + cost + " BC (" + upkeep +
-        " BC a turn) now: the leader leaves the pool in 2 turns.");
+        " BC a turn) now: the leader leaves the pool in 2 turns; the Colony Leaders tab, POOL, HIRE, then the leader's portrait.");
     const int32_t income = 20 - ottar_upkeep;
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_LEADERS) == "20 BC stay in the treasury, below the reserve of 50 BC, but there is peace, and "
         "the income of " + std::to_string(income) + " a turn after the upkeep brings the treasury back to the reserve in " +

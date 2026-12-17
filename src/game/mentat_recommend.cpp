@@ -551,6 +551,13 @@ namespace mentat {
             return std::string(leader.name, strnlen(leader.name, sizeof(leader.name)));
         }
 
+        // Where a pool leader is hired: the Leaders screen's tab of its kind, POOL, HIRE (officer.cpp: officer_button_mode 0),
+        // then its portrait, which asks Ask_For_Hire. A portrait clicked before HIRE says the leader cannot be sent to the
+        // Officers HQ (the author's game on turn 51: "hire Altos" took four tries to find).
+        std::string Leader_Path_(const s_leader_data& leader) {
+            return texts::Get(leader.type == LEADER_TYPE_SHIP ? "mentat.recommend.leader_path.ship" : "mentat.recommend.leader_path.colony");
+        }
+
         // The most skilled leader of the pool that is of use (a ship leader only with a warship to command) and affordable:
         // the treasury keeps its reserve after the price and the purchase advised under Buildings (Best_Buy: the author's
         // game on turn 21 was advised both, 98 and 100 BC out of 154), and the income stays at zero or above after the
@@ -644,7 +651,8 @@ namespace mentat {
                     {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                         {"kind", texts::Get(leader.type == LEADER_TYPE_SHIP ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                         {"cost", Num_(leaving_cost)}, {"upkeep", Num_(leaving_upkeep)},
-                        {"turns", Num_(std::max<int32_t>(1, LEADER_POOL_TURNS - leader.eta))}},
+                        {"turns", Num_(std::max<int32_t>(1, LEADER_POOL_TURNS - leader.eta))},
+                        {"path", Leader_Path_(leader)}},
                     buying > 0 ? "mentat.recommend_why.leaders.hire_leaving_buy" : "mentat.recommend_why.leaders.hire_leaving",
                     {{"left", Num_(left)}, {"reserve", Num_(reserve)}, {"income", Num_(income)},
                         {"refill", Num_((reserve - left + income - 1) / income)}})};
@@ -662,7 +670,7 @@ namespace mentat {
             return {Line_(AREA_LEADERS, "mentat.recommend.leaders.hire",
                 {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                     {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
-                    {"cost", Num_(best_cost)}, {"upkeep", Num_(best_upkeep)}},
+                    {"cost", Num_(best_cost)}, {"upkeep", Num_(best_upkeep)}, {"path", Leader_Path_(leader)}},
                 ship ? "mentat.recommend_why.leaders.hire_ship" : "mentat.recommend_why.leaders.hire_colony",
                 {{"left", Num_(bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc - best_upkeep)},
                     {"ships", Num_(view.self.combat_ships)}})};

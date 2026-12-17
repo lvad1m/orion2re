@@ -942,14 +942,18 @@
         harvesters_here: "{screen}: construisez {design} dans la colonie {star}: le vaisseau apparaît directement parmi les moissonneurs à {target}.",
       },
       leaders: {
-        hire: "{screen}: engagez {name}, {kind}, pour {cost} BC ({upkeep} BC par tour).",
-        hire_leaving: "{screen}: engagez maintenant {name}, {kind}, pour {cost} BC ({upkeep} BC par tour): le chef part dans {turns|tour|tours}.",
+        hire: "{screen}: engagez {name}, {kind}, pour {cost} BC ({upkeep} BC par tour); {path}.",
+        hire_leaving: "{screen}: engagez maintenant {name}, {kind}, pour {cost} BC ({upkeep} BC par tour): le chef part dans {turns|tour|tours}; {path}.",
         offer_hire: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur HIRE dans la fenêtre de l'offre.",
         offer_reject: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur REJECT; le chef attend alors d'être engagé à l'écran des chefs pendant {pool|tour|tours}.",
       },
       leader_kind: {
         ship: "leader de vaisseau",
         colony: "leader de colonie",
+      },
+      leader_path: {
+        ship: "onglet Ship Officers, POOL, HIRE, puis le portrait du chef",
+        colony: "onglet Colony Leaders, POOL, HIRE, puis le portrait du chef",
       },
     },
     recommend_why: {
