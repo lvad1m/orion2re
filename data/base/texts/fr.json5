@@ -941,6 +941,8 @@
       },
       leaders: {
         hire: "{screen}: engagez {name}, {kind}, pour {cost} BC ({upkeep} BC par tour).",
+        offer_hire: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur HIRE dans la fenêtre de l'offre.",
+        offer_reject: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur REJECT; le chef attend alors d'être engagé à l'écran des chefs.",
       },
       leader_kind: {
         ship: "leader de vaisseau",
@@ -980,6 +982,9 @@
       leaders: {
         hire_ship: "{left} BC restent dans le trésor, pas moins que la réserve de {reserve} BC, et le revenu est de {income} par tour après l'entretien. Un leader de vaisseau fait mieux combattre le vaisseau de guerre qu'il commande; vous avez {ships|vaisseau de guerre|vaisseaux de guerre}.",
         hire_colony: "{left} BC restent dans le trésor, pas moins que la réserve de {reserve} BC, et le revenu est de {income} par tour après l'entretien. Un leader de colonie augmente le rendement de la colonie qu'il gouverne.",
+        offer_dear: "Le trésor contient {bc} BC, {reserve} BC restent en réserve et le revenu est de {income} par tour: le prix ou l'entretien ne passe pas encore. Refusé, le chef n'est pas perdu: il attend d'être engagé.",
+        offer_dear_buy: "Le trésor contient {bc} BC, dont {buy} BC iront à l'achat conseillé plus haut, {reserve} BC restent en réserve et le revenu est de {income} par tour: le prix ou l'entretien ne passe pas encore. Refusé, le chef n'est pas perdu: il attend d'être engagé.",
+        offer_no_ships: "Un chef de vaisseau commande un vaisseau de guerre, et vous n'en avez aucun. Refusé, le chef n'est pas perdu: engagez-le quand vous en aurez un.",
       },
     },
     review: {

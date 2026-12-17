@@ -941,6 +941,8 @@
       },
       leaders: {
         hire: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn).",
+        offer_hire: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press HIRE in the offer window.",
+        offer_reject: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press REJECT; the leader then waits for hire on the Leaders screen.",
       },
       leader_kind: {
         ship: "ship leader",
@@ -980,6 +982,9 @@
       leaders: {
         hire_ship: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A ship leader makes the warship it commands fight better; you have {ships|warship|warships}.",
         hire_colony: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A colony leader raises the output of the colony it governs.",
+        offer_dear: "The treasury holds {bc} BC, {reserve} BC are kept in reserve and the income is {income} a turn: the price or the upkeep does not fit yet. Turned down, the leader is not lost: they wait for hire.",
+        offer_dear_buy: "The treasury holds {bc} BC, {buy} BC of them go to the purchase advised above, {reserve} BC are kept in reserve and the income is {income} a turn: the price or the upkeep does not fit yet. Turned down, the leader is not lost: they wait for hire.",
+        offer_no_ships: "A ship leader commands a warship, and you have none. Turned down, the leader is not lost: hire them when you have one.",
       },
     },
     review: {

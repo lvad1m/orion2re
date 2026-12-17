@@ -31,7 +31,9 @@
 //   explored. Only the human's own designs; none is invented or changed;
 // - R3: the leaders waiting in the human's pool for hire (s_leader_data::status 4: an offer turned down at the start of a
 //   turn - the offer itself, s_player::officer_for_hire, is cleared as soon as its window closes - and the leaders of the
-//   game's start); the Leaders screen hires them. OFFICER::Officer_Cost and Officer_Maintenance read the leader, the skill
+//   game's start); the Leaders screen hires them. A leader offering service in the window at the start of the turn
+//   (s_player::officer_for_hire) is answered first: HIRE on the pool's rules, else REJECT, which sends the leader to the
+//   pool (OFFICER::Set_Officer_To_Player with is_instant 0). OFFICER::Officer_Cost and Officer_Maintenance read the leader, the skill
 //   table and the player's other leaders (the famous heroes' discount).
 // Engine functions called, each read for writes and draws while writing this module: COLCALC::Player_Research_Cost (the
 // field's cost in the table, the hyper-advanced increment) and Player_N_Turns_Until_Research_Complete (arithmetic over the
@@ -555,6 +557,32 @@ namespace mentat {
             const int32_t reserve = Treasury_Reserve(player);  // as after a purchase
             const int32_t buying = Best_Buy(player).price;
             const int32_t bc = me.bc - buying;
+            // A leader offers service in the window at the start of the turn (report.cpp Has_Officer_For_Hire, the same
+            // price, OFFICER::Calculate_Officer_Cost = Officer_Cost): the line answers that window first, on the rules of
+            // the pool below (the author's game on turn 35: Gelis offered service for 30 BC and the line spoke only of
+            // Garron in the pool). Turned down, the leader waits in the pool, to be hired from the Leaders screen.
+            const int16_t offered = me.officer_for_hire;
+            if (offered >= 0 && offered < MAX_LEADERS) {
+                const s_leader_data& leader = MOX::leaders[offered];
+                const bool ship = leader.type == LEADER_TYPE_SHIP;
+                const int32_t cost = OFFICER::Officer_Cost(player, offered);
+                const int32_t upkeep = OFFICER::Officer_Maintenance(player, offered);
+                const t_args args = {{"name", Leader_Name_(leader)},
+                    {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
+                    {"cost", Num_(cost)}, {"upkeep", Num_(upkeep)}};
+                if (ship && view.self.combat_ships <= 0) {
+                    return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args, "mentat.recommend_why.leaders.offer_no_ships", {})};
+                }
+                if (bc - cost < reserve || me.surplus_bc - upkeep < 0) {
+                    return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args,
+                        buying > 0 ? "mentat.recommend_why.leaders.offer_dear_buy" : "mentat.recommend_why.leaders.offer_dear",
+                        {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc)}})};
+                }
+                return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_hire", args,
+                    ship ? "mentat.recommend_why.leaders.hire_ship" : "mentat.recommend_why.leaders.hire_colony",
+                    {{"left", Num_(bc - cost)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc - upkeep)},
+                        {"ships", Num_(view.self.combat_ships)}})};
+            }
             int32_t waiting = 0;
             int16_t best = -1;
             int32_t best_cost = 0;

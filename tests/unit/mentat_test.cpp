@@ -108,6 +108,7 @@ namespace {
             player.eliminated = 0;
             player.sneak_attack_player = -1;
             player.council_voted_for = -1;
+            player.officer_for_hire = -1;  // no leader offers service (initgame_rules.cpp)
             strcpy(player.race_name, names[i]);
             for (int j = 0; j < 4; ++j) {
                 player.contact[j] = 0;
@@ -4302,6 +4303,23 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     state.leaders[3].status = 0;  // hired
     state.ships[0].owner = 1;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_LEADERS) == "1 leader waits for hire, all ship leaders, and you have no warship for them.");
+    // A leader offers service in the window at the start of the turn (the author's game on turn 35: Gelis for 30 BC, and
+    // the line spoke only of the pool): the line answers the window first.
+    leader(6, "Gelis", LEADER_TYPE_COLONY, 10, 0);
+    state.leaders[6].status = 0;  // offered, not yet in the pool
+    me.officer_for_hire = 6;
+    const std::string offer = "Gelis, a colony leader, offers service for " + std::to_string(OFFICER::Officer_Cost(0, 6)) + " BC (" +
+        std::to_string(OFFICER::Officer_Maintenance(0, 6)) + " BC a turn): ";
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == offer + "press HIRE in the offer window.");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "no less than the reserve of 100 BC"));
+    me.bc = 50;  // the price would break into the reserve: turn it down, the leader waits in the pool
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == offer + "press REJECT; the leader then waits for hire on the Leaders screen.");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "The treasury holds 50 BC, 100 BC are kept in reserve"));
+    me.bc = 1000;
+    state.leaders[6].type = LEADER_TYPE_SHIP;  // a ship leader with no warship to command
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS), "A ship leader commands a warship, and you have none."));
 }
 
 DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest unexplored star in reach") {
