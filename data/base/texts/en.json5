@@ -941,6 +941,7 @@
       },
       leaders: {
         hire: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn).",
+        hire_leaving: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn) now: the leader leaves the pool in {turns|turn|turns}.",
         offer_hire: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press HIRE in the offer window.",
         offer_reject: "{name}, a {kind}, offers service for {cost} BC ({upkeep} BC a turn): press REJECT; the leader then waits for hire on the Leaders screen for {pool|turn|turns}.",
       },
@@ -982,6 +983,8 @@
       leaders: {
         hire_ship: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A ship leader makes the warship it commands fight better; you have {ships|warship|warships}.",
         hire_colony: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A colony leader raises the output of the colony it governs.",
+        hire_leaving: "{left} BC stay in the treasury, below the reserve of {reserve} BC, but there is peace, and the income of {income} a turn after the upkeep brings the treasury back to the reserve in {refill|turn|turns}; ships and buildings stay paid for.",
+        hire_leaving_buy: "After the purchase advised above, {left} BC stay in the treasury, below the reserve of {reserve} BC, but there is peace, and the income of {income} a turn after the upkeep brings the treasury back to the reserve in {refill|turn|turns}; ships and buildings stay paid for.",
         offer_dear: "The treasury holds {bc} BC, {reserve} BC are kept in reserve and the income is {income} a turn: the price or the upkeep does not fit yet. Turned down, the leader is not lost: they wait for hire.",
         offer_dear_buy: "The treasury holds {bc} BC, {buy} BC of them go to the purchase advised above, {reserve} BC are kept in reserve and the income is {income} a turn: the price or the upkeep does not fit yet. Turned down, the leader is not lost: they wait for hire.",
         offer_no_ships: "A ship leader commands a warship, and you have none. Turned down, the leader is not lost: hire them when you have one.",

@@ -544,6 +544,8 @@ namespace mentat {
 
         constexpr int8_t LEADER_FOR_HIRE = 4;        // s_leader_data::status: waits in its player's pool for hire
         constexpr int32_t LEADER_POOL_TURNS = 30;    // OFFICER::Decrement_Officer_ETA: a pool leader's eta counts up; at 30 it leaves
+        constexpr int32_t LEADER_LEAVING_TURNS = 3;  // a pool leader leaving within this many turns may be hired below the reserve,
+        constexpr int32_t LEADER_REFILL_TURNS = 10;  // in peace, if the income refills the reserve within this many turns
 
         std::string Leader_Name_(const s_leader_data& leader) {
             return std::string(leader.name, strnlen(leader.name, sizeof(leader.name)));
@@ -552,7 +554,8 @@ namespace mentat {
         // The most skilled leader of the pool that is of use (a ship leader only with a warship to command) and affordable:
         // the treasury keeps its reserve after the price and the purchase advised under Buildings (Best_Buy: the author's
         // game on turn 21 was advised both, 98 and 100 BC out of 154), and the income stays at zero or above after the
-        // upkeep. Else "nothing urgent" with the reason.
+        // upkeep. Else a leader about to leave the pool, below the reserve on the author's rule (Leaving_ below). Else
+        // "nothing urgent" with the reason.
         std::vector<s_recommendation> Leader_Lines_(int16_t player, const advisor::s_empire_view& view) {
             const s_player& me = MOX::player[player];
             const int32_t reserve = Treasury_Reserve(player);  // as after a purchase
@@ -584,6 +587,15 @@ namespace mentat {
                     {{"left", Num_(bc - cost)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc - upkeep)},
                         {"ships", Num_(view.self.combat_ships)}})};
             }
+            // The author's rule (17.12.2026; the author's game: Garron left the pool on turn 38 while the line said "wait"):
+            // a leader leaving within LEADER_LEAVING_TURNS may break into the reserve, in peace only, when the price is in
+            // the treasury after the advised purchase and the income after the upkeep stays positive and refills the
+            // reserve within LEADER_REFILL_TURNS. Never into a deficit: at bc + surplus_bc < 0 the game scraps buildings
+            // and ships (maintain.cpp); research is not paid from the treasury.
+            const bool peace = In_Peace(player);
+            int16_t leaving = -1;
+            int32_t leaving_cost = 0;
+            int32_t leaving_upkeep = 0;
             int32_t waiting = 0;
             int16_t best = -1;
             int32_t best_cost = 0;
@@ -601,7 +613,19 @@ namespace mentat {
                     cheapest = i;
                     cheapest_cost = cost;
                 }
-                if (bc - cost < reserve || me.surplus_bc - upkeep < 0) continue;
+                if (bc - cost < reserve || me.surplus_bc - upkeep < 0) {
+                    const int32_t left = bc - cost;
+                    const int32_t income = me.surplus_bc - upkeep;
+                    if (peace && LEADER_POOL_TURNS - leader.eta <= LEADER_LEAVING_TURNS && left >= 0 && income > 0
+                        && (reserve - left + income - 1) / income <= LEADER_REFILL_TURNS
+                        && (leaving < 0 || leader.skill_value > MOX::leaders[leaving].skill_value
+                            || (leader.skill_value == MOX::leaders[leaving].skill_value && cost < leaving_cost))) {
+                        leaving = i;
+                        leaving_cost = cost;
+                        leaving_upkeep = upkeep;
+                    }
+                    continue;
+                }
                 if (best >= 0) {
                     const int16_t best_skill = MOX::leaders[best].skill_value;
                     if (leader.skill_value < best_skill || (leader.skill_value == best_skill && cost >= best_cost)) continue;
@@ -612,6 +636,19 @@ namespace mentat {
             }
             if (waiting == 0) return {None_(AREA_LEADERS, "leaders")};
             if (cheapest < 0) return {None_(AREA_LEADERS, "leaders_no_ships", {{"count", Num_(waiting)}})};
+            if (best < 0 && leaving >= 0) {
+                const s_leader_data& leader = MOX::leaders[leaving];
+                const int32_t left = bc - leaving_cost;
+                const int32_t income = me.surplus_bc - leaving_upkeep;
+                return {Line_(AREA_LEADERS, "mentat.recommend.leaders.hire_leaving",
+                    {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
+                        {"kind", texts::Get(leader.type == LEADER_TYPE_SHIP ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
+                        {"cost", Num_(leaving_cost)}, {"upkeep", Num_(leaving_upkeep)},
+                        {"turns", Num_(std::max<int32_t>(1, LEADER_POOL_TURNS - leader.eta))}},
+                    buying > 0 ? "mentat.recommend_why.leaders.hire_leaving_buy" : "mentat.recommend_why.leaders.hire_leaving",
+                    {{"left", Num_(left)}, {"reserve", Num_(reserve)}, {"income", Num_(income)},
+                        {"refill", Num_((reserve - left + income - 1) / income)}})};
+            }
             if (best < 0) {
                 return {None_(AREA_LEADERS, buying > 0 ? "leaders_wait_buy" : "leaders_wait",
                     {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)},

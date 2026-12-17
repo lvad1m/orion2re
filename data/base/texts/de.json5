@@ -941,6 +941,7 @@
       },
       leaders: {
         hire: "{screen}: Werben Sie {name}, {kind}, für {cost} MC an ({upkeep} MC pro Spielzug).",
+        hire_leaving: "{screen}: Werben Sie jetzt {name}, {kind}, für {cost} MC an ({upkeep} MC pro Spielzug): Der Anführer geht in {turns|Spielzug|Spielzügen}.",
         offer_hire: "{name}, {kind}, bietet seine Dienste für {cost} MC an ({upkeep} MC pro Spielzug): Drücken Sie HIRE im Angebotsfenster.",
         offer_reject: "{name}, {kind}, bietet seine Dienste für {cost} MC an ({upkeep} MC pro Spielzug): Drücken Sie REJECT; der Anführer wartet dann {pool|Spielzug|Spielzüge} lang im Anführer-Bildschirm auf Anwerbung.",
       },
@@ -982,6 +983,8 @@
       leaders: {
         hire_ship: "{left} MC bleiben in der Schatzkammer, nicht weniger als die Reserve von {reserve} MC, und das Einkommen beträgt nach dem Unterhalt {income} pro Spielzug. Ein Schiffsanführer lässt das Kriegsschiff, das er befehligt, besser kämpfen; Sie haben {ships|Kriegsschiff|Kriegsschiffe}.",
         hire_colony: "{left} MC bleiben in der Schatzkammer, nicht weniger als die Reserve von {reserve} MC, und das Einkommen beträgt nach dem Unterhalt {income} pro Spielzug. Ein Kolonieanführer steigert den Ertrag der Kolonie, die er leitet.",
+        hire_leaving: "In der Schatzkammer bleiben {left} MC, unter der Reserve von {reserve} MC, doch es herrscht Frieden, und das Einkommen von {income} pro Spielzug nach dem Unterhalt füllt die Schatzkammer in {refill|Spielzug|Spielzügen} wieder bis zur Reserve auf; Schiffe und Gebäude bleiben bezahlt.",
+        hire_leaving_buy: "Nach dem oben empfohlenen Kauf bleiben {left} MC in der Schatzkammer, unter der Reserve von {reserve} MC, doch es herrscht Frieden, und das Einkommen von {income} pro Spielzug nach dem Unterhalt füllt die Schatzkammer in {refill|Spielzug|Spielzügen} wieder bis zur Reserve auf; Schiffe und Gebäude bleiben bezahlt.",
         offer_dear: "Die Schatzkammer enthält {bc} MC, {reserve} MC bleiben als Reserve, und das Einkommen beträgt {income} pro Spielzug: Preis oder Unterhalt passen noch nicht. Abgelehnt geht der Anführer nicht verloren: Er wartet auf Anwerbung.",
         offer_dear_buy: "Die Schatzkammer enthält {bc} MC, davon gehen {buy} MC an den oben empfohlenen Kauf, {reserve} MC bleiben als Reserve, und das Einkommen beträgt {income} pro Spielzug: Preis oder Unterhalt passen noch nicht. Abgelehnt geht der Anführer nicht verloren: Er wartet auf Anwerbung.",
         offer_no_ships: "Ein Schiffsanführer befehligt ein Kriegsschiff, und Sie haben keines. Abgelehnt geht der Anführer nicht verloren: Werben Sie ihn an, sobald Sie eines haben.",

@@ -941,6 +941,7 @@
       },
       leaders: {
         hire: "{screen}: engagez {name}, {kind}, pour {cost} BC ({upkeep} BC par tour).",
+        hire_leaving: "{screen}: engagez maintenant {name}, {kind}, pour {cost} BC ({upkeep} BC par tour): le chef part dans {turns|tour|tours}.",
         offer_hire: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur HIRE dans la fenêtre de l'offre.",
         offer_reject: "{name}, {kind}, offre ses services pour {cost} BC ({upkeep} BC par tour): appuyez sur REJECT; le chef attend alors d'être engagé à l'écran des chefs pendant {pool|tour|tours}.",
       },
@@ -982,6 +983,8 @@
       leaders: {
         hire_ship: "{left} BC restent dans le trésor, pas moins que la réserve de {reserve} BC, et le revenu est de {income} par tour après l'entretien. Un leader de vaisseau fait mieux combattre le vaisseau de guerre qu'il commande; vous avez {ships|vaisseau de guerre|vaisseaux de guerre}.",
         hire_colony: "{left} BC restent dans le trésor, pas moins que la réserve de {reserve} BC, et le revenu est de {income} par tour après l'entretien. Un leader de colonie augmente le rendement de la colonie qu'il gouverne.",
+        hire_leaving: "Il restera {left} BC dans le trésor, sous la réserve de {reserve} BC, mais c'est la paix, et le revenu de {income} par tour après l'entretien ramène le trésor à la réserve en {refill|tour|tours}; les vaisseaux et les bâtiments restent payés.",
+        hire_leaving_buy: "Après l'achat conseillé plus haut, il restera {left} BC dans le trésor, sous la réserve de {reserve} BC, mais c'est la paix, et le revenu de {income} par tour après l'entretien ramène le trésor à la réserve en {refill|tour|tours}; les vaisseaux et les bâtiments restent payés.",
         offer_dear: "Le trésor contient {bc} BC, {reserve} BC restent en réserve et le revenu est de {income} par tour: le prix ou l'entretien ne passe pas encore. Refusé, le chef n'est pas perdu: il attend d'être engagé.",
         offer_dear_buy: "Le trésor contient {bc} BC, dont {buy} BC iront à l'achat conseillé plus haut, {reserve} BC restent en réserve et le revenu est de {income} par tour: le prix ou l'entretien ne passe pas encore. Refusé, le chef n'est pas perdu: il attend d'être engagé.",
         offer_no_ships: "Un chef de vaisseau commande un vaisseau de guerre, et vous n'en avez aucun. Refusé, le chef n'est pas perdu: engagez-le quand vous en aurez un.",

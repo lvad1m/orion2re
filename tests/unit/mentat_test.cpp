@@ -4299,6 +4299,35 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "BC a turn (leaves in 30 turns); the treasury"));
     state.leaders[3].eta = 29;
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_LEADERS), "(leaves in 1 turn)"));
+    // The author's rule (17.12.2026): a leader leaving within 3 turns may be hired below the reserve, in peace only,
+    // with the price in the treasury and a positive income after the upkeep that refills the reserve within 10 turns.
+    state.leaders[4].status = 0;  // Sirius hired: Ottar alone waits
+    const int32_t ottar_upkeep = OFFICER::Officer_Maintenance(0, 3);
+    state.leaders[3].eta = 28;
+    me.bc = hire_cost + 20;
+    DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);  // contacts: the reserve of 100 stays whole
+    me.contact[1] = 0;
+    me.contact[3] = 0;  // peace: the reserve is 50
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "Leaders: hire Ottar, a colony leader, for " + cost + " BC (" + upkeep +
+        " BC a turn) now: the leader leaves the pool in 2 turns.");
+    const int32_t income = 20 - ottar_upkeep;
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_LEADERS) == "20 BC stay in the treasury, below the reserve of 50 BC, but there is peace, and "
+        "the income of " + std::to_string(income) + " a turn after the upkeep brings the treasury back to the reserve in " +
+        std::to_string((30 + income - 1) / income) + ((30 + income - 1) / income == 1 ? " turn" : " turns") + "; ships and buildings stay paid for.");
+    state.leaders[3].eta = 20;  // leaves in 10 turns: the treasury grows first
+    DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    state.leaders[3].eta = 28;
+    me.bc = hire_cost - 1;  // the price is not in the treasury
+    DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    me.bc = hire_cost;
+    me.surplus_bc = ottar_upkeep + 4;  // 50 BC to refill at 4 a turn: 13 turns
+    DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    me.surplus_bc = 20;
+    me.contact[1] = 1;
+    me.contact[3] = 1;
+    me.bc = 150;
+    state.leaders[4].status = 4;
     state.leaders[3].eta = 0;
     // The upkeep would sink the income.
     me.bc = 1000;
