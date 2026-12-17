@@ -984,17 +984,36 @@ DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, colony ships, 
     DOCTEST_REQUIRE(mentat::Best_Build_Turns(0, COLONY_PRODUCTION_COLONY_SHIP) > mentat::SHIP_TURNS);
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COLONIZE) == nullptr);
     state.colonies[0].production[ECON_INDUSTRY] = 20;
+    // A colony ship in a queue, as the game queues it, covers the free planet (as Recommend; the author's game on turn 15
+    // was told to build outposts for 3 sites with 2 outpost ships queued).
+    const int16_t first_item = state.colonies[0].producing[0];
+    Ship_(&state, 1, 0, 0, 100, 100);  // slot 1: a higher one would raise NUM_SHIPS over empty slots
+    state.ships[1].status = 6;
+    state.ships[1].d.ship_type = SHIP_TYPE_COLONY;
+    state.colonies[0].producing[0] = COLBLDG::Colony_Production_From_Ship_Index(1);
+    DOCTEST_CHECK(mentat::Settler_Ships(0, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY) == 1);
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COLONIZE) == nullptr);
+    // An outpost ship there leaves the planet free; a long queue ahead of a new colony ship makes it too slow.
+    state.ships[1].d.ship_type = SHIP_TYPE_OUTPOST;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COLONIZE) != nullptr);
+    state.ships[1].d.cost = 1000;
+    DOCTEST_CHECK(mentat::Best_Build_Turns(0, COLONY_PRODUCTION_COLONY_SHIP) > mentat::SHIP_TURNS);
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COLONIZE) == nullptr);
+    state.ships[1].status = 5;
+    state.colonies[0].producing[0] = first_item;
     DOCTEST_CHECK(mentat::Utf8(focus->text) == "Science: research Fuel Cells for more range.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(focus->why), "1 of 3 stars explored"));
     // No unexplored star within the ships' range (no colony star marked here), at peace: range before the research for a
     // building, as Recommend ranks it (the author's decision of 09.12.2026); a star in reach: its usual place.
     DOCTEST_CHECK(focus->urgency == 2);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(focus->why), "no unexplored star lies within your ships' range"));
     state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
     for (const int star : {1, 2}) state.stars[star].wormhole_star_id = -1;
     state.players[0].ship_range = 12;  // star 1, 10 parsecs away
     const std::vector<mentat::s_advice> in_reach = Advice_();
     DOCTEST_REQUIRE(Find_(in_reach, mentat::ADVICE_FOCUS) != nullptr);
     DOCTEST_CHECK(Find_(in_reach, mentat::ADVICE_FOCUS)->urgency == 4);
+    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(Find_(in_reach, mentat::ADVICE_FOCUS)->why), "no unexplored star"));
     state.stars[0].has_colony = 0;
     for (const int star : {1, 2}) state.stars[star].wormhole_star_id = 0;
     state.players[0].ship_range = 3;

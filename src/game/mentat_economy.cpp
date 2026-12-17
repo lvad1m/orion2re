@@ -203,6 +203,33 @@ namespace mentat {
         return unvisited;
     }
 
+    int32_t Queue_Ahead(s_colony& colony) {
+        int32_t ahead = 0;
+        for (const int16_t item : colony.producing) {
+            if (item == COLONY_PRODUCTION_NONE || item == COLONY_PRODUCTION_TRADE_GOODS || item == COLONY_PRODUCTION_HOUSING) continue;
+            ahead += std::max(0, COLCALC::Colony_Product_Cost(&colony, item));
+        }
+        return std::max(0, ahead - colony.production_spent - colony.bought_outright);
+    }
+
+    int32_t Settler_Ships(int16_t player, int16_t product, int8_t ship_type) {
+        constexpr int8_t SHIP_STATUS_FIRST_NOT_ALIVE = 5;  // as mentat.cpp and news.cpp; a queued ship is 6
+        int32_t count = 0;
+        for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+            const s_ship_data& ship = MOX::ship[i];
+            if (ship.owner == player && ship.status < SHIP_STATUS_FIRST_NOT_ALIVE && ship.d.ship_type == ship_type) ++count;
+        }
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (colony.owner != player) continue;
+            for (const int16_t item : colony.producing) {
+                const s_ship_data* ship = Queued_Ship(item);
+                if (item == product || (ship != nullptr && ship->d.ship_type == ship_type)) ++count;
+            }
+        }
+        return count;
+    }
+
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit) {
         const s_colony& hungry = MOX::colony[colony];
         s_food_fix fix;
@@ -478,8 +505,9 @@ namespace mentat {
             }
         }
         if (best < 0) return INT32_MAX;
-        const int32_t cost = COLCALC::Colony_Product_Cost(&MOX::colony[best], product);
-        return (std::max(0, cost) + best_net - 1) / best_net;
+        s_colony& builder = MOX::colony[best];
+        const int32_t cost = COLCALC::Colony_Product_Cost(&builder, product);
+        return (Queue_Ahead(builder) + std::max(0, cost) + best_net - 1) / best_net;
     }
 
     std::vector<s_building_need> Building_Needs(int16_t player) {

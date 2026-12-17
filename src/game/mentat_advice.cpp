@@ -388,10 +388,14 @@ namespace mentat {
             }
             if (d.weights[advisor::WEIGHT_COLONIZATION] >= advisor::LEVEL_HIGH &&
                 (self.free_planets_in_reach > 0 || self.free_outpost_sites_in_reach > 0)) {
-                // Only what there is: no outpost ships for 0 sites, no colony ships for 0 free planets; and only ships the
-                // best builder makes within SHIP_TURNS (Recommend says how long the others take).
-                const bool planets = self.free_planets_in_reach > 0 && Best_Build_Turns(player, COLONY_PRODUCTION_COLONY_SHIP) <= SHIP_TURNS;
-                const bool sites = self.free_outpost_sites_in_reach > 0 && Best_Build_Turns(player, COLONY_PRODUCTION_OUTPOST_SHIP) <= SHIP_TURNS;
+                // Only what there is: no outpost ships for 0 sites, no colony ships for 0 free planets, none while the ships
+                // of the kind out and queued cover the free worlds (as Recommend; the author's game on turn 15 was told to
+                // build outposts for 3 sites with 2 outpost ships queued); and only ships the best builder makes within
+                // SHIP_TURNS after its queue (Recommend says how long the others take).
+                const bool planets = self.free_planets_in_reach > Settler_Ships(player, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY) &&
+                    Best_Build_Turns(player, COLONY_PRODUCTION_COLONY_SHIP) <= SHIP_TURNS;
+                const bool sites = self.free_outpost_sites_in_reach > Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST) &&
+                    Best_Build_Turns(player, COLONY_PRODUCTION_OUTPOST_SHIP) <= SHIP_TURNS;
                 if (planets || sites) b->Add(ADVICE_COLONIZE, "colony",
                     {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}},
                     {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}}, nullptr, false,
@@ -950,6 +954,7 @@ namespace mentat {
             s_advice range = std::move(*focus);
             out->erase(focus);
             range.urgency = URGENCY[ADVICE_ECON_RESEARCH];
+            range.why.key = "mentat.recommend_why.research.boxed";  // Recommend's reason; the same explored/total
             auto research = std::find_if(out->begin(), out->end(), [](const s_advice& a) { return a.kind == ADVICE_ECON_RESEARCH; });
             if (research != out->end() && research->why.key == "mentat.advice_why.economy.research_need_food") ++research;
             out->insert(research, std::move(range));

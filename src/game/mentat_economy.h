@@ -32,7 +32,8 @@ namespace mentat {
     // A ship its best builder makes in more turns than this is no next step (the author's game on turn 10: a colony ship
     // of 500 production at 3 a turn): Recommend says how long instead, the colonize advice leaves it out.
     constexpr int32_t SHIP_TURNS = 40;
-    // The turns the settled colony with the most industry after upkeep needs for `product`; INT32_MAX with no industry.
+    // The turns the settled colony with the most industry after upkeep needs for `product` after its queue (Queue_Ahead);
+    // INT32_MAX with no industry.
     int32_t Best_Build_Turns(int16_t player, int16_t product);
 
     // The ship a queue slot builds. The game makes the ship when it is queued (status 6) and keeps its index in the slot
@@ -46,6 +47,15 @@ namespace mentat {
     // left to visit. At peace and under half the galaxy explored, range research then comes right after food, in Recommend
     // and in the advice (the author's decision of 09.12.2026).
     bool Boxed_In(int16_t player);
+
+    // The production a colony's queue holds before a new item: its items' costs less what is paid of the head (spent and
+    // bought); trade goods and housing never end and leave the queue when an item is added.
+    int32_t Queue_Ahead(s_colony& colony);
+
+    // The player's settling ships of `ship_type` out (alive) and in its colonies' queues (`product` in a slot, or a ship of
+    // the type made for a queue: Queued_Ship). Recommend and the colonize advice ask for more only while the free worlds
+    // in reach outnumber them.
+    int32_t Settler_Ships(int16_t player, int16_t product, int8_t ship_type);
 
     // The field the science screen offers now on the way to `field` (TECH::Init_Entry_Data's rule: in the field's group,
     // the first field in progress, status 2, at or before it in the chain): `field` itself when it is offered, an earlier

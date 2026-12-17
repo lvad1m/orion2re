@@ -322,17 +322,6 @@ namespace mentat {
             return best;
         }
 
-        // The production a colony's queue holds before a new item: its items' costs less what is paid of the head (spent
-        // and bought); trade goods and housing never end and leave the queue when an item is added.
-        int32_t Queue_Ahead_(s_colony& colony) {
-            int32_t ahead = 0;
-            for (const int16_t item : colony.producing) {
-                if (item == COLONY_PRODUCTION_NONE || item == COLONY_PRODUCTION_TRADE_GOODS || item == COLONY_PRODUCTION_HOUSING) continue;
-                ahead += std::max(0, COLCALC::Colony_Product_Cost(&colony, item));
-            }
-            return std::max(0, ahead - colony.production_spent - colony.bought_outright);
-        }
-
         // A ship line at `builder`. A ship that comes out after more than SHIP_TURNS turns at its industry after upkeep is
         // no next step: the line says how long and asks for industry first (the author's game on turn 10 was told to build
         // a colony ship of 500 production at a colony making 1 a turn). The turns count the builder's queue ahead of the
@@ -343,7 +332,7 @@ namespace mentat {
             s_colony& colony = MOX::colony[builder];
             const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];  // > 0 (Builder_)
             const int32_t cost = COLCALC::Colony_Product_Cost(&colony, product);
-            const int32_t ahead = Queue_Ahead_(colony);
+            const int32_t ahead = Queue_Ahead(colony);
             const int32_t turns = net > 0 ? (cost + net - 1) / net : INT32_MAX;
             const int32_t ready = net > 0 ? (ahead + cost + net - 1) / net : INT32_MAX;
             if (ready <= SHIP_TURNS) return Line_(AREA_SHIPS, key, std::move(args), why_key, std::move(why));
@@ -389,16 +378,6 @@ namespace mentat {
                 }
             }
             return false;
-        }
-
-        // The player's live ships of `ship_type`.
-        int32_t Ships_Of_Type_(int16_t player, int8_t ship_type) {
-            int32_t count = 0;
-            for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
-                const s_ship_data& ship = MOX::ship[i];
-                if (ship.owner == player && ship.status < SHIP_STATUS_FIRST_NOT_ALIVE && ship.d.ship_type == ship_type) ++count;
-            }
-            return count;
         }
 
         // A live ship of the player of `ship_type`; `unarmed`: only one without a ship weapon.
@@ -518,7 +497,7 @@ namespace mentat {
             } settlers[] = {{self.free_planets_in_reach, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY, "colony", "planets"},
                 {self.free_outpost_sites_in_reach, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST, "outpost", "sites"}};
             for (const auto& s : settlers) {
-                const int32_t ships = Ships_Of_Type_(player, s.ship_type) + Queued_Count_(player, s.product, s.ship_type);
+                const int32_t ships = Settler_Ships(player, s.product, s.ship_type);
                 if (s.free <= ships) continue;
                 const int32_t builder = Builder_(player, s.product);
                 if (builder < 0) continue;
