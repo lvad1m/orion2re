@@ -62,6 +62,16 @@ namespace mentat {
     // 17.12.2026: their game piled up 154 BC by turn 21 with an outpost ship half built and nothing advised.
     int32_t Treasury_Reserve(int16_t player);
 
+    // The purchase the economy advice names: the cheapest key item (a food, production, morale or pollution building, a
+    // colony or outpost ship) at the head of a settled colony's queue, not bought this turn, at most 150 BC, paid with the
+    // treasury reserve kept. colony -1: none. Recommend's leader line counts it as spent (the author's game on turn 21 was
+    // advised the outpost ship for 98 BC and a leader for 100 BC out of 154).
+    struct s_buy {
+        int32_t colony = -1;
+        int32_t price = 0;
+    };
+    s_buy Best_Buy(int16_t player);
+
     // The field the science screen offers now on the way to `field` (TECH::Init_Entry_Data's rule: in the field's group,
     // the first field in progress, status 2, at or before it in the chain): `field` itself when it is offered, an earlier
     // one of its group when the way goes through it; -1 when the way has no such field (researched, or out of the chains).

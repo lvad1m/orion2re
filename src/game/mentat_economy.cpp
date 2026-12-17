@@ -301,6 +301,29 @@ namespace mentat {
         return fix;
     }
 
+    s_buy Best_Buy(int16_t player) {
+        s_buy best;
+        if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return best;
+        const s_player& me = MOX::player[player];
+        const int32_t reserve = Treasury_Reserve(player);
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            s_colony& colony = MOX::colony[i];
+            if (!Settled_(colony, player) || colony.bought_outright != 0) continue;
+            const int16_t item = colony.producing[0];
+            const bool key = COLBLDG::Colony_Production_Is_Building(item)
+                ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(MORALE_BUILDINGS, item) ||
+                      Is_In_(POLLUTION_BUILDINGS, item))
+                : Settler_Type_(item) >= 0;
+            if (!key) continue;
+            const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
+            if (price > 0 && price <= BUY_CHEAP_BC && me.bc - price >= reserve && (best.colony < 0 || price < best.price)) {
+                best.colony = i;
+                best.price = price;
+            }
+        }
+        return best;
+    }
+
     void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, int32_t research_focus, std::vector<s_advice>* out) {
         if (out == nullptr || player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return;
         const s_player& me = MOX::player[player];
@@ -312,7 +335,6 @@ namespace mentat {
         int32_t builder = -1, builder_net = 0, builder_turns = 0;  // the best colony for a production building
         int32_t polluted = -1, polluted_value = 0;
         int32_t gloomy = -1, gloomy_morale = 0;
-        int32_t buy = -1, buy_price = 0;
         bool production_need = false;
 
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
@@ -360,20 +382,11 @@ namespace mentat {
                 gloomy = i;
                 gloomy_morale = colony.morale;
             }
-            // Buying: the item at the head of the queue, a key one, cheap, paid without touching the reserve.
-            const int16_t item = colony.producing[0];
-            const bool key = COLBLDG::Colony_Production_Is_Building(item)
-                ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(MORALE_BUILDINGS, item) ||
-                      Is_In_(POLLUTION_BUILDINGS, item))
-                : Settler_Type_(item) >= 0;
-            if (key && colony.bought_outright == 0) {
-                const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
-                if (price > 0 && price <= BUY_CHEAP_BC && me.bc - price >= reserve && (buy < 0 || price < buy_price)) {
-                    buy = i;
-                    buy_price = price;
-                }
-            }
         }
+        // Buying: the item at the head of a queue, a key one, cheap, paid without touching the reserve (Best_Buy).
+        const s_buy buy_pick = Best_Buy(player);
+        const int32_t buy = buy_pick.colony;
+        const int32_t buy_price = buy_pick.price;
         // The colonies with a starving colony or a low-morale one that no building known to the empire can help.
         bool food_need = starving >= 0 || me.surplus_food < 0;
         int32_t gloomiest = -1;  // the settled colony with the lowest morale at or under MORALE_LOW (named by the reason)

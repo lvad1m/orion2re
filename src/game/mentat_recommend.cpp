@@ -546,11 +546,14 @@ namespace mentat {
         }
 
         // The most skilled leader of the pool that is of use (a ship leader only with a warship to command) and affordable:
-        // the treasury keeps its reserve after the price, and the income stays at zero or above after the upkeep. Else
-        // "nothing urgent" with the reason.
+        // the treasury keeps its reserve after the price and the purchase advised under Buildings (Best_Buy: the author's
+        // game on turn 21 was advised both, 98 and 100 BC out of 154), and the income stays at zero or above after the
+        // upkeep. Else "nothing urgent" with the reason.
         std::vector<s_recommendation> Leader_Lines_(int16_t player, const advisor::s_empire_view& view) {
             const s_player& me = MOX::player[player];
             const int32_t reserve = Treasury_Reserve(player);  // as after a purchase
+            const int32_t buying = Best_Buy(player).price;
+            const int32_t bc = me.bc - buying;
             int32_t waiting = 0;
             int16_t best = -1;
             int32_t best_cost = 0;
@@ -568,7 +571,7 @@ namespace mentat {
                     cheapest = i;
                     cheapest_cost = cost;
                 }
-                if (me.bc - cost < reserve || me.surplus_bc - upkeep < 0) continue;
+                if (bc - cost < reserve || me.surplus_bc - upkeep < 0) continue;
                 if (best >= 0) {
                     const int16_t best_skill = MOX::leaders[best].skill_value;
                     if (leader.skill_value < best_skill || (leader.skill_value == best_skill && cost >= best_cost)) continue;
@@ -580,10 +583,10 @@ namespace mentat {
             if (waiting == 0) return {None_(AREA_LEADERS, "leaders")};
             if (cheapest < 0) return {None_(AREA_LEADERS, "leaders_no_ships", {{"count", Num_(waiting)}})};
             if (best < 0) {
-                return {None_(AREA_LEADERS, "leaders_wait",
+                return {None_(AREA_LEADERS, buying > 0 ? "leaders_wait_buy" : "leaders_wait",
                     {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)},
                         {"upkeep", Num_(OFFICER::Officer_Maintenance(player, cheapest))}, {"bc", Num_(me.bc)}, {"income", Num_(me.surplus_bc)},
-                        {"reserve", Num_(reserve)}})};
+                        {"reserve", Num_(reserve)}, {"buy", Num_(buying)}})};
             }
             const s_leader_data& leader = MOX::leaders[best];
             const bool ship = leader.type == LEADER_TYPE_SHIP;
@@ -592,7 +595,7 @@ namespace mentat {
                     {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                     {"cost", Num_(best_cost)}, {"upkeep", Num_(best_upkeep)}},
                 ship ? "mentat.recommend_why.leaders.hire_ship" : "mentat.recommend_why.leaders.hire_colony",
-                {{"left", Num_(me.bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc - best_upkeep)},
+                {{"left", Num_(bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc - best_upkeep)},
                     {"ships", Num_(view.self.combat_ships)}})};
         }
 

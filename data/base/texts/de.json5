@@ -896,6 +896,7 @@
         leaders: "Kein Anführer wartet auf Anwerbung: Neue bieten ihre Dienste zu Beginn eines Spielzugs an.",
         leaders_no_ships: "{count|Anführer wartet|Anführer warten} auf Anwerbung, alles Schiffsanführer, und Sie haben kein Kriegsschiff für sie.",
         leaders_wait: "{name} wartet auf Anwerbung für {cost} MC und {upkeep} MC pro Spielzug; die Schatzkammer enthält {bc} MC, das Einkommen beträgt {income} pro Spielzug, und {reserve} MC bleiben als Reserve: Warten Sie.",
+        leaders_wait_buy: "{name} wartet auf Anwerbung für {cost} MC und {upkeep} MC pro Spielzug; die Schatzkammer enthält {bc} MC, davon gehen {buy} MC an den oben empfohlenen Kauf, und {reserve} MC bleiben als Reserve: Warten Sie.",
       },
       research: {
         choose: "{screen}: Wählen Sie {tech} ({field}).",

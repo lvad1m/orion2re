@@ -4237,6 +4237,27 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     r = Recommend_();
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "hire Sirius, a ship leader"));
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "you have 1 warship."));
+    // A purchase advised under Buildings is spent first (the author's game on turn 21: the outpost ship for 98 BC and a
+    // leader for 100 BC out of 154): an outpost ship queued at Sol, 60 of 100 paid, costs 80 BC.
+    const int32_t hire_cost = OFFICER::Officer_Cost(0, 3);
+    s_colony& sol = state.colonies[0];
+    const int16_t sol_head = sol.producing[0];
+    Ship_(&state, 1, 0, 0, 100, 100);
+    state.ships[1].status = 6;
+    state.ships[1].d.ship_type = SHIP_TYPE_OUTPOST;
+    state.ships[1].d.cost = 100;
+    sol.producing[0] = COLBLDG::Colony_Production_From_Ship_Index(1);
+    sol.production_spent = 60;
+    me.bc = hire_cost + 100 + 40;  // the hire alone keeps the reserve of 100, the purchase too, not both
+    DOCTEST_REQUIRE(mentat::Best_Buy(0).price == 80);
+    r = Recommend_();
+    DOCTEST_CHECK(Area_(r, mentat::AREA_LEADERS)[0]->none);
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "80 BC of them go to the purchase advised above"));
+    me.bc = hire_cost + 100 + 80;
+    DOCTEST_CHECK_FALSE(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    state.ships[1].status = 5;
+    sol.producing[0] = sol_head;
+    sol.production_spent = 0;
     // The treasury would fall below its reserve: wait, the cheapest named.
     me.bc = 150;
     r = Recommend_();

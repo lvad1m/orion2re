@@ -896,6 +896,7 @@
         leaders: "Aucun leader n'attend d'être engagé: les nouveaux proposent leurs services au début d'un tour.",
         leaders_no_ships: "{count|leader attend|leaders attendent} d'être engagé, tous des capitaines de vaisseau, et vous n'avez aucun vaisseau de combat pour eux.",
         leaders_wait: "{name} attend d'être engagé pour {cost} BC et {upkeep} BC par tour; le trésor contient {bc} BC, le revenu est de {income} par tour, et {reserve} BC restent en réserve: attendez.",
+        leaders_wait_buy: "{name} attend d'être engagé pour {cost} BC et {upkeep} BC par tour; le trésor contient {bc} BC, dont {buy} BC iront à l'achat conseillé plus haut, et {reserve} BC restent en réserve: attendez.",
       },
       research: {
         choose: "{screen}: choisissez {tech} ({field}).",
