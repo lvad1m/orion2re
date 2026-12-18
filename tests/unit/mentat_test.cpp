@@ -4211,9 +4211,15 @@ DOCTEST_TEST_CASE("recommend ships: a colony ship too slow - a Colony Base for a
     DOCTEST_CHECK(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND) ==
         "Fleet: 1 settling ship waits in orbit: send the settlers to the free worlds in reach; an outpost on " + mentat::Planet_Name(2) +
         " brings 1 unexplored star within your ships' range.");
-    // Nothing to open: the free planet of its own system, settled from the fleet window.
+    // Nothing to open: the nearest free planet out of the systems where a Colony Base can be built (the base takes its own
+    // system's planet; the author's game on turn 67: the outpost ship bought for Galos I was sent to the base's planet).
     state.stars[2].visited = 1;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), mentat::Planet_Name(2).c_str()));
+    DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "BUILD OUTPOST"));
+    // No base possible at Sol (one built): the free planet of its own system, settled from the fleet window.
+    sol.buildings[BUILDING_COLONY_BASE] = 1;
     DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "select the fleet at Sol and press BUILD OUTPOST."));
+    sol.buildings[BUILDING_COLONY_BASE] = 0;
     // The outpost ship counts as taking a planet beyond the outpost sites.
     DOCTEST_CHECK(mentat::Planets_Covered(0, 0) == 1);
     DOCTEST_CHECK(mentat::Planets_Covered(0, 1) == 0);

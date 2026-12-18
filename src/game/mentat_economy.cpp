@@ -620,8 +620,12 @@ namespace mentat {
             if (!outpost && !outpost_planet && !(ship.d.ship_type == SHIP_TYPE_COLONY && free_planets > 0)) continue;
             ++waiting;
             if (outpost_planet) {
+                // Not a planet a Colony Base can take (the base settles its own system with a colony, an outpost ship holds
+                // a planet of another; the author's game on turn 67: the outpost ship bought for Galos I was sent to Nazin
+                // II, the planet of the base queued at Nazin I); one there only when no other is left.
                 int32_t opens = 0;
-                const int32_t planet = Outpost_Planet_Target(player, ship.x, ship.y, false, 0, &opens);
+                int32_t planet = Outpost_Planet_Target(player, ship.x, ship.y, true, 0, &opens);
+                if (planet < 0) planet = Outpost_Planet_Target(player, ship.x, ship.y, false, 0, &opens);
                 if (planet >= 0) consider(planet, i, opens);
                 continue;
             }
