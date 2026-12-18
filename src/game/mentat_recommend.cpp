@@ -879,10 +879,11 @@ namespace mentat {
 
         // ---- research ----
 
-        enum e_app_kind : uint8_t { KIND_OTHER, KIND_WEAPON, KIND_ARMOR, KIND_SHIELD, KIND_RANGE };
+        enum e_app_kind : uint8_t { KIND_OTHER, KIND_WEAPON, KIND_ARMOR, KIND_SHIELD, KIND_RANGE, KIND_SPEED };
 
         // A ship weapon (beams, missiles, torpedoes, fighters; not bombs, which hit planets, nor the special devices), armour,
-        // shields, or range (drives, fuel cells, the advisor's range applications).
+        // shields, range (fuel cells, the advisor's range applications) or speed (drives: SHIPMOVE takes the range from the
+        // fuel cells only, shipmove.cpp:332).
         e_app_kind App_Kind_(int16_t app) {
             for (const s_tech_weapon_data& w : TECHDATA::weapons) {
                 if (w.tech_app_id != app) continue;
@@ -897,7 +898,7 @@ namespace mentat {
                 if (s.tech_app_id == app) return KIND_SHIELD;
             }
             for (const s_tech_drive_data& d : TECHDATA::drives) {
-                if (d.tech_app_id == app) return KIND_RANGE;
+                if (d.tech_app_id == app) return KIND_SPEED;
             }
             for (const s_tech_fuel_data& f : TECHDATA::fuel) {
                 if (f.tech_app_id == app) return KIND_RANGE;
@@ -998,9 +999,12 @@ namespace mentat {
                         pick.why_key = std::string("mentat.recommend_why.research.war_") + what;
                         pick.why_args = {{"name", enemy}};
                     }
-                    if (pick.rank < 0 && (explore || boxed) && kind == KIND_RANGE) {
-                        pick.rank = boxed ? RANK_RANGE_BOXED : RANK_RANGE;
-                        pick.why_key = boxed ? "mentat.recommend_why.research.boxed" : "mentat.advice_why.focus";
+                    // Boxed in, only range helps (the author's game on turns 59-61 was told to take Ion Drive next); a
+                    // drive still speeds the exploring.
+                    const bool boxed_range = boxed && kind == KIND_RANGE;
+                    if (pick.rank < 0 && (explore || boxed_range) && (kind == KIND_RANGE || kind == KIND_SPEED)) {
+                        pick.rank = boxed_range ? RANK_RANGE_BOXED : RANK_RANGE;
+                        pick.why_key = boxed_range ? "mentat.recommend_why.research.boxed" : "mentat.advice_why.focus";
                         pick.why_args = {{"explored", Num_(view.self.stars_explored)}, {"total", Num_(view.self.stars_total)}};
                     }
                     if (pick.rank < 0) {

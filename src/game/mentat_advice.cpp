@@ -945,13 +945,30 @@ namespace mentat {
         // No unexplored star within the ships' range, at peace, under half the galaxy explored: the range advice moves right
         // after the research for food, before the research for a morale or production building, as Recommend ranks it
         // (the author's decision of 09.12.2026; their game on turn 13 advised the long way to a morale building first).
+        // With the range research under way, the research advice other than food is dropped.
         void Boxed_Range_First_(int16_t player, const advisor::s_empire_view& view, std::vector<s_advice>* out) {
             auto focus = std::find_if(out->begin(), out->end(), [](const s_advice& a) { return a.kind == ADVICE_FOCUS; });
-            if (focus == out->end() || 2 * view.self.stars_explored >= view.self.stars_total) return;
+            if (2 * view.self.stars_explored >= view.self.stars_total) return;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 if (At_War_(view.contacts[i])) return;
             }
             if (!Boxed_In(player)) return;
+            if (focus == out->end()) {
+                // The range research already runs (Offered_Range_ names none then): the way to a building other than food
+                // waits for it, as Recommend names that way next (the author's game on turns 59-61: Deuterium Fuel Cells
+                // under way, and the list said to set research to Optronics).
+                const s_player& me = MOX::player[player];
+                const int32_t current = static_cast<uint8_t>(me.current_research_application);
+                if (me.current_research_field == 0 || current >= TECH_APP_COUNT || !advisor::Is_Range_Application(static_cast<int16_t>(current))) {
+                    return;
+                }
+                out->erase(std::remove_if(out->begin(), out->end(),
+                               [](const s_advice& a) {
+                                   return a.kind == ADVICE_ECON_RESEARCH && a.why.key != "mentat.advice_why.economy.research_need_food";
+                               }),
+                    out->end());
+                return;
+            }
             s_advice range = std::move(*focus);
             out->erase(focus);
             range.urgency = URGENCY[ADVICE_ECON_RESEARCH];

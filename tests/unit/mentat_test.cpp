@@ -3582,8 +3582,8 @@ DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - th
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "The morale of the colony Sol I is low"));
     // No unexplored star within the ships' range, at peace (the author's game on turn 13: the scout at Galos reached none):
     // range is the need right after food, before the way to the morale building (the author's decision of 09.12.2026).
-    const int16_t range_app = First_App_(TECHDATA::drives);
-    DOCTEST_REQUIRE(range_app > 0);
+    // Range comes from the fuel cells (SHIPMOVE); a drive is speed, checked below.
+    const int16_t range_app = TECH_APP_DEUTERIUM_FUEL_CELLS;
     Field_(&state, 57, "Field Range", 400, range_app, "Range Drive");
     state.stars[0].visited = 1;
     state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
@@ -3608,6 +3608,27 @@ DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - th
     state.stars[1].visited = state.stars[2].visited = 1;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
     state.stars[1].visited = state.stars[2].visited = 0;
+    // Boxed in, the advice list puts range before the way to the building; with the range research under way, the way
+    // waits for it (the author's game on turns 59-61: Deuterium Fuel Cells under way, the list said to set research to
+    // Optronics).
+    me.current_research_field = 3;
+    me.current_research_application = 0;
+    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
+    me.current_research_field = 57;
+    me.current_research_application = static_cast<decltype(me.current_research_application)>(range_app);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), "Autolab (Chemistry)"));
+    me.current_research_field = 0;
+    me.current_research_application = 0;
+    // A drive is speed, not range: boxed in, no boxed rank (the author's game on turns 59-61 was told to take Ion Drive
+    // next); with stars unexplored it still ranks as exploring.
+    const int16_t drive_app = First_App_(TECHDATA::drives);
+    DOCTEST_REQUIRE(drive_app > 0);
+    Field_(&state, 57, "Field Range", 400, drive_app, "Range Drive");
+    boxed = Recommend_();
+    DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(boxed), "until the range grows"));
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(boxed), "Range Drive (Field Range)"));
     // At war: the needs first, as before.
     War_(&state, 0, 1);
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
