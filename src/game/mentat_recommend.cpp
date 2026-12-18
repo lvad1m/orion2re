@@ -585,14 +585,16 @@ namespace mentat {
                 --uncovered;
             }
             const int32_t builder = Builder_(player, COLONY_PRODUCTION_OUTPOST_SHIP);
-            if (uncovered <= 0 || builder < 0 || Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST) < free_sites ||
+            const int32_t outposts = Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST);
+            if (uncovered <= 0 || builder < 0 || outposts < free_sites ||
                 Build_Turns_(MOX::colony[builder], COLONY_PRODUCTION_OUTPOST_SHIP, false) > SHIP_TURNS) {
                 return lines;
             }
             s_colony& colony = MOX::colony[builder];
             const s_star_data& at = MOX::star[MOX::planet[colony.planet].star_index];
             int32_t opens = 0;
-            const int32_t target = Outpost_Planet_Target(player, at.x, at.y, true, &opens);
+            // The outpost ships beyond the free sites take the best planets: the line names the next one.
+            const int32_t target = Outpost_Planet_Target(player, at.x, at.y, true, outposts - free_sites, &opens);
             if (target < 0) return lines;
             t_args args = {{"screen", screen}, {"star", Colony_Star_(builder)},
                 {"cost", Num_(COLCALC::Colony_Product_Cost(&colony, COLONY_PRODUCTION_OUTPOST_SHIP))}, {"world", Planet_Name(target)}};

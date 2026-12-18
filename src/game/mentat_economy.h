@@ -68,8 +68,10 @@ namespace mentat {
     // the ships' normal range (SHIPMOVE::Star_In_Range_Of_Player_Aux1: ship_range parsecs of 30 map units from a star of
     // the empire, outposts included; black holes block), then the nearest to the map point (x, y). With
     // `skip_base_systems`, not a planet of a system where a settled colony can build a Colony Base (the base takes it).
+    // The first `skip` planets of that order are passed over: the outpost ships out or queued for planets take them
+    // (the author's game on turns 59-61: with an outpost ship queued for Galos I the next line named Galos I again).
     // -1 none; `opens` gets the stars.
-    int32_t Outpost_Planet_Target(int16_t player, int32_t x, int32_t y, bool skip_base_systems, int32_t* opens);
+    int32_t Outpost_Planet_Target(int16_t player, int32_t x, int32_t y, bool skip_base_systems, int32_t skip, int32_t* opens);
 
     // The treasury the mentat keeps after a purchase or a hire: 50 BC in peace (no contact with another empire, no
     // foreign warship near a colony, no deficit), else 100 BC plus five turns of a deficit. The author's decision of

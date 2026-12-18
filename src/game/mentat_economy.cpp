@@ -287,7 +287,7 @@ namespace mentat {
         }
     } // namespace
 
-    int32_t Outpost_Planet_Target(int16_t player, int32_t x, int32_t y, bool skip_base_systems, int32_t* opens) {
+    int32_t Outpost_Planet_Target(int16_t player, int32_t x, int32_t y, bool skip_base_systems, int32_t skip, int32_t* opens) {
         if (opens != nullptr) *opens = 0;
         if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return -1;
         std::vector<int32_t> unreached;  // the unexplored stars out of the ships' normal range now
@@ -298,9 +298,12 @@ namespace mentat {
         }
         const int64_t range = static_cast<int64_t>(MOX::player[player].ship_range) * 30;
         const game::s_view world = legacy_world::World();
-        int32_t best = -1;
-        int32_t best_opens = 0;
-        int64_t best_sq = 0;
+        struct s_candidate {
+            int32_t planet;
+            int32_t opens;
+            int64_t sq;
+        };
+        std::vector<s_candidate> candidates;
         for (int32_t p = 0; p < world.Planet_Count(); ++p) {
             if (!advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), p, false)) continue;
             const int16_t at = MOX::planet[p].star_index;
@@ -315,14 +318,17 @@ namespace mentat {
             }
             const int64_t dx = static_cast<int64_t>(from.x) - x;
             const int64_t dy = static_cast<int64_t>(from.y) - y;
-            if (best < 0 || count > best_opens || (count == best_opens && dx * dx + dy * dy < best_sq)) {
-                best = p;
-                best_opens = count;
-                best_sq = dx * dx + dy * dy;
-            }
+            candidates.push_back({p, count, dx * dx + dy * dy});
         }
-        if (opens != nullptr) *opens = best_opens;
-        return best;
+        std::sort(candidates.begin(), candidates.end(), [](const s_candidate& a, const s_candidate& b) {
+            if (a.opens != b.opens) return a.opens > b.opens;
+            if (a.sq != b.sq) return a.sq < b.sq;
+            return a.planet < b.planet;
+        });
+        const size_t pick = static_cast<size_t>(std::max(0, skip));
+        if (pick >= candidates.size()) return -1;
+        if (opens != nullptr) *opens = candidates[pick].opens;
+        return candidates[pick].planet;
     }
 
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit) {
@@ -615,7 +621,7 @@ namespace mentat {
             ++waiting;
             if (outpost_planet) {
                 int32_t opens = 0;
-                const int32_t planet = Outpost_Planet_Target(player, ship.x, ship.y, false, &opens);
+                const int32_t planet = Outpost_Planet_Target(player, ship.x, ship.y, false, 0, &opens);
                 if (planet >= 0) consider(planet, i, opens);
                 continue;
             }

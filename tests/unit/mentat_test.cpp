@@ -4101,6 +4101,22 @@ DOCTEST_TEST_CASE("recommend ships: a colony ship too slow - a Colony Base for a
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(ships[1]->why), "a colony ship can bring colonists to your own outpost later."));
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build a colony ship"));
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "raise the colonies' industry first"));
+    // An outpost ship already queued takes the best planet: the line names the next one (the author's game on turns 59-61:
+    // with the outpost ship queued at Nazin III the line named Galos I again). Zaurak II as good as Zaurak I.
+    {
+        state.planets[4].star_index = 1;
+        state.planets[4].colony_index = -1;
+        state.planets[4].planet_type = PLANET_TYPE_PLANET;
+        state.stars[1].planet_index[1] = 4;
+        MOX::planet_count = 5;
+        sol.producing[1] = COLONY_PRODUCTION_OUTPOST_SHIP;
+        r = Recommend_();
+        DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("for the free planet " + mentat::Planet_Name(4) + ":").c_str()));
+        DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), ("for the free planet " + mentat::Planet_Name(2) + ":").c_str()));
+        sol.producing[1] = COLONY_PRODUCTION_NONE;
+        state.stars[1].planet_index[1] = -1;
+        MOX::planet_count = 3;
+    }
     // The base queued takes the planet of Sol: no second base; the outpost ship now waits behind the base in the queue.
     sol.producing[0] = BUILDING_COLONY_BASE;
     r = Recommend_();
