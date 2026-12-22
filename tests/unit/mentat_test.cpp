@@ -4119,6 +4119,14 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     sol.buildings[BUILDING_HYDROPONIC_FARM] = 1;
     state.planets[0].food_per_farmer = 2;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) == "Colony: the colony Sol I is 5 food short: put more colonists on farms.");
+    // The farm waits in the queue: the hungry do not (the author's save at turn 0). Fed, the queue is in order.
+    sol.buildings[BUILDING_HYDROPONIC_FARM] = 0;
+    sol.producing[1] = BUILDING_HYDROPONIC_FARM;
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) == "Colony: the colony Sol I is 5 food short: put more colonists on farms.");
+    Food_(&state, 7, 7);
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "food short"));
+    sol.producing[1] = COLONY_PRODUCTION_NONE;
+    sol.buildings[BUILDING_HYDROPONIC_FARM] = 1;
     // Fed, the factory built: a research building where the research is at or above the colonies' average (6 and 2: 4).
     Food_(&state, 7, 7);
     sol.buildings[BUILDING_AUTOMATED_FACTORY] = 1;

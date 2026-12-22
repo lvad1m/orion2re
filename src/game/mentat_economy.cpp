@@ -1083,7 +1083,10 @@ namespace mentat {
                         break;
                 }
                 if (!applies) continue;
-                if (queued) {
+                // A colony that starves now does not wait for a farm in its queue: the farmers, as in Economy_Advice (the
+                // author's save at turn 0: Hydroponic Farms second in the queue, a colonist starved on the first turn).
+                if (need == NEED_FOOD && queued && unmet > 0) building = -1;
+                if (queued && !(need == NEED_FOOD && unmet > 0)) {
                     decided = true;  // the queue meets the need: in order
                     break;
                 }

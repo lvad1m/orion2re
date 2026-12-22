@@ -150,8 +150,8 @@ namespace mentat {
     // research building where the colony's research is at or above the colonies' average, paid within 15 turns), growth
     // (biospheres in a full colony, a cloning center where there is room, paid within 15 turns); an empty queue with
     // nothing short is NEED_IDLE. One plan a colony at most: none when its need is in its queue already, when the head of
-    // the queue is as urgent, or when it makes no industry after upkeep (a starving colony then gets the farmers: the plan
-    // has no product). Read-only, over the same stored fields and pure functions as Economy_Advice. Sorted by need, then
+    // the queue is as urgent, or when it makes no industry after upkeep (a starving colony then gets the farmers, also while
+    // its food building waits in the queue: the plan has no product). Read-only, over the same stored fields and pure functions as Economy_Advice. Sorted by need, then
     // by turns.
     enum e_colony_need : uint8_t {
         NEED_FOOD = 0,
