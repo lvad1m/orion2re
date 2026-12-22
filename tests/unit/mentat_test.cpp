@@ -1691,6 +1691,8 @@ DOCTEST_TEST_CASE("tab advice: ask for protection when much weaker than a threat
         DOCTEST_CHECK_FALSE(ask->estimate);
         DOCTEST_CHECK(Has_Text_(mentat::Utf8(ask->text), "Diplomacy tab: ask the empire of Dddd for protection."));
         DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(ask->why), "estimate"));
+        // The protector is the threat itself: one empire in the reason, and the price of its protection.
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(ask->why), "goes to war with anyone who attacks its vassal; the price is 10% of your income"));
     }
     const std::vector<mentat::s_advice> detailed = Advice_(mentat::DETAIL_DETAILED);
     const mentat::s_advice* ask = Find_(detailed, mentat::ADVICE_PROTECTION);
@@ -2509,7 +2511,7 @@ DOCTEST_TEST_CASE("the \"?\" keys of lines resolve to mechanics that have texts;
         "mentat.event.peace", "mentat.event.alliance", "mentat.event.pact", "mentat.event.peace_ended", "mentat.event.eliminated"};
     std::vector<std::string> names = {"unrest", "choices", "spy_send", "spy_steal", "spy_sabotage", "net_sabotage", "net_unrest",
         "net_data", "counter_agent", "resident", "counter_heighten", "counter_normal", "smear", "secret_public", "secret_blackmail",
-        "secret_stale", "opinion", "rival", "defence_pact", "guarantee", "protection", "embargo_join", "pirates", "marry",
+        "secret_stale", "opinion", "rival", "defence_pact", "guarantee", "protection", "protection_threat", "embargo_join", "pirates", "marry",
         "clause", "pact_end", "pact_end_war", "pact_end_enemy", "guarantee_end", "guarantee_end_war", "guarantee_end_enemy", "embargo",
         "embargo_war", "embargo_leave", "vassal_free", "divorce", "divorce_war", "divorce_betrayed", "rival_drop", "rival_drop_weak",
         "rival_drop_peace", "pirates_arm", "secret_sell", "secret_sell_est", "clause_est"};

@@ -540,11 +540,13 @@ namespace mentat {
             }
         }
 
-        // Declare the advisor's main rival your rival.
+        // Declare the advisor's main rival your rival; not one much stronger while there is no war: a rivalry only makes it
+        // think worse of you, and Protection_Advice_ would ask the same empire for help.
         void Rival_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
             if (!has_directive || d.main_rival == advisor::NO_PLAYER || rivalry::Rival_Of(player) == d.main_rival) return;
             const advisor::s_view_contact* rival = Find_Contact_(view, d.main_rival);
             if (rival == nullptr || orders::Dip_Why(orders::DIP_RIVAL, player, rival->player) != orders::DIP_OK) return;
+            if (!At_War_(*rival) && 2 * static_cast<int64_t>(view.self.fleet_strength) < rival->visible_fleet_strength.value) return;
             b->Add(ADVICE_RIVAL, "tab_diplomacy", {{"name", Name_(rival->player)}},
                 {{"name", Name_(rival->player)}, {"theirs", Num_(rival->visible_fleet_strength.value)}, {"mine", Num_(view.self.fleet_strength)}});
         }
@@ -640,11 +642,11 @@ namespace mentat {
             if (protector == nullptr) return;
             const std::string name = Name_(protector->player);
             const texts::t_args why = {{"name", name}, {"threat", Name_(threat->player)}, {"theirs", Num_(threat->visible_fleet_strength.value)},
-                {"mine", Num_(view.self.fleet_strength)}};
+                {"mine", Num_(view.self.fleet_strength)}, {"tribute", Num_(vassals::VASSAL_TRIBUTE)}};
             if (detailed) {
                 b->Add(ADVICE_PROTECTION, "tab_diplomacy", {{"name", name}}, why, "protection_est", true, "protection_est");
             } else {
-                b->Add(ADVICE_PROTECTION, "tab_diplomacy", {{"name", name}}, why);
+                b->Add(ADVICE_PROTECTION, "tab_diplomacy", {{"name", name}}, why, protector == threat ? "protection_threat" : "protection");
             }
         }
 
