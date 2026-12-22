@@ -1573,6 +1573,16 @@ DOCTEST_TEST_CASE("tab advice: declare the advisor's main rival your rival") {
     state.players[0].within_range[1] = 1;
     std::vector<mentat::s_advice> advice = Advice_();
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_PEACE));  // the war is lost: the advisor names Bbbb its main rival
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_RIVAL));  // asked for peace, not provoked (the author's game)
+    // Just after the declaration its ambassador turns yours away: the line says for how long.
+    state.players[0].peace_modifier[1] = -130;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "receives no ambassadors yet: propose peace in 4 turns."));
+    state.players[0].peace_modifier[1] = -90;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "propose peace to Bbbb."));
+    Armed_Ship_(&state, 4, 0, 0, 100, 100);  // an even war: no peace to ask for, the rival is named
+    Armed_Ship_(&state, 5, 0, 0, 100, 100);
+    advice = Advice_();
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_PEACE));
     const mentat::s_advice* rival = Find_(advice, mentat::ADVICE_RIVAL);
     DOCTEST_REQUIRE(rival != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(rival->text), "Diplomacy tab: declare the empire of Bbbb your rival"));
@@ -2323,7 +2333,7 @@ DOCTEST_TEST_CASE("tab advice reads only: no draw, no game state, no module tabl
     // The proof means something only if the advice really reaches the calls: the kinds it must show at the detailed level.
     const std::vector<mentat::s_advice> detailed = Advice_(mentat::DETAIL_DETAILED);
     for (const mentat::e_advice kind : {mentat::ADVICE_NET_SABOTAGE, mentat::ADVICE_COUNTER_HEIGHTEN, mentat::ADVICE_SMEAR,
-             mentat::ADVICE_SECRET_BLACKMAIL, mentat::ADVICE_RIVAL, mentat::ADVICE_DEFENCE_PACT, mentat::ADVICE_GUARANTEE,
+             mentat::ADVICE_SECRET_BLACKMAIL, mentat::ADVICE_DEFENCE_PACT, mentat::ADVICE_GUARANTEE,
              mentat::ADVICE_EMBARGO_JOIN, mentat::ADVICE_PIRATES, mentat::ADVICE_MARRY}) {
         DOCTEST_CAPTURE(static_cast<int>(kind));
         DOCTEST_CHECK(Has_Kind_(detailed, kind));
@@ -3389,6 +3399,10 @@ DOCTEST_TEST_CASE("recommend: treaties - a repulsive race makes none, and the ar
     state.players[0].relations[3] = 45;
     state.players[1].traits[TRAIT_REPULSIVE] = 1;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_TREATIES) == "Diplomacy: propose a trade treaty to Dddd and a research treaty to Dddd.");
+    // Dddd turns your ambassador away for now: no treaty to propose, and when to try.
+    state.players[0].trade_modifier[3] = -100;
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_TREATIES), "receives no ambassadors yet, try in 1 turn."));
+    state.players[0].trade_modifier[3] = 0;
     state.players[3].traits[TRAIT_REPULSIVE] = 1;
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_TREATIES), "No one to make a treaty with"));
     state.players[0].traits[TRAIT_REPULSIVE] = 1;
@@ -4036,6 +4050,12 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build Cruiser in the colony Sol I (200 production).");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) ==
         "You are at war with Bbbb. Of your designs Cruiser gives the most fighting power for its price: attack 40, hits 40, 200 production.");
+    // The cruiser would take 50 turns: the frigate in 10 goes first (the author's game on turn 101), and the reason says so.
+    sol.production[ECON_INDUSTRY] = static_cast<int16_t>(sol.maintenance[ECON_INDUSTRY] + 4);
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I (40 production).");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_SHIPS), "Of your designs that come out within 40 turns Frigate gives the most"));
+    sol.production[ECON_INDUSTRY] = 20;
     sol.buildings[BUILDING_STAR_BASE] = 0;  // the cruiser cannot be built here: the frigate
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I (40 production).");
     state.players[0].treaty[1] = 3;

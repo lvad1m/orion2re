@@ -7,6 +7,7 @@
 #include "game/advisor_view.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/diplomac.h"
 #include "game/geo.h"
 #include "game/legacy_world.h"
 #include "game/mox.h"
@@ -221,6 +222,12 @@ namespace mentat {
 
     bool Treaties_Possible(int16_t player, int32_t other) {
         return MOX::player[player].traits[TRAIT_REPULSIVE] == 0 && MOX::player[other].traits[TRAIT_REPULSIVE] == 0;
+    }
+
+    int32_t Audience_Turns(int16_t player, int32_t other) {
+        if (MOX::game_type != 0 && MOX::game_type != 1) return 0;
+        const int32_t worst = diplomac::Find_Worst_Modifier(player, static_cast<int16_t>(other));
+        return worst <= AUDIENCE_CLOSED ? (AUDIENCE_CLOSED - worst) / MODIFIER_STEP + 1 : 0;
     }
 
     bool Boxed_In(int16_t player) {

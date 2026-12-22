@@ -60,6 +60,13 @@ namespace mentat {
     // surrender there (dip_scrn_main.cpp, Get_Main_Repulsive_Diplomacy_Choices).
     bool Treaties_Possible(int16_t player, int32_t other);
 
+    // The turns until `other`'s ambassador hears yours, 0 when it does now: DIP_SCRN::Diplomacy_Screen turns yours away while the
+    // worst modifier between you is AUDIENCE_CLOSED or lower (a declared war sets -200), and each comes back by ten a turn. In a
+    // network game the screen always opens.
+    constexpr int32_t AUDIENCE_CLOSED = -100;
+    constexpr int32_t MODIFIER_STEP = 10;
+    int32_t Audience_Turns(int16_t player, int32_t other);
+
     // The production a colony's queue holds before a new item: its items' costs less what is paid of the head (spent and
     // bought); trade goods and housing never end and leave the queue when an item is added.
     int32_t Queue_Ahead(s_colony& colony);

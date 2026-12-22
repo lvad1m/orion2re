@@ -424,8 +424,18 @@ namespace mentat {
             return false;
         }
 
+        // The turns `product` takes at `colony`'s industry after upkeep, alone or after its queue (Queue_Ahead); INT32_MAX
+        // with no industry.
+        int32_t Build_Turns_(s_colony& colony, int16_t product, bool after_queue) {
+            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+            if (net <= 0) return INT32_MAX;
+            const int32_t ahead = after_queue ? Queue_Ahead(colony) : 0;
+            return (ahead + std::max(0, COLCALC::Colony_Product_Cost(&colony, product)) + net - 1) / net;
+        }
+
         // At war or with enemy warships near a colony: the human's combat design with the most fighting power (attack times
-        // hits) for its price, in the colony with the most industry that can build it.
+        // hits) for its price, in the colony that brings it out first. A design out within SHIP_TURNS beats a stronger one that
+        // is not (the author's game on turn 101: a Battleship in 300 turns, with frigates a few turns away).
         std::vector<s_recommendation> Combat_Lines_(int16_t player, const advisor::s_empire_view& view, bool threat) {
             std::string war;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS && war.empty(); ++i) {
@@ -436,6 +446,8 @@ namespace mentat {
             int32_t best = -1;
             int32_t builder = -1;
             int64_t best_score = 0;
+            bool best_ready = false;
+            bool stronger_late = false;  // a stronger design for the price is too slow
             s_design_power best_power;
             for (int32_t i = 0; i < static_cast<int32_t>(std::size(me.ship_designs)); ++i) {
                 const s_ship_design& d = me.ship_designs[i];
@@ -443,9 +455,13 @@ namespace mentat {
                 const s_design_power power = Design_Power_(d);
                 if (power.attack <= 0 || power.hits <= 0) continue;
                 const int64_t score = static_cast<int64_t>(power.attack) * power.hits * 100 / d.cost;
-                if (best >= 0 && score <= best_score) continue;
-                const int32_t colony = Builder_(player, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i)));
+                const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
+                const int32_t colony = Builder_(player, product);
                 if (colony < 0) continue;
+                const bool ready = Build_Turns_(MOX::colony[colony], product, true) <= SHIP_TURNS;
+                if (best >= 0 && ready != best_ready) stronger_late = stronger_late || (ready ? best_score > score : score > best_score);
+                if (best >= 0 && (ready != best_ready ? !ready : score <= best_score)) continue;
+                best_ready = ready;
                 best = i;
                 builder = colony;
                 best_score = score;
@@ -454,12 +470,14 @@ namespace mentat {
             if (best < 0) return {};
             const s_ship_design& d = me.ship_designs[best];
             const std::string name = Design_Name_(d);
-            t_args why = {{"design", name}, {"attack", Num_(best_power.attack)}, {"hits", Num_(best_power.hits)}, {"cost", Num_(d.cost)}};
+            t_args why = {{"design", name}, {"attack", Num_(best_power.attack)}, {"hits", Num_(best_power.hits)}, {"cost", Num_(d.cost)},
+                {"limit", Num_(SHIP_TURNS)}};
             if (!war.empty()) why.emplace_back("name", war);
             s_recommendation line = Ship_Line_(player, builder, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(best)),
                 "mentat.recommend.ships.combat",
                 {{"screen", Screen_("colony")}, {"design", name}, {"star", Colony_Star_(builder)}, {"cost", Num_(d.cost)}},
-                war.empty() ? "mentat.recommend_why.ships.combat_threat" : "mentat.recommend_why.ships.combat_war", std::move(why));
+                std::string("mentat.recommend_why.ships.") + (war.empty() ? "combat_threat" : "combat_war") + (best_ready && stronger_late ? "_ready" : ""),
+                std::move(why));
             line.urgent = threat;
             return {line};
         }
@@ -513,15 +531,6 @@ namespace mentat {
                 lines.push_back(std::move(line));
             }
             return lines;
-        }
-
-        // The turns `product` takes at `colony`'s industry after upkeep, alone or after its queue (Queue_Ahead); INT32_MAX
-        // with no industry.
-        int32_t Build_Turns_(s_colony& colony, int16_t product, bool after_queue) {
-            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-            if (net <= 0) return INT32_MAX;
-            const int32_t ahead = after_queue ? Queue_Ahead(colony) : 0;
-            return (ahead + std::max(0, COLCALC::Colony_Product_Cost(&colony, product)) + net - 1) / net;
         }
 
         // The settled colony that can build a Colony Base for a free planet of its system (Can_Build_: the technology, a
@@ -1093,7 +1102,7 @@ namespace mentat {
 
         // The best partner for each treaty: the highest relations among the empires that would take it from you by the
         // classic thresholds; none at war with you, your rival, under an embargo between you, or one the advisor is wary of,
-        // and none where the diplomacy screen offers no treaty.
+        // and none where the diplomacy screen offers no treaty or turns your ambassador away.
         std::vector<s_recommendation> Treaty_Lines_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d,
             bool has_directive) {
             const advisor::s_view_contact* trade = nullptr;
@@ -1105,7 +1114,7 @@ namespace mentat {
             };
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (At_War_(c) || c.our_rival != 0 || !Treaties_Possible(player, c.player)) continue;
+                if (At_War_(c) || c.our_rival != 0 || !Treaties_Possible(player, c.player) || Audience_Turns(player, c.player) > 0) continue;
                 if (has_directive) {
                     const uint8_t attitude = d.attitude[c.player];
                     if (attitude == advisor::ATTITUDE_WARY || attitude == advisor::ATTITUDE_HOSTILE || attitude == advisor::ATTITUDE_WAR) continue;
@@ -1155,6 +1164,10 @@ namespace mentat {
             }
             if (view.contact_count <= 0) return None_(AREA_TREATIES, "treaties_nobody");
             if (best == nullptr) return None_(AREA_TREATIES, closed ? "treaties_closed" : "treaties_war");
+            const int32_t closed_turns = Audience_Turns(player, best->player);
+            if (closed_turns > 0) {
+                return None_(AREA_TREATIES, "treaties_audience", {{"name", Name_(best->player)}, {"turns", Num_(closed_turns)}});
+            }
             return None_(AREA_TREATIES, "treaties",
                 {{"name", Name_(best->player)}, {"relations", Num_(best->relations.value)}, {"need", Num_(TRADE_RELATIONS)}});
         }

@@ -255,14 +255,17 @@ namespace mentat {
             const int32_t settled = std::max<int32_t>(1, self.colonies - self.outposts);
             const bool unrest = self.unstable_colonies > 0 && 3 * self.unstable_colonies >= settled;
             const std::string name = Name_(rival->player);
+            const int32_t closed = Audience_Turns(view.self.player, rival->player);  // the ambassador turns yours away so long
+            const texts::t_args args = {{"name", name}, {"turns", Num_(closed)}};
+            const char* text = closed > 0 ? "peace_later" : nullptr;
             if (stronger || losses) {
-                b->Add(ADVICE_PEACE, "diplomacy", {{"name", name}},
+                b->Add(ADVICE_PEACE, "diplomacy", args,
                     {{"name", name}, {"theirs", Num_(rival->visible_fleet_strength.value)}, {"mine", Num_(self.fleet_strength)},
                         {"lost", Num_(rival->our_ship_losses.value)}, {"killed", Num_(rival->their_ship_losses.value)}},
-                    "peace_losing");
+                    "peace_losing", false, text);
             } else if (unrest) {
-                b->Add(ADVICE_PEACE, "diplomacy", {{"name", name}},
-                    {{"unstable", Num_(self.unstable_colonies)}, {"colonies", Num_(settled)}}, "peace_unrest");
+                b->Add(ADVICE_PEACE, "diplomacy", args,
+                    {{"unstable", Num_(self.unstable_colonies)}, {"colonies", Num_(settled)}}, "peace_unrest", false, text);
             }
         }
 
@@ -302,7 +305,7 @@ namespace mentat {
         void Treaty_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (At_War_(c) || !Treaties_Possible(player, c.player)) continue;
+                if (At_War_(c) || !Treaties_Possible(player, c.player) || Audience_Turns(player, c.player) > 0) continue;
                 if (has_directive) {
                     const uint8_t attitude = d.attitude[c.player];
                     if (attitude == advisor::ATTITUDE_WARY || attitude == advisor::ATTITUDE_HOSTILE || attitude == advisor::ATTITUDE_WAR) continue;
@@ -540,13 +543,16 @@ namespace mentat {
             }
         }
 
-        // Declare the advisor's main rival your rival; not one much stronger while there is no war: a rivalry only makes it
-        // think worse of you, and Protection_Advice_ would ask the same empire for help.
+        // Declare the advisor's main rival your rival; not one stronger by Peace_Advice_'s measure, nor one the list asks for
+        // peace: a rivalry only makes it think worse of you, and the same list asks it for peace or for protection.
         void Rival_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
             if (!has_directive || d.main_rival == advisor::NO_PLAYER || rivalry::Rival_Of(player) == d.main_rival) return;
             const advisor::s_view_contact* rival = Find_Contact_(view, d.main_rival);
             if (rival == nullptr || orders::Dip_Why(orders::DIP_RIVAL, player, rival->player) != orders::DIP_OK) return;
-            if (!At_War_(*rival) && 2 * static_cast<int64_t>(view.self.fleet_strength) < rival->visible_fleet_strength.value) return;
+            if (2 * static_cast<int64_t>(rival->visible_fleet_strength.value) > 3 * static_cast<int64_t>(view.self.fleet_strength)) return;
+            for (const s_advice& advice : *b->list) {
+                if (advice.kind == ADVICE_PEACE) return;
+            }
             b->Add(ADVICE_RIVAL, "tab_diplomacy", {{"name", Name_(rival->player)}},
                 {{"name", Name_(rival->player)}, {"theirs", Num_(rival->visible_fleet_strength.value)}, {"mine", Num_(view.self.fleet_strength)}});
         }
