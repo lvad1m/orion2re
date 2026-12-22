@@ -500,14 +500,27 @@ namespace mentat {
             order_turns = std::max(1, (left + net - 1) / net);
             order_price = COLCALC::Colony_Cost_To_Buy_Given_Product(&builder, COLONY_PRODUCTION_FREIGHTERS, builder.production_spent);
         }
+        // None at the head of a queue: the colony that brings them out first from the head of its queue (hunger does not wait
+        // behind the queue; the author's game on turn 190: "build freighters", and not where).
+        int32_t yard = -1, yard_turns = 0;
+        for (int32_t i = 0; freighters && order < 0 && i < MOX::NUM_COLONIES; ++i) {
+            s_colony& builder = MOX::colony[i];
+            const int32_t net = builder.production[ECON_INDUSTRY] - builder.maintenance[ECON_INDUSTRY];
+            if (!Settled_(builder, player) || net <= 0 || COLCALC::Colony_Can_Build_Product(&builder, COLONY_PRODUCTION_FREIGHTERS) != 1) continue;
+            const int32_t turns = std::max(1, (COLCALC::Colony_Product_Cost(&builder, COLONY_PRODUCTION_FREIGHTERS) + net - 1) / net);
+            if (yard >= 0 && turns >= yard_turns) continue;
+            yard = i;
+            yard_turns = turns;
+        }
         if (farm >= 0) {
             fix.name = order >= 0 ? (order_bought ? "food_elsewhere_bought" : "food_elsewhere_ordered")
+                                  : yard >= 0 ? "food_elsewhere_freighters_at"
                                   : (freighters ? "food_elsewhere_freighters" : "food_elsewhere");
             fix.args.emplace_back("farm", Colony_Name_(MOX::colony[farm]));
         } else if (order >= 0) {
             fix.name = order_bought ? "food_bought" : "food_ordered";
         } else if (freighters) {
-            fix.name = "food_freighters";
+            fix.name = yard >= 0 ? "food_freighters_at" : "food_freighters";
         }
         if (order >= 0) {
             fix.args.emplace_back("builder", Colony_Name_(MOX::colony[order]));
@@ -517,6 +530,10 @@ namespace mentat {
             }
         } else if (freighters) {
             fix.args.emplace_back("free", Num_(std::max(0, spare)));
+            if (yard >= 0) {
+                fix.args.emplace_back("builder", Colony_Name_(MOX::colony[yard]));
+                fix.args.emplace_back("turns", Num_(yard_turns));
+            }
         }
         return fix;
     }

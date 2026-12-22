@@ -786,6 +786,8 @@
         food_elsewhere: "{screen}: the colony {star} is {deficit} food short, and its farmers grow nothing: put more colonists on farms at {farm}.",
         food_elsewhere_freighters: "{screen}: the colony {star} is {deficit} food short, and its farmers grow nothing: put more colonists on farms at {farm} and build freighters to carry the food ({free} free now).",
         food_freighters: "{screen}: the colony {star} is {deficit} food short: build freighters to carry food there ({free} free now).",
+        food_freighters_at: "{screen}: the colony {star} is {deficit} food short: build freighters to carry food there ({free} free now): in the colony {builder} put them at the head of the queue, about {turns|turn|turns}.",
+        food_elsewhere_freighters_at: "{screen}: the colony {star} is {deficit} food short, and its farmers grow nothing: put more colonists on farms at {farm} and build freighters to carry the food ({free} free now): in the colony {builder} put them at the head of the queue, about {turns|turn|turns}.",
         food_elsewhere_ordered: "{screen}: the colony {star} is {deficit} food short, and its farmers grow nothing: put more colonists on farms at {farm}; the freighters ordered in the colony {builder} are ready in {turns|turn|turns} (buying them now: {price} BC).",
         food_elsewhere_bought: "{screen}: the colony {star} is {deficit} food short, and its farmers grow nothing: put more colonists on farms at {farm}; the freighters bought in the colony {builder} are ready next turn.",
         food_ordered: "{screen}: the colony {star} is {deficit} food short: the freighters ordered in the colony {builder} are ready in {turns|turn|turns} (buying them now: {price} BC).",

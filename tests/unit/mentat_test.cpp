@@ -2761,7 +2761,17 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
     // Not at the head: nothing is built there now, so they are asked for.
     builder.producing[1] = COLONY_PRODUCTION_FREIGHTERS;
     builder.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "build freighters to carry the food"));
+    // The technology known: also where, the colony that brings them out first from the head of its queue.
+    DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "head of the queue"));
+    state.players[0].tech_applications[TECH_APP_FREIGHTERS] = TECH_RESEARCH_STATUS_RESEARCHED;
+    const std::string whole = std::to_string((cost + 2) / 3);
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), ("build freighters to carry the food (0 free now): in the colony Sol II "
+                                                                            "put them at the head of the queue, about " + whole + " turns.").c_str()));
+    // Food enough: the freighters alone, and where (the author's game on turn 190).
+    state.players[0].surplus_food = 0;
+    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
+                  "Colony: the colony Sol I is 1 food short: build freighters to carry food there (0 free now): in the colony Sol II put them at "
+                  "the head of the queue, about " + whole + " turns.");
 }
 
 DOCTEST_TEST_CASE("economy: a starving colony gets a food building if one is known, else farmers") {
