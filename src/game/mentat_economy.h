@@ -19,15 +19,23 @@ namespace mentat {
     // `research_focus`: the advisor's directive focus (advisor::RESEARCH_*), or -1 when the advisor gave no directive.
     void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, int32_t research_focus, std::vector<s_advice>* out);
 
-    // The kinds of building the empire needs now and knows none of (M4's research rule, in its order): food when a colony
-    // starves or the empire runs short, morale when a colony's morale is low, production when a colony has the industry for
-    // one. Read-only, over the same stored fields as Economy_Advice.
+    // The kinds of building the empire needs now and knows none of (M4's research rule): food when a colony starves or the
+    // empire runs short, first; then science (any empire), production when a colony has the industry for one, morale when a
+    // colony's morale is low, by the research the way to the building costs, the nearest first (the author's game on turn
+    // 76: Holo Simulator 1050 points away, for a colony of 3, came before a Research Laboratory 150 points away). A need
+    // with no way on the science screen yet is last. Read-only, over the same stored fields as Economy_Advice.
     struct s_building_need {
-        const char* why = nullptr;       // mentat.advice_why.economy.<why>: research_need_food / _morale / _production
+        const char* why = nullptr;       // mentat.advice_why.economy.<why>: research_need_food / _science / _production / _morale
         std::vector<int16_t> buildings;  // the buildings that would answer it, in the list's order
         int32_t colony = -1;             // the colony that shows it, named by the reason (morale: the gloomiest); -1 none
+        int16_t building = -1;           // the first building of the list the science screen has a way to; -1 none
+        int32_t field = -1;              // the field that opens it
+        int32_t path = -1;               // the field offered now on the way to it (Research_Path_Field)
+        int32_t cost = 0;                // the research of the fields from `path` to `field`
     };
     std::vector<s_building_need> Building_Needs(int16_t player);
+    // The application opens a building of the colonies' economy (food, production, morale, pollution, research, growth).
+    bool Economy_Application(int16_t app);
 
     // A ship its best builder makes in more turns than this is no next step (the author's game on turn 10: a colony ship
     // of 500 production at 3 a turn): Recommend says how long instead, the colonize advice leaves it out.

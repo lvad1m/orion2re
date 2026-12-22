@@ -881,6 +881,7 @@
         research_need_food: "The empire is short of food and knows no food building yet: {field} opens {building}.",
         research_need_morale: "The morale of the colony {star} is low and you know no building for it yet: {field} opens {building}.",
         research_need_production: "Your colonies have industry and you know no production building yet: {field} opens {building}.",
+        research_need_science: "Research is slow without a building for it, and you know none yet: {field} opens {building}.",
         focus: "The advisor weighs the empire's needs and puts {focus} first.",
         expand: "Free planets in reach: {planets}, outpost sites: {sites}. Every colony adds production and votes.",
         explore: "{explored} of {total} stars explored. No empire met and no foreign warship near your colonies: the ships can leave, and an explored star shows its planets to your colony ships.",
@@ -972,6 +973,7 @@
         path_food: "The empire is short of food and knows no food building yet: {target} opens {building}, and the way there goes through {field}.",
         path_morale: "The morale of the colony {star} is low and you know no building for it yet: {target} opens {building}, and the way there goes through {field}.",
         path_production: "Your colonies have industry and you know no production building yet: {target} opens {building}, and the way there goes through {field}.",
+        path_science: "Research is slow without a building for it, and you know none yet: {target} opens {building}, and the way there goes through {field}.",
         boxed: "{explored} of {total} stars explored, and no unexplored star lies within your ships' range: until the range grows they can explore nothing more.",
       },
       treaties: {

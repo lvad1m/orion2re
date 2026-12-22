@@ -3261,6 +3261,7 @@ DOCTEST_TEST_CASE("recommend: research - a needed building first, then war, then
     s_player& me = state.players[0];
     me.research_produced = 10;
     me.current_research_field = 0;
+    me.tech_applications[TECHDATA::buildings[BUILDING_RESEARCH_LAB].tech_app] = TECH_RESEARCH_STATUS_RESEARCHED;  // science is no need: Autolab is any application
     // Group 1 (first field 18): the field of a food building; group 2 (55): a cheap field of something else.
     Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 18);
     Field_(&state, 18, "Field Farm", 300, 100 + BUILDING_HYDROPONIC_FARM, "Hydroponic Farm");
@@ -3457,7 +3458,7 @@ DOCTEST_TEST_CASE("recommend: the Russian lines have no key, placeholder or forb
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xC2\xBB"));
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xE2\x80\x94"));  // no em dash
     DOCTEST_CHECK(Has_Text_(ru, "Наука: в работе Field Now, еще 14 ходов"));
-    DOCTEST_CHECK(Has_Text_(ru, "Наука: выберите Autolab (область Field Cheap)."));
+    DOCTEST_CHECK(Has_Text_(ru, "Наука: выберите область Field Cheap, в ней: Autolab."));
     DOCTEST_CHECK(Has_Text_(ru, "Колония: обучите шпиона в колонии Sol"));
     DOCTEST_CHECK(Has_Text_(ru, "Дипломатия: предложите торговый договор: Dddd, научный: Bbbb."));
 }
@@ -3562,6 +3563,7 @@ DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - th
     s_player& me = state.players[0];
     me.research_produced = 10;
     me.current_research_field = 3;  // the advice speaks of research only with a field set
+    me.tech_applications[TECHDATA::buildings[BUILDING_RESEARCH_LAB].tech_app] = TECH_RESEARCH_STATUS_RESEARCHED;  // science is no need: Autolab is any application
     state.colonies[0].morale = -4;  // low morale, and no morale building known
     // Group 6: field 22 is offered now, field 9 after it opens the Pleasure Dome (the game's own chain: 22, 9, ...).
     Building_(&state, BUILDING_PLEASURE_DOME, 150, "Pleasure Dome", false, 9);
@@ -3640,6 +3642,61 @@ DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - th
     // The field itself offered: the plain line.
     me.tech_fields[9] = 2;
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH) == "Science: set research to Positronics: it opens Pleasure Dome.");
+}
+
+DOCTEST_TEST_CASE("research needs: a research building is one, the nearest need first, and a field's building before its other application") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+    me.research_produced = 6;
+    me.current_research_field = 3;
+    state.colonies[0].morale = -4;
+    state.colonies[0].production[ECON_INDUSTRY] = 6;
+    state.colonies[0].maintenance[ECON_INDUSTRY] = 0;
+    Food_(&state, 7, 7);
+    // The author's game on turn 76: Optronics offers Optronic Computer or Research Laboratory, and Positronics after it
+    // the Holo Simulator; the Automated Factory is 230 points away. The mentat named the computer.
+    Building_(&state, BUILDING_RESEARCH_LAB, 60, "Research Laboratory", false, 22);
+    Building_(&state, BUILDING_HOLO_SIMULATOR, 120, "Holo Simulator", false, 9);
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", false, 18);
+    Field_(&state, 22, "Optronics", 150, TECH_APP_OPTRONIC_COMPUTER, "Optronic Computer");
+    TECHDATA::technology_fields[22].tech[1] = 100 + BUILDING_RESEARCH_LAB;
+    TECHDATA::technology_applications[100 + BUILDING_RESEARCH_LAB].name = const_cast<char*>("Research Laboratory");
+    TECHDATA::technology_fields[22].next_field_id = 9;
+    TECHDATA::technology_fields[9].name = const_cast<char*>("Positronics");
+    TECHDATA::technology_fields[9].cost = 900;
+    TECHDATA::technology_fields[9].next_field_id = 0;
+    Field_(&state, 18, "Construction", 230, 100 + BUILDING_AUTOMATED_FACTORY, "Automated Factory");
+    const std::vector<mentat::s_building_need> needs = mentat::Building_Needs(0);
+    DOCTEST_REQUIRE(needs.size() == 3);
+    DOCTEST_CHECK(std::string(needs[0].why) == "research_need_science");
+    DOCTEST_CHECK(needs[0].cost == 150);
+    DOCTEST_CHECK(std::string(needs[1].why) == "research_need_production");
+    DOCTEST_CHECK(needs[1].cost == 230);
+    DOCTEST_CHECK(std::string(needs[2].why) == "research_need_morale");
+    DOCTEST_CHECK(needs[2].cost == 1050);
+    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH) == "Science: set research to Optronics: it opens Research Laboratory.");
+    me.current_research_field = 0;
+    mentat::s_recommendations r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Research Laboratory (Optronics).");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_RESEARCH) ==
+        "Research is slow without a building for it, and you know none yet: Optronics opens Research Laboratory.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[1]->text), "Automated Factory (Construction)"));
+    // Short of food, the food building comes first however far it is.
+    Food_(&state, 2, 7);
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 55);
+    Field_(&state, 55, "Astrobiology", 2000, 100 + BUILDING_HYDROPONIC_FARM, "Hydroponic Farm");
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: choose Hydroponic Farm (Astrobiology).");
+    Food_(&state, 7, 7);
+    me.tech_fields[55] = 3;
+    // The laboratory and the factory known: the way to the morale building.
+    me.tech_applications[100 + BUILDING_RESEARCH_LAB] = TECH_RESEARCH_STATUS_RESEARCHED;
+    me.tech_applications[100 + BUILDING_AUTOMATED_FACTORY] = TECH_RESEARCH_STATUS_RESEARCHED;
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Optronic Computer (Optronics).");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "Positronics opens Holo Simulator, and the way there goes through Optronics"));
 }
 
 }

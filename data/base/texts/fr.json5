@@ -881,6 +881,7 @@
         research_need_food: "L'empire manque de nourriture et vous ne connaissez encore aucun bâtiment pour la nourriture: {field} donne accès à {building}.",
         research_need_morale: "Le moral de la colonie {star} est bas et vous ne connaissez encore aucun bâtiment pour le relever: {field} donne accès à {building}.",
         research_need_production: "Vos colonies ont de l'industrie et vous ne connaissez encore aucun bâtiment de production: {field} donne accès à {building}.",
+        research_need_science: "La recherche avance lentement sans bâtiment pour elle, et vous n'en connaissez encore aucun: {field} donne accès à {building}.",
         focus: "Le conseiller pèse les besoins de l'empire et place {focus} en premier.",
         expand: "Planètes libres à portée: {planets}, sites d'avant-postes: {sites}. Chaque colonie apporte de la production et des voix.",
         explore: "{explored} sur {total} étoiles explorées. Aucun empire rencontré et aucun vaisseau de guerre étranger près de vos colonies: les vaisseaux peuvent partir, et une étoile explorée montre ses planètes à vos vaisseaux de colonisation.",
@@ -972,6 +973,7 @@
         path_food: "L'empire manque de nourriture et vous ne connaissez encore aucun bâtiment pour la nourriture: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_morale: "Le moral de la colonie {star} est bas et vous ne connaissez encore aucun bâtiment pour le relever: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_production: "Vos colonies ont de l'industrie et vous ne connaissez encore aucun bâtiment de production: {target} donne accès à {building}, et le chemin passe par {field}.",
+        path_science: "La recherche avance lentement sans bâtiment pour elle, et vous n'en connaissez encore aucun: {target} donne accès à {building}, et le chemin passe par {field}.",
         boxed: "{explored} sur {total} étoiles explorées, et aucune étoile inexplorée n'est à portée de vos vaisseaux: tant que la portée n'augmente pas, ils ne peuvent plus rien explorer.",
       },
       treaties: {

@@ -426,7 +426,6 @@ namespace mentat {
         int32_t builder = -1, builder_net = 0, builder_turns = 0;  // the best colony for a production building
         int32_t polluted = -1, polluted_value = 0;
         int32_t gloomy = -1, gloomy_morale = 0;
-        bool production_need = false;
 
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
             s_colony& colony = MOX::colony[i];
@@ -451,7 +450,6 @@ namespace mentat {
                 ++idle_count;
             }
             const int32_t net = industry - colony.maintenance[ECON_INDUSTRY];
-            if (net >= PRODUCTION_NEED) production_need = true;
             if (net > 0 && net > builder_net) {
                 const int16_t building = First_Buildable_(&colony, PRODUCTION_BUILDINGS);
                 if (building >= 0) {
@@ -478,16 +476,6 @@ namespace mentat {
         const s_buy buy_pick = Best_Buy(player);
         const int32_t buy = buy_pick.colony;
         const int32_t buy_price = buy_pick.price;
-        // The colonies with a starving colony or a low-morale one that no building known to the empire can help.
-        bool food_need = starving >= 0 || me.surplus_food < 0;
-        int32_t gloomiest = -1;  // the settled colony with the lowest morale at or under MORALE_LOW (named by the reason)
-        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-            const s_colony& colony = MOX::colony[i];
-            if (Settled_(colony, player) && colony.morale <= MORALE_LOW && (gloomiest < 0 || colony.morale < MOX::colony[gloomiest].morale)) {
-                gloomiest = i;
-            }
-        }
-        const bool morale_need = gloomiest >= 0;
 
         // Food.
         if (starving >= 0) {
@@ -551,28 +539,17 @@ namespace mentat {
                 {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"left", Num_(me.bc - buy_price)}, {"reserve", Num_(reserve)}});
         }
 
-        // Research: the field that opens a building the empire needs now (food, morale, production), or the field the
-        // science screen offers on the way to it; nothing when the screen offers no way there yet.
+        // Research: the field that opens the building the empire needs first (Building_Needs), or the field the science
+        // screen offers on the way to it; nothing when the screen offers no way there yet.
         if (me.current_research_field != 0) {
-            int16_t building = -1;
-            int32_t field = -1;
-            int32_t path = -1;
-            const char* why = nullptr;
-            int32_t why_colony = -1;
-            if (food_need && !Any_Known_(me, FOOD_BUILDINGS)) {
-                field = Field_For_(me, FOOD_BUILDINGS, &building, &path);
-                why = "research_need_food";
-            }
-            if (field < 0 && morale_need && !Any_Known_(me, MORALE_BUILDINGS)) {
-                field = Field_For_(me, MORALE_BUILDINGS, &building, &path);
-                why = "research_need_morale";
-                why_colony = gloomiest;
-            }
-            if (field < 0 && production_need && !Any_Known_(me, PRODUCTION_BUILDINGS)) {
-                field = Field_For_(me, PRODUCTION_BUILDINGS, &building, &path);
-                why = "research_need_production";
-            }
-            if (field >= 0 && path != me.current_research_field) {
+            const std::vector<s_building_need> needs = Building_Needs(player);
+            const auto first = std::find_if(needs.begin(), needs.end(), [](const s_building_need& need) { return need.field >= 0; });
+            if (first != needs.end() && first->path != static_cast<uint8_t>(me.current_research_field)) {
+                const int16_t building = first->building;
+                const int32_t field = first->field;
+                const int32_t path = first->path;
+                const char* why = first->why;
+                const int32_t why_colony = first->colony;
                 const char* field_name = TECHDATA::technology_fields[field].name;
                 t_args why_args = {{"field", field_name != nullptr ? field_name : "?"}, {"building", Building_Name_(building)}};
                 if (why_colony >= 0) why_args.emplace_back("star", Colony_Name_(MOX::colony[why_colony]));
@@ -734,26 +711,49 @@ namespace mentat {
         bool starving = me.surplus_food < 0;
         int32_t gloomy = -1;  // the gloomiest settled colony at or under MORALE_LOW
         bool industry = false;
+        bool settled = false;
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
             const s_colony& colony = MOX::colony[i];
             if (!Settled_(colony, player)) continue;
+            settled = true;
             if (colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD] > 0) starving = true;
             if (colony.morale <= MORALE_LOW && (gloomy < 0 || colony.morale < MOX::colony[gloomy].morale)) gloomy = i;
             if (colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY] >= PRODUCTION_NEED) industry = true;
         }
-        const auto add = [&needs](const char* why, const auto& list) {
+        const auto add = [&needs, &me](const char* why, const auto& list) {
             s_building_need need;
             need.why = why;
             need.buildings.assign(std::begin(list), std::end(list));
+            need.field = Field_For_(me, list, &need.building, &need.path);
+            for (int32_t f = need.path, steps = 0; f > 0 && f < TECH_FIELD_COUNT && steps < TECH_FIELD_COUNT; ++steps) {
+                need.cost += static_cast<int32_t>(TECHDATA::technology_fields[f].cost);
+                if (f == need.field) break;
+                f = TECHDATA::technology_fields[f].next_field_id;
+            }
             needs.push_back(std::move(need));
         };
-        if (starving && !Any_Known_(me, FOOD_BUILDINGS)) add("research_need_food", FOOD_BUILDINGS);
+        const bool food = starving && !Any_Known_(me, FOOD_BUILDINGS);
+        if (food) add("research_need_food", FOOD_BUILDINGS);
+        if (settled && !Any_Known_(me, RESEARCH_BUILDINGS)) add("research_need_science", RESEARCH_BUILDINGS);
+        if (industry && !Any_Known_(me, PRODUCTION_BUILDINGS)) add("research_need_production", PRODUCTION_BUILDINGS);
         if (gloomy >= 0 && !Any_Known_(me, MORALE_BUILDINGS)) {
             add("research_need_morale", MORALE_BUILDINGS);
             needs.back().colony = gloomy;
         }
-        if (industry && !Any_Known_(me, PRODUCTION_BUILDINGS)) add("research_need_production", PRODUCTION_BUILDINGS);
+        std::stable_sort(needs.begin() + (food ? 1 : 0), needs.end(), [](const s_building_need& a, const s_building_need& b) {
+            if ((a.field < 0) != (b.field < 0)) return b.field < 0;
+            return a.cost < b.cost;
+        });
         return needs;
+    }
+
+    bool Economy_Application(int16_t app) {
+        const auto opens = [app](const auto& list) {
+            return std::any_of(std::begin(list), std::end(list),
+                [app](int16_t building) { return TECHDATA::buildings[building].tech_app == static_cast<uint16_t>(app); });
+        };
+        return app > 0 && (opens(FOOD_BUILDINGS) || opens(PRODUCTION_BUILDINGS) || opens(MORALE_BUILDINGS) || opens(POLLUTION_BUILDINGS) ||
+                              opens(RESEARCH_BUILDINGS) || opens(GROWTH_FULL_BUILDINGS) || opens(GROWTH_ROOM_BUILDINGS));
     }
 
     int32_t Research_Path_Field(const s_player& me, int32_t field) {

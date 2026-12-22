@@ -1021,7 +1021,9 @@ namespace mentat {
             std::stable_sort(picks.begin(), picks.end(), [](const s_research_pick& a, const s_research_pick& b) {
                 if (a.rank != b.rank) return a.rank < b.rank;
                 if (a.direct != b.direct) return a.direct;
-                return a.cost < b.cost;
+                if (a.cost != b.cost) return a.cost < b.cost;
+                // Within a field a player without the creative trait keeps one application: a building of the economy.
+                return Economy_Application(a.app) && !Economy_Application(b.app);
             });
             // One line a field: the player picks one application in it.
             std::vector<s_research_pick> distinct;
