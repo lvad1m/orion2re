@@ -70,6 +70,10 @@ namespace invasion {
     /// Transfers a colony to a new owner and records battle-result side effects.
     void __cdecl Change_Colony_Ownership(s_colony* colony, uint32_t new_owner_idx, s_battle_results_info* results);
 
+    /// A colony changes hands with no fleet of the new owner there (a secession, a revolt, a bribed governor, a defecting leader;
+    /// the off-by-default mechanics only): the new owner knows its star, as after a surrender (COLCALC::Do_Surrender_Colony).
+    void Hand_Over_Colony(s_colony* colony, uint32_t new_owner_idx);
+
     /// Updates colony population ownership flags after a capture.
     void __cdecl Change_Pop_Ownership(int16_t colony_idx, uint32_t new_owner_idx);
 

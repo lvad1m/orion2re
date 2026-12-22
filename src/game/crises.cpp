@@ -207,7 +207,7 @@ namespace crises {
                                 (int)MOX::stardate, (int)colony, (int)player, (int)to);
                             chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.revolution_breakaway",
                                 {{"star", chronicle::Colony(colony)}, {"name", chronicle::Empire(to)}});
-                            invasion::Change_Colony_Ownership(&MOX::colony[colony], static_cast<uint32_t>(to), nullptr);
+                            invasion::Hand_Over_Colony(&MOX::colony[colony], static_cast<uint32_t>(to));
                         } else {
                             EVENTS::Allocate_Comet_Hit(colony);
                             chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.crises.revolution_hit", {{"star", chronicle::Colony(colony)}});

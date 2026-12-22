@@ -87,7 +87,9 @@ namespace advisor {
             if (star_index < 0 || star_index >= world->Star_Count()) {
                 return false;
             }
-            return (world->stars[star_index].visited & (1u << (player & 0x1F))) != 0;
+            // Or the empire has a colony there (a colony that seceded to it without a ship's visit, in a save made before
+            // invasion::Hand_Over_Colony).
+            return ((world->stars[star_index].visited | world->stars[star_index].has_colony) & (1u << (player & 0x1F))) != 0;
         }
 
         // Same reach as Compute_AI_Data (aidata.cpp): 45 map units per parsec of ship range from

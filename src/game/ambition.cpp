@@ -163,7 +163,7 @@ namespace ambition {
         for (int16_t c = 0; c < MOX::NUM_COLONIES && c < MAX_COLONIES; ++c) {
             s_colony& colony = MOX::colony[c];
             if (colony.owner != owner || Star_Of_(colony) != star) continue;
-            invasion::Change_Colony_Ownership(&colony, static_cast<uint32_t>(target), nullptr);
+            invasion::Hand_Over_Colony(&colony, static_cast<uint32_t>(target));
         }
         l.player_index = static_cast<int8_t>(target);  // it joins the new owner's reserve
         l.status = STATUS_POOL;

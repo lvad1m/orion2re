@@ -536,7 +536,7 @@ namespace spy_ops {
                     chronicle::Add(new_owner, chronicle::GROUP_YOU, "chronicle.spy_ops.you_governor_defects", {{"name", chronicle::Empire(owner)}, {"star", chronicle::Colony(c)}, {"leader", chronicle::Leader(i)}});
                     *briber = -1;
                     OFFICER::Deassign_Officer(i);
-                    invasion::Change_Colony_Ownership(&colony, static_cast<uint32_t>(new_owner), nullptr);
+                    invasion::Hand_Over_Colony(&colony, static_cast<uint32_t>(new_owner));
                     break;
                 }
             }

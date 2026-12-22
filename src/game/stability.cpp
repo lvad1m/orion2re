@@ -168,7 +168,7 @@ namespace stability {
             MSG_::Add_Msg(msg, target);
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "stability: stardate %d, colony %d of player %d secedes to player %d (stability %d)",
                 (int)MOX::stardate, (int)i, (int)owner, (int)target, (int)value);
-            invasion::Change_Colony_Ownership(&c, static_cast<uint32_t>(target), nullptr);
+            invasion::Hand_Over_Colony(&c, static_cast<uint32_t>(target));
             *unrest = 0;
         }
     }

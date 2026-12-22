@@ -483,6 +483,12 @@ namespace invasion {
         COLCALC::Compute_Star_Colony_Stuff(&MOX::star[star_idx]);
     }
 
+    void Hand_Over_Colony(s_colony* colony, uint32_t new_owner_idx) {
+        const int16_t star = MOX::planet[colony->planet].star_index;
+        Change_Colony_Ownership(colony, new_owner_idx, nullptr);
+        MOX::star[star].visited |= static_cast<uint8_t>(1u << new_owner_idx);
+    }
+
     void __cdecl Change_Colony_Ownership(s_colony* colony, uint32_t new_owner_idx, s_battle_results_info* results) {
         int8_t old_owner_idx = colony->owner;
         int16_t colony_idx = (int16_t)(colony - MOX::colony);

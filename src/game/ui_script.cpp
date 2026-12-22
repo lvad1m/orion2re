@@ -1,9 +1,12 @@
 #include "pch.h"
 
 #include "game/ui_script.h"
+#include "game/advisor_view.h"
 
 #include "game/choices.h"
+#include "game/legacy_world.h"
 #include "game/mentat.h"
+#include "game/mentat_economy.h"
 #include "game/mox.h"
 #include "game/techdata.h"
 #include "game/text_language.h"
@@ -196,6 +199,19 @@ namespace ui_script {
                 }
                 file << "\n";
             }
+            // The free worlds of the explored stars; `reach` 1: counted by the advice.
+            const game::s_view world = legacy_world::World();
+            int32_t free_sites = 0;
+            for (int32_t i = 0; i < world.Planet_Count(); ++i) {
+                const s_planet_data& planet = MOX::planet[i];
+                if (planet.colony_index != -1 || planet.star_index < 0 || (((MOX::star[planet.star_index].visited | MOX::star[planet.star_index].has_colony) >> player) & 1) == 0) continue;
+                const bool site = planet.planet_type != PLANET_TYPE_PLANET;
+                const bool reach = advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), i, site);
+                free_sites += site && reach ? 1 : 0;
+                file << "   world " << text_language::To_Utf8(mentat::Planet_Name(i)) << " type " << static_cast<int>(planet.planet_type) << " reach "
+                     << (reach ? 1 : 0) << "\n";
+            }
+            file << "   world covered " << mentat::Planets_Covered(player, free_sites) << "\n";
             for (int32_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
                 if (i == player || me.contact[i] == 0) continue;
                 file << "   contact " << text_language::To_Utf8(MOX::player[i].race_name) << " treaty " << static_cast<int>(me.treaty[i])

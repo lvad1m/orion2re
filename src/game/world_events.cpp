@@ -565,7 +565,7 @@ namespace world_events {
             MSG_::Add_Msg(msg, rebel_player);
 
             if (rebel_side.current_troop_type_idx < 4) {
-                invasion::Change_Colony_Ownership(colony, rebel_side.player_id, 0);
+                invasion::Hand_Over_Colony(colony, rebel_side.player_id);
                 invasion::Resolve_Rebellion_Troops(rebel_side);
                 colony->just_produced = COLONY_PRODUCTION_JUST_LIBERATED;
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "world_events: stardate %d, player %d: the rebels of colony %d (%d) take it for player %d",

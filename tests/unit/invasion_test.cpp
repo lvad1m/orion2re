@@ -632,6 +632,21 @@ DOCTEST_TEST_CASE("AI invasion technology weights preserve unsigned configuratio
     }
 }
 
+DOCTEST_TEST_CASE("a colony handed over without a fleet: its new owner knows the star; an invasion changes no mark") {
+    test_ground_commando_runtime::Reset_();
+    s_colony* colony = test_ground_commando_runtime::Colony_();
+    s_star_data& star = MOX::star[MOX::planet[colony->planet].star_index];
+    star.visited = 1;
+    invasion::Change_Colony_Ownership(colony, 1, nullptr);
+    DOCTEST_CHECK(colony->owner == 1);
+    DOCTEST_CHECK(star.visited == 1);
+    test_ground_commando_runtime::Reset_();
+    star.visited = 1;
+    invasion::Hand_Over_Colony(colony, 1);
+    DOCTEST_CHECK(colony->owner == 1);
+    DOCTEST_CHECK(star.visited == 3);
+}
+
 DOCTEST_TEST_CASE("leader Warlord bonus applies at every XP tier when enabled") {
     struct s_level_case {
         int16_t xp;
