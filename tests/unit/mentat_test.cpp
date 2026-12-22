@@ -3432,8 +3432,7 @@ DOCTEST_TEST_CASE("recommend: research - a needed building first, then war, then
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Autolab (Field Cheap).");
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "cheapest field (50 points)"));
     // Unexplored stars: a range application before the cheapest.
-    const int16_t range_app = First_App_(TECHDATA::drives);
-    DOCTEST_REQUIRE(range_app > 0);
+    const int16_t range_app = TECH_APP_DEUTERIUM_FUEL_CELLS;
     Field_(&state, 57, "Field Range", 400, range_app, "Range Drive");
     state.stars[0].visited = 1;
     state.stars[1].x = 400;
@@ -3805,8 +3804,8 @@ DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - th
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), "Autolab (Chemistry)"));
     me.current_research_field = 0;
     me.current_research_application = 0;
-    // A drive is speed, not range: boxed in, no boxed rank (the author's game on turns 59-61 was told to take Ion Drive
-    // next); with stars unexplored it still ranks as exploring.
+    // A drive is speed, not range (the author's game on turns 59-61 and 156 was told to take Ion Drive next): no word of
+    // range for it.
     const int16_t drive_app = First_App_(TECHDATA::drives);
     DOCTEST_REQUIRE(drive_app > 0);
     Field_(&state, 57, "Field Range", 400, drive_app, "Range Drive");
@@ -3814,6 +3813,23 @@ DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - th
     DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(boxed), "until the range grows"));
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(boxed), "Range Drive (Field Range)"));
+    for (const mentat::s_recommendation* line : Area_(boxed, mentat::AREA_RESEARCH)) {
+        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->why), "range"));
+    }
+    // The fuel cells further on in its group: the field is the way to them.
+    TECHDATA::technology_fields[57].next_field_id = 58;
+    TECHDATA::technology_fields[58] = {};
+    TECHDATA::technology_fields[58].name = const_cast<char*>("Field Cells");
+    TECHDATA::technology_fields[58].tech[0] = range_app;
+    TECHDATA::technology_applications[range_app].name = const_cast<char*>("Deuterium Cells");
+    TECHDATA::technology_applications[range_app].tech_field_id = 58;
+    me.tech_applications[range_app] = TECH_RESEARCH_STATUS_AVAILABLE;
+    boxed = Recommend_();
+    DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
+    DOCTEST_CHECK(mentat::Utf8(Area_(boxed, mentat::AREA_RESEARCH)[1]->why) ==
+                  "1 of 3 stars explored. More range comes from Deuterium Cells in the field Field Cells, and the way there goes "
+                  "through Field Range.");
+    TECHDATA::technology_fields[57].next_field_id = 0;
     // At war: the needs first, as before.
     War_(&state, 0, 1);
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");

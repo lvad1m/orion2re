@@ -991,6 +991,7 @@
         path_morale: "Le moral de la colonie {star} est bas et vous ne connaissez encore aucun bâtiment pour le relever: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_production: "Vos colonies ont de l'industrie et vous ne connaissez encore aucun bâtiment de production: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_science: "La recherche avance lentement sans bâtiment pour elle, et vous n'en connaissez encore aucun: {target} donne accès à {building}, et le chemin passe par {field}.",
+        path_range: "{explored} sur {total} étoiles explorées. {tech}, dans le domaine {target}, donne plus de portée, et le chemin passe par {field}.",
         boxed: "{explored} sur {total} étoiles explorées, et aucune étoile inexplorée n'est à portée de vos vaisseaux: tant que la portée n'augmente pas, ils ne peuvent plus rien explorer.",
       },
       treaties: {

@@ -934,11 +934,11 @@ namespace mentat {
 
         // ---- research ----
 
-        enum e_app_kind : uint8_t { KIND_OTHER, KIND_WEAPON, KIND_ARMOR, KIND_SHIELD, KIND_RANGE, KIND_SPEED };
+        enum e_app_kind : uint8_t { KIND_OTHER, KIND_WEAPON, KIND_ARMOR, KIND_SHIELD, KIND_RANGE };
 
         // A ship weapon (beams, missiles, torpedoes, fighters; not bombs, which hit planets, nor the special devices), armour,
-        // shields, range (fuel cells, the advisor's range applications) or speed (drives: SHIPMOVE takes the range from the
-        // fuel cells only, shipmove.cpp:332).
+        // shields or range (fuel cells, the advisor's range applications). A drive is none of them: SHIPMOVE takes the range
+        // from the fuel cells only (shipmove.cpp:332).
         e_app_kind App_Kind_(int16_t app) {
             for (const s_tech_weapon_data& w : TECHDATA::weapons) {
                 if (w.tech_app_id != app) continue;
@@ -951,9 +951,6 @@ namespace mentat {
             }
             for (const s_tech_shield_data& s : TECHDATA::shields) {
                 if (s.tech_app_id == app) return KIND_SHIELD;
-            }
-            for (const s_tech_drive_data& d : TECHDATA::drives) {
-                if (d.tech_app_id == app) return KIND_SPEED;
             }
             for (const s_tech_fuel_data& f : TECHDATA::fuel) {
                 if (f.tech_app_id == app) return KIND_RANGE;
@@ -1015,6 +1012,21 @@ namespace mentat {
             return false;
         }
 
+        // The first range application the player can still learn in the fields after `field` in its group; 0 when none.
+        int16_t Range_Further_On_(const s_player& me, int32_t field) {
+            int32_t f = TECHDATA::technology_fields[field].next_field_id;
+            for (int32_t steps = 0; f > 0 && f < TECH_FIELD_COUNT && steps < TECH_FIELD_COUNT; ++steps) {
+                for (const int16_t app : TECHDATA::technology_fields[f].tech) {
+                    if (app > 0 && app < TECH_APP_COUNT && App_Kind_(app) == KIND_RANGE &&
+                        me.tech_applications[app] == TECH_RESEARCH_STATUS_AVAILABLE) return app;
+                }
+                const int32_t next = TECHDATA::technology_fields[f].next_field_id;
+                if (next == f) break;
+                f = next;
+            }
+            return 0;
+        }
+
         std::vector<s_research_pick> Research_Picks_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d,
             bool has_directive) {
             s_player& me = MOX::player[player];
@@ -1033,6 +1045,7 @@ namespace mentat {
                 if (field <= 0) continue;
                 const s_tech_field_data& data = TECHDATA::technology_fields[field];
                 const int32_t cost = COLCALC::Player_Research_Cost(&me, field);
+                const int16_t range_further = explore ? Range_Further_On_(me, field) : 0;
                 for (const int16_t app : data.tech) {
                     if (app <= 0 || app >= TECH_APP_COUNT || me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
                     s_research_pick pick;
@@ -1077,13 +1090,22 @@ namespace mentat {
                         pick.why_key = std::string("mentat.recommend_why.research.war_") + what;
                         pick.why_args = {{"name", enemy}};
                     }
-                    // Boxed in, only range helps (the author's game on turns 59-61 was told to take Ion Drive next); a
-                    // drive still speeds the exploring.
-                    const bool boxed_range = boxed && kind == KIND_RANGE;
-                    if (pick.rank < 0 && (explore || boxed_range) && (kind == KIND_RANGE || kind == KIND_SPEED)) {
-                        pick.rank = boxed_range ? RANK_RANGE_BOXED : RANK_RANGE;
-                        pick.why_key = boxed_range ? "mentat.recommend_why.research.boxed" : "mentat.advice_why.focus";
+                    // Range is the fuel cells, not a drive (the author's game on turn 156 was told to take Ion Drive, 900
+                    // points, "for range"); a field on the way to them comes after them and after the needs, boxed in or not.
+                    if (pick.rank < 0 && explore && (kind == KIND_RANGE || range_further > 0)) {
+                        const bool offered = kind == KIND_RANGE;
+                        pick.rank = offered && boxed ? RANK_RANGE_BOXED : RANK_RANGE;
+                        pick.direct = offered;
+                        pick.why_key = !offered ? "mentat.recommend_why.research.path_range"
+                                     : boxed    ? "mentat.recommend_why.research.boxed"
+                                                : "mentat.advice_why.focus";
                         pick.why_args = {{"explored", Num_(view.self.stars_explored)}, {"total", Num_(view.self.stars_total)}};
+                        if (!offered) {
+                            const auto& further = TECHDATA::technology_applications[range_further];
+                            pick.why_args.emplace_back("target", Table_Name_(TECHDATA::technology_fields[further.tech_field_id].name));
+                            pick.why_args.emplace_back("tech", Table_Name_(further.name));
+                            pick.why_args.emplace_back("field", Table_Name_(data.name));
+                        }
                     }
                     if (pick.rank < 0) {
                         pick.rank = RANK_CHEAPEST;

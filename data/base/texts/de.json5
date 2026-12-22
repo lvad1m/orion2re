@@ -991,6 +991,7 @@
         path_morale: "Die Moral der Kolonie {star} ist niedrig, und Sie kennen noch kein Gebäude dafür: {target} erschließt {building}, und der Weg dorthin führt über {field}.",
         path_production: "Ihre Kolonien haben Industrie, und Sie kennen noch kein Produktionsgebäude: {target} erschließt {building}, und der Weg dorthin führt über {field}.",
         path_science: "Ohne ein Gebäude dafür kommt die Forschung langsam voran, und Sie kennen noch keines: {target} erschließt {building}, und der Weg dorthin führt über {field}.",
+        path_range: "{explored} von {total} Sternen erforscht. Mehr Reichweite bringt {tech} im Gebiet {target}, und der Weg dorthin führt über {field}.",
         boxed: "{explored} von {total} Sternen erforscht, und kein unerforschter Stern liegt in Reichweite Ihrer Schiffe: Bis die Reichweite wächst, können sie nichts mehr erkunden.",
       },
       treaties: {

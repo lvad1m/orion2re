@@ -991,6 +991,7 @@
         path_morale: "The morale of the colony {star} is low and you know no building for it yet: {target} opens {building}, and the way there goes through {field}.",
         path_production: "Your colonies have industry and you know no production building yet: {target} opens {building}, and the way there goes through {field}.",
         path_science: "Research is slow without a building for it, and you know none yet: {target} opens {building}, and the way there goes through {field}.",
+        path_range: "{explored} of {total} stars explored. More range comes from {tech} in the field {target}, and the way there goes through {field}.",
         boxed: "{explored} of {total} stars explored, and no unexplored star lies within your ships' range: until the range grows they can explore nothing more.",
       },
       treaties: {
