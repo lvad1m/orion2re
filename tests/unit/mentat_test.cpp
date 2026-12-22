@@ -3272,6 +3272,12 @@ DOCTEST_TEST_CASE("recommend: every area has a line; nothing urgent says how the
     DOCTEST_CHECK(Area_(r, mentat::AREA_THREATS)[0]->none);
     DOCTEST_CHECK(First_(r, mentat::AREA_THREATS) ==
         "Nothing threatens you now: no enemy fleet near your colonies, the treasury and the colonies hold.");
+    // At war with no fleet of the enemy seen: the line says so (the author's game on turn 103).
+    state.players[0].treaty[1] = 4;
+    state.players[1].treaty[0] = 4;
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_THREATS), "You are at war with Bbbb, but no enemy fleet is seen"));
+    state.players[0].treaty[1] = 3;
+    state.players[1].treaty[0] = 3;
     DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "The build queues are in order: each colony builds what it needs, or first something as urgent (a ship counts as urgent).");
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "No new ships are needed now.");
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: there is nothing to choose from yet.");

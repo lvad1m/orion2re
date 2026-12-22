@@ -196,9 +196,9 @@
       approach: {
         title: "Kriegsmüdigkeit",
         body: "Der lange Krieg zermürbt Ihr Volk: Müdigkeit {value} von {max}. Mit jeder neuen Stufe geht zuerst die Produktion der Hauptstadt verloren, dann wird die Schatzkammer mit {fine} MC bestraft, dann legt ein Generalstreik die Hauptstadt für {turns|Spielzug|Spielzüge} lahm. Die Müdigkeit wächst um {growth} pro Spielzug; wählen Sie, wie sie eingedämmt wird (eine Maßnahme, die in einem Spielzug nicht bezahlt werden kann, entfällt in diesem Spielzug).",
-        option1: "Propaganda ({bc} MC pro Spielzug; Müdigkeit wächst um {net} pro Spielzug)",
-        option2: "Kriegsrecht ({rp} Forschungspunkte pro Spielzug; Müdigkeit wächst um {net} pro Spielzug)",
-        option3: "Weitermachen (gratis; Müdigkeit wächst um {net} pro Spielzug)",
+        option1: "Propaganda ({bc} MC pro Spielzug; Müdigkeit ändert sich um {net} pro Spielzug)",
+        option2: "Kriegsrecht ({rp} Forschungspunkte pro Spielzug; Müdigkeit ändert sich um {net} pro Spielzug)",
+        option3: "Weitermachen (gratis; Müdigkeit ändert sich um {net} pro Spielzug)",
       },
       council: {
         title: "Das Projekt des Rates",
@@ -906,6 +906,7 @@
       },
       none: {
         threats: "Derzeit droht Ihnen nichts: keine feindliche Flotte bei Ihren Kolonien, Schatzkammer und Kolonien halten sich.",
+        threats_war: "Sie sind im Krieg ({names}), aber derzeit ist keine feindliche Flotte bei Ihren Kolonien zu sehen; Schatzkammer und Kolonien halten sich.",
         build: "Die Bauwarteschlangen sind in Ordnung: Jede Kolonie baut, was sie braucht, oder zuerst etwas ebenso Dringendes (ein Schiff gilt als dringend).",
         ships: "Derzeit werden keine neuen Schiffe benötigt.",
         research: "{screen}: Es gibt noch nichts zur Auswahl.",

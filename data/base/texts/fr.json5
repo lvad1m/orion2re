@@ -196,9 +196,9 @@
       approach: {
         title: "Lassitude de la guerre",
         body: "La longue guerre use votre peuple: lassitude {value} sur {max}. A chaque nouveau stade, la production de la capitale est perdue, puis le trésor paie une amende de {fine} BC, puis une grève générale arrête la capitale pendant {turns|tour|tours}. La lassitude augmente de {growth} par tour; choisissez comment la freiner (une mesure impayable un tour donné est sautée ce tour-là).",
-        option1: "Propagande ({bc} BC par tour; la lassitude augmente de {net} par tour)",
-        option2: "Loi martiale ({rp} points de recherche par tour; lassitude +{net} par tour)",
-        option3: "Continuer (gratuit; la lassitude augmente de {net} par tour)",
+        option1: "Propagande ({bc} BC par tour; la lassitude change de {net} par tour)",
+        option2: "Loi martiale ({rp} points de recherche par tour; la lassitude change de {net} par tour)",
+        option3: "Continuer (gratuit; la lassitude change de {net} par tour)",
       },
       council: {
         title: "Le projet du conseil",
@@ -906,6 +906,7 @@
       },
       none: {
         threats: "Rien ne vous menace pour le moment: aucune flotte ennemie près de vos colonies, le trésor et les colonies tiennent.",
+        threats_war: "Vous êtes en guerre ({names}), mais aucune flotte ennemie n'est visible près de vos colonies; le trésor et les colonies tiennent.",
         build: "Les files de construction sont en ordre: chaque colonie construit ce dont elle a besoin, ou d'abord quelque chose d'aussi urgent (un vaisseau compte comme urgent).",
         ships: "Aucun nouveau vaisseau n'est nécessaire pour le moment.",
         research: "{screen}: il n'y a encore rien à choisir.",

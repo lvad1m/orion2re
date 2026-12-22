@@ -544,11 +544,13 @@ namespace mentat {
         }
 
         // Declare the advisor's main rival your rival; not one stronger by Peace_Advice_'s measure, nor one the list asks for
-        // peace: a rivalry only makes it think worse of you, and the same list asks it for peace or for protection.
+        // peace: a rivalry only makes it think worse of you, and the same list asks it for peace or for protection. No warship
+        // of its seen (0): its strength is unknown, not small.
         void Rival_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
             if (!has_directive || d.main_rival == advisor::NO_PLAYER || rivalry::Rival_Of(player) == d.main_rival) return;
             const advisor::s_view_contact* rival = Find_Contact_(view, d.main_rival);
             if (rival == nullptr || orders::Dip_Why(orders::DIP_RIVAL, player, rival->player) != orders::DIP_OK) return;
+            if (rival->visible_fleet_strength.value <= 0) return;
             if (2 * static_cast<int64_t>(rival->visible_fleet_strength.value) > 3 * static_cast<int64_t>(view.self.fleet_strength)) return;
             for (const s_advice& advice : *b->list) {
                 if (advice.kind == ADVICE_PEACE) return;

@@ -1149,6 +1149,16 @@ namespace mentat {
             return lines;
         }
 
+        // No threat to act on; at war the line names the enemies instead of saying that nothing threatens.
+        s_recommendation Threat_None_(const advisor::s_empire_view& view) {
+            std::string names;
+            for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
+                if (At_War_(view.contacts[i])) names += (names.empty() ? "" : ", ") + Name_(view.contacts[i].player);
+            }
+            if (names.empty()) return None_(AREA_THREATS, "threats");
+            return None_(AREA_THREATS, "threats_war", {{"names", names}});
+        }
+
         s_recommendation Treaty_None_(int16_t player, const advisor::s_empire_view& view) {
             if (view.contact_count > 0 && MOX::player[player].traits[TRAIT_REPULSIVE] != 0) return None_(AREA_TREATIES, "treaties_own_race");
             bool closed = false;  // an empire at peace with you that makes no treaties
@@ -1252,7 +1262,7 @@ namespace mentat {
                 return line.text.key != "mentat.recommend.ships.slow" && line.text.key != "mentat.recommend.ships.slow_queue";
             });
 
-        if (areas[AREA_THREATS].empty()) areas[AREA_THREATS].push_back(None_(AREA_THREATS, "threats"));
+        if (areas[AREA_THREATS].empty()) areas[AREA_THREATS].push_back(Threat_None_(view));
         if (areas[AREA_BUILD].empty()) areas[AREA_BUILD].push_back(None_(AREA_BUILD, "build"));
         if (areas[AREA_SHIPS].empty()) areas[AREA_SHIPS].push_back(None_(AREA_SHIPS, "ships"));
         if (areas[AREA_TREATIES].empty()) areas[AREA_TREATIES].push_back(Treaty_None_(player, view));
