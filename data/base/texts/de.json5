@@ -910,6 +910,8 @@
         treaties: "Kein neuer Vertrag in Sicht: Die besten Beziehungen bestehen zu {name} ({relations}), ein Handelsvertrag braucht {need}.",
         treaties_nobody: "Sie sind noch keinem anderen Imperium begegnet.",
         treaties_war: "Sie befinden sich mit jedem Imperium im Krieg, das Sie kennen.",
+        treaties_closed: "Kein Vertragspartner in Sicht: Mit den Rassen, die Sie kennen und mit denen Sie nicht im Krieg sind, gibt es nur Krieg und Frieden.",
+        treaties_own_race: "Ihre Rasse schließt keine Verträge: Mit anderen Imperien gibt es nur Krieg und Frieden.",
         spies: "Nichts Dringendes: Spione im Ausland {abroad}, Gegenspione zu Hause {home}.",
         leaders: "Kein Anführer wartet auf Anwerbung: Neue bieten ihre Dienste zu Beginn eines Spielzugs an.",
         leaders_no_ships: "{count|Anführer wartet|Anführer warten} auf Anwerbung, alles Schiffsanführer, und Sie haben kein Kriegsschiff für sie.",

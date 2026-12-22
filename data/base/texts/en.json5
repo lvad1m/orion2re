@@ -910,6 +910,8 @@
         treaties: "No new treaty in view: the best relations are with {name} ({relations}), a trade treaty needs {need}.",
         treaties_nobody: "You have met no other empire yet.",
         treaties_war: "You are at war with every empire you know.",
+        treaties_closed: "No one to make a treaty with: with the races you know and are not at war with, only war and peace are possible.",
+        treaties_own_race: "Your race makes no treaties: only war and peace are possible with the other empires.",
         spies: "Nothing urgent: spies abroad {abroad}, counter-spies at home {home}.",
         leaders: "No leader waits for hire: new ones offer their services at the start of a turn.",
         leaders_no_ships: "{count|leader waits|leaders wait} for hire, all ship leaders, and you have no warship for them.",

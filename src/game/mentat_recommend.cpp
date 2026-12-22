@@ -1092,7 +1092,8 @@ namespace mentat {
         // ---- treaties ----
 
         // The best partner for each treaty: the highest relations among the empires that would take it from you by the
-        // classic thresholds; none at war with you, your rival, under an embargo between you, or one the advisor is wary of.
+        // classic thresholds; none at war with you, your rival, under an embargo between you, or one the advisor is wary of,
+        // and none where the diplomacy screen offers no treaty.
         std::vector<s_recommendation> Treaty_Lines_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d,
             bool has_directive) {
             const advisor::s_view_contact* trade = nullptr;
@@ -1104,7 +1105,7 @@ namespace mentat {
             };
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (At_War_(c) || c.our_rival != 0) continue;
+                if (At_War_(c) || c.our_rival != 0 || !Treaties_Possible(player, c.player)) continue;
                 if (has_directive) {
                     const uint8_t attitude = d.attitude[c.player];
                     if (attitude == advisor::ATTITUDE_WARY || attitude == advisor::ATTITUDE_HOSTILE || attitude == advisor::ATTITUDE_WAR) continue;
@@ -1139,15 +1140,21 @@ namespace mentat {
             return lines;
         }
 
-        s_recommendation Treaty_None_(const advisor::s_empire_view& view) {
+        s_recommendation Treaty_None_(int16_t player, const advisor::s_empire_view& view) {
+            if (view.contact_count > 0 && MOX::player[player].traits[TRAIT_REPULSIVE] != 0) return None_(AREA_TREATIES, "treaties_own_race");
+            bool closed = false;  // an empire at peace with you that makes no treaties
             const advisor::s_view_contact* best = nullptr;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
                 if (At_War_(c)) continue;
+                if (!Treaties_Possible(player, c.player)) {
+                    closed = true;
+                    continue;
+                }
                 if (best == nullptr || c.relations.value > best->relations.value) best = &c;
             }
             if (view.contact_count <= 0) return None_(AREA_TREATIES, "treaties_nobody");
-            if (best == nullptr) return None_(AREA_TREATIES, "treaties_war");
+            if (best == nullptr) return None_(AREA_TREATIES, closed ? "treaties_closed" : "treaties_war");
             return None_(AREA_TREATIES, "treaties",
                 {{"name", Name_(best->player)}, {"relations", Num_(best->relations.value)}, {"need", Num_(TRADE_RELATIONS)}});
         }
@@ -1235,7 +1242,7 @@ namespace mentat {
         if (areas[AREA_THREATS].empty()) areas[AREA_THREATS].push_back(None_(AREA_THREATS, "threats"));
         if (areas[AREA_BUILD].empty()) areas[AREA_BUILD].push_back(None_(AREA_BUILD, "build"));
         if (areas[AREA_SHIPS].empty()) areas[AREA_SHIPS].push_back(None_(AREA_SHIPS, "ships"));
-        if (areas[AREA_TREATIES].empty()) areas[AREA_TREATIES].push_back(Treaty_None_(view));
+        if (areas[AREA_TREATIES].empty()) areas[AREA_TREATIES].push_back(Treaty_None_(player, view));
         if (areas[AREA_SPIES].empty()) {
             int32_t abroad = 0;
             for (int16_t t = 0; t < Players_(); ++t) {

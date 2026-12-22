@@ -910,6 +910,8 @@
         treaties: "Aucun nouveau traité en vue: les meilleures relations sont avec {name} ({relations}), un traité commercial exige {need}.",
         treaties_nobody: "Vous n'avez encore rencontré aucun autre empire.",
         treaties_war: "Vous êtes en guerre avec tous les empires que vous connaissez.",
+        treaties_closed: "Personne avec qui conclure un traité: avec les races que vous connaissez et avec qui vous n'êtes pas en guerre, seules la guerre et la paix sont possibles.",
+        treaties_own_race: "Votre race ne conclut pas de traités: seules la guerre et la paix sont possibles avec les autres empires.",
         spies: "Rien d'urgent: espions à l'étranger {abroad}, contre-espions au pays {home}.",
         leaders: "Aucun leader n'attend d'être engagé: les nouveaux proposent leurs services au début d'un tour.",
         leaders_no_ships: "{count|leader attend|leaders attendent} d'être engagé, tous des capitaines de vaisseau, et vous n'avez aucun vaisseau de combat pour eux.",

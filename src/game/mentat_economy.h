@@ -56,6 +56,10 @@ namespace mentat {
     // and in the advice (the author's decision of 09.12.2026).
     bool Boxed_In(int16_t player);
 
+    // The diplomacy screen offers a treaty between the two: a repulsive race, yours or theirs, has only war, peace and
+    // surrender there (dip_scrn_main.cpp, Get_Main_Repulsive_Diplomacy_Choices).
+    bool Treaties_Possible(int16_t player, int32_t other);
+
     // The production a colony's queue holds before a new item: its items' costs less what is paid of the head (spent and
     // bought); trade goods and housing never end and leave the queue when an item is added.
     int32_t Queue_Ahead(s_colony& colony);

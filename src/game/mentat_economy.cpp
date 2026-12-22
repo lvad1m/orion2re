@@ -208,6 +208,10 @@ namespace mentat {
         return ship.status == SHIP_STATUS_QUEUED ? &ship : nullptr;
     }
 
+    bool Treaties_Possible(int16_t player, int32_t other) {
+        return MOX::player[player].traits[TRAIT_REPULSIVE] == 0 && MOX::player[other].traits[TRAIT_REPULSIVE] == 0;
+    }
+
     bool Boxed_In(int16_t player) {
         bool unvisited = false;
         for (int32_t i = 0; i < MOX::NUM_STARS; ++i) {

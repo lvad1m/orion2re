@@ -292,10 +292,10 @@ namespace mentat {
         }
 
         // The classic diplomacy screen's chances: one proposal per neighbour, the biggest first.
-        void Treaty_Advice_(s_builder* b, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
+        void Treaty_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (At_War_(c)) continue;
+                if (At_War_(c) || !Treaties_Possible(player, c.player)) continue;
                 if (has_directive) {
                     const uint8_t attitude = d.attitude[c.player];
                     if (attitude == advisor::ATTITUDE_WARY || attitude == advisor::ATTITUDE_HOSTILE || attitude == advisor::ATTITUDE_WAR) continue;
@@ -989,7 +989,7 @@ namespace mentat {
         Beasts_Advice_(&builder, player, detail_level);
         Peace_Advice_(&builder, view, directive, has_directive);
         Spy_Advice_(&builder, player, view, directive, has_directive);
-        Treaty_Advice_(&builder, view, directive, has_directive);
+        Treaty_Advice_(&builder, player, view, directive, has_directive);
         Economy_Advice_(&builder, player, view, directive, has_directive);
         Economy_Advice(player, view.self.free_planets_in_reach, view.self.free_outpost_sites_in_reach,
             has_directive ? static_cast<int32_t>(directive.research_focus) : -1, out);

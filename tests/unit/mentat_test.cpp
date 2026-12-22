@@ -945,6 +945,14 @@ DOCTEST_TEST_CASE("advice: the diplomacy screen's chances, one proposal per neig
     DOCTEST_CHECK(Find_(advice, mentat::ADVICE_RESEARCH_TREATY) == nullptr);
     state.players[0].treaty[3] = 0;
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PACT) != nullptr);
+    // A repulsive race, theirs or yours, has no treaty on the diplomacy screen (the author's game: a pact with the Silicoids).
+    state.players[3].traits[TRAIT_REPULSIVE] = 1;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PACT) == nullptr);
+    state.players[3].traits[TRAIT_REPULSIVE] = 0;
+    state.players[0].traits[TRAIT_REPULSIVE] = 1;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PACT) == nullptr);
+    state.players[0].traits[TRAIT_REPULSIVE] = 0;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PACT) != nullptr);
     // At war with a neighbour no treaty is offered to it.
     War_(&state, 0, 3);
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PACT) == nullptr);
@@ -3352,6 +3360,21 @@ DOCTEST_TEST_CASE("recommend: research - a field that opens a needed building it
     for (const mentat::s_recommendation* line : Area_(r, mentat::AREA_RESEARCH)) {
         DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->text), "Biospheres"));  // one line a field
     }
+}
+
+DOCTEST_TEST_CASE("recommend: treaties - a repulsive race makes none, and the area says so") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[0].relations[1] = 70;
+    state.players[0].relations[3] = 45;
+    state.players[1].traits[TRAIT_REPULSIVE] = 1;
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_TREATIES) == "Diplomacy: propose a trade treaty to Dddd and a research treaty to Dddd.");
+    state.players[3].traits[TRAIT_REPULSIVE] = 1;
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_TREATIES), "No one to make a treaty with"));
+    state.players[0].traits[TRAIT_REPULSIVE] = 1;
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_TREATIES), "Your race makes no treaties"));
 }
 
 DOCTEST_TEST_CASE("recommend: treaties - the best partner for trade and for research, never at war, a rival or under an embargo") {
