@@ -855,6 +855,9 @@ namespace mentat {
             const bool full = colony.n_pops >= max_population;
             const int16_t head = colony.producing[0];
             const bool empty = head == COLONY_PRODUCTION_NONE || head == BUILDING_NO_BUILDING;
+            // Nothing but trade goods or housing to give up: a building may take as long as a ship (the author's game on turn
+            // 108: the science went for the Research Laboratory, and at 20 turns no colony was told to build it).
+            const bool idle = empty || head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_HOUSING;
 
             // The needs in order: the first that applies and has a building to build, or is met by the queue, decides.
             bool decided = false;
@@ -909,7 +912,7 @@ namespace mentat {
                 if (building < 0 || plan.net <= 0) continue;
                 const int32_t cost = COLCALC::Colony_Product_Cost(&colony, building);
                 const int32_t turns = cost > 0 ? (cost + plan.net - 1) / plan.net : 0;
-                if (cost <= 0 || turns > max_turns) continue;
+                if (cost <= 0 || turns > (idle ? std::max(max_turns, SHIP_TURNS) : max_turns)) continue;
                 decided = true;
                 if (!empty && Head_Rank_(colony) <= need) break;  // the head is as urgent: the queue is in order
                 plan.need = need;

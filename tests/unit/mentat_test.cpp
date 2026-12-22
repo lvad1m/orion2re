@@ -3973,6 +3973,17 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: Sol I: add Research Laboratory to the queue; about 6 turns.");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) ==
         "Sol I makes 6 research against the colonies' average of 4: Research Laboratory (60 production) adds most where scientists already work.");
+    // At 3 industry it takes 20 turns: worth it over Trade Goods (the author's game on turn 108), not over a building.
+    const auto saved_industry = sol.production[ECON_INDUSTRY];
+    sol.production[ECON_INDUSTRY] = static_cast<int16_t>(sol.maintenance[ECON_INDUSTRY] + 3);
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_BUILD), "Research Laboratory to the head of the queue (now Trade Goods); about 20 turns."));
+    Building_(&state, BUILDING_SPACEPORT, 80, "Spaceport", true);
+    sol.producing[0] = BUILDING_SPACEPORT;
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "Research Laboratory"));
+    TECHDATA::buildings[BUILDING_SPACEPORT].tech_app = 0;
+    sol.producing[0] = COLONY_PRODUCTION_NONE;
+    sol.production[ECON_INDUSTRY] = saved_industry;
     sol.production[ECON_RESEARCH] = 1;  // below the average (1 and 6: 3): no research building
     state.colonies[1].production[ECON_RESEARCH] = 6;
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "Research Laboratory"));
