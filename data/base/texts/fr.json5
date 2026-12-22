@@ -724,6 +724,9 @@
       choices: "{screen}: répondez aux choix en attente ({count}).",
       famine: "{screen}: nourrissez les colonies: mettez des colons aux fermes ou construisez des bâtiments de nourriture.",
       bankrupt: "{screen}: réduisez les dépenses ou augmentez les revenus avant que le trésor ne soit vide.",
+      bankrupt_trade: "{screen}: {star}: mettez les biens commerciaux en tête de la file: environ {gain} BC par tour, avant que le trésor ne soit vide.",
+      bankrupt_fleet: "{screen}: démantelez un vaisseau de guerre: la flotte occupe {used} points de commandement sur {points}, et chacun en plus coûte {price} BC par tour.",
+      bankrupt_tax: "Ecran principal: cliquez sur le trésor et augmentez l'impôt ({rate}% maintenant) avant que le trésor ne soit vide.",
       spy_send: "{screen}: formez des espions et envoyez-les chez {name}.",
       spy_move: "{screen}: envoyez chez {name} les espions restés au pays ({home}).",
       spy_steal: "{screen}: chargez vos espions chez {name} ({count} actuellement) de voler de la technologie.",
@@ -878,7 +881,7 @@
       economy: {
         food: "{star}: la colonie produit {production} de nourriture et en a besoin de {need}; les importations ne couvrent pas les {deficit} manquants, et sa population va mourir de faim.",
         food_surplus: "{star}: {production} de nourriture produite pour {need} consommée, l'empire a {empire} en surplus au total, alors que l'industrie de la colonie n'est que de {industry}.",
-        idle: "Une colonie dont la file est vide gaspille son industrie: {industry} par tour à {star}.",
+        idle: "Une colonie dont la file est vide ne fait que commercer: ses {industry} d'industrie par tour ne construisent rien ({star}).",
         build_production: "{building} coûte {cost} de production; la colonie produit {net} d'industrie par tour après l'entretien.",
         pollution: "La pollution {pollution} à {star} ronge la production de la colonie.",
         morale: "Moral {morale}% à {star}: un moral bas réduit le rendement et engendre des troubles.",
@@ -944,6 +947,7 @@
         add: "{screen}: {star}: ajoutez {item} à la file; environ {turns|tour|tours}.",
         first: "{screen}: {star}: placez {item} en tête de la file (actuellement {head}); environ {turns|tour|tours}.",
         idle: "{screen}: {star}: la file est vide et rien n'y manque: construisez des biens commerciaux ou un vaisseau de la ligne Vaisseaux.",
+        idle_poor: "{screen}: {star}: la file est vide: mettez-y des biens commerciaux, le trésor ne peut pas encore porter un bâtiment.",
         blocked: "{screen}: la file de construction de la colonie {star} commence par l'élément {blocker}, qui prend toute la production, et {item} attend derrière lui: appuyez sur CHANGE et, en quittant la liste de construction, répondez YES à la question sur sa suppression.",
       },
       ships: {

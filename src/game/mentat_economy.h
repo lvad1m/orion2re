@@ -161,6 +161,7 @@ namespace mentat {
         int32_t average = 0;    // the settled colonies' average research (the reason of NEED_RESEARCH)
         bool first = false;     // the head of the queue is less urgent: move the product there (else the queue is empty)
         bool reserve = false;   // NEED_FOOD with nobody hungry yet: the empire has no food to spare and colonies that grow
+        bool poor = false;      // NEED_IDLE: a building was needed, but the treasury cannot do without the colony's trade
     };
     std::vector<s_colony_plan> Colony_Plans(int16_t player);
 
@@ -174,6 +175,18 @@ namespace mentat {
         std::vector<std::pair<std::string, std::string>> args;
     };
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit);
+
+    // The BC a turn the colony's industry after upkeep trades for: at trade goods, and with an empty queue too (COLCALC).
+    int32_t Trade_Income(const s_colony& colony);
+    // What to do before the treasury runs out, the mildest measure that is enough first: trade goods at the colony that earns
+    // the most by them (not in place of a building against hunger or unrest); a warship over the command points scrapped,
+    // unless enemy warships are at the colonies; the tax. The text is mentat.advice.<name>, on screen `screen`.
+    struct s_treasury_fix {
+        const char* name = "bankrupt";
+        const char* screen = "colony";
+        std::vector<std::pair<std::string, std::string>> args;
+    };
+    s_treasury_fix Treasury_Fix(int16_t player);
     // The colony's population limit as the game shows it (COLCALC::Planet_Max_Population_For_Player; reads only).
     // s_colony::max_population is not kept by the engine (the playtest of 07.12.2026: "full (3 of 0)").
     int32_t Colony_Max_Population(const s_colony& colony);

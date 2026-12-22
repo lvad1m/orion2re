@@ -150,8 +150,12 @@ namespace mentat {
                         b->Add(ADVICE_UNREST, "colony", alert.text.args, alert.why.args);
                         break;
                     case ALERT_BANKRUPTCY:
-                        b->Add(ADVICE_BANKRUPT, "colony", alert.why.args, alert.why.args);
+                    {
+                        s_treasury_fix fix = Treasury_Fix(player);
+                        fix.args.insert(fix.args.end(), alert.why.args.begin(), alert.why.args.end());
+                        b->Add(ADVICE_BANKRUPT, fix.screen, std::move(fix.args), alert.why.args, nullptr, false, fix.name);
                         break;
+                    }
                     case ALERT_SPY: {
                         const int32_t colony = Colony_For_(player, spy_ranks::PRODUCT_COUNTER_AGENT);
                         if (colony >= 0) {

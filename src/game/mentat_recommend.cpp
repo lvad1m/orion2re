@@ -234,7 +234,8 @@ namespace mentat {
                         {{"star", star}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
                             {"deficit", Num_(deficit)}});
                 } else if (plan.need == NEED_IDLE) {
-                    line = Line_(AREA_BUILD, "mentat.recommend.build.idle", {{"screen", screen}, {"star", star}},
+                    line = Line_(AREA_BUILD, plan.poor ? "mentat.recommend.build.idle_poor" : "mentat.recommend.build.idle",
+                        {{"screen", screen}, {"star", star}},
                         "mentat.advice_why.economy.idle", {{"star", star}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
                 } else {
                     const std::string item = Product_Name_(player, plan.product);

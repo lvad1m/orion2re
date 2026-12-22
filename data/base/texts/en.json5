@@ -724,6 +724,9 @@
       choices: "{screen}: answer the waiting choices ({count}).",
       famine: "{screen}: feed the colonies: put colonists on farms or build food buildings.",
       bankrupt: "{screen}: cut expenses or raise income before the treasury runs out.",
+      bankrupt_trade: "{screen}: {star}: move Trade Goods to the head of the queue: about {gain} BC a turn, before the treasury runs out.",
+      bankrupt_fleet: "{screen}: scrap a warship: the fleet uses {used} of {points} command points, and each one over costs {price} BC a turn.",
+      bankrupt_tax: "Main screen: click the treasury and raise the tax ({rate}% now) before the treasury runs out.",
       spy_send: "{screen}: train spies and send them to {name}.",
       spy_move: "{screen}: send the spies who sit at home ({home}) to {name}.",
       spy_steal: "{screen}: set your spies at {name} ({count} now) to steal technology.",
@@ -878,7 +881,7 @@
       economy: {
         food: "{star}: the colony makes {production} food and needs {need}; imports do not cover the {deficit} missing, and its people will starve.",
         food_surplus: "{star}: {production} food made against {need} eaten, the empire has {empire} spare in all, while the colony's industry is only {industry}.",
-        idle: "A colony with an empty queue wastes its industry: {industry} a turn at {star}.",
+        idle: "A colony with an empty queue only trades: its {industry} industry a turn builds nothing ({star}).",
         build_production: "{building} costs {cost} production; the colony makes {net} industry a turn after upkeep.",
         pollution: "Pollution {pollution} at {star} eats the colony's production.",
         morale: "Morale {morale}% at {star}: low morale cuts output and breeds unrest.",
@@ -944,6 +947,7 @@
         add: "{screen}: {star}: add {item} to the queue; about {turns|turn|turns}.",
         first: "{screen}: {star}: move {item} to the head of the queue (now {head}); about {turns|turn|turns}.",
         idle: "{screen}: {star}: the queue is empty and nothing is short there: build Trade Goods or a ship from the Ships line.",
+        idle_poor: "{screen}: {star}: the queue is empty: put Trade Goods there, the treasury cannot carry a building yet.",
         blocked: "{screen}: the queue of the colony {star} starts with {blocker}, which takes all production, and {item} waits behind it: press CHANGE and, on leaving the build list, answer YES to the question about removing it.",
       },
       ships: {

@@ -724,6 +724,9 @@
       choices: "{screen}: Beantworten Sie die wartenden Entscheidungen ({count}).",
       famine: "{screen}: Versorgen Sie die Kolonien: Setzen Sie Kolonisten auf Farmen oder bauen Sie Nahrungsgebäude.",
       bankrupt: "{screen}: Senken Sie die Ausgaben oder steigern Sie das Einkommen, bevor die Schatzkammer leer ist.",
+      bankrupt_trade: "{screen}: {star}: Setzen Sie Handelsgüter an den Anfang der Warteschlange: etwa {gain} MC pro Spielzug, bevor die Schatzkammer leer ist.",
+      bankrupt_fleet: "{screen}: Verschrotten Sie ein Kriegsschiff: Die Flotte belegt {used} von {points} Kommandopunkten, und jeder darüber kostet {price} MC pro Spielzug.",
+      bankrupt_tax: "Hauptbildschirm: Klicken Sie auf die Schatzkammer und erhöhen Sie die Steuer (jetzt {rate}%), bevor die Schatzkammer leer ist.",
       spy_send: "{screen}: Bilden Sie Spione aus und schicken Sie sie zu {name}.",
       spy_move: "{screen}: Schicken Sie die Spione, die zu Hause sitzen ({home}), zu {name}.",
       spy_steal: "{screen}: Setzen Sie Ihre Spione bei {name} ({count} derzeit) auf den Diebstahl von Technologie an.",
@@ -878,7 +881,7 @@
       economy: {
         food: "{star}: Die Kolonie erzeugt {production} Nahrung und braucht {need}; Importe decken die fehlenden {deficit} nicht, und ihre Bevölkerung wird hungern.",
         food_surplus: "{star}: {production} Nahrung erzeugt bei {need} Verbrauch, das Imperium hat insgesamt {empire} übrig, während die Industrie der Kolonie nur {industry} beträgt.",
-        idle: "Eine Kolonie mit leerer Warteschlange verschwendet ihre Industrie: {industry} pro Spielzug bei {star}.",
+        idle: "Eine Kolonie mit leerer Warteschlange treibt nur Handel: Ihre {industry} Industrie pro Spielzug baut nichts ({star}).",
         build_production: "{building} kostet {cost} Produktion; die Kolonie erzeugt nach Abzug des Unterhalts {net} Industrie pro Spielzug.",
         pollution: "Verschmutzung {pollution} bei {star} frisst die Produktion der Kolonie.",
         morale: "Moral {morale}% bei {star}: Niedrige Moral senkt den Ertrag und führt zu Unruhen.",
@@ -944,6 +947,7 @@
         add: "{screen}: {star}: Setzen Sie {item} in die Warteschlange; etwa {turns|Spielzug|Spielzüge}.",
         first: "{screen}: {star}: Setzen Sie {item} an den Anfang der Warteschlange (derzeit {head}); etwa {turns|Spielzug|Spielzüge}.",
         idle: "{screen}: {star}: Die Warteschlange ist leer, und es fehlt dort an nichts: Bauen Sie Handelsgüter oder ein Schiff aus der Zeile Schiffe.",
+        idle_poor: "{screen}: {star}: Die Warteschlange ist leer: Bauen Sie Handelsgüter, ein Gebäude trägt die Schatzkammer noch nicht.",
         blocked: "{screen}: Die Bauliste der Kolonie {star} beginnt mit dem Posten {blocker}, der die ganze Produktion nimmt, und {item} wartet dahinter: Drücken Sie CHANGE und beantworten Sie beim Verlassen der Bauliste die Frage nach dem Entfernen mit YES.",
       },
       ships: {

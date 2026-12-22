@@ -2657,6 +2657,46 @@ namespace {
 
 DOCTEST_TEST_SUITE("mentat economy") {
 
+DOCTEST_TEST_CASE("bankruptcy: the measure that is enough, and a building waits when the treasury needs the trade") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& sol = state.colonies[0];
+    s_player& me = state.players[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.production[ECON_INDUSTRY] = 10;
+    DOCTEST_CHECK(mentat::Trade_Income(sol) == 5);
+    // The author's game on turn 139: 69 BC and 5 BC a turn of trade lost for the 6 turns of the factory is fine, 40 BC is not.
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    me.surplus_bc = 0;
+    me.bc = 69;
+    DOCTEST_CHECK(mentat::Colony_Plans(0).size() == 1);
+    me.bc = 40;
+    DOCTEST_CHECK(mentat::Colony_Plans(0).empty());  // it trades on
+    sol.producing[0] = COLONY_PRODUCTION_NONE;
+    const std::vector<mentat::s_colony_plan> plans = mentat::Colony_Plans(0);
+    DOCTEST_REQUIRE(plans.size() == 1);
+    DOCTEST_CHECK(plans[0].poor);
+    DOCTEST_CHECK(plans[0].product == COLONY_PRODUCTION_TRADE_GOODS);
+    // Before the treasury runs out: trade goods; a warship over the command points when that is not enough; the tax.
+    sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+    me.surplus_bc = -4;
+    me.bc = 5;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "Sol I: move Trade Goods to the head of the queue: about 5 BC a turn"));
+    me.surplus_bc = -9;
+    me.command_points = 5;
+    me.command_points_used = 6;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "scrap a warship: the fleet uses 6 of 5 command points"));
+    me.command_points = 20;
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    me.tax_rate = 10;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "raise the tax (10% now)"));
+    me.tax_rate = 50;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "cut expenses or raise income"));
+}
+
 DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the farms elsewhere, by freighters") {
     s_scope scope;
     s_economy_scope tables;
@@ -4103,7 +4143,7 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) ==
         "Colony: Sol I: the queue is empty and nothing is short there: build Trade Goods or a ship from the Ships line.");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "A colony with an empty queue wastes its industry: 12 a turn at Sol I.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "A colony with an empty queue only trades: its 12 industry a turn builds nothing (Sol I).");
     // No industry after upkeep: nothing to build there.
     sol.maintenance[ECON_INDUSTRY] = 12;
     sol.producing[0] = COLONY_PRODUCTION_HOUSING;  // not empty

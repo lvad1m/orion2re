@@ -40,6 +40,7 @@ namespace mentat {
         constexpr int32_t POLLUTION_MIN = 5;         // a colony polluted above this (the computer's own threshold, aibuild.cpp)
         constexpr int32_t MORALE_LOW = -2;           // the colony's morale from this down is low (the screen shows five percent a step)
         constexpr int32_t PRODUCTION_TURNS = 10;     // a production building worth advising is paid within this many turns
+        constexpr int32_t TAX_MAX = 50;              // the highest tax rate of the game's popup, percent
         constexpr int32_t PRODUCTION_NEED = 5;       // a colony with this net industry needs a production building
         constexpr int32_t BUY_CHEAP_BC = 150;        // a "cheap" item to finish
         constexpr int32_t RESERVE_BC = 100;          // the treasury kept after a purchase or a hire
@@ -166,6 +167,17 @@ namespace mentat {
             return found;
         }
 
+        // The colony trades now: trade goods at the head of the queue, or an empty queue (COLCALC counts both alike).
+        bool Trades_(const s_colony& colony) {
+            const int16_t head = colony.producing[0];
+            return head == COLONY_PRODUCTION_NONE || head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_AI_TRADE_GOODS;
+        }
+
+        // `turns` of building at an income of `income` leave the treasury more than BANKRUPTCY_TURNS from empty.
+        bool Treasury_Lasts_(int16_t player, int32_t income, int32_t turns) {
+            return income >= 0 || MOX::player[player].bc + (turns + BANKRUPTCY_TURNS) * income >= 0;
+        }
+
         // How urgent the item at the head of a queue is, on the needs' scale (e_colony_need): a building of a need's list
         // ranks as that need; another building as research (one the player chose: food to production go first); a ship, a
         // spy or another unit as morale (only food goes first: the Ships line judges ships); housing and trade goods last.
@@ -282,6 +294,42 @@ namespace mentat {
 
     int32_t True_Income(int16_t player) {
         return MOX::player[player].surplus_bc - Running_Costs(player);
+    }
+
+    int32_t Trade_Income(const s_colony& colony) {
+        const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+        if (net <= 0 || colony.owner < 0 || colony.owner >= MAX_PLAYERS) return 0;
+        const int32_t ratio = MOX::player[colony.owner].traits[TRAIT_FANTASTIC_TRADERS] == 0 ? COLCALC::trade_goods_ratio.normal
+                                                                                             : COLCALC::trade_goods_ratio.fantastic_traders;
+        return (net * ratio + 99) / 100;
+    }
+
+    s_treasury_fix Treasury_Fix(int16_t player) {
+        const s_player& me = MOX::player[player];
+        int32_t best = -1;
+        int32_t best_gain = 0;
+        int32_t gain = 0;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            const int16_t head = colony.producing[0];
+            if (!Settled_(colony, player) || Trades_(colony) || Is_In_(FOOD_BUILDINGS, head) || Is_In_(Morale_Buildings_(colony), head)) continue;
+            const int32_t trade = Trade_Income(colony);
+            gain += trade;
+            if (trade > best_gain) {
+                best = i;
+                best_gain = trade;
+            }
+        }
+        const int32_t over = me.command_points_used - me.command_points;
+        const bool scrap = over > 0 && !Warships_Near_Colonies(player);
+        if (best >= 0 && (!scrap || True_Income(player) + gain >= 0)) {
+            return {"bankrupt_trade", "colony", {{"star", Colony_Name_(MOX::colony[best])}, {"gain", Num_(best_gain)}}};
+        }
+        if (scrap) {
+            return {"bankrupt_fleet", "fleet", {{"used", Num_(me.command_points_used)}, {"points", Num_(me.command_points)}, {"price", Num_(COMMAND_POINT_BC)}}};
+        }
+        if (me.tax_rate < TAX_MAX) return {"bankrupt_tax", "colony", {{"rate", Num_(me.tax_rate)}}};
+        return {};
     }
 
     bool Fleet_Affordable(int16_t player, int32_t size) {
@@ -550,7 +598,8 @@ namespace mentat {
                 if (building >= 0) {
                     const int32_t cost = COLCALC::Colony_Product_Cost(&colony, building);
                     const int32_t turns = (cost + net - 1) / net;
-                    if (cost > 0 && turns <= PRODUCTION_TURNS) {
+                    if (cost > 0 && turns <= PRODUCTION_TURNS &&
+                        Treasury_Lasts_(player, True_Income(player) - (Trades_(colony) ? Trade_Income(colony) : 0), turns)) {
                         builder = i;
                         builder_net = net;
                         builder_turns = turns;
@@ -1011,7 +1060,29 @@ namespace mentat {
         std::stable_sort(plans.begin(), plans.end(), [](const s_colony_plan& a, const s_colony_plan& b) {
             return a.need != b.need ? a.need < b.need : a.turns < b.turns;
         });
-        return plans;
+        // A building in place of trade takes the colony's BC for as long as it is built: one after another, the plans go on
+        // while the treasury lasts (the author's game on turn 139: two factories at once, -8 BC a turn with 69 BC). Hunger
+        // and unrest do not wait.
+        std::vector<s_colony_plan> kept;
+        std::vector<s_colony_plan> poor;
+        int32_t income = True_Income(player);
+        for (s_colony_plan& plan : plans) {
+            const s_colony& colony = MOX::colony[plan.colony];
+            const int32_t trade = plan.product >= 0 && Trades_(colony) ? Trade_Income(colony) : 0;
+            const bool waits = plan.need > NEED_MORALE || plan.reserve;
+            if (trade > 0 && waits && !Treasury_Lasts_(player, income - trade, plan.turns)) {
+                if (plan.first) continue;  // it trades on
+                plan.need = NEED_IDLE;
+                plan.product = COLONY_PRODUCTION_TRADE_GOODS;
+                plan.poor = true;
+                poor.push_back(plan);
+                continue;
+            }
+            income -= trade;
+            kept.push_back(plan);
+        }
+        kept.insert(kept.end(), poor.begin(), poor.end());
+        return kept;
     }
 
 } // namespace mentat
