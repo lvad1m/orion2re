@@ -1528,6 +1528,8 @@
       you_fate_executed: "The {name} executed your spy.",
       fate_expelled: "Spies of the {name} were expelled: {amount}.",
       you_fate_expelled: "The {name} expelled your spies: {amount}.",
+      fate_expelled_none: "The {name} have no more spies here: the one you caught was the last.",
+      you_fate_expelled_none: "The {name} caught your last spy there: you have no others.",
       fate_sent_home: "A spy of the {name} was sent home.",
       you_fate_sent_home: "The {name} sent your spy home.",
       fate_turned: "A spy of the {name} was turned.",

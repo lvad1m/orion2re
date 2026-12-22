@@ -1528,6 +1528,8 @@
       you_fate_executed: "Die {name} haben Ihren Spion hingerichtet.",
       fate_expelled: "Spione der {name} wurden ausgewiesen: {amount}.",
       you_fate_expelled: "Die {name} haben Ihre Spione ausgewiesen: {amount}.",
+      fate_expelled_none: "Die {name} haben hier keine Spione mehr: Der gefangene war der letzte.",
+      you_fate_expelled_none: "Die {name} haben Ihren letzten Spion dort gefasst: Sie haben keine weiteren.",
       fate_sent_home: "Ein Spion der {name} wurde nach Hause geschickt.",
       you_fate_sent_home: "Die {name} haben Ihren Spion nach Hause geschickt.",
       fate_turned: "Ein Spion der {name} wurde umgedreht.",

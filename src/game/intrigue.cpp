@@ -411,8 +411,13 @@ namespace intrigue {
                     pause = static_cast<int8_t>(std::max<int32_t>(pause, EXPEL_TURNS));
                 }
                 what = "expels every spy of";
-                chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.intrigue.fate_expelled", {{"name", chronicle::Empire(attacker)}, {"amount", chronicle::Num(spies)}});
-                chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.intrigue.you_fate_expelled", {{"name", chronicle::Empire(victim)}, {"amount", chronicle::Num(spies)}});
+                if (spies > 0) {
+                    chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.intrigue.fate_expelled", {{"name", chronicle::Empire(attacker)}, {"amount", chronicle::Num(spies)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.intrigue.you_fate_expelled", {{"name", chronicle::Empire(victim)}, {"amount", chronicle::Num(spies)}});
+                } else {  // the caught one was the last ("expelled: 0" read as a failure, the author's game on turn 161)
+                    chronicle::Add(victim, chronicle::GROUP_YOU, "chronicle.intrigue.fate_expelled_none", {{"name", chronicle::Empire(attacker)}});
+                    chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.intrigue.you_fate_expelled_none", {{"name", chronicle::Empire(victim)}});
+                }
                 break;
             }
             case FATE_SENT_HOME:

@@ -1528,6 +1528,8 @@
       you_fate_executed: "Империя {name} казнила вашего шпиона.",
       fate_expelled: "Шпионы империи {name} высланы: {amount}.",
       you_fate_expelled: "Империя {name} выслала ваших шпионов: {amount}.",
+      fate_expelled_none: "Шпионов империи {name} у вас больше нет: пойманный был последним.",
+      you_fate_expelled_none: "Империя {name} поймала вашего последнего шпиона: других у вас там нет.",
       fate_sent_home: "Шпион империи {name} отправлен домой.",
       you_fate_sent_home: "Империя {name} вернула вашего шпиона домой.",
       fate_turned: "Шпион империи {name} перевербован.",

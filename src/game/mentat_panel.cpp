@@ -97,6 +97,53 @@ namespace mentat {
             }
         }
 
+        // The advice is read on the map and carried out on the other screens, where the open panel covered the build list
+        // and the farmers of the colonies list (the author's game on turn 161): it folds to its bar on the way there and
+        // comes back on the map. A player who opens it on such a screen wants it there: no more folding this session.
+        bool g_on_screen = false;        // since the map, a screen of Work_Screen_ was met
+        bool g_screen_unfold = false;    // folded for it: the window comes back on the map
+        bool g_keep_on_screens = false;
+
+        bool Work_Screen_(int16_t screen) {
+            switch (screen) {
+                case SCREEN_COLONY:
+                case SCREEN_DESIGN:
+                case SCREEN_FLEET:
+                case SCREEN_RACE:
+                case SCREEN_INFO:
+                case SCREEN_PLANET_DATA:
+                case SCREEN_COLONY_SUMMARY:
+                case SCREEN_QUEUE_POPUP:
+                case SCREEN_OFFICERS:
+                case SCREEN_PLANET_SUMMARY:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        void Fold_For_Screen_(bool asked, int16_t screen) {
+            if (Turn_Windows_Open_()) return;
+            if (g_screen_unfold && !g_collapsed) {  // the player opened it meanwhile
+                g_screen_unfold = false;
+                g_keep_on_screens = true;
+            }
+            if (screen == SCREEN_MAIN) {
+                g_on_screen = false;
+                if (!g_screen_unfold) return;
+                g_screen_unfold = false;
+                g_collapsed = false;
+                g_switch_place = true;
+                g_refresh = true;
+            } else if (!g_on_screen && Work_Screen_(screen)) {
+                g_on_screen = true;
+                if (asked || g_collapsed || g_keep_on_screens) return;
+                g_collapsed = true;
+                g_switch_place = true;
+                g_screen_unfold = true;
+            }
+        }
+
         bool Take_Open_() {
             if (!Available()) {
                 return false;
@@ -1181,6 +1228,7 @@ namespace mentat {
         void Draw_Window_(const debug_overlay::s_panel_context& context) {
             const bool opened = debug_overlay::Take_Mentat_Opened();
             Fold_For_Turn_Windows_(opened);
+            Fold_For_Screen_(opened, context.screen_id);
             if (opened || g_refresh || context.screen_entered) {
                 g_refresh = false;
                 Refresh_Content_();
