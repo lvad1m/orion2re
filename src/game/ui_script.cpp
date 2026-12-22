@@ -105,6 +105,7 @@ namespace ui_script {
                 step->kind = WAIT_DATE;
                 step->text = (directory / "stuck.bmp").string();
                 if (!(in >> step->a) || step->a < 0) return fail("waitdate expects milliseconds");
+                if (!(in >> step->b) || step->b < 0) step->b = 0;
             } else if (word == "mentat" || word == "copy") {
                 step->kind = word == "mentat" ? MENTAT : COPY;
                 if (step->kind == COPY && !(in >> step->from)) return fail("copy expects a game file and a name");
@@ -263,8 +264,11 @@ namespace ui_script {
             if (!passed && now < date_deadline) return false;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: %s, stardate %d", passed ? "new turn" : "NO new turn", (int)MOX::stardate);
             date_deadline = 0;
-            if (!passed) {
-                pending_shot = steps[next_step - 1].text;
+            const s_step& waited = steps[next_step - 1];
+            if (passed) {
+                next_step = std::min(next_step + static_cast<size_t>(waited.b), steps.size());
+            } else if (waited.b == 0) {
+                pending_shot = waited.text;
                 next_step = steps.size() - 1;
                 return true;
             }

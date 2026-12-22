@@ -21,6 +21,7 @@ struct SDL_Renderer;
 //   log <text>         a line in the game log
 //   waitdate <ms>      wait until the stardate differs from the one at the last click (a turn has passed), at most ms;
 //                      without a new turn by then a window waits for an answer: saves stuck.bmp and goes to the last command
+//   waitdate <ms> <n>  the same, but a new turn skips the next n commands, and without one the script goes on with them
 //   mentat <file>      append the mentat's Recommend and advice and the player's own numbers as UTF-8 text
 //   copy <file> <name> copy a file of the game's directory (a save) next to the script
 //   quit               ask the game to exit

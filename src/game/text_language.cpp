@@ -22,7 +22,7 @@ namespace text_language {
             {"credits.lbx", "crdtsru.lbx"},
             {"diplomse.lbx", "diplomsr.lbx"},
             {"estrings.lbx", "estrruss.lbx"},
-            {"eventmsg.lbx", "eventmsr.lbx"},
+            {"eventmse.lbx", "eventmsr.lbx"},  // eventmsg.lbx is the German one
             {"fonts.lbx", "fntsr.lbx"},
             {"herodata.lbx", "herodatr.lbx"},
             {"help.lbx", "hlpr.lbx"},

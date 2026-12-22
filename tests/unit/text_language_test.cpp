@@ -12,6 +12,9 @@ DOCTEST_TEST_CASE("the twin table maps both ways, case-insensitively, and unknow
     DOCTEST_CHECK(std::string(text_language::Twin_Name("hestrngs.lbx")) == "hrstrngs.lbx");
     DOCTEST_CHECK(std::string(text_language::Original_Name("JIMTXTR.LBX")) == "jimtext.lbx");
     DOCTEST_CHECK(std::string(text_language::Original_Name("crdtsru.lbx")) == "credits.lbx");
+    // The news of the Galactic News Network: events.cpp opens EVENTMSE for language 0; EVENTMSG is the German file.
+    DOCTEST_CHECK(std::string(text_language::Twin_Name("EVENTMSE.LBX")) == "eventmsr.lbx");
+    DOCTEST_CHECK(text_language::Twin_Name("EVENTMSG.LBX") == nullptr);
     DOCTEST_CHECK(text_language::Twin_Name("combat.lbx") == nullptr);
     DOCTEST_CHECK(text_language::Twin_Name("estrruss.lbx") == nullptr);
     DOCTEST_CHECK(text_language::Original_Name("combat.lbx") == nullptr);
@@ -19,7 +22,7 @@ DOCTEST_TEST_CASE("the twin table maps both ways, case-insensitively, and unknow
 
     // Every table entry round-trips.
     static const char* const originals[] = {"antarmsg", "billtex2", "billtext", "councmsg", "credits", "diplomse",
-        "estrings", "eventmsg", "fonts", "herodata", "help", "hestrngs", "jimtext", "jimtext2", "kentext", "kentext1",
+        "estrings", "eventmse", "fonts", "herodata", "help", "hestrngs", "jimtext", "jimtext2", "kentext", "kentext1",
         "maintext", "racename", "racestuf", "rstring0", "shipname", "skildesc", "starname", "techdesc", "techname"};
     for (const char* name : originals) {
         const std::string original = std::string(name) + ".lbx";
