@@ -4141,9 +4141,19 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     TECHDATA::buildings[BUILDING_SPACEPORT].tech_app = 0;
     sol.producing[0] = COLONY_PRODUCTION_NONE;
     sol.production[ECON_INDUSTRY] = saved_industry;
-    sol.production[ECON_RESEARCH] = 1;  // below the average (1 and 6: 3): no research building
+    // Below the average (1 and 6: 3): none while the colony builds or houses, and for its own 5 points when it only trades
+    // (the author's game on turn 161).
+    sol.production[ECON_RESEARCH] = 1;
     state.colonies[1].production[ECON_RESEARCH] = 6;
+    sol.producing[0] = COLONY_PRODUCTION_HOUSING;
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "Research Laboratory"));
+    sol.producing[0] = COLONY_PRODUCTION_NONE;
+    state.players[0].research_produced = 7;
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: Sol I: add Research Laboratory to the queue; about 6 turns.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) ==
+        "Sol I only trades: Research Laboratory (60 production) makes 5 points of research a turn even without scientists; the empire makes 7 now.");
+    sol.buildings[BUILDING_RESEARCH_LAB] = 1;
     // Growth: room for 6 more, then full.
     Building_(&state, BUILDING_CLONING_CENTER, 90, "Cloning Center", true);
     Building_(&state, BUILDING_BIOSPHERES, 70, "Biospheres", true);

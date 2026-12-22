@@ -159,6 +159,7 @@ namespace mentat {
         int32_t turns = 0;      // at the colony's industry after upkeep
         int32_t net = 0;        // the colony's industry after upkeep
         int32_t average = 0;    // the settled colonies' average research (the reason of NEED_RESEARCH)
+        int32_t points = 0;     // NEED_RESEARCH at a colony that only trades: the building's own research, 0 where scientists work
         bool first = false;     // the head of the queue is less urgent: move the product there (else the queue is empty)
         bool reserve = false;   // NEED_FOOD with nobody hungry yet: the empire has no food to spare and colonies that grow
         bool poor = false;      // NEED_IDLE: a building was needed, but the treasury cannot do without the colony's trade

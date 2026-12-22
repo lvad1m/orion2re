@@ -1002,6 +1002,7 @@
       },
       build: {
         research: "{star} produit {research} de recherche contre une moyenne de {average} pour les colonies: {building} ({cost} de production) rapporte le plus dans une colonie qui emploie déjà des scientifiques.",
+        research_trade: "{star} ne fait que du commerce: {building} ({cost} de production) donne {points|point|points} de recherche par tour même sans scientifiques; tout l'empire en produit {research} actuellement.",
         growth_room: "{star} a de la place pour {room} colons de plus: {building} ({cost} de production) accélère sa croissance.",
         growth_full: "{star} est pleine ({pops} sur {max} colons): {building} ({cost} de production) fait de la place pour d'autres.",
         food_reserve: "L'empire n'a pas de nourriture en réserve et ses colonies grandissent: {building} ({cost} de production) nourrira les nouveaux colons avant la famine.",

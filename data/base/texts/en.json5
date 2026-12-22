@@ -1002,6 +1002,7 @@
       },
       build: {
         research: "{star} makes {research} research against the colonies' average of {average}: {building} ({cost} production) adds most where scientists already work.",
+        research_trade: "{star} only trades: {building} ({cost} production) makes {points|point|points} of research a turn even without scientists; the empire makes {research} now.",
         growth_room: "{star} has room for {room} more colonists: {building} ({cost} production) speeds up its growth.",
         growth_full: "{star} is full ({pops} of {max} colonists): {building} ({cost} production) makes room for more.",
         food_reserve: "The empire has no food to spare, and its colonies grow: {building} ({cost} production) feeds the new colonists before they go hungry.",

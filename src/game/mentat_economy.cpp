@@ -173,6 +173,17 @@ namespace mentat {
             return head == COLONY_PRODUCTION_NONE || head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_AI_TRADE_GOODS;
         }
 
+        // The research a building of RESEARCH_BUILDINGS makes in any colony, scientists or not (Colony_Research_Production).
+        int32_t Own_Research_(int16_t building) {
+            switch (building) {
+                case BUILDING_RESEARCH_LAB: return COLCALC::research_colony_bonus.research_lab;
+                case BUILDING_SUPERCOMPUTER: return COLCALC::research_colony_bonus.supercomputer;
+                case BUILDING_AUTOLAB: return COLCALC::research_colony_bonus.autolab;
+                case BUILDING_GALACTIC_CYBERNET: return COLCALC::research_colony_bonus.galactic_cybernet;
+                default: return 0;
+            }
+        }
+
         // `turns` of building at an income of `income` leave the treasury more than BANKRUPTCY_TURNS from empty.
         bool Treasury_Lasts_(int16_t player, int32_t income, int32_t turns) {
             return income >= 0 || MOX::player[player].bc + (turns + BANKRUPTCY_TURNS) * income >= 0;
@@ -1015,11 +1026,19 @@ namespace mentat {
                         max_turns = PRODUCTION_TURNS;
                         if (applies) building = Candidate_(&colony, PRODUCTION_BUILDINGS, &queued);
                         break;
-                    case NEED_RESEARCH:
-                        applies = research > 0 && research >= average;
+                    case NEED_RESEARCH: {
+                        // Where scientists work, and in a colony that only trades (the author's game on turn 161: two of
+                        // them, and a laboratory's own 5 points against the empire's 13).
+                        const bool scientists = research > 0 && research >= average;
+                        applies = scientists || Trades_(colony);
                         max_turns = PLAN_TURNS;
                         if (applies) building = Candidate_(&colony, RESEARCH_BUILDINGS, &queued);
+                        if (!scientists && building >= 0) {
+                            plan.points = Own_Research_(building);
+                            if (plan.points <= 0) building = -1;
+                        }
                         break;
+                    }
                     default:  // NEED_GROWTH
                         applies = full || max_population - colony.n_pops >= GROWTH_ROOM;
                         max_turns = PLAN_TURNS;

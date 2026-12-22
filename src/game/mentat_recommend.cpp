@@ -270,6 +270,12 @@ namespace mentat {
                             why = {{"building", item}, {"cost", Num_(plan.cost)}, {"net", Num_(plan.net)}};
                             break;
                         case NEED_RESEARCH:
+                            if (plan.points > 0) {
+                                why_key = "mentat.recommend_why.build.research_trade";
+                                why = {{"star", star}, {"building", item}, {"cost", Num_(plan.cost)}, {"points", Num_(plan.points)},
+                                    {"research", Num_(MOX::player[player].research_produced)}};
+                                break;
+                            }
                             why_key = "mentat.recommend_why.build.research";
                             why = {{"star", star}, {"research", Num_(colony.production[ECON_RESEARCH])}, {"average", Num_(plan.average)},
                                 {"building", item}, {"cost", Num_(plan.cost)}};
