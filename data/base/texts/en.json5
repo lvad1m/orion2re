@@ -911,6 +911,7 @@
         build: "The build queues are in order: each colony builds what it needs, or first something as urgent (a ship counts as urgent).",
         ships: "No new ships are needed now.",
         ships_warship: "A warship is being built already: {design} in the colony {star}.",
+        ships_command: "The fleet uses {used} of {points} command points; each one over costs {price} BC a turn, and the treasury changes by {income} a turn: a new warship is beyond your means for now. More points come with: {building}.",
         research: "{screen}: there is nothing to choose from yet.",
         research_running: "{screen}: {field} is in progress, {turns|turn|turns} left; there is nothing else to choose from yet.",
         treaties: "No new treaty in view: the best relations are with {name} ({relations}), a trade treaty needs {need}.",
@@ -945,6 +946,7 @@
       },
       ships: {
         combat: "{screen}: build {design} in the colony {star} ({cost} production).",
+        command_base: "{screen}: the colony {star}: build {building} ({cost} production), it adds {bonus|command point|command points}.",
         colony: "{screen}: build a colony ship in the colony {star} ({cost} production).",
         outpost: "{screen}: build an outpost ship in the colony {star} ({cost} production).",
         scout: "{screen}: build {design} in the colony {star} ({cost} production) and send it exploring.",
@@ -999,6 +1001,7 @@
       },
       ships: {
         combat_war: "You are at war with {name}. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} production.",
+        command_base: "The fleet uses {used} of {points} command points; each one over costs {price} BC a turn, {over} BC now.",
         combat_threat: "Enemy warships are near your colonies. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} production.",
         combat_war_ready: "You are at war with {name}. Of your designs that come out within {limit|turn|turns} {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} production.",
         combat_threat_ready: "Enemy warships are near your colonies. Of your designs that come out within {limit|turn|turns} {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} production.",

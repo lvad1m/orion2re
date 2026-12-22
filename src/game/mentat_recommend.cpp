@@ -437,12 +437,32 @@ namespace mentat {
         // At war or with enemy warships near a colony: the human's combat design with the most fighting power (attack times
         // hits) for its price, in the colony that brings it out first. A design out within SHIP_TURNS beats a stronger one that
         // is not (the author's game on turn 101: a Battleship in 300 turns, with frigates a few turns away).
+        // The fleet against its command points: a Star Base when a colony brings one out within SHIP_TURNS and the fleet is over
+        // the limit; else the numbers, when it is over the limit or `blocked` (a warship is beyond the empire's means).
+        std::vector<s_recommendation> Command_Lines_(int16_t player, bool blocked) {
+            const s_player& me = MOX::player[player];
+            const int32_t over = me.command_points_used - me.command_points;
+            if (over <= 0 && !blocked) return {};
+            const std::string base = Table_Name_(TECHDATA::buildings[BUILDING_STAR_BASE].name);
+            const t_args args = {{"used", Num_(me.command_points_used)}, {"points", Num_(me.command_points)}, {"price", Num_(COMMAND_POINT_BC)},
+                {"over", Num_(std::max(0, over) * COMMAND_POINT_BC)}, {"income", Num_(True_Income(player))}, {"building", base}};
+            const int32_t builder = over > 0 ? Builder_(player, BUILDING_STAR_BASE) : -1;
+            if (builder >= 0 && Build_Turns_(MOX::colony[builder], BUILDING_STAR_BASE, true) <= SHIP_TURNS) {
+                return {Line_(AREA_SHIPS, "mentat.recommend.ships.command_base",
+                    {{"screen", Screen_("colony")}, {"star", Colony_Star_(builder)}, {"building", base},
+                        {"cost", Num_(COLCALC::Colony_Product_Cost(&MOX::colony[builder], BUILDING_STAR_BASE))},
+                        {"bonus", Num_(COLCALC::command_points.star_base)}},
+                    "mentat.recommend_why.ships.command_base", args)};
+            }
+            return {None_(AREA_SHIPS, "ships_command", args)};
+        }
+
         std::vector<s_recommendation> Combat_Lines_(int16_t player, const advisor::s_empire_view& view, bool threat) {
             std::string war;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS && war.empty(); ++i) {
                 if (At_War_(view.contacts[i])) war = Name_(view.contacts[i].player);
             }
-            if (war.empty() && !threat) return {};
+            if (war.empty() && !threat) return Command_Lines_(player, false);
             // One in a queue already: the advice is being followed (the author's game on turns 101-107).
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
@@ -450,6 +470,7 @@ namespace mentat {
                 for (const int16_t item : colony.producing) {
                     const s_ship_data* ship = Queued_Warship(item);
                     if (ship == nullptr) continue;
+                    if (!Fleet_Affordable(player, ship->d.size)) return Command_Lines_(player, true);
                     return {None_(AREA_SHIPS, "ships_warship", {{"design", Design_Name_(ship->d)}, {"star", Colony_Star_(i)}})};
                 }
             }
@@ -459,6 +480,7 @@ namespace mentat {
             int64_t best_score = 0;
             bool best_ready = false;
             bool stronger_late = false;  // a stronger design for the price is too slow
+            bool dear = false;           // a design is beyond the empire's means (Fleet_Affordable)
             s_design_power best_power;
             for (int32_t i = 0; i < static_cast<int32_t>(std::size(me.ship_designs)); ++i) {
                 const s_ship_design& d = me.ship_designs[i];
@@ -469,6 +491,10 @@ namespace mentat {
                 const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
                 const int32_t colony = Builder_(player, product);
                 if (colony < 0) continue;
+                if (!Fleet_Affordable(player, d.size)) {
+                    dear = true;
+                    continue;
+                }
                 const bool ready = Build_Turns_(MOX::colony[colony], product, true) <= SHIP_TURNS;
                 if (best >= 0 && ready != best_ready) stronger_late = stronger_late || (ready ? best_score > score : score > best_score);
                 if (best >= 0 && (ready != best_ready ? !ready : score <= best_score)) continue;
@@ -478,7 +504,7 @@ namespace mentat {
                 best_score = score;
                 best_power = power;
             }
-            if (best < 0) return {};
+            if (best < 0) return Command_Lines_(player, dear);
             const s_ship_design& d = me.ship_designs[best];
             const std::string name = Design_Name_(d);
             t_args why = {{"design", name}, {"attack", Num_(best_power.attack)}, {"hits", Num_(best_power.hits)}, {"cost", Num_(d.cost)},

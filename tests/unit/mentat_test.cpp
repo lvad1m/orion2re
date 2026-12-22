@@ -121,6 +121,7 @@ namespace {
         state->players[3].contact[0] = 1;
         state->players[0].bc = 500;
         state->players[0].surplus_bc = 20;
+        state->players[0].command_points = 20;
         strcpy(state->stars[0].name, "Sol");
         state->stars[0].x = 100;
         state->stars[0].y = 100;
@@ -4120,6 +4121,27 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build Cruiser in the colony Sol I (200 production).");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) ==
         "You are at war with Bbbb. Of your designs Cruiser gives the most fighting power for its price: attack 40, hits 40, 200 production.");
+    // Over the command points each one costs 10 BC a turn (the author's game on turns 122-130): no warship the treasury cannot
+    // carry, unless the enemy is at the colonies; a Star Base when a colony brings one out soon.
+    me.command_points = 5;
+    me.command_points_used = 6;
+    me.surplus_bc = 9;
+    DOCTEST_CHECK_FALSE(mentat::Fleet_Affordable(0, 0));
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), "The fleet uses 6 of 5 command points; each one over costs 10 BC a turn, and the treasury changes by 9 a turn"));
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "build Frigate"));
+    me.surplus_bc = 10;  // the frigate's one point, not the cruiser's
+    DOCTEST_CHECK(mentat::Fleet_Affordable(0, 0));
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I (40 production).");
+    me.surplus_bc = 0;
+    Building_(&state, BUILDING_STAR_BASE, 100, "Star Base", true);
+    sol.buildings[BUILDING_STAR_BASE] = 0;
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: the colony Sol I: build Star Base (100 production), it adds 1 command point.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "The fleet uses 6 of 5 command points; each one over costs 10 BC a turn, 10 BC now.");
+    sol.buildings[BUILDING_STAR_BASE] = 1;
+    me.command_points = 20;
+    me.command_points_used = 0;
+    me.surplus_bc = 20;
     // The cruiser would take 50 turns: the frigate in 10 goes first (the author's game on turn 101), and the reason says so.
     sol.production[ECON_INDUSTRY] = static_cast<int16_t>(sol.maintenance[ECON_INDUSTRY] + 4);
     r = Recommend_();

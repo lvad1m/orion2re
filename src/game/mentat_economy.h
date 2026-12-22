@@ -121,6 +121,12 @@ namespace mentat {
     // What the treasury really changes by in a turn: surplus_bc less Running_Costs.
     int32_t True_Income(int16_t player);
 
+    // A command point used over the limit costs a human this many BC a turn (COLCALC, the fleet's maintenance).
+    constexpr int32_t COMMAND_POINT_BC = 10;
+    // One more ship of hull size `size` is within the empire's means: it stays within the command points, or the treasury
+    // does not shrink with its upkeep, or enemy warships are at the colonies and nothing else counts.
+    bool Fleet_Affordable(int16_t player, int32_t size);
+
     // The field the science screen offers now on the way to `field` (TECH::Init_Entry_Data's rule: in the field's group,
     // the first field in progress, status 2, at or before it in the chain): `field` itself when it is offered, an earlier
     // one of its group when the way goes through it; -1 when the way has no such field (researched, or out of the chains).

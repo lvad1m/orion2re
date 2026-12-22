@@ -284,6 +284,15 @@ namespace mentat {
         return MOX::player[player].surplus_bc - Running_Costs(player);
     }
 
+    bool Fleet_Affordable(int16_t player, int32_t size) {
+        if (size < 0 || size >= SHIP_SIZE_COUNT) return true;
+        const s_player& me = MOX::player[player];
+        const int32_t over = std::max(0, me.command_points_used - me.command_points);
+        const int32_t after = std::max(0, me.command_points_used + COLCALC::ship_command_points_usage[size] - me.command_points);
+        const int32_t rise = COMMAND_POINT_BC * (after - over);
+        return rise <= 0 || True_Income(player) - rise >= 0 || Warships_Near_Colonies(player);
+    }
+
     int32_t Treasury_Reserve(int16_t player) {
         const int32_t income = True_Income(player);
         if (income < 0) return RESERVE_BC + RESERVE_DEFICIT_TURNS * -income;
@@ -477,11 +486,13 @@ namespace mentat {
             s_colony& colony = MOX::colony[i];
             if (!Settled_(colony, player) || colony.bought_outright != 0) continue;
             const int16_t item = colony.producing[0];
-            const bool warship = war && Queued_Warship(item) != nullptr;
+            const s_ship_data* ship = Queued_Warship(item);
+            const bool warship = war && ship != nullptr && Fleet_Affordable(player, ship->d.size);
             const bool key = COLBLDG::Colony_Production_Is_Building(item)
                 ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(Morale_Buildings_(colony), item) ||
                       Is_In_(POLLUTION_BUILDINGS, item) || Is_In_(RESEARCH_BUILDINGS, item) || Is_In_(GROWTH_FULL_BUILDINGS, item) ||
-                      Is_In_(GROWTH_ROOM_BUILDINGS, item) || item == BUILDING_COLONY_BASE)
+                      Is_In_(GROWTH_ROOM_BUILDINGS, item) || item == BUILDING_COLONY_BASE ||
+                      (item == BUILDING_STAR_BASE && me.command_points_used > me.command_points))
                 : warship || Settler_Type_(item) >= 0 || (item == COLONY_PRODUCTION_FREIGHTERS && Freighters_Short_(player));
             if (!key) continue;
             // Finished at the turn's end by the colony's own industry: nothing to buy (the author's game on turn 121: freighters

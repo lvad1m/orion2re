@@ -911,6 +911,7 @@
         build: "Les files de construction sont en ordre: chaque colonie construit ce dont elle a besoin, ou d'abord quelque chose d'aussi urgent (un vaisseau compte comme urgent).",
         ships: "Aucun nouveau vaisseau n'est nécessaire pour le moment.",
         ships_warship: "Un vaisseau de guerre est déjà en construction: {design}, colonie {star}.",
+        ships_command: "La flotte occupe {used} points de commandement sur {points}; chacun en plus coûte {price} BC par tour, et le trésor change de {income} par tour: un nouveau vaisseau de guerre est trop cher pour l'instant. Des points s'ajoutent avec: {building}.",
         research: "{screen}: il n'y a encore rien à choisir.",
         research_running: "{screen}: {field} est en cours, encore {turns|tour|tours}; il n'y a rien d'autre à choisir pour le moment.",
         treaties: "Aucun nouveau traité en vue: les meilleures relations sont avec {name} ({relations}), un traité commercial exige {need}.",
@@ -945,6 +946,7 @@
       },
       ships: {
         combat: "{screen}: construisez {design} dans la colonie {star} ({cost} de production).",
+        command_base: "{screen}: la colonie {star}: construisez {building} ({cost} de production), qui ajoute {bonus|point|points} de commandement.",
         colony: "{screen}: construisez un vaisseau colonial dans la colonie {star} ({cost} de production).",
         outpost: "{screen}: construisez un vaisseau avant-poste dans la colonie {star} ({cost} de production).",
         scout: "{screen}: construisez {design} dans la colonie {star} ({cost} de production) et envoyez-le explorer.",
@@ -999,6 +1001,7 @@
       },
       ships: {
         combat_war: "Vous êtes en guerre avec {name}. Parmi vos plans, {design} donne le plus de puissance de combat pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",
+        command_base: "La flotte occupe {used} points de commandement sur {points}; chacun en plus coûte {price} BC par tour, soit {over} BC maintenant.",
         combat_threat: "Des vaisseaux de guerre ennemis sont près de vos colonies. Parmi vos plans, {design} donne le plus de puissance de combat pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",
         combat_war_ready: "Vous êtes en guerre avec {name}. Parmi vos plans prêts en {limit|tour|tours} au plus, {design} donne le plus de puissance de combat pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",
         combat_threat_ready: "Des vaisseaux de guerre ennemis sont près de vos colonies. Parmi vos plans prêts en {limit|tour|tours} au plus, {design} donne le plus de puissance de combat pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",

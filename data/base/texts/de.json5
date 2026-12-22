@@ -911,6 +911,7 @@
         build: "Die Bauwarteschlangen sind in Ordnung: Jede Kolonie baut, was sie braucht, oder zuerst etwas ebenso Dringendes (ein Schiff gilt als dringend).",
         ships: "Derzeit werden keine neuen Schiffe benötigt.",
         ships_warship: "Ein Kriegsschiff ist bereits im Bau: {design}, Kolonie {star}.",
+        ships_command: "Die Flotte belegt {used} von {points} Kommandopunkten; jeder darüber kostet {price} MC pro Spielzug, und die Schatzkammer ändert sich um {income} pro Spielzug: Ein neues Kriegsschiff ist vorerst zu teuer. Mehr Punkte bringt: {building}.",
         research: "{screen}: Es gibt noch nichts zur Auswahl.",
         research_running: "{screen}: {field} läuft, noch {turns|Spielzug|Spielzüge}; sonst gibt es noch nichts zur Auswahl.",
         treaties: "Kein neuer Vertrag in Sicht: Die besten Beziehungen bestehen zu {name} ({relations}), ein Handelsvertrag braucht {need}.",
@@ -945,6 +946,7 @@
       },
       ships: {
         combat: "{screen}: Bauen Sie {design} in der Kolonie {star} ({cost} Produktion).",
+        command_base: "{screen}: Kolonie {star}: Bauen Sie {building} ({cost} Produktion), das bringt {bonus|Kommandopunkt|Kommandopunkte}.",
         colony: "{screen}: Bauen Sie ein Kolonieschiff in der Kolonie {star} ({cost} Produktion).",
         outpost: "{screen}: Bauen Sie ein Außenpostenschiff in der Kolonie {star} ({cost} Produktion).",
         scout: "{screen}: Bauen Sie {design} in der Kolonie {star} ({cost} Produktion) und schicken Sie es auf Erkundung.",
@@ -999,6 +1001,7 @@
       },
       ships: {
         combat_war: "Sie befinden sich im Krieg mit {name}. Von Ihren Entwürfen bietet {design} die meiste Kampfkraft für den Preis: Angriff {attack}, Trefferpunkte {hits}, {cost} Produktion.",
+        command_base: "Die Flotte belegt {used} von {points} Kommandopunkten; jeder darüber kostet {price} MC pro Spielzug, derzeit {over} MC.",
         combat_threat: "Feindliche Kriegsschiffe sind bei Ihren Kolonien. Von Ihren Entwürfen bietet {design} die meiste Kampfkraft für den Preis: Angriff {attack}, Trefferpunkte {hits}, {cost} Produktion.",
         combat_war_ready: "Sie befinden sich im Krieg mit {name}. Von Ihren Entwürfen, die in höchstens {limit|Spielzug|Spielzügen} fertig sind, bietet {design} die meiste Kampfkraft für den Preis: Angriff {attack}, Trefferpunkte {hits}, {cost} Produktion.",
         combat_threat_ready: "Feindliche Kriegsschiffe sind bei Ihren Kolonien. Von Ihren Entwürfen, die in höchstens {limit|Spielzug|Spielzügen} fertig sind, bietet {design} die meiste Kampfkraft für den Preis: Angriff {attack}, Trefferpunkte {hits}, {cost} Produktion.",
