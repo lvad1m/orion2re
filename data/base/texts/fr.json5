@@ -723,6 +723,7 @@
       famine: "{screen}: nourrissez les colonies: mettez des colons aux fermes ou construisez des bâtiments de nourriture.",
       bankrupt: "{screen}: réduisez les dépenses ou augmentez les revenus avant que le trésor ne soit vide.",
       spy_send: "{screen}: formez des espions et envoyez-les chez {name}.",
+      spy_move: "{screen}: envoyez chez {name} les espions restés au pays ({home}).",
       spy_steal: "{screen}: chargez vos espions chez {name} ({count} actuellement) de voler de la technologie.",
       spy_sabotage: "{screen}: chargez vos espions chez {name} ({count} actuellement) de saboter.",
       counter_agent: "{screen}: construisez un contre-agent à {star}.",

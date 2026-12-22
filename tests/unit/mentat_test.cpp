@@ -886,6 +886,11 @@ DOCTEST_TEST_CASE("advice: spies, from no spies to theft, and the new colony pro
     const mentat::s_advice* send = Find_(none, mentat::ADVICE_SPY_SEND);
     DOCTEST_REQUIRE(send != nullptr);
     DOCTEST_CHECK(mentat::Utf8(send->text) == "Races/spies: train spies and send them to Bbbb.");
+    state.players[0].spies[0] = 2;  // two at home: send those
+    const std::vector<mentat::s_advice> home = Advice_();
+    DOCTEST_REQUIRE(Find_(home, mentat::ADVICE_SPY_SEND) != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(home, mentat::ADVICE_SPY_SEND)->text), "send the spies who sit at home ("));
+    state.players[0].spies[0] = 0;
     state.players[0].spies[1] = 2;
     const std::vector<mentat::s_advice> some = Advice_();
     const mentat::s_advice* steal = Find_(some, mentat::ADVICE_SPY_STEAL);
@@ -2903,6 +2908,17 @@ DOCTEST_TEST_CASE("economy: research not set, and a field that opens a building 
     advice = Advice_();
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_RESEARCH));
     DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_RESEARCH), "Pleasure Dome"));
+    // Under a dictatorship a colony without barracks loses 20%: known barracks answer it, no research (the author's game).
+    state.players[0].traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_DICTATORSHIP;
+    Building_(&state, BUILDING_MARINE_BARRACKS, 60, "Marine Barracks", true, 9);
+    advice = Advice_();
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_ECON_RESEARCH));
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_MORALE) == "Colony: morale is low in the colony Sol I (-20%): build Marine Barracks.");
+    state.colonies[0].buildings[BUILDING_MARINE_BARRACKS] = 1;  // built, and still low: the Pleasure Dome again
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH), "Pleasure Dome"));
+    state.colonies[0].buildings[BUILDING_MARINE_BARRACKS] = 0;
+    state.players[0].traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_DEMOCRACY;  // no such loss: barracks do not help
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH), "Pleasure Dome"));
     // A morale building the empire already knows: nothing to research.
     state.players[0].tech_applications[100 + BUILDING_PLEASURE_DOME] = TECH_RESEARCH_STATUS_RESEARCHED;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));

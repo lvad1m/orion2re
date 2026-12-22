@@ -273,7 +273,14 @@ namespace mentat {
             const std::string name = Name_(target->player);
             const bool war = At_War_(*target);
             if (target->our_spies == 0) {
-                b->Add(ADVICE_SPY_SEND, "spies", {{"name", name}}, {{"name", name}}, war ? "spy_send_war" : "spy_send");
+                // Spies at home go first; at war or with a rival one of them stays to guard the empire (Recommend asks for it).
+                bool guard = false;
+                for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
+                    guard = guard || At_War_(view.contacts[i]) || view.contacts[i].our_rival != 0;
+                }
+                const int32_t home = (MOX::player[player].spies[player] & 0x3F) - (guard ? 1 : 0);
+                b->Add(ADVICE_SPY_SEND, "spies", {{"name", name}, {"home", Num_(home)}}, {{"name", name}}, war ? "spy_send_war" : "spy_send", false,
+                    home > 0 ? "spy_move" : nullptr);
                 return;
             }
             if (d.spy_mission == advisor::SPY_STEAL_TECH) {

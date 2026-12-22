@@ -723,6 +723,7 @@
       famine: "{screen}: feed the colonies: put colonists on farms or build food buildings.",
       bankrupt: "{screen}: cut expenses or raise income before the treasury runs out.",
       spy_send: "{screen}: train spies and send them to {name}.",
+      spy_move: "{screen}: send the spies who sit at home ({home}) to {name}.",
       spy_steal: "{screen}: set your spies at {name} ({count} now) to steal technology.",
       spy_sabotage: "{screen}: set your spies at {name} ({count} now) to sabotage.",
       counter_agent: "{screen}: build a counter-agent at {star}.",

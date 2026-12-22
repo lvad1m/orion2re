@@ -14,6 +14,8 @@
 #include "game/struct.h"
 #include "game/techdata.h"
 
+#include <span>
+
 // The mentat's economy advice (docs/LocalLLM/mentat.md, M4). Every number is a stored field of the human's colony or player
 // (the ones the colony screen shows) or comes from three pure classic functions, checked while writing:
 // - COLCALC::Colony_Can_Build_Product: reads the player's tech table, the colony's buildings, the planet and star tables and
@@ -108,20 +110,31 @@ namespace mentat {
 
         // The first building of `list` the colony can build now (the game's own rule: only what shows in its build list) and
         // does not already have in its queue; -1 when none.
-        template <size_t N>
-        int16_t First_Buildable_(s_colony* colony, const int16_t (&list)[N]) {
+        int16_t First_Buildable_(s_colony* colony, std::span<const int16_t> list) {
             for (const int16_t building : list) {
                 if (COLCALC::Colony_Can_Build_Product(colony, building) == 1 && !Queued_(*colony, building)) return building;
             }
             return -1;
         }
 
-        template <size_t N>
-        bool Is_In_(const int16_t (&list)[N], int16_t product) {
+        bool Is_In_(std::span<const int16_t> list, int16_t product) {
             for (const int16_t item : list) {
                 if (item == product) return true;
             }
             return false;
+        }
+
+        // The buildings that raise this colony's morale, the cheap one first: a barracks where the government takes morale
+        // from a colony without one (Colony_Morale: either barracks answers it), then the pleasures of any colony.
+        std::vector<int16_t> Morale_Buildings_(const s_colony& colony) {
+            std::vector<int16_t> list;
+            const int32_t government = MOX::player[colony.owner].traits[TRAIT_CURRENT_GOVERNMENT];
+            if (government >= 0 && government < GOVERNMENT_COUNT && COLCALC::barracks_morale_lookup[government] > 0 &&
+                colony.buildings[BUILDING_MARINE_BARRACKS] == 0 && colony.buildings[BUILDING_ARMOR_BARRACKS] == 0) {
+                list = {BUILDING_MARINE_BARRACKS, BUILDING_ARMOR_BARRACKS};
+            }
+            list.insert(list.end(), std::begin(MORALE_BUILDINGS), std::end(MORALE_BUILDINGS));
+            return list;
         }
 
         // The building's technology is known (researched) / researchable now (available).
@@ -130,8 +143,7 @@ namespace mentat {
             return app > 0 && app < TECH_APP_COUNT && me.tech_applications[app] == state;
         }
 
-        template <size_t N>
-        bool Any_Known_(const s_player& me, const int16_t (&list)[N]) {
+        bool Any_Known_(const s_player& me, std::span<const int16_t> list) {
             for (const int16_t building : list) {
                 if (Tech_State_(me, building, TECH_RESEARCH_STATUS_RESEARCHED)) return true;
             }
@@ -140,8 +152,7 @@ namespace mentat {
 
         // The first building of `list` the colony can build now (the game's rule), queued or not; -1 when none. *queued: a
         // building of the list is in the colony's queue already, so the need is being met.
-        template <size_t N>
-        int16_t Candidate_(s_colony* colony, const int16_t (&list)[N], bool* queued) {
+        int16_t Candidate_(s_colony* colony, std::span<const int16_t> list, bool* queued) {
             int16_t found = -1;
             for (const int16_t building : list) {
                 if (Queued_(*colony, building)) *queued = true;
@@ -153,10 +164,11 @@ namespace mentat {
         // How urgent the item at the head of a queue is, on the needs' scale (e_colony_need): a building of a need's list
         // ranks as that need; another building as research (one the player chose: food to production go first); a ship, a
         // spy or another unit as morale (only food goes first: the Ships line judges ships); housing and trade goods last.
-        uint8_t Head_Rank_(int16_t head) {
+        uint8_t Head_Rank_(const s_colony& colony) {
+            const int16_t head = colony.producing[0];
             if (COLBLDG::Colony_Production_Is_Building(head)) {
                 if (Is_In_(FOOD_BUILDINGS, head)) return NEED_FOOD;
-                if (Is_In_(MORALE_BUILDINGS, head)) return NEED_MORALE;
+                if (Is_In_(Morale_Buildings_(colony), head)) return NEED_MORALE;
                 if (Is_In_(POLLUTION_BUILDINGS, head)) return NEED_POLLUTION;
                 if (Is_In_(PRODUCTION_BUILDINGS, head)) return NEED_PRODUCTION;
                 if (Is_In_(GROWTH_FULL_BUILDINGS, head) || Is_In_(GROWTH_ROOM_BUILDINGS, head)) return NEED_GROWTH;
@@ -177,8 +189,7 @@ namespace mentat {
 
         // The field that opens one of `list`: the first researchable building whose field the science screen offers now or
         // has on its way (*path: the field offered, Research_Path_Field); -1 when none.
-        template <size_t N>
-        int32_t Field_For_(const s_player& me, const int16_t (&list)[N], int16_t* building, int32_t* path) {
+        int32_t Field_For_(const s_player& me, std::span<const int16_t> list, int16_t* building, int32_t* path) {
             for (const int16_t candidate : list) {
                 if (!Tech_State_(me, candidate, TECH_RESEARCH_STATUS_AVAILABLE)) continue;
                 const int32_t field = TECHDATA::technology_applications[TECHDATA::buildings[candidate].tech_app].tech_field_id;
@@ -406,7 +417,7 @@ namespace mentat {
             if (!Settled_(colony, player) || colony.bought_outright != 0) continue;
             const int16_t item = colony.producing[0];
             const bool key = COLBLDG::Colony_Production_Is_Building(item)
-                ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(MORALE_BUILDINGS, item) ||
+                ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(Morale_Buildings_(colony), item) ||
                       Is_In_(POLLUTION_BUILDINGS, item) || item == BUILDING_COLONY_BASE)
                 : Settler_Type_(item) >= 0;
             if (!key) continue;
@@ -471,9 +482,13 @@ namespace mentat {
                 polluted = i;
                 polluted_value = colony.pollution;
             }
-            if (colony.morale <= MORALE_LOW && colony.morale < gloomy_morale && First_Buildable_(&colony, MORALE_BUILDINGS) >= 0) {
-                gloomy = i;
-                gloomy_morale = colony.morale;
+            if (colony.morale <= MORALE_LOW && colony.morale < gloomy_morale) {
+                bool queued = false;
+                const int16_t building = Candidate_(&colony, Morale_Buildings_(colony), &queued);
+                if (building >= 0 && !queued) {
+                    gloomy = i;
+                    gloomy_morale = colony.morale;
+                }
             }
         }
         // Buying: the item at the head of a queue, a key one, cheap, paid without touching the reserve (Best_Buy).
@@ -507,7 +522,7 @@ namespace mentat {
         }
         if (gloomy >= 0) {
             s_colony& colony = MOX::colony[gloomy];
-            const int16_t building = First_Buildable_(&colony, MORALE_BUILDINGS);
+            const int16_t building = First_Buildable_(&colony, Morale_Buildings_(colony));
             Add_(out, ADVICE_ECON_MORALE, 1, "colony", "morale",
                 {{"star", Colony_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}, {"building", Building_Name_(building)}},
                 {{"star", Colony_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}});
@@ -713,7 +728,7 @@ namespace mentat {
         if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return needs;
         const s_player& me = MOX::player[player];
         bool starving = me.surplus_food < 0;
-        int32_t gloomy = -1;  // the gloomiest settled colony at or under MORALE_LOW
+        int32_t gloomy = -1;  // the gloomiest settled colony at or under MORALE_LOW that no known building helps
         bool industry = false;
         bool settled = false;
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
@@ -721,7 +736,10 @@ namespace mentat {
             if (!Settled_(colony, player)) continue;
             settled = true;
             if (colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD] > 0) starving = true;
-            if (colony.morale <= MORALE_LOW && (gloomy < 0 || colony.morale < MOX::colony[gloomy].morale)) gloomy = i;
+            if (colony.morale <= MORALE_LOW && (gloomy < 0 || colony.morale < MOX::colony[gloomy].morale) &&
+                !Any_Known_(me, Morale_Buildings_(colony))) {
+                gloomy = i;
+            }
             if (colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY] >= PRODUCTION_NEED) industry = true;
         }
         const auto add = [&needs, &me](const char* why, const auto& list) {
@@ -740,8 +758,8 @@ namespace mentat {
         if (food) add("research_need_food", FOOD_BUILDINGS);
         if (settled && !Any_Known_(me, RESEARCH_BUILDINGS)) add("research_need_science", RESEARCH_BUILDINGS);
         if (industry && !Any_Known_(me, PRODUCTION_BUILDINGS)) add("research_need_production", PRODUCTION_BUILDINGS);
-        if (gloomy >= 0 && !Any_Known_(me, MORALE_BUILDINGS)) {
-            add("research_need_morale", MORALE_BUILDINGS);
+        if (gloomy >= 0) {
+            add("research_need_morale", Morale_Buildings_(MOX::colony[gloomy]));
             needs.back().colony = gloomy;
         }
         std::stable_sort(needs.begin() + (food ? 1 : 0), needs.end(), [](const s_building_need& a, const s_building_need& b) {
@@ -820,7 +838,7 @@ namespace mentat {
                         break;
                     case NEED_MORALE:
                         applies = colony.morale <= MORALE_LOW;
-                        if (applies) building = Candidate_(&colony, MORALE_BUILDINGS, &queued);
+                        if (applies) building = Candidate_(&colony, Morale_Buildings_(colony), &queued);
                         break;
                     case NEED_POLLUTION:
                         applies = colony.pollution > POLLUTION_MIN;
@@ -861,7 +879,7 @@ namespace mentat {
                 const int32_t turns = cost > 0 ? (cost + plan.net - 1) / plan.net : 0;
                 if (cost <= 0 || turns > max_turns) continue;
                 decided = true;
-                if (!empty && Head_Rank_(head) <= need) break;  // the head is as urgent: the queue is in order
+                if (!empty && Head_Rank_(colony) <= need) break;  // the head is as urgent: the queue is in order
                 plan.need = need;
                 plan.product = building;
                 plan.cost = cost;
