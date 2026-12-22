@@ -17,6 +17,7 @@
 #include "game/orders.h"
 #include "game/pacts.h"
 #include "game/rivalry.h"
+#include "game/report.h"
 #include "game/reputation.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
@@ -68,12 +69,41 @@ namespace mentat {
         review::s_review g_review;
         int32_t g_review_revision = -1;
 
+        // The game shows the turn's own windows (its summary, the reports, the questions) before the map is back. Until then
+        // the panel does not open by itself, and an open one folds to its bar: it covered the turn summary and the answers
+        // of a question (the author's game on turn 142). F11 and the bar still open it.
+        int32_t g_fold_stardate = -1;  // the turn whose windows were met already
+        bool g_unfold = false;         // folded for them: the window comes back after the last one
+
+        bool Turn_Windows_Open_() {
+            return MOX::stardate > 35000 && MOX::PLAYER_NUM >= 0 && MOX::PLAYER_NUM < MAX_PLAYERS &&
+                ((REPORT::done_player_reports >> MOX::PLAYER_NUM) & 1) == 0;
+        }
+
+        void Fold_For_Turn_Windows_(bool asked) {
+            if (Turn_Windows_Open_()) {
+                if (g_fold_stardate == MOX::stardate) return;
+                g_fold_stardate = MOX::stardate;
+                if (asked || g_collapsed) return;
+                g_collapsed = true;
+                g_switch_place = true;
+                g_unfold = true;
+            } else if (g_unfold) {
+                g_unfold = false;
+                g_refresh = true;
+                if (!g_collapsed) return;  // the player opened it meanwhile
+                g_collapsed = false;
+                g_switch_place = true;
+            }
+        }
+
         bool Take_Open_() {
             if (!Available()) {
                 return false;
             }
             const bool review_request = review::Take_Request();
-            if (!Take_Open_Request() && !review_request) {
+            const bool turn_request = !Turn_Windows_Open_() && Take_Open_Request();
+            if (!turn_request && !review_request) {
                 return false;
             }
             if (review_request) {
@@ -1150,6 +1180,7 @@ namespace mentat {
 
         void Draw_Window_(const debug_overlay::s_panel_context& context) {
             const bool opened = debug_overlay::Take_Mentat_Opened();
+            Fold_For_Turn_Windows_(opened);
             if (opened || g_refresh || context.screen_entered) {
                 g_refresh = false;
                 Refresh_Content_();

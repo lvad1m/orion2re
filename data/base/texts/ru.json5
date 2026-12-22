@@ -718,7 +718,7 @@
     },
     advice: {
       defend: "{screen}: отправьте корабли к {star}.",
-      unrest: "{screen}: успокойте колонию у {star}.",
+      unrest: "{screen}: успокойте колонию {star}.",
       peace: "{screen}: предложите мир: {name}.",
       peace_later: "{screen}: {name} пока не принимает послов: предложите мир через {turns|ход|хода|ходов}.",
       choices: "{screen}: ответьте на ждущие выборы ({count}).",
