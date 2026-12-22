@@ -14,6 +14,7 @@
 #include "game/choices.h"
 #include "game/council.h"
 #include "game/covenants.h"
+#include "game/crises.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
 #include "game/events.h"
@@ -238,9 +239,9 @@ namespace mentat {
             }
         }
 
-        // A war going badly (the advisor's directive wants peace, and the human's own numbers agree) -> peace.
-        void Peace_Advice_(s_builder* b, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
-            if (!has_directive || (d.posture != advisor::POSTURE_MAKE_PEACE && d.rule_id != 102)) return;
+        // A war going badly (the advisor's directive wants peace, and the human's own numbers agree) -> peace; true when said.
+        bool Peace_Losing_(s_builder* b, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
+            if (!has_directive || (d.posture != advisor::POSTURE_MAKE_PEACE && d.rule_id != 102)) return false;
             const advisor::s_view_contact* rival = d.main_rival != advisor::NO_PLAYER ? Find_Contact_(view, d.main_rival) : nullptr;
             if (rival == nullptr || !At_War_(*rival)) {
                 rival = nullptr;
@@ -248,7 +249,7 @@ namespace mentat {
                     if (At_War_(view.contacts[i])) rival = &view.contacts[i];
                 }
             }
-            if (rival == nullptr) return;
+            if (rival == nullptr) return false;
             const advisor::s_view_self& self = view.self;
             const bool stronger = 2 * static_cast<int64_t>(rival->visible_fleet_strength.value) > 3 * static_cast<int64_t>(self.fleet_strength);
             const bool losses = rival->our_ship_losses.value >= 2 * std::max(1, rival->their_ship_losses.value);
@@ -266,6 +267,27 @@ namespace mentat {
             } else if (unrest) {
                 b->Add(ADVICE_PEACE, "diplomacy", args,
                     {{"unstable", Num_(self.unstable_colonies)}, {"colonies", Num_(settled)}}, "peace_unrest", false, text);
+            } else {
+                return false;
+            }
+            return true;
+        }
+
+        // Else a war with an empire whose colonies the ships do not reach: it cannot be won now and only costs. Else a war whose
+        // weariness costs BC every turn while the treasury shrinks (the author's game on turn 132).
+        void Peace_Advice_(s_builder* b, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
+            if (Peace_Losing_(b, view, d, has_directive)) return;
+            for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
+                const advisor::s_view_contact& c = view.contacts[i];
+                if (!At_War_(c)) continue;
+                const int32_t cost = crises::Weariness_Cost(view.self.player);
+                const int32_t income = True_Income(view.self.player);
+                if (c.in_range != 0 && (cost <= 0 || income >= 0)) continue;
+                const int32_t closed = Audience_Turns(view.self.player, c.player);
+                b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(c.player)}, {"turns", Num_(closed)}},
+                    {{"name", Name_(c.player)}, {"cost", Num_(cost)}, {"loss", Num_(-income)}},
+                    c.in_range == 0 ? "peace_unreachable" : "peace_drain", false, closed > 0 ? "peace_later" : nullptr);
+                return;
             }
         }
 

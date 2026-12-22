@@ -160,6 +160,7 @@ namespace mentat {
         int32_t net = 0;        // the colony's industry after upkeep
         int32_t average = 0;    // the settled colonies' average research (the reason of NEED_RESEARCH)
         bool first = false;     // the head of the queue is less urgent: move the product there (else the queue is empty)
+        bool reserve = false;   // NEED_FOOD with nobody hungry yet: the empire has no food to spare and colonies that grow
     };
     std::vector<s_colony_plan> Colony_Plans(int16_t player);
 

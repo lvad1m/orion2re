@@ -809,6 +809,8 @@
       unrest: "{star}: Rebellen {rebels}, Stabilität {stability}, Spielzüge in Unruhe {turns} von {limit} bis zur Abspaltung.",
       peace_losing: "{name}: Die Schiffe, die Sie sehen, haben Stärke {theirs} gegen Ihre {mine}; verlorene Schiffe: Ihre {lost}, seine {killed}. Ein verlorener Krieg kostet Kolonien.",
       peace_unrest: "Unruhen in {unstable} von {colonies|Kolonie|Kolonien}, solange der Krieg andauert.",
+      peace_unreachable: "Sie befinden sich im Krieg mit {name}, aber Ihre Schiffe erreichen die Kolonien dieses Imperiums nicht: Der Krieg ist jetzt nicht zu gewinnen und kostet Sie nur.",
+      peace_drain: "Der Krieg mit {name} kostet Sie {cost} MC pro Spielzug, und die Schatzkammer verliert {loss} MC pro Spielzug: Frieden ist billiger.",
       choices: "{count} Entscheidungen warten auf Ihre Antwort.",
       famine: "Dem Imperium fehlen {deficit} Nahrung pro Spielzug: Die Kolonien werden hungern.",
       bankrupt: "Schatzkammer {bc} MC, Einkommen {income} pro Spielzug: Sie ist in {turns|Spielzug|Spielzügen} leer.",
@@ -997,6 +999,7 @@
         research: "{star} erzeugt {research} Forschung bei einem Durchschnitt der Kolonien von {average}: {building} ({cost} Produktion) bringt dort am meisten, wo schon Wissenschaftler arbeiten.",
         growth_room: "{star} hat Platz für {room} weitere Kolonisten: {building} ({cost} Produktion) beschleunigt das Wachstum.",
         growth_full: "{star} ist voll ({pops} von {max} Kolonisten): {building} ({cost} Produktion) schafft Platz für mehr.",
+        food_reserve: "Das Imperium hat keine Nahrung übrig, und seine Kolonien wachsen: {building} ({cost} Produktion) ernährt die neuen Kolonisten, bevor sie hungern.",
         blocked: "Der Posten {blocker} wird nie fertig: Solange er die Bauliste anführt, wird nichts dahinter gebaut.",
       },
       ships: {

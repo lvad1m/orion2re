@@ -245,6 +245,11 @@ namespace mentat {
                     t_args why;
                     switch (plan.need) {
                         case NEED_FOOD: {
+                            if (plan.reserve) {
+                                why_key = "mentat.recommend_why.build.food_reserve";
+                                why = {{"building", item}, {"cost", Num_(plan.cost)}};
+                                break;
+                            }
                             const int32_t deficit = colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD];
                             why_key = "mentat.advice_why.economy.food";
                             why = {{"star", star}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
@@ -283,7 +288,7 @@ namespace mentat {
                     }
                     line = Line_(AREA_BUILD, key, std::move(args), why_key, std::move(why));
                 }
-                line.urgent = plan.need == NEED_FOOD || plan.need == NEED_IDLE;
+                line.urgent = (plan.need == NEED_FOOD && !plan.reserve) || plan.need == NEED_IDLE;
                 lines.push_back(std::move(line));
             }
             return lines;

@@ -809,6 +809,8 @@
       unrest: "{star}: rebels {rebels}, stability {stability}, turns in unrest {turns} of {limit} before secession.",
       peace_losing: "{name}: the ships you can see have strength {theirs} against your {mine}; ships lost: yours {lost}, theirs {killed}. A lost war costs colonies.",
       peace_unrest: "Unrest in {unstable} of {colonies|colony|colonies} while the war goes on.",
+      peace_unreachable: "You are at war with {name}, but your ships do not reach that empire's colonies: the war cannot be won now, and it only costs you.",
+      peace_drain: "The war with {name} costs you {cost} BC a turn, and the treasury loses {loss} BC a turn: peace is cheaper.",
       choices: "{count} decisions wait for your answer.",
       famine: "The empire is short {deficit} food a turn: the colonies will starve.",
       bankrupt: "Treasury {bc} BC, income {income} per turn: it runs out in {turns|turn|turns}.",
@@ -997,6 +999,7 @@
         research: "{star} makes {research} research against the colonies' average of {average}: {building} ({cost} production) adds most where scientists already work.",
         growth_room: "{star} has room for {room} more colonists: {building} ({cost} production) speeds up its growth.",
         growth_full: "{star} is full ({pops} of {max} colonists): {building} ({cost} production) makes room for more.",
+        food_reserve: "The empire has no food to spare, and its colonies grow: {building} ({cost} production) feeds the new colonists before they go hungry.",
         blocked: "{blocker} never finishes: while it heads the queue, nothing behind it is built.",
       },
       ships: {

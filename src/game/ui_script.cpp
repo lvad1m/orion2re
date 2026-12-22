@@ -196,6 +196,11 @@ namespace ui_script {
                 }
                 file << "\n";
             }
+            for (int32_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
+                if (i == player || me.contact[i] == 0) continue;
+                file << "   contact " << text_language::To_Utf8(MOX::player[i].race_name) << " treaty " << static_cast<int>(me.treaty[i])
+                     << " relations " << static_cast<int>(me.relations[i]) << " in range " << static_cast<int>(me.within_range[i]) << "\n";
+            }
             for (int32_t field = 1; field < TECH_FIELD_COUNT; ++field) {
                 if (me.tech_fields[field] != 2) continue;  // offered on the science screen
                 const s_tech_field_data& data = TECHDATA::technology_fields[field];

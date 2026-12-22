@@ -122,6 +122,7 @@ namespace {
         state->players[0].bc = 500;
         state->players[0].surplus_bc = 20;
         state->players[0].command_points = 20;
+        for (int j = 1; j < 4; ++j) state->players[0].within_range[j] = 1;
         strcpy(state->stars[0].name, "Sol");
         state->stars[0].x = 100;
         state->stars[0].y = 100;
@@ -874,6 +875,37 @@ DOCTEST_TEST_CASE("advice: the war is going badly when their fleet in view is st
     const mentat::s_advice* peace = Find_(advice, mentat::ADVICE_PEACE);
     DOCTEST_REQUIRE(peace != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "against your"));
+}
+
+DOCTEST_TEST_CASE("advice: peace in a war with an empire whose colonies the ships do not reach") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    War_(&state, 0, 1);
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PEACE) == nullptr);
+    state.players[0].within_range[1] = 0;
+    const std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* peace = Find_(advice, mentat::ADVICE_PEACE);
+    DOCTEST_REQUIRE(peace != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->text), "propose peace to Bbbb."));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "your ships do not reach that empire's colonies"));
+    // Within reach, but the war's weariness costs BC every turn and the treasury shrinks (the author's game on turn 132).
+    state.players[0].within_range[1] = 1;
+    crises::situations = true;
+    crises::Extra()->scale[0].kind = crises::SCALE_WAR_WEARINESS;
+    crises::Extra()->scale[0].player = 0;
+    crises::Extra()->scale[0].value = 30;
+    crises::Extra()->war_since[0] = static_cast<int32_t>(MOX::stardate - 100);
+    DOCTEST_REQUIRE(crises::Weariness_Cost(0) == 5);
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PEACE) == nullptr);  // 20 BC a turn come in
+    state.players[0].surplus_bc = 4;
+    const std::vector<mentat::s_advice> drained = Advice_();
+    peace = Find_(drained, mentat::ADVICE_PEACE);
+    DOCTEST_REQUIRE(peace != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "The war with Bbbb costs you 5 BC a turn, and the treasury loses 1 BC a turn: peace is cheaper."));
+    state.players[0].treaty[1] = 3;
+    state.players[1].treaty[0] = 3;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PEACE) == nullptr);
 }
 
 DOCTEST_TEST_CASE("advice: spies, from no spies to theft, and the new colony products") {
@@ -4012,6 +4044,21 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: Sol I: move Hydroponic Farm to the head of the queue (now Frigate); about 8 turns.");
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_BUILD), "imports do not cover the 5 missing"));
     DOCTEST_CHECK(Area_(r, mentat::AREA_BUILD)[0]->urgent);
+    // Nobody hungry, but no food to spare and Sol I still grows: an idle colony builds the farm before the hunger (the author's
+    // game on turn 130); a ship under way is not pushed aside for it.
+    Food_(&state, 7, 7);
+    state.players[0].surplus_food = 0;
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "Hydroponic Farm"));
+    const int16_t ship_item = sol.producing[0];
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: Sol I: move Hydroponic Farm to the head of the queue (now Trade Goods); about 8 turns.");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_BUILD), "no food to spare, and its colonies grow"));
+    DOCTEST_CHECK_FALSE(Area_(r, mentat::AREA_BUILD)[0]->urgent);
+    state.players[0].surplus_food = 1;
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "Hydroponic Farm"));
+    sol.producing[0] = ship_item;
+    Food_(&state, 2, 7);
     // No food building left to build: the farmers (Sol I's grow food).
     sol.buildings[BUILDING_HYDROPONIC_FARM] = 1;
     state.planets[0].food_per_farmer = 2;

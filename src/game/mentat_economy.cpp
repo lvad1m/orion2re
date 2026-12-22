@@ -896,6 +896,29 @@ namespace mentat {
             ++settled;
         }
         const int32_t average = settled > 0 ? static_cast<int32_t>(research_sum / settled) : 0;
+        // No food to spare, a colony that still grows, and no food building on its way: the idle colony (nothing but trade
+        // goods or housing in hand) with the most industry builds one before the hunger comes (the author's game on turn 130).
+        int32_t farm = -1;
+        if (MOX::player[player].surplus_food <= 0) {
+            int32_t farm_net = 0;
+            bool growing = false;
+            bool coming = false;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                s_colony& colony = MOX::colony[i];
+                if (!Settled_(colony, player)) continue;
+                growing = growing || colony.n_pops < Colony_Max_Population(colony);
+                const int16_t building = Candidate_(&colony, FOOD_BUILDINGS, &coming);
+                const int16_t head = colony.producing[0];
+                const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+                if (building < 0 || net <= farm_net || (head != COLONY_PRODUCTION_NONE && head != BUILDING_NO_BUILDING &&
+                                                           head != COLONY_PRODUCTION_TRADE_GOODS && head != COLONY_PRODUCTION_HOUSING)) {
+                    continue;
+                }
+                farm = i;
+                farm_net = net;
+            }
+            if (!growing || coming) farm = -1;
+        }
 
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
             s_colony& colony = MOX::colony[i];
@@ -923,7 +946,8 @@ namespace mentat {
                 int32_t max_turns = INT32_MAX;
                 switch (need) {
                     case NEED_FOOD:
-                        applies = unmet > 0;
+                        applies = unmet > 0 || i == farm;
+                        if (unmet <= 0) max_turns = SHIP_TURNS;
                         if (applies) building = Candidate_(&colony, FOOD_BUILDINGS, &queued);
                         break;
                     case NEED_MORALE:
@@ -975,6 +999,7 @@ namespace mentat {
                 plan.cost = cost;
                 plan.turns = turns;
                 plan.first = !empty;
+                plan.reserve = need == NEED_FOOD && unmet <= 0;
                 plans.push_back(plan);
             }
             if (!decided && empty && colony.production[ECON_INDUSTRY] > 0) {

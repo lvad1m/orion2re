@@ -809,6 +809,8 @@
       unrest: "{star}: rebelles {rebels}, stabilité {stability}, tours de troubles {turns} sur {limit} avant la sécession.",
       peace_losing: "{name}: les vaisseaux que vous voyez ont une force de {theirs} contre vos {mine}; vaisseaux perdus: les vôtres {lost}, les siens {killed}. Une guerre perdue coûte des colonies.",
       peace_unrest: "Troubles dans {unstable} sur {colonies|colonie|colonies} tant que la guerre dure.",
+      peace_unreachable: "Vous êtes en guerre avec {name}, mais vos vaisseaux n'atteignent pas les colonies de cet empire: la guerre ne peut être gagnée maintenant et ne fait que vous coûter.",
+      peace_drain: "La guerre avec {name} vous coûte {cost} BC par tour, et le trésor perd {loss} BC par tour: la paix coûte moins cher.",
       choices: "{count} décisions attendent votre réponse.",
       famine: "Il manque {deficit} de nourriture par tour à l'empire: les colonies vont mourir de faim.",
       bankrupt: "Trésor {bc} BC, revenu {income} par tour: il sera vide dans {turns|tour|tours}.",
@@ -997,6 +999,7 @@
         research: "{star} produit {research} de recherche contre une moyenne de {average} pour les colonies: {building} ({cost} de production) rapporte le plus dans une colonie qui emploie déjà des scientifiques.",
         growth_room: "{star} a de la place pour {room} colons de plus: {building} ({cost} de production) accélère sa croissance.",
         growth_full: "{star} est pleine ({pops} sur {max} colons): {building} ({cost} de production) fait de la place pour d'autres.",
+        food_reserve: "L'empire n'a pas de nourriture en réserve et ses colonies grandissent: {building} ({cost} de production) nourrira les nouveaux colons avant la famine.",
         blocked: "L'élément {blocker} ne se termine jamais: tant qu'il est en tête de la file, rien derrière lui n'est construit.",
       },
       ships: {
