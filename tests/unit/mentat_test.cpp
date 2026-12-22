@@ -3394,6 +3394,20 @@ DOCTEST_TEST_CASE("recommend: research - a field that opens a needed building it
     for (const mentat::s_recommendation* line : Area_(r, mentat::AREA_RESEARCH)) {
         DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->text), "Biospheres"));  // one line a field
     }
+    // Under research, the Hydroponic Farm answers the food: the next field of the group is no longer taken for it (the
+    // author's game on turn 115). With the Biospheres chosen in that field the food still waits for the Subterranean Farms;
+    // a creative race gets the whole field.
+    TECHDATA::technology_fields[19].tech[0] = static_cast<int16_t>(100 + BUILDING_SUBTERRANEAN_FARMS);
+    TECHDATA::technology_applications[100 + BUILDING_SUBTERRANEAN_FARMS].name = const_cast<char*>("Subterranean Farms");
+    me.current_research_field = 18;
+    me.current_research_application = static_cast<uint8_t>(100 + BUILDING_HYDROPONIC_FARM);
+    const mentat::s_recommendations farm = Recommend_();
+    DOCTEST_CHECK(Has_Text_(First_(farm, mentat::AREA_RESEARCH), "next take Subterranean Farms (Macrogenetics)"));
+    DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(farm, mentat::AREA_RESEARCH), "short of food"));
+    me.current_research_application = static_cast<uint8_t>(100 + BUILDING_BIOSPHERES);
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "Macrogenetics opens Subterranean Farms"));
+    me.traits[TRAIT_CREATIVE] = 1;
+    DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "short of food"));
 }
 
 DOCTEST_TEST_CASE("recommend: treaties - a repulsive race makes none, and the area says so") {

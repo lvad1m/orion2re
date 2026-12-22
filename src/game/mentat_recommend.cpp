@@ -947,16 +947,36 @@ namespace mentat {
         constexpr int32_t RANK_RANGE = 80;
         constexpr int32_t RANK_CHEAPEST = 90;
 
-        // The field of `group` the science screen offers now; 0 when none.
+        // The field the science screen offers once the current one is done: `field` itself, or the next of its group when it
+        // is the current one; 0 when none.
+        int32_t After_Current_(const s_player& me, int32_t field) {
+            if (field <= 0 || field != static_cast<uint8_t>(me.current_research_field)) return std::max(0, field);
+            const int32_t next = TECHDATA::technology_fields[field].next_field_id;
+            return next > 0 && next < TECH_FIELD_COUNT && next != field && me.tech_fields[next] != RESEARCH_DONE ? next : 0;
+        }
+
+        // The field of `group` the science screen offers now (After_Current_); 0 when none.
         int16_t Frontier_Field_(const s_player& me, int32_t group) {
             int32_t field = MOX::first_field_in_group[group];
             for (int32_t steps = 0; field > 0 && field < TECH_FIELD_COUNT && steps < TECH_FIELD_COUNT; ++steps) {
-                if (me.tech_fields[field] == RESEARCH_FRONTIER && field != static_cast<uint8_t>(me.current_research_field)) {
-                    return static_cast<int16_t>(field);
-                }
+                if (me.tech_fields[field] == RESEARCH_FRONTIER) return static_cast<int16_t>(After_Current_(me, field));
                 field = TECHDATA::technology_fields[field].next_field_id;
             }
             return 0;
+        }
+
+        // The research under way opens a building of the need (the author's game on turn 115: with the Hydroponic Farm under
+        // way the next field still answered the food).
+        bool Need_Under_Way_(const s_player& me, const s_building_need& need) {
+            const int32_t current = static_cast<uint8_t>(me.current_research_field);
+            if (current == 0 || current >= TECH_FIELD_COUNT || me.tech_fields[current] == RESEARCH_DONE) return false;
+            for (const int16_t building : need.buildings) {
+                const uint16_t app = TECHDATA::buildings[building].tech_app;
+                if (app == 0 || app >= TECH_APP_COUNT || me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
+                if (TECHDATA::technology_applications[app].tech_field_id != current) continue;
+                if (me.traits[TRAIT_CREATIVE] == 1 || app == static_cast<uint8_t>(me.current_research_application)) return true;
+            }
+            return false;
         }
 
         std::vector<s_research_pick> Research_Picks_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d,
@@ -987,12 +1007,15 @@ namespace mentat {
                     // A building the empire needs: its own application when its field is offered, any application of the
                     // field offered on the way to it otherwise.
                     for (size_t n = 0; n < needs.size() && pick.rank < 0; ++n) {
+                        if (Need_Under_Way_(me, needs[n])) continue;
                         for (const int16_t building : needs[n].buildings) {
                             const uint16_t building_app = TECHDATA::buildings[building].tech_app;
                             if (building_app == 0 || building_app >= TECH_APP_COUNT ||
                                 me.tech_applications[building_app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
                             const int32_t target = TECHDATA::technology_applications[building_app].tech_field_id;
-                            if (Research_Path_Field(me, target) != field) continue;
+                            // Another building of the current field is not on the way anywhere: the field is done with one.
+                            if (target == static_cast<uint8_t>(me.current_research_field)) continue;
+                            if (After_Current_(me, Research_Path_Field(me, target)) != field) continue;
                             if (target == field && building_app != static_cast<uint16_t>(app)) continue;
                             pick.rank = std::strcmp(needs[n].why, "research_need_food") == 0 ? RANK_FOOD
                                                                                              : RANK_NEED + 10 * static_cast<int32_t>(n);
