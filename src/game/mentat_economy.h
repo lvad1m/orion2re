@@ -178,6 +178,9 @@ namespace mentat {
 
     // The BC a turn the colony's industry after upkeep trades for: at trade goods, and with an empty queue too (COLCALC).
     int32_t Trade_Income(const s_colony& colony);
+    // The treasury can do without the colony's trade for `turns` turns of building (it does not trade now, or the income
+    // without it leaves the treasury more than BANKRUPTCY_TURNS from empty at the end).
+    bool Can_Spare_Trade(const s_colony& colony, int32_t turns);
     // What to do before the treasury runs out, the mildest measure that is enough first: trade goods at the colony that earns
     // the most by them (not in place of a building against hunger or unrest); a warship over the command points scrapped,
     // unless enemy warships are at the colonies; the tax. The text is mentat.advice.<name>, on screen `screen`.

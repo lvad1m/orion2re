@@ -4225,6 +4225,14 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: the colony Sol I: build Star Base (100 production), it adds 1 command point.");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "The fleet uses 6 of 5 command points; each one over costs 10 BC a turn, 10 BC now.");
+    // Not in place of the trade the treasury lives on (turn 146).
+    const int16_t head_before = sol.producing[0];
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    me.bc = 10;
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "build Star Base"));
+    me.bc = 500;
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), "build Star Base"));
+    sol.producing[0] = head_before;
     sol.buildings[BUILDING_STAR_BASE] = 1;
     me.command_points = 20;
     me.command_points_used = 0;

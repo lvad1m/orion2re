@@ -304,6 +304,10 @@ namespace mentat {
         return (net * ratio + 99) / 100;
     }
 
+    bool Can_Spare_Trade(const s_colony& colony, int32_t turns) {
+        return !Trades_(colony) || Treasury_Lasts_(colony.owner, True_Income(colony.owner) - Trade_Income(colony), turns);
+    }
+
     s_treasury_fix Treasury_Fix(int16_t player) {
         const s_player& me = MOX::player[player];
         int32_t best = -1;
@@ -598,8 +602,7 @@ namespace mentat {
                 if (building >= 0) {
                     const int32_t cost = COLCALC::Colony_Product_Cost(&colony, building);
                     const int32_t turns = (cost + net - 1) / net;
-                    if (cost > 0 && turns <= PRODUCTION_TURNS &&
-                        Treasury_Lasts_(player, True_Income(player) - (Trades_(colony) ? Trade_Income(colony) : 0), turns)) {
+                    if (cost > 0 && turns <= PRODUCTION_TURNS && Can_Spare_Trade(colony, turns)) {
                         builder = i;
                         builder_net = net;
                         builder_turns = turns;
