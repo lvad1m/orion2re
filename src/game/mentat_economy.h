@@ -99,9 +99,14 @@ namespace mentat {
     // No empire met that still lives and no foreign warship near a colony of `player` (Warships_Near_Colonies): the
     // treasury keeps the peace reserve, and the warships may leave home to explore.
     bool In_Peace(int16_t player);
+    // At war with an empire that still lives.
+    bool At_War(int16_t player);
+    // The armed combat ship made for the queue item `item` (Queued_Ship); nullptr when the item is no such ship.
+    const s_ship_data* Queued_Warship(int16_t item);
 
     // The purchase the economy advice names: the cheapest key item (a food, production, morale or pollution building, a
-    // Colony Base, a colony or outpost ship) at the head of a settled colony's queue, not bought this turn, at most 150 BC, paid with the
+    // Colony Base, a colony or outpost ship; at war a warship, before all of these: the author's game on turn 107 was to buy
+    // barracks for a colony of one) at the head of a settled colony's queue, not bought this turn, at most 150 BC, paid with the
     // treasury reserve kept. colony -1: none. Recommend's leader line counts it as spent (the author's game on turn 21 was
     // advised the outpost ship for 98 BC and a leader for 100 BC out of 154).
     struct s_buy {

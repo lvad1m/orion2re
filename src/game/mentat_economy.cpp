@@ -249,6 +249,24 @@ namespace mentat {
         return !Warships_Near_Colonies(player);
     }
 
+    bool At_War(int16_t player) {
+        const s_player& me = MOX::player[player];
+        for (int32_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
+            const int32_t treaty = me.treaty[i];
+            if (i != player && me.contact[i] != 0 && MOX::player[i].eliminated == 0 && treaty >= 4 && treaty <= 6) return true;  // war
+        }
+        return false;
+    }
+
+    const s_ship_data* Queued_Warship(int16_t item) {
+        const s_ship_data* ship = Queued_Ship(item);
+        if (ship == nullptr || ship->d.ship_type != SHIP_TYPE_COMBAT) return nullptr;
+        for (const s_ship_weapons& mount : ship->d.ship_weapon) {
+            if (mount.type > 0 && mount.count > 0) return ship;
+        }
+        return nullptr;
+    }
+
     int32_t Treasury_Reserve(int16_t player) {
         const s_player& me = MOX::player[player];
         if (me.surplus_bc < 0) return RESERVE_BC + RESERVE_DEFICIT_TURNS * -me.surplus_bc;
@@ -419,17 +437,22 @@ namespace mentat {
         if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return best;
         const s_player& me = MOX::player[player];
         const int32_t reserve = Treasury_Reserve(player);
+        const bool war = At_War(player);
+        bool best_warship = false;
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
             s_colony& colony = MOX::colony[i];
             if (!Settled_(colony, player) || colony.bought_outright != 0) continue;
             const int16_t item = colony.producing[0];
+            const bool warship = war && Queued_Warship(item) != nullptr;
             const bool key = COLBLDG::Colony_Production_Is_Building(item)
                 ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(Morale_Buildings_(colony), item) ||
                       Is_In_(POLLUTION_BUILDINGS, item) || item == BUILDING_COLONY_BASE)
-                : Settler_Type_(item) >= 0;
+                : warship || Settler_Type_(item) >= 0;
             if (!key) continue;
             const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
-            if (price > 0 && price <= BUY_CHEAP_BC && me.bc - price >= reserve && (best.colony < 0 || price < best.price)) {
+            if (price <= 0 || price > BUY_CHEAP_BC || me.bc - price < reserve) continue;
+            if (best.colony < 0 || (warship != best_warship ? warship : price < best.price)) {
+                best_warship = warship;
                 best.colony = i;
                 best.price = price;
             }
@@ -559,8 +582,10 @@ namespace mentat {
             const s_colony& colony = MOX::colony[buy];
             const int16_t item = colony.producing[0];
             const int32_t settler = Settler_Type_(item);
+            const s_ship_data* warship = Queued_Warship(item);
             const std::string name = settler == SHIP_TYPE_COLONY ? texts::Get("mentat.item.colony_ship")
-                : settler == SHIP_TYPE_OUTPOST ? texts::Get("mentat.item.outpost_ship") : Building_Name_(item);
+                : settler == SHIP_TYPE_OUTPOST ? texts::Get("mentat.item.outpost_ship")
+                : warship != nullptr ? std::string(warship->d.name, strnlen(warship->d.name, sizeof(warship->d.name))) : Building_Name_(item);
             Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Colony_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
                 {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"left", Num_(me.bc - buy_price)}, {"reserve", Num_(reserve)}});
         }

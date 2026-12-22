@@ -909,6 +909,7 @@
         threats_war: "You are at war with {names}, but no enemy fleet is seen near your colonies now; the treasury and the colonies hold.",
         build: "The build queues are in order: each colony builds what it needs, or first something as urgent (a ship counts as urgent).",
         ships: "No new ships are needed now.",
+        ships_warship: "A warship is being built already: {design} in the colony {star}.",
         research: "{screen}: there is nothing to choose from yet.",
         research_running: "{screen}: {field} is in progress, {turns|turn|turns} left; there is nothing else to choose from yet.",
         treaties: "No new treaty in view: the best relations are with {name} ({relations}), a trade treaty needs {need}.",

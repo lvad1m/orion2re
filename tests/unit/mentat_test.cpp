@@ -4062,6 +4062,27 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I (40 production).");
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_SHIPS), "Of your designs that come out within 40 turns Frigate gives the most"));
     sol.production[ECON_INDUSTRY] = 20;
+    // A warship made for the queue: the advice is being followed, and at war its last part is worth buying.
+    const auto ships_before = MOX::NUM_SHIPS;
+    const int lancer = ships_before;
+    Armed_Ship_(&state, lancer, 0, 0, 100, 100);
+    state.ships[lancer].status = 6;
+    state.ships[lancer].d.cost = 60;
+    strcpy(state.ships[lancer].d.name, "Lancer");
+    const int16_t first_item = sol.producing[0];
+    sol.producing[0] = COLBLDG::Colony_Production_From_Ship_Index(static_cast<int16_t>(lancer));
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "A warship is being built already: Lancer in the colony Sol I.");
+    const auto saved_bc = me.bc;
+    me.bc = 1000;
+    sol.production_spent = 50;
+    DOCTEST_CHECK(mentat::Best_Buy(0).colony == 0);
+    state.players[0].treaty[1] = 3;  // no war: a warship is no key item
+    DOCTEST_CHECK(mentat::Best_Buy(0).colony == -1);
+    state.players[0].treaty[1] = 4;
+    sol.production_spent = 0;
+    me.bc = saved_bc;
+    sol.producing[0] = first_item;
+    MOX::NUM_SHIPS = ships_before;
     sol.buildings[BUILDING_STAR_BASE] = 0;  // the cruiser cannot be built here: the frigate
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I (40 production).");
     state.players[0].treaty[1] = 3;

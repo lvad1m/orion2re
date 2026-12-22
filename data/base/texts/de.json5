@@ -909,6 +909,7 @@
         threats_war: "Sie sind im Krieg ({names}), aber derzeit ist keine feindliche Flotte bei Ihren Kolonien zu sehen; Schatzkammer und Kolonien halten sich.",
         build: "Die Bauwarteschlangen sind in Ordnung: Jede Kolonie baut, was sie braucht, oder zuerst etwas ebenso Dringendes (ein Schiff gilt als dringend).",
         ships: "Derzeit werden keine neuen Schiffe benötigt.",
+        ships_warship: "Ein Kriegsschiff ist bereits im Bau: {design}, Kolonie {star}.",
         research: "{screen}: Es gibt noch nichts zur Auswahl.",
         research_running: "{screen}: {field} läuft, noch {turns|Spielzug|Spielzüge}; sonst gibt es noch nichts zur Auswahl.",
         treaties: "Kein neuer Vertrag in Sicht: Die besten Beziehungen bestehen zu {name} ({relations}), ein Handelsvertrag braucht {need}.",

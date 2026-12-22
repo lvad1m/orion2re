@@ -909,6 +909,7 @@
         threats_war: "Vous êtes en guerre ({names}), mais aucune flotte ennemie n'est visible près de vos colonies; le trésor et les colonies tiennent.",
         build: "Les files de construction sont en ordre: chaque colonie construit ce dont elle a besoin, ou d'abord quelque chose d'aussi urgent (un vaisseau compte comme urgent).",
         ships: "Aucun nouveau vaisseau n'est nécessaire pour le moment.",
+        ships_warship: "Un vaisseau de guerre est déjà en construction: {design}, colonie {star}.",
         research: "{screen}: il n'y a encore rien à choisir.",
         research_running: "{screen}: {field} est en cours, encore {turns|tour|tours}; il n'y a rien d'autre à choisir pour le moment.",
         treaties: "Aucun nouveau traité en vue: les meilleures relations sont avec {name} ({relations}), un traité commercial exige {need}.",

@@ -442,6 +442,16 @@ namespace mentat {
                 if (At_War_(view.contacts[i])) war = Name_(view.contacts[i].player);
             }
             if (war.empty() && !threat) return {};
+            // One in a queue already: the advice is being followed (the author's game on turns 101-107).
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (colony.owner != player) continue;
+                for (const int16_t item : colony.producing) {
+                    const s_ship_data* ship = Queued_Warship(item);
+                    if (ship == nullptr) continue;
+                    return {None_(AREA_SHIPS, "ships_warship", {{"design", Design_Name_(ship->d)}, {"star", Colony_Star_(i)}})};
+                }
+            }
             const s_player& me = MOX::player[player];
             int32_t best = -1;
             int32_t builder = -1;
