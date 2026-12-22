@@ -432,6 +432,23 @@ namespace mentat {
         return fix;
     }
 
+    namespace {
+        // Freighters are wanted now: none is free while they carry food, or a colony goes short of more than the free ones
+        // could bring.
+        bool Freighters_Short_(int16_t player) {
+            const s_player& me = MOX::player[player];
+            const int32_t spare = me.n_freighters - me.settlers_freighted * 5 - me.food_freighted;
+            if (me.food_freighted > 0 && spare <= 0) return true;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (!Settled_(colony, player)) continue;
+                const int32_t unmet = colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD];
+                if (unmet > 0 && spare < unmet) return true;
+            }
+            return false;
+        }
+    } // namespace
+
     s_buy Best_Buy(int16_t player) {
         s_buy best;
         if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return best;
@@ -446,8 +463,9 @@ namespace mentat {
             const bool warship = war && Queued_Warship(item) != nullptr;
             const bool key = COLBLDG::Colony_Production_Is_Building(item)
                 ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(Morale_Buildings_(colony), item) ||
-                      Is_In_(POLLUTION_BUILDINGS, item) || item == BUILDING_COLONY_BASE)
-                : warship || Settler_Type_(item) >= 0;
+                      Is_In_(POLLUTION_BUILDINGS, item) || Is_In_(RESEARCH_BUILDINGS, item) || Is_In_(GROWTH_FULL_BUILDINGS, item) ||
+                      Is_In_(GROWTH_ROOM_BUILDINGS, item) || item == BUILDING_COLONY_BASE)
+                : warship || Settler_Type_(item) >= 0 || (item == COLONY_PRODUCTION_FREIGHTERS && Freighters_Short_(player));
             if (!key) continue;
             const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
             if (price <= 0 || price > BUY_CHEAP_BC || me.bc - price < reserve) continue;
@@ -585,6 +603,7 @@ namespace mentat {
             const s_ship_data* warship = Queued_Warship(item);
             const std::string name = settler == SHIP_TYPE_COLONY ? texts::Get("mentat.item.colony_ship")
                 : settler == SHIP_TYPE_OUTPOST ? texts::Get("mentat.item.outpost_ship")
+                : item == COLONY_PRODUCTION_FREIGHTERS ? texts::Get("mentat.item.freighters")
                 : warship != nullptr ? std::string(warship->d.name, strnlen(warship->d.name, sizeof(warship->d.name))) : Building_Name_(item);
             Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Colony_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
                 {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"left", Num_(me.bc - buy_price)}, {"reserve", Num_(reserve)}});
@@ -595,7 +614,11 @@ namespace mentat {
         if (me.current_research_field != 0) {
             const std::vector<s_building_need> needs = Building_Needs(player);
             const auto first = std::find_if(needs.begin(), needs.end(), [](const s_building_need& need) { return need.field >= 0; });
-            if (first != needs.end() && first->path != static_cast<uint8_t>(me.current_research_field)) {
+            // A building of the economy under research is finished first; only hunger changes the research (the author's game on
+            // turns 116-120: the Hydroponic Farm under way, and every other turn the list asked for the Automated Factory).
+            const bool keep = Economy_Application(static_cast<uint8_t>(me.current_research_application)) &&
+                              first != needs.end() && std::strcmp(first->why, "research_need_food") != 0;
+            if (first != needs.end() && !keep && first->path != static_cast<uint8_t>(me.current_research_field)) {
                 const int16_t building = first->building;
                 const int32_t field = first->field;
                 const int32_t path = first->path;

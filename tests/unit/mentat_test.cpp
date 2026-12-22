@@ -2863,6 +2863,18 @@ DOCTEST_TEST_CASE("economy: buy a cheap key item, never into debt") {
     colony.producing[0] = BUILDING_SPACEPORT;
     Building_(&state, BUILDING_SPACEPORT, 100, "Spaceport", true);
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    // The author's game on turns 116-122: a laboratory, and freighters once none is free, are key items.
+    Building_(&state, BUILDING_RESEARCH_LAB, 100, "Research Laboratory", true);
+    colony.producing[0] = BUILDING_RESEARCH_LAB;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_BUY), "buy Research Laboratory"));
+    colony.producing[0] = COLONY_PRODUCTION_FREIGHTERS;
+    colony.production_spent = 20;
+    state.players[0].n_freighters = 5;
+    state.players[0].food_freighted = 4;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    state.players[0].food_freighted = 5;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_BUY), "buy a freighter fleet in the colony Sol I"));
+    state.players[0].food_freighted = 0;
     // A colony ship is a key item too.
     colony.producing[0] = COLONY_PRODUCTION_COLONY_SHIP;
     COLCALC::lander_ship_cost.colony_ship = 40;  // the government's cost cut is not under test: only that a price shows
@@ -3753,6 +3765,10 @@ DOCTEST_TEST_CASE("research needs: a research building is one, the nearest need 
     DOCTEST_CHECK(std::string(needs[2].why) == "research_need_morale");
     DOCTEST_CHECK(needs[2].cost == 1050);
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH) == "Science: set research to Optronics: it opens Research Laboratory.");
+    // Another building of the economy under research is finished first (the author's game on turns 116-120).
+    me.current_research_application = static_cast<int8_t>(100 + BUILDING_AUTOMATED_FACTORY);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
+    me.current_research_application = 0;
     me.current_research_field = 0;
     mentat::s_recommendations r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Research Laboratory (Optronics).");

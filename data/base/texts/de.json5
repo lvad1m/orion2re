@@ -689,6 +689,7 @@
     item: {
       colony_ship: "ein Kolonieschiff",
       outpost_ship: "ein Außenpostenschiff",
+      freighters: "eine Frachterflotte",
       trade_goods: "Handelsgüter",
       housing: "Wohnraum",
       other: "ein anderes Projekt",

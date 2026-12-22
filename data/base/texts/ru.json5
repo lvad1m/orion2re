@@ -689,6 +689,7 @@
     item: {
       colony_ship: "колониальный корабль",
       outpost_ship: "аванпост",
+      freighters: "Грузовой Флот",
       trade_goods: "Торговля",
       housing: "Расселение",
       other: "другой проект",

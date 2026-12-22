@@ -184,6 +184,7 @@ namespace mentat {
             switch (product) {
                 case COLONY_PRODUCTION_COLONY_SHIP: return texts::Get("mentat.item.colony_ship");
                 case COLONY_PRODUCTION_OUTPOST_SHIP: return texts::Get("mentat.item.outpost_ship");
+                case COLONY_PRODUCTION_FREIGHTERS: return texts::Get("mentat.item.freighters");
                 case COLONY_PRODUCTION_TRADE_GOODS: return texts::Get("mentat.item.trade_goods");
                 case COLONY_PRODUCTION_HOUSING: return texts::Get("mentat.item.housing");
                 default: return texts::Get("mentat.item.other");
