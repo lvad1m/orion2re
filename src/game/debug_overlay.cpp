@@ -5,6 +5,7 @@
 #if defined(ORION2RE_ENABLE_DEBUG_OVERLAY)
 #include <filesystem>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include "proggy_tiny_font.h"
 #endif
 
@@ -129,6 +130,8 @@ namespace debug_overlay {
         SDL_AtomicInt g_mentat_visible;
         SDL_AtomicInt g_mentat_opened;
         SDL_AtomicInt g_mentat_hovered;  // the mouse is over the panel (set by the game thread each frame)
+        // Where the overlay's windows stood in the last frame, in window pixels (under g_draw_mutex).
+        std::vector<ImVec4> g_mentat_areas;
 
         std::vector<s_panel_entry>& Panel_Registry() {
             static std::vector<s_panel_entry> panels;
@@ -173,6 +176,31 @@ namespace debug_overlay {
         // The overlay takes the mouse: the whole screen for the debugger, the panel's area for the mentat.
         bool Captures_Mouse() {
             return Debugger_Visible() || (Mentat_Open() && SDL_GetAtomicInt(&g_mentat_hovered) != 0);
+        }
+
+        // A press belongs to what is under it now: g_mentat_hovered is a frame old, and a click made right after the pointer
+        // left the panel was lost to the game.
+        bool Captures_Press_(float x, float y) {
+            if (Debugger_Visible()) return true;
+            if (!Mentat_Open()) return false;
+            SDL_LockMutex(g_draw_mutex);
+            const bool inside = std::any_of(g_mentat_areas.begin(), g_mentat_areas.end(),
+                [&](const ImVec4& area) { return x >= area.x && x < area.z && y >= area.y && y < area.w; });
+            SDL_UnlockMutex(g_draw_mutex);
+            return inside;
+        }
+
+        // The areas of the overlay's windows and popups that take the mouse, after the frame is rendered.
+        void Publish_Areas_() {
+            const float scale = Ui_Scale();
+            SDL_LockMutex(g_draw_mutex);
+            g_mentat_areas.clear();
+            for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+                if (!window->Active || window->Hidden || (window->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_NoMouseInputs)) != 0) continue;
+                const ImRect area = window->Rect();
+                g_mentat_areas.emplace_back(area.Min.x * scale, area.Min.y * scale, area.Max.x * scale, area.Max.y * scale);
+            }
+            SDL_UnlockMutex(g_draw_mutex);
         }
 
         void Enqueue(const s_input_event& event) {
@@ -691,7 +719,7 @@ namespace debug_overlay {
         input.display_width = raw_width;
         input.display_height = raw_height;
         Enqueue(input);
-        return Captures_Mouse();
+        return down ? Captures_Press_(raw_x, raw_y) : Captures_Mouse();
     }
 
     bool Handle_Mouse_Wheel(float x, float y) {
@@ -783,6 +811,7 @@ namespace debug_overlay {
         g_last_panel_screen = MOX::current_screen;
         SDL_SetAtomicInt(&g_mentat_hovered, ImGui::GetIO().WantCaptureMouse ? 1 : 0);
         ImGui::Render();
+        Publish_Areas_();
 
         if (Drawing()) {
             Copy_Draw_Data(*ImGui::GetDrawData());

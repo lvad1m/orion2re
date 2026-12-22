@@ -151,7 +151,8 @@ namespace platform {
             }
         }
 
-        void Forward_Game_Mouse_State(int16_t x, int16_t y, uint16_t buttons, bool overlay_captures_mouse) {
+        // `pressed`: a button went down just now, outside the overlay: the game takes it, whatever was suppressed before.
+        void Forward_Game_Mouse_State(int16_t x, int16_t y, uint16_t buttons, bool overlay_captures_mouse, bool pressed = false) {
             if (overlay_captures_mouse) {
                 g_game_mouse_suppressed = true;
                 if (g_game_mouse_buttons != 0) {
@@ -161,7 +162,7 @@ namespace platform {
                 return;
             }
             if (g_game_mouse_suppressed) {
-                if (buttons != 0) {
+                if (buttons != 0 && !pressed) {
                     return;
                 }
                 g_game_mouse_suppressed = false;
@@ -1497,7 +1498,7 @@ namespace platform {
                     event.button.y,
                     raw_width,
                     raw_height);
-                Forward_Game_Mouse_State(mouse_x, mouse_y, mouse_buttons, overlay_captures_mouse);
+                Forward_Game_Mouse_State(mouse_x, mouse_y, mouse_buttons, overlay_captures_mouse, event.button.down);
                 continue;
             }
 
