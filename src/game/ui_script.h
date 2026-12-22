@@ -19,8 +19,13 @@ struct SDL_Renderer;
 //   wheel <x> <y> <n>  move the mouse there, then turn the wheel n notches (positive = up, negative = down)
 //   shot <file>        save the next presented frame as a BMP (relative to the script's directory)
 //   log <text>         a line in the game log
+//   waitdate <ms>      wait until the stardate differs from the one at the last click (a turn has passed), at most ms;
+//                      without a new turn by then a window waits for an answer: saves stuck.bmp and goes to the last command
+//   mentat <file>      append the mentat's Recommend and advice and the player's own numbers as UTF-8 text
+//   copy <file> <name> copy a file of the game's directory (a save) next to the script
 //   quit               ask the game to exit
-// The script never draws from game_random and changes nothing but input, so a game behaves as with a player.
+// The script never draws from game_random and changes nothing but input, so a game behaves as with a player
+// (`mentat` reads as the F11 panel does).
 namespace ui_script {
 #if defined(ORION2RE_DEBUG_BUILD)
     // Reads the script and selects the offscreen video and dummy audio drivers; before SDL_Init.

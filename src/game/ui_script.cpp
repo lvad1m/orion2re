@@ -2,6 +2,12 @@
 
 #include "game/ui_script.h"
 
+#include "game/choices.h"
+#include "game/mentat.h"
+#include "game/mox.h"
+#include "game/techdata.h"
+#include "game/text_language.h"
+
 #if defined(ORION2RE_DEBUG_BUILD)
 #include <filesystem>
 #include <fstream>
@@ -10,7 +16,7 @@
 
 namespace ui_script {
     namespace {
-        enum e_kind { WAIT, KEY, CLICK, RCLICK, MOVE, WHEEL, DRAG, SHOT, LOG, QUIT };
+        enum e_kind { WAIT, KEY, CLICK, RCLICK, MOVE, WHEEL, DRAG, SHOT, LOG, QUIT, WAIT_DATE, MENTAT, COPY };
 
         struct s_step {
             e_kind kind = WAIT;
@@ -19,7 +25,8 @@ namespace ui_script {
             int32_t c = 0;  // wheel notches; 2 for a double click; a drag's end x
             int32_t d = 0;  // a drag's end y
             SDL_Keycode key = SDLK_UNKNOWN;
-            std::string text;  // shot path, log text
+            std::string text;  // shot path, log text, the file to write
+            std::string from;  // copy: the game's file
             int32_t line = 0;
         };
 
@@ -52,6 +59,8 @@ namespace ui_script {
         int32_t drag_step = 0;
         std::string pending_shot;
         bool finished_logged = false;
+        int32_t clicked_date = 0;    // the stardate at the last click
+        Uint64 date_deadline = 0;    // a waitdate in progress ends here at the latest; 0 none
 
         bool Parse_Line_(const std::string& line, const std::filesystem::path& directory, int32_t number, s_step* step, std::string* error) {
             std::istringstream in(line);
@@ -92,6 +101,16 @@ namespace ui_script {
             } else if (word == "log") {
                 step->kind = LOG;
                 std::getline(in >> std::ws, step->text);
+            } else if (word == "waitdate") {
+                step->kind = WAIT_DATE;
+                step->text = (directory / "stuck.bmp").string();
+                if (!(in >> step->a) || step->a < 0) return fail("waitdate expects milliseconds");
+            } else if (word == "mentat" || word == "copy") {
+                step->kind = word == "mentat" ? MENTAT : COPY;
+                if (step->kind == COPY && !(in >> step->from)) return fail("copy expects a game file and a name");
+                std::string name;
+                if (!(in >> name)) return fail("expects a file name");
+                step->text = (directory / std::filesystem::path(std::u8string(name.begin(), name.end()))).string();
             } else if (word == "quit") {
                 step->kind = QUIT;
             } else {
@@ -134,6 +153,66 @@ namespace ui_script {
             event.button.x = x;
             event.button.y = y;
             SDL_PushEvent(&event);
+        }
+
+        std::string Product_(int16_t product) {
+            if (product > 0 && product < static_cast<int16_t>(std::size(TECHDATA::buildings)) && TECHDATA::buildings[product].name != nullptr) {
+                return text_language::To_Utf8(TECHDATA::buildings[product].name);
+            }
+            return "#" + std::to_string(product);
+        }
+
+        // What the F11 panel shows at the player's level, then the player's own colonies and ships as the game holds them.
+        void Write_Mentat_(const std::string& path) {
+            std::ofstream file(path, std::ios::app | std::ios::binary);
+            const int16_t player = MOX::PLAYER_NUM;
+            if (!file || MOX::player == nullptr || player < 0 || player >= MOX::NUM_PLAYERS) return;
+            const s_player& me = MOX::player[player];
+            file << "== stardate " << MOX::stardate << " treasury " << me.bc << " income " << me.surplus_bc << " food " << me.surplus_food
+                 << " research " << me.research_produced << " choices " << choices::Count(player) << "\n";
+            mentat::s_recommendations recommend;
+            mentat::Build_Recommendations(player, mentat::detail, &recommend);
+            for (const mentat::s_recommendation& line : recommend.lines) {
+                file << (line.none ? "   - " : "   * ") << mentat::Utf8(line.text) << "\n";
+                if (!line.why.key.empty()) file << "       (" << mentat::Utf8(line.why) << ")\n";
+            }
+            mentat::s_summary summary;
+            mentat::Build_Summary(player, mentat::detail, &summary);
+            for (const mentat::s_alert& alert : summary.alerts) file << "   ! " << mentat::Utf8(alert.text) << "\n";
+            for (const mentat::s_advice& advice : summary.advice) file << "   > " << mentat::Utf8(advice.text) << "\n";
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (colony.owner != player || colony.planet < 0) continue;
+                file << "   colony " << text_language::To_Utf8(mentat::Planet_Name(colony.planet));
+                if (colony.outpost_flag != 0) {
+                    file << " outpost\n";
+                    continue;
+                }
+                file << " pop " << static_cast<int>(colony.n_pops) << " morale " << static_cast<int>(colony.morale) << " net industry "
+                     << colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY] << " spent " << colony.production_spent << " queue";
+                for (const int16_t product : colony.producing) {
+                    if (product != COLONY_PRODUCTION_NONE) file << " [" << Product_(product) << "]";
+                }
+                file << "\n";
+            }
+            for (int32_t field = 1; field < TECH_FIELD_COUNT; ++field) {
+                if (me.tech_fields[field] != 2) continue;  // offered on the science screen
+                const s_tech_field_data& data = TECHDATA::technology_fields[field];
+                file << "   field " << text_language::To_Utf8(data.name != nullptr ? data.name : "?") << " cost " << data.cost;
+                for (const int16_t app : data.tech) {
+                    if (app <= 0 || app >= TECH_APP_COUNT || me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
+                    const char* name = TECHDATA::technology_applications[app].name;
+                    file << " [" << text_language::To_Utf8(name != nullptr ? name : "?") << "]";
+                }
+                file << "\n";
+            }
+            for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+                const s_ship_data& ship = MOX::ship[i];
+                if (ship.owner != player || ship.status > 2) continue;
+                file << "   ship " << i << " type " << static_cast<int>(ship.d.ship_type) << " status " << static_cast<int>(ship.status) << " at "
+                     << text_language::To_Utf8(mentat::Star_Name(ship.location)) << " " << ship.x << "," << ship.y << " turns "
+                     << static_cast<int>(ship.turns_left) << "\n";
+            }
         }
     } // namespace
 
@@ -179,6 +258,17 @@ namespace ui_script {
         if (!pending_shot.empty()) return true;  // keep presenting until On_Present saves it
         const Uint64 now = SDL_GetTicks();
         if (now < resume_at) return false;
+        if (date_deadline != 0) {
+            const bool passed = MOX::stardate != clicked_date;
+            if (!passed && now < date_deadline) return false;
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: %s, stardate %d", passed ? "new turn" : "NO new turn", (int)MOX::stardate);
+            date_deadline = 0;
+            if (!passed) {
+                pending_shot = steps[next_step - 1].text;
+                next_step = steps.size() - 1;
+                return true;
+            }
+        }
         if (click_phase == 1) {
             Push_Button_(window, click_button, true, click_x, click_y, click_count);
             click_phase = click_drag ? 4 : 2;
@@ -255,6 +345,7 @@ namespace ui_script {
                     (int)step.a, (int)step.b);
                 click_x = (float)step.a;
                 click_y = (float)step.b;
+                if (step.kind == CLICK) clicked_date = MOX::stardate;
                 Push_Motion_(window, click_x, click_y);
                 if (step.kind == WHEEL) {
                     click_button_notches = step.c;
@@ -280,6 +371,18 @@ namespace ui_script {
             case LOG:
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: %s", step.text.c_str());
                 return false;
+            case WAIT_DATE:
+                date_deadline = now + (Uint64)step.a;
+                return false;
+            case MENTAT:
+                Write_Mentat_(step.text);
+                return false;
+            case COPY: {
+                std::error_code code;
+                std::filesystem::copy_file(step.from, step.text, std::filesystem::copy_options::overwrite_existing, code);
+                if (code) SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "ui-script: cannot copy %s: %s", step.from.c_str(), code.message().c_str());
+                return false;
+            }
             case QUIT: {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: line %d quit", (int)step.line);
                 SDL_Event event = {};
