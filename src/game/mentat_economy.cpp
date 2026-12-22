@@ -261,7 +261,7 @@ namespace mentat {
         bool unvisited = false;
         for (int32_t i = 0; i < MOX::NUM_STARS; ++i) {
             s_star_data& star = MOX::star[i];
-            if (star.spectral_class == STAR_CLASS_BLACK_HOLE || ((star.visited >> (player & 0x1F)) & 1) != 0) continue;
+            if (star.spectral_class == STAR_CLASS_BLACK_HOLE || (((star.visited | star.has_colony) >> (player & 0x1F)) & 1) != 0) continue;
             unvisited = true;
             if (SHIPMOVE::Star_In_Normal_Range_Of_Player(&star, player)) return false;
         }
@@ -422,7 +422,7 @@ namespace mentat {
         std::vector<int32_t> unreached;  // the unexplored stars out of the ships' normal range now
         for (int32_t s = 0; s < MOX::NUM_STARS && s < MAX_STARS; ++s) {
             s_star_data& star = MOX::star[s];
-            if (star.spectral_class == STAR_CLASS_BLACK_HOLE || ((star.visited >> (player & 0x1F)) & 1) != 0) continue;
+            if (star.spectral_class == STAR_CLASS_BLACK_HOLE || (((star.visited | star.has_colony) >> (player & 0x1F)) & 1) != 0) continue;
             if (!SHIPMOVE::Star_In_Normal_Range_Of_Player(&star, player)) unreached.push_back(s);
         }
         const int64_t range = static_cast<int64_t>(MOX::player[player].ship_range) * 30;
@@ -871,6 +871,40 @@ namespace mentat {
         s_colony& builder = MOX::colony[best];
         const int32_t cost = COLCALC::Colony_Product_Cost(&builder, product);
         return (Queue_Ahead(builder) + std::max(0, cost) + best_net - 1) / best_net;
+    }
+
+    s_base_site Colony_Base_Site(int16_t player) {
+        s_base_site best;
+        int32_t best_net = 0;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            s_colony& colony = MOX::colony[i];
+            if (!Settled_(colony, player)) continue;
+            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+            if (net <= best_net || COLCALC::Colony_Can_Build_Product(&colony, BUILDING_COLONY_BASE) != 1) continue;
+            const s_star_data& star = MOX::star[MOX::planet[colony.planet].star_index];
+            int32_t free = 0;
+            int32_t first = -1;
+            int32_t queued = 0;
+            for (int32_t orbit = 0; orbit < 5; ++orbit) {
+                const int16_t p = star.planet_index[orbit];
+                if (p < 0 || p >= MAX_PLANETS || MOX::planet[p].planet_type != PLANET_TYPE_PLANET) continue;
+                const int16_t other = MOX::planet[p].colony_index;
+                if (other < 0) {
+                    if (first < 0) first = p;
+                    ++free;
+                } else if (MOX::colony[other].owner == player) {
+                    for (const int16_t item : MOX::colony[other].producing) queued += item == BUILDING_COLONY_BASE ? 1 : 0;
+                }
+            }
+            if (first < 0 || queued >= free) continue;
+            const int32_t cost = std::max(0, COLCALC::Colony_Product_Cost(&colony, BUILDING_COLONY_BASE));
+            if (!Can_Spare_Trade(colony, std::min((cost + net - 1) / net, SHIP_TURNS)) && !Warships_Near_Colonies(player)) continue;
+            best.colony = i;
+            best.planet = first;
+            best.turns = (Queue_Ahead(colony) + cost + net - 1) / net;
+            best_net = net;
+        }
+        return best;
     }
 
     std::vector<s_building_need> Building_Needs(int16_t player) {

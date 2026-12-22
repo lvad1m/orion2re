@@ -67,6 +67,18 @@ namespace mentat {
     constexpr int32_t MODIFIER_STEP = 10;
     int32_t Audience_Turns(int16_t player, int32_t other);
 
+    // The settled colony that can build a Colony Base for a free planet of its system (the technology, a free planet of the
+    // regular type there, no base built and waiting; the build list offers it while the system's queued bases are fewer than
+    // its free planets, BUILD_QUEUE Colony_Base_Available), the one with the most industry after upkeep; a colony whose trade
+    // the treasury cannot do without trades on, as for a ship. `planet` the system's first free planet, `turns` after its
+    // queue. colony -1: none.
+    struct s_base_site {
+        int32_t colony = -1;
+        int32_t planet = -1;
+        int32_t turns = INT32_MAX;
+    };
+    s_base_site Colony_Base_Site(int16_t player);
+
     // The production a colony's queue holds before a new item: its items' costs less what is paid of the head (spent and
     // bought); trade goods and housing never end and leave the queue when an item is added.
     int32_t Queue_Ahead(s_colony& colony);

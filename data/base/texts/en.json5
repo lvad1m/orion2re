@@ -743,6 +743,7 @@
       colonize: "{screen}: build colony ships ({planets} free planets) and outpost ships ({sites} sites) within reach.",
       colonize_planets: "{screen}: build colony ships ({planets} free planets) within reach.",
       colonize_sites: "{screen}: build outpost ships ({sites} sites) within reach.",
+      colonize_base: "{screen}: build {item} in the colony {star}: it settles the free planet {world} of its system.",
       net_sabotage: "{screen}: spend your network points before they are lost: {op}, target: the empire of {name}.",
       net_unrest: "{screen}: spend your network points before they are lost: {op}, target: your rival, the empire of {name}.",
       net_data: "{screen}: spend your network points before they are lost: {op}, target: the empire of {name}.",

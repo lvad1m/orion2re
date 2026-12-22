@@ -4550,11 +4550,38 @@ DOCTEST_TEST_CASE("recommend ships: a colony ship too slow - a Colony Base for a
     r = Recommend_();
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), ("(" + std::to_string(outpost_cost) + " production) for the free planet " +
                                                       mentat::Planet_Name(2) + ".").c_str()));
-    // A colony ship it builds within SHIP_TURNS: the colony ship, as before.
+    // A colony ship it builds within SHIP_TURNS: the base first, it comes out sooner (the author's game on turn 166), the
+    // colony ship for the other planet; no outpost ship for a planet. The advice list names the base too.
     sol.production[ECON_INDUSTRY] = 60;
+    r = Recommend_();
+    ships = Area_(r, mentat::AREA_SHIPS);
+    DOCTEST_REQUIRE(ships.size() == 2);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(ships[0]->text), "build Colony Base in the colony Sol I"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(ships[1]->text), "build a colony ship in the colony Sol I"));
+    {
+        const mentat::s_base_site site = mentat::Colony_Base_Site(0);
+        DOCTEST_CHECK(site.colony == 0);
+        DOCTEST_CHECK(site.planet == 1);
+        DOCTEST_CHECK(site.turns == (base_cost + 59) / 60);
+    }
+    // Over the command points at peace: the Star Base after the settling.
+    {
+        test::s_saved_value<uint16_t> star_base_app{TECHDATA::buildings[BUILDING_STAR_BASE].tech_app};
+        Building_(&state, BUILDING_STAR_BASE, 100, "Star Base", true);
+        me.command_points = 5;
+        me.command_points_used = 6;
+        r = Recommend_();
+        ships = Area_(r, mentat::AREA_SHIPS);
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(ships[0]->text), "build Colony Base in the colony Sol I"));
+        DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), "build Star Base"));
+        me.command_points_used = 0;
+    }
+    // No base left to build (one waits): the colony ship alone.
+    sol.buildings[BUILDING_COLONY_BASE] = 1;
     r = Recommend_();
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(r), "build a colony ship in the colony Sol I"));
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(r), "build Colony Base"));
+    sol.buildings[BUILDING_COLONY_BASE] = 0;
     sol.production[ECON_INDUSTRY] = 6;
     state.stars[2].visited = 0;
     // An outpost ship idle at Sol with no outpost site in reach: it takes the free planet that opens a star.

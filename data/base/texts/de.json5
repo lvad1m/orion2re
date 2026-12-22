@@ -743,6 +743,7 @@
       colonize: "{screen}: Bauen Sie Kolonieschiffe ({planets} freie Planeten) und Außenpostenschiffe ({sites} Standorte) in Reichweite.",
       colonize_planets: "{screen}: Bauen Sie Kolonieschiffe ({planets} freie Planeten) in Reichweite.",
       colonize_sites: "{screen}: Bauen Sie Außenpostenschiffe ({sites} Standorte) in Reichweite.",
+      colonize_base: "{screen}: Bauen Sie {item} in der Kolonie {star}: Sie besiedelt den freien Planeten {world} im selben System.",
       net_sabotage: "{screen}: Setzen Sie Ihre Netzpunkte ein, bevor sie verfallen: {op}, Ziel: das Imperium der {name}.",
       net_unrest: "{screen}: Setzen Sie Ihre Netzpunkte ein, bevor sie verfallen: {op}, Ziel: Ihr Rivale, das Imperium der {name}.",
       net_data: "{screen}: Setzen Sie Ihre Netzpunkte ein, bevor sie verfallen: {op}, Ziel: das Imperium der {name}.",

@@ -433,7 +433,16 @@ namespace mentat {
                     Best_Build_Turns(player, COLONY_PRODUCTION_COLONY_SHIP) <= SHIP_TURNS;
                 const bool sites = self.free_outpost_sites_in_reach > Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST) &&
                     Best_Build_Turns(player, COLONY_PRODUCTION_OUTPOST_SHIP) <= SHIP_TURNS;
-                if (planets || sites) b->Add(ADVICE_COLONIZE, "colony",
+                // A free planet of a settled system by a Colony Base when it comes out before a colony ship, as Recommend.
+                const s_base_site base = Colony_Base_Site(player);
+                if (self.free_planets_in_reach > Planets_Covered(player, self.free_outpost_sites_in_reach) && base.colony >= 0 &&
+                    base.turns <= SHIP_TURNS && base.turns < Best_Build_Turns(player, COLONY_PRODUCTION_COLONY_SHIP)) {
+                    b->Add(ADVICE_COLONIZE, "colony",
+                        {{"item", TECHDATA::buildings[BUILDING_COLONY_BASE].name}, {"star", Planet_Name(MOX::colony[base.colony].planet)},
+                            {"world", Planet_Name(base.planet)}},
+                        {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}}, nullptr, false,
+                        "colonize_base");
+                } else if (planets || sites) b->Add(ADVICE_COLONIZE, "colony",
                     {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}},
                     {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}}, nullptr, false,
                     planets && sites ? nullptr : (planets ? "colonize_planets" : "colonize_sites"));
