@@ -128,7 +128,10 @@ DOCTEST_TEST_CASE("a people leans toward its race, a democracy and peace; unrest
     c.pop[0] = c.pop[1] = 1;
     DOCTEST_CHECK(stability::Leaning_Neighbour(0) == 0);
 
-    // Deep unrest with no one to secede to: the unrest turns count on, the colony stays.
+    // Deep unrest with no one to secede to: the unrest turns count on, the colony stays. Its owner knows the star, also in a
+    // save where the colony changed hands without the mark.
+    s_star_data& star = state.stars[state.planets[c.planet].star_index];
+    star.visited = 1;
     state.players[0].within_range[1] = 0;
     state.players[1].food_shortage_duration = 10;
     state.players[1].tax_rate = 50;
@@ -137,6 +140,7 @@ DOCTEST_TEST_CASE("a people leans toward its race, a democracy and peace; unrest
     for (int turn = 0; turn < 5; ++turn) stability::Turn();
     DOCTEST_CHECK(*stability::Unrest_Slot(0) == 5);
     DOCTEST_CHECK(c.owner == 1);
+    DOCTEST_CHECK(star.visited == 3);
     state.players[1].food_shortage_duration = 0;
     stability::Turn();
     DOCTEST_CHECK(*stability::Unrest_Slot(0) == 0);

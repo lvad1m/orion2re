@@ -137,6 +137,12 @@ namespace stability {
         for (int16_t i = 0; i < colonies; ++i) {
             int8_t* stored = Stability_Slot(i);
             uint8_t* unrest = Unrest_Slot(i);
+            // An owner knows the star of its colony. The saves made before invasion::Hand_Over_Colony hold seceded colonies of
+            // unexplored stars: a Colony Base finished there found no planet to settle in the system window.
+            const s_colony& colony = MOX::colony[i];
+            if (colony.owner >= 0 && colony.owner < MOX::NUM_PLAYERS && colony.planet >= 0) {
+                MOX::star[MOX::planet[colony.planet].star_index].visited |= static_cast<uint8_t>(1u << colony.owner);
+            }
             if (!Settled_(i)) {
                 *stored = 0;
                 *unrest = 0;
