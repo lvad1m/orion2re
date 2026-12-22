@@ -1124,6 +1124,7 @@
     },
     economy: {
       treasury: "Trésor {bc} BC, revenu {income} par tour{trend}.",
+      costs: "Des dépenses spéciales prennent encore {costs} BC par tour (propagande, gardes des chefs, contre-espionnage, protection des pirates): le trésor change de {net} par tour.",
       was: " (tour précédent {bc} BC, revenu {income})",
       famine: "Nourriture: {food} par tour, famine en vue.",
     },

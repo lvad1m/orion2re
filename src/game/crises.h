@@ -164,6 +164,8 @@ namespace crises {
     // The scale's growth a turn for `player` after the multipliers (the window shows it; the fraction is rounded here,
     // the turn step carries it); WEARY_WAR with both flags off.
     int32_t Weariness_Growth(int16_t player);
+    // BC a turn the empire's approach to its war weariness costs while its wars press (Situations_Turn); 0 when nothing.
+    int32_t Weariness_Cost(int16_t player);
     // A war began: `declarer` declared it on `target` (diplomac.cpp Declare_War); recorded only with events situations and
     // weariness_by_aggressor on. The record is dropped when the pair is at peace again.
     void On_War_Declared(int16_t declarer, int16_t target);

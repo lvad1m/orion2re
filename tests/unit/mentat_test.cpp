@@ -2863,6 +2863,29 @@ DOCTEST_TEST_CASE("economy: buy a cheap key item, never into debt") {
     colony.producing[0] = BUILDING_SPACEPORT;
     Building_(&state, BUILDING_SPACEPORT, 100, "Spaceport", true);
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    // The turn's industry finishes it: nothing to buy (the author's game on turn 121).
+    colony.producing[0] = BUILDING_ROBOTIC_FACTORY;
+    colony.production[ECON_INDUSTRY] = static_cast<int16_t>(colony.maintenance[ECON_INDUSTRY] + 19);
+    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    colony.production[ECON_INDUSTRY] = static_cast<int16_t>(colony.maintenance[ECON_INDUSTRY] + 20);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
+    colony.production[ECON_INDUSTRY] = colony.maintenance[ECON_INDUSTRY];
+    // Costs besides the shown income count in the reserve (the author's game on turns 122-128: income 2, the treasury -3).
+    world_events::s_entry protection;
+    protection.kind = world_events::KIND_PROTECTION;
+    protection.player = 0;
+    protection.started = MOX::stardate;
+    protection.ends = MOX::stardate + 10;
+    protection.value = 13;
+    DOCTEST_CHECK(mentat::Running_Costs(0) == 0);
+    const bool events_before = world_events::enabled;
+    world_events::enabled = true;
+    DOCTEST_REQUIRE(world_events::Add(protection));
+    DOCTEST_CHECK(mentat::Running_Costs(0) == 13);
+    DOCTEST_CHECK(mentat::True_Income(0) == -3);
+    DOCTEST_CHECK(mentat::Treasury_Reserve(0) == 115);
+    world_events::Clear();
+    world_events::enabled = events_before;
     // The author's game on turns 116-122: a laboratory, and freighters once none is free, are key items.
     Building_(&state, BUILDING_RESEARCH_LAB, 100, "Research Laboratory", true);
     colony.producing[0] = BUILDING_RESEARCH_LAB;
@@ -4115,7 +4138,7 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "A warship is being built already: Lancer in the colony Sol I.");
     const auto saved_bc = me.bc;
     me.bc = 1000;
-    sol.production_spent = 50;
+    sol.production_spent = 30;
     DOCTEST_CHECK(mentat::Best_Buy(0).colony == 0);
     state.players[0].treaty[1] = 3;  // no war: a warship is no key item
     DOCTEST_CHECK(mentat::Best_Buy(0).colony == -1);

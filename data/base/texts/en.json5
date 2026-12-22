@@ -1124,6 +1124,7 @@
     },
     economy: {
       treasury: "Treasury {bc} BC, income {income} per turn{trend}.",
+      costs: "Special costs take another {costs} BC a turn (propaganda, the leaders' guards, counterintelligence, the pirates' protection): the treasury changes by {net} a turn.",
       was: " (last turn {bc} BC, income {income})",
       famine: "Food: {food} per turn, famine ahead.",
     },

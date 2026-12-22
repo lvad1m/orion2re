@@ -781,6 +781,7 @@ namespace mentat {
             const s_player& me = MOX::player[player];
             const int32_t reserve = Treasury_Reserve(player);  // as after a purchase
             const int32_t buying = Best_Buy(player).price;
+            const int32_t true_income = True_Income(player);
             const int32_t bc = me.bc - buying;
             // A leader offers service in the window at the start of the turn (report.cpp Has_Officer_For_Hire, the same
             // price, OFFICER::Calculate_Officer_Cost = Officer_Cost): the line answers that window first, on the rules of
@@ -798,14 +799,14 @@ namespace mentat {
                 if (ship && view.self.combat_ships <= 0) {
                     return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args, "mentat.recommend_why.leaders.offer_no_ships", {})};
                 }
-                if (bc - cost < reserve || me.surplus_bc - upkeep < 0) {
+                if (bc - cost < reserve || true_income - upkeep < 0) {
                     return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args,
                         buying > 0 ? "mentat.recommend_why.leaders.offer_dear_buy" : "mentat.recommend_why.leaders.offer_dear",
-                        {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc)}})};
+                        {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income)}})};
                 }
                 return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_hire", args,
                     ship ? "mentat.recommend_why.leaders.hire_ship" : "mentat.recommend_why.leaders.hire_colony",
-                    {{"left", Num_(bc - cost)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc - upkeep)},
+                    {{"left", Num_(bc - cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - upkeep)},
                         {"ships", Num_(view.self.combat_ships)}})};
             }
             // Hired leaders idle in the HQ first: posting costs nothing. The pool's line follows, unless it only says
@@ -838,9 +839,9 @@ namespace mentat {
                         cheapest = i;
                         cheapest_cost = cost;
                     }
-                    if (bc - cost < reserve || me.surplus_bc - upkeep < 0) {
+                    if (bc - cost < reserve || true_income - upkeep < 0) {
                         const int32_t left = bc - cost;
-                        const int32_t income = me.surplus_bc - upkeep;
+                        const int32_t income = true_income - upkeep;
                         if (peace && LEADER_POOL_TURNS - leader.eta <= LEADER_LEAVING_TURNS && left >= 0 && income > 0
                             && (reserve - left + income - 1) / income <= LEADER_REFILL_TURNS
                             && (leaving < 0 || leader.skill_value > MOX::leaders[leaving].skill_value
@@ -864,7 +865,7 @@ namespace mentat {
                 if (best < 0 && leaving >= 0) {
                     const s_leader_data& leader = MOX::leaders[leaving];
                     const int32_t left = bc - leaving_cost;
-                    const int32_t income = me.surplus_bc - leaving_upkeep;
+                    const int32_t income = true_income - leaving_upkeep;
                     return {Line_(AREA_LEADERS, "mentat.recommend.leaders.hire_leaving",
                         {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                             {"kind", texts::Get(leader.type == LEADER_TYPE_SHIP ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
@@ -880,7 +881,7 @@ namespace mentat {
                         {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)},
                             {"upkeep", Num_(OFFICER::Officer_Maintenance(player, cheapest))},
                             {"turns", Num_(std::max<int32_t>(1, LEADER_POOL_TURNS - MOX::leaders[cheapest].eta))},  // the author's game: Garron left on turn 38
-                            {"bc", Num_(me.bc)}, {"income", Num_(me.surplus_bc)},
+                            {"bc", Num_(me.bc)}, {"income", Num_(true_income)},
                             {"reserve", Num_(reserve)}, {"buy", Num_(buying)}})};
                 }
                 const s_leader_data& leader = MOX::leaders[best];
@@ -890,7 +891,7 @@ namespace mentat {
                         {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                         {"cost", Num_(best_cost)}, {"upkeep", Num_(best_upkeep)}, {"path", Leader_Path_(leader)}},
                     ship ? "mentat.recommend_why.leaders.hire_ship" : "mentat.recommend_why.leaders.hire_colony",
-                    {{"left", Num_(bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(me.surplus_bc - best_upkeep)},
+                    {{"left", Num_(bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - best_upkeep)},
                         {"ships", Num_(view.self.combat_ships)}})};
             }();
             if (lines.empty() || !pool.front().none) lines.insert(lines.end(), pool.begin(), pool.end());

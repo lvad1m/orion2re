@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/mentat.h"
+#include "game/mentat_economy.h"
 #include "game/mentat_review.h"
 #include "game/texts.h"
 
@@ -375,7 +376,7 @@ namespace mentat {
 
         bool Check_Bankruptcy_(int16_t player, s_alert* out) {
             const s_player& me = MOX::player[player];
-            const int32_t income = me.surplus_bc;
+            const int32_t income = True_Income(player);
             const int32_t bc = me.bc;
             if (income >= 0 && bc >= 0) return false;
             if (bc >= 0 && bc + BANKRUPTCY_TURNS * income >= 0) return false;
@@ -684,6 +685,8 @@ namespace mentat {
             const s_player& me = MOX::player[player];
             const std::string trend = mem.valid ? texts::Expand("mentat.economy.was", {{"bc", Num_(mem.bc)}, {"income", Num_(mem.income)}}, false) : "";
             section->lines.push_back(Text_("mentat.economy.treasury", {{"bc", Num_(me.bc)}, {"income", Num_(me.surplus_bc)}, {"trend", trend}}));
+            const int32_t costs = Running_Costs(player);
+            if (costs > 0) section->lines.push_back(Text_("mentat.economy.costs", {{"costs", Num_(costs)}, {"net", Num_(me.surplus_bc - costs)}}));
             if (me.surplus_food < 0) section->lines.push_back(Text_("mentat.economy.famine", {{"food", Num_(me.surplus_food)}}));
         }
 

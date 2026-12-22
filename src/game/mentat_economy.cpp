@@ -7,13 +7,17 @@
 #include "game/advisor_view.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/counterspy.h"
+#include "game/crises.h"
 #include "game/diplomac.h"
+#include "game/espionage.h"
 #include "game/geo.h"
 #include "game/legacy_world.h"
 #include "game/mox.h"
 #include "game/shipmove.h"
 #include "game/struct.h"
 #include "game/techdata.h"
+#include "game/world_events.h"
 
 #include <span>
 
@@ -267,9 +271,22 @@ namespace mentat {
         return nullptr;
     }
 
+    int32_t Running_Costs(int16_t player) {
+        int32_t costs = crises::Weariness_Cost(player);
+        if (counterspy::Guarded(player)) costs += counterspy::guard_fee;
+        costs += std::max<int32_t>(0, MOX::player[player].surplus_bc) * espionage::MODE_COST_PERCENT[espionage::Mode(player)] / 100;
+        const world_events::s_entry* protection = world_events::Find(world_events::KIND_PROTECTION, player);
+        if (protection != nullptr) costs += protection->value;
+        return costs;
+    }
+
+    int32_t True_Income(int16_t player) {
+        return MOX::player[player].surplus_bc - Running_Costs(player);
+    }
+
     int32_t Treasury_Reserve(int16_t player) {
-        const s_player& me = MOX::player[player];
-        if (me.surplus_bc < 0) return RESERVE_BC + RESERVE_DEFICIT_TURNS * -me.surplus_bc;
+        const int32_t income = True_Income(player);
+        if (income < 0) return RESERVE_BC + RESERVE_DEFICIT_TURNS * -income;
         return In_Peace(player) ? RESERVE_PEACE_BC : RESERVE_BC;
     }
 
@@ -467,6 +484,10 @@ namespace mentat {
                       Is_In_(GROWTH_ROOM_BUILDINGS, item) || item == BUILDING_COLONY_BASE)
                 : warship || Settler_Type_(item) >= 0 || (item == COLONY_PRODUCTION_FREIGHTERS && Freighters_Short_(player));
             if (!key) continue;
+            // Finished at the turn's end by the colony's own industry: nothing to buy (the author's game on turn 121: freighters
+            // with 2 production left, offered for 4 BC).
+            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+            if (net > 0 && colony.production_spent + net >= COLCALC::Colony_Product_Cost(&colony, item)) continue;
             const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
             if (price <= 0 || price > BUY_CHEAP_BC || me.bc - price < reserve) continue;
             if (best.colony < 0 || (warship != best_warship ? warship : price < best.price)) {

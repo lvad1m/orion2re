@@ -1124,6 +1124,7 @@
     },
     economy: {
       treasury: "Schatzkammer {bc} MC, Einkommen {income} pro Spielzug{trend}.",
+      costs: "Sonderkosten nehmen weitere {costs} MC pro Spielzug (Propaganda, Leibwachen der Anführer, Spionageabwehr, Schutz der Piraten): Die Schatzkammer ändert sich um {net} pro Spielzug.",
       was: " (letzter Spielzug {bc} MC, Einkommen {income})",
       famine: "Nahrung: {food} pro Spielzug, Hungersnot droht.",
     },

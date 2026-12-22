@@ -884,6 +884,14 @@ namespace crises {
         return (basis + 5000) / 10000;
     }
 
+    int32_t Weariness_Cost(int16_t player) {
+        if (!situations || !Alive_(player)) return 0;
+        const s_scale* scale = Find_Scale(SCALE_WAR_WEARINESS, player);
+        const int32_t war_since = Extra()->war_since[player];
+        if (scale == nullptr || war_since == 0 || !War_Presses_(player, war_since)) return 0;
+        return APPROACHES[std::clamp<int32_t>(scale->approach, 0, APPROACH_COUNT - 1)].cost_bc;
+    }
+
     void On_War_Declared(int16_t declarer, int16_t target) {
         if (!situations || !weariness_by_aggressor || declarer < 0 || target < 0 || declarer >= MAX_PLAYERS || target >= MAX_PLAYERS
             || declarer == target) {
