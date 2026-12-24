@@ -232,6 +232,8 @@ namespace mentat {
                 const s_colony& colony = MOX::colony[plan.colony];
                 yards.push_back(Food_Fix(player, plan.colony, colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD]).yard);
             }
+            const int32_t buying = Best_Buy(player).colony;
+            bool carried = false;  // a line above grows and carries the food of every hungry colony on barren land
             for (const s_colony_plan& plan : plans) {
                 if (plan.need == NEED_IDLE && std::find(yards.begin(), yards.end(), plan.colony) != yards.end()) continue;
                 const s_colony& colony = MOX::colony[plan.colony];
@@ -240,6 +242,13 @@ namespace mentat {
                 if (plan.need == NEED_FOOD && plan.product < 0) {
                     const int32_t deficit = colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD];
                     s_food_fix fix = Food_Fix(player, plan.colony, deficit);
+                    // Food_Fix counts the farmers and the freighters for all of them: said once (the Darlok game on turn 241: "move
+                    // 1 colonist" twice, and one was enough).
+                    if (fix.shared && carried) {
+                        fix.name = "food_same";
+                        fix.args = {{"star", star}, {"deficit", Num_(deficit)}};
+                    }
+                    carried = carried || fix.shared;
                     fix.args.insert(fix.args.begin(), {"screen", screen});
                     line = Line_(AREA_BUILD, std::string("mentat.advice.economy.") + fix.name, std::move(fix.args),
                         "mentat.advice_why.economy.food",
@@ -251,9 +260,12 @@ namespace mentat {
                         "mentat.advice_why.economy.idle", {{"star", star}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
                 } else {
                     const std::string item = Product_Name_(player, plan.product);
-                    t_args args = {{"screen", screen}, {"star", star}, {"item", item}, {"turns", Num_(plan.turns)}};
+                    // Where a purchase is advised, right after it: at the head the item would push out what is bought (a new game of
+                    // 24.12.2026: the Pollution Processor first at Sol I, and buy the Biospheres there).
+                    const bool after = plan.first && plan.colony == buying;
+                    t_args args = {{"screen", screen}, {"star", star}, {"item", item}, {"turns", Num_(plan.turns + (after ? 1 : 0))}};
                     if (plan.first) args.emplace_back("head", Product_Name_(player, colony.producing[0]));
-                    const std::string key = std::string("mentat.recommend.build.") + (plan.first ? "first" : "add");
+                    const std::string key = std::string("mentat.recommend.build.") + (after ? "after" : plan.first ? "first" : "add");
                     std::string why_key;
                     t_args why;
                     switch (plan.need) {

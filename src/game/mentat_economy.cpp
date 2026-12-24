@@ -37,6 +37,7 @@ namespace mentat {
 
     namespace {
         // Programmer's choices, tuned by the author's play.
+        constexpr int32_t FOOD_KEEP = 2;             // food the empire keeps to spare when farmers move to the factories
         constexpr int32_t FOOD_SURPLUS_MIN = 5;      // a colony and the empire this far above their food need: farmers could work
         constexpr int32_t POLLUTION_MIN = 5;         // a colony polluted above this (the computer's own threshold, aibuild.cpp)
         constexpr int32_t MORALE_LOW = -2;           // the colony's morale from this down is low (the screen shows five percent a step)
@@ -211,9 +212,39 @@ namespace mentat {
             return count;
         }
 
+        // How many colonists to move so that the colony grows `food` more (to_farms), or how many farmers can go to the factories
+        // while it loses no more than `food`: counted on a copy, a colonist at a time, by the game's own sum (race, morale,
+        // leader). Natives only farm and androids do one work: they stay.
+        int32_t Hands_To_Move_(const s_colony& colony, int32_t food, bool to_farms) {
+            s_colony copy = colony;
+            const int32_t before = COLCALC::Colony_Job_Production(&copy, ECON_FOOD, nullptr);
+            int32_t moved = 0;
+            for (int32_t i = 0; i < copy.n_pops; ++i) {
+                const auto pop = copy.pop[i];
+                if (!POP::Is_Assigned(pop) || POP::Is_Android_Or_Native(pop) || POP::Is_Farmer(pop) == to_farms) continue;
+                POP::Set_Prof(&copy.pop[i], to_farms ? POP::PROF_FARMER : POP::PROF_WORKER);
+                const int32_t change = std::abs(COLCALC::Colony_Job_Production(&copy, ECON_FOOD, nullptr) - before);
+                if (!to_farms && change > food) return moved;
+                ++moved;
+                if (to_farms && change >= food) return moved;
+            }
+            return moved;
+        }
+
         // Food goes by freighter, one unit each (colcalc_main.cpp Pass_Out_Imports): those not carrying settlers or food.
         int32_t Free_Freighters_(const s_player& me) {
             return me.n_freighters - me.settlers_freighted * 5 - me.food_freighted;
+        }
+
+        // The food that freighters still have to bring: what the colonies on barren land lack, all of them together.
+        int32_t Food_To_Carry_(int16_t player) {
+            int32_t carry = 0;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (!Settled_(colony, player) || COLCALC::Colony_Food2_Per_Farmer(&colony, player, nullptr) > 0) continue;
+                carry += std::max(0, colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD]);
+            }
+            return carry;
         }
 
         // The colonists feed `colony` from the next turn on: it has land and hands for its own farms, or another colony has and
@@ -535,7 +566,10 @@ namespace mentat {
         const s_colony& hungry = MOX::colony[colony];
         s_food_fix fix;
         fix.args = {{"star", Colony_Name_(hungry)}, {"deficit", Num_(deficit)}};
-        if (COLCALC::Colony_Food2_Per_Farmer(&hungry, player, nullptr) > 0) return fix;  // its own farms can feed it
+        if (COLCALC::Colony_Food2_Per_Farmer(&hungry, player, nullptr) > 0) {  // its own farms can feed it
+            fix.args.emplace_back("hands", Num_(std::max(1, Hands_To_Move_(hungry, deficit, true))));
+            return fix;
+        }
         const s_player& me = MOX::player[player];
         // The richest land where someone does not farm yet; with none, the richest land.
         int32_t farm = -1, farm_food = 0;
@@ -552,8 +586,12 @@ namespace mentat {
                 }
             }
         }
+        // For all the hungry colonies at once, not this one alone (the Darlok game on turn 241: two colonies a unit short each, one
+        // free freighter; the farmer was moved as told, and a turn later a freighter was missing).
+        const int32_t carry = std::max(deficit, Food_To_Carry_(player));
         const int32_t spare = Free_Freighters_(me);
-        const bool freighters = spare < deficit;
+        const bool freighters = spare < carry;
+        fix.shared = true;
         // Freighters already at the head of a queue that builds: when they come and their price now, not a second order.
         // Bought this turn (bought_outright), they come at the turn's end and cost nothing more (the author's game on
         // turn 9: bought, and the advice still offered them for 100 BC in 12 turns).
@@ -600,6 +638,7 @@ namespace mentat {
         if (freighters && !order_bought && makes >= deficit) {
             if (mine.bought_outright != 0) {
                 fix.name = "food_own_bought";
+                fix.shared = false;
                 fix.args.emplace_back("building", Building_Name_(own));
                 return fix;
             }
@@ -609,6 +648,7 @@ namespace mentat {
             const int32_t fleet_turns = order >= 0 ? order_turns : yard >= 0 ? yard_turns : INT32_MAX / 2;
             if (net > 0 && own_turns <= 2 * fleet_turns) {
                 fix.name = "food_own_ordered";
+                fix.shared = false;
                 fix.args.emplace_back("building", Building_Name_(own));
                 fix.args.emplace_back("turns", Num_(own_turns));
                 fix.args.emplace_back("price", Num_(COLCALC::Colony_Cost_To_Buy_Given_Product(&mine, own, mine.production_spent)));
@@ -620,6 +660,8 @@ namespace mentat {
                                   : yard >= 0 ? (yard == buying ? "food_elsewhere_freighters_after" : "food_elsewhere_freighters_at")
                                   : (freighters ? "food_elsewhere_freighters" : "food_elsewhere");
             fix.args.emplace_back("farm", Colony_Name_(MOX::colony[farm]));
+            const int32_t grow = std::min<int32_t>(carry, -me.surplus_food);
+            fix.args.emplace_back("hands", Num_(std::max(1, Hands_To_Move_(MOX::colony[farm], grow, true))));
         } else if (order >= 0) {
             fix.name = order_bought ? "food_bought" : "food_ordered";
         } else if (freighters) {
@@ -806,10 +848,13 @@ namespace mentat {
                 {{"star", Colony_Name_(colony)}, {"pollution", Num_(polluted_value)}, {"building", Building_Name_(building)}},
                 {{"star", Colony_Name_(colony)}, {"pollution", Num_(polluted_value)}});
         }
-        if (surplus >= 0) {
+        // As many farmers as leave the empire FOOD_KEEP to spare ("some of the farmers", the Darlok game on turn 240: 5 food to
+        // spare and ten farmers of 3 food each; half of them moved is a famine).
+        const int32_t movable = surplus >= 0 ? Hands_To_Move_(MOX::colony[surplus], std::min<int32_t>(surplus_food, me.surplus_food) - FOOD_KEEP, false) : 0;
+        if (movable > 0) {
             const s_colony& colony = MOX::colony[surplus];
             Add_(out, ADVICE_ECON_FOOD_SURPLUS, 2, "colony", "food_surplus",
-                {{"star", Colony_Name_(colony)}, {"surplus", Num_(surplus_food)}},
+                {{"star", Colony_Name_(colony)}, {"surplus", Num_(surplus_food)}, {"hands", Num_(movable)}},
                 {{"star", Colony_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
                     {"empire", Num_(me.surplus_food)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
         }

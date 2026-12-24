@@ -193,6 +193,7 @@ namespace mentat {
     // mentat.advice.economy.<name>, with these args besides {screen}.
     struct s_food_fix {
         const char* name = "food_farmers";
+        bool shared = false;  // it feeds every hungry colony on barren land, not this one alone
         std::vector<std::pair<std::string, std::string>> args;
         int32_t yard = -1;  // the colony told to build freighters, or -1
     };

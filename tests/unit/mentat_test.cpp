@@ -40,6 +40,7 @@
 #include "game/ultimatums.h"
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 
 namespace {
@@ -2690,6 +2691,20 @@ namespace {
         state->colonies[0].imports[ECON_FOOD] = static_cast<int16_t>(imports);
     }
 
+    // `farmers` farmers and `workers` workers live in `colony`; a farmer there grows `food` halves of a unit.
+    void Hands_(test::s_game_state* state, int colony, int farmers, int workers, int food) {
+        s_colony& at = state->colonies[colony];
+        state->planets[at.planet].food_per_farmer = static_cast<decltype(state->planets[at.planet].food_per_farmer)>(food);
+        at.food2_per_farmer = static_cast<uint8_t>(food);
+        state->planets[at.planet].gravity_class = PLANET_GRAVITY_NORMAL_G;  // no gravity cut
+        at.n_pops = static_cast<decltype(at.n_pops)>(farmers + workers);
+        for (int i = 0; i < farmers + workers; ++i) {
+            POP::Set_Race(&at.pop[i], 0);
+            POP::Set_Assigned(&at.pop[i], true);
+            POP::Set_Prof(&at.pop[i], i < farmers ? POP::PROF_FARMER : POP::PROF_WORKER);
+        }
+    }
+
     // The text of the first line of `kind` (the reason excluded); empty when there is none.
     std::string Line_Of_(const std::vector<mentat::s_advice>& advice, mentat::e_advice kind) {
         const mentat::s_advice* line = Find_(advice, kind);
@@ -2768,12 +2783,46 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
     state.players[0].surplus_food = -1;
     // The author's game on turn 3: no freighter at all.
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
-                  "Colony: the colony Sol I is 1 food short, and its farmers grow nothing: put more colonists on farms at Sol II "
+                  "Colony: the colony Sol I is 1 food short, and its farmers grow nothing: put 1 more colonist on farms at Sol II "
                   "and build freighters to carry the food (0 free now).");
     // Freighters to spare: the farms alone.
     state.players[0].n_freighters = 5;
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
-                  "Colony: the colony Sol I is 1 food short, and its farmers grow nothing: put more colonists on farms at Sol II.");
+                  "Colony: the colony Sol I is 1 food short, and its farmers grow nothing: put 1 more colonist on farms at Sol II.");
+    // Two hungry colonies, a unit each, and one free freighter (the Darlok game on turn 241): the farmers grow for both, and the
+    // freighters are short though one is enough for Sol I alone.
+    state.planets[2].star_index = 0;
+    state.planets[2].colony_index = 2;
+    state.colonies[2] = state.colonies[0];
+    state.colonies[2].planet = 2;
+    MOX::planet_count = 3;
+    MOX::NUM_COLONIES = 3;
+    Hands_(&state, 1, 1, 3, 2);
+    state.players[0].surplus_food = -2;
+    state.players[0].n_freighters = 1;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "put 2 more colonists on farms at Sol II and build freighters to carry the food (1 free now)"));
+    {
+        // Said once: the second hungry colony points to the line above.
+        mentat::s_recommendations lines;
+        mentat::Build_Recommendations(0, mentat::DETAIL_DETAILED, &lines);
+        int32_t moved = 0, same = 0;
+        for (const mentat::s_recommendation& line : lines.lines) {
+            moved += Has_Text_(mentat::Utf8(line.text), "put 2 more colonists on farms at Sol II") ? 1 : 0;
+            if (Has_Text_(mentat::Utf8(line.text), "is 1 food short: the advice above feeds it too.")) {
+                ++same;
+                DOCTEST_CHECK(moved == 1);
+            }
+        }
+        DOCTEST_CHECK(moved == 1);
+        DOCTEST_CHECK(same == 1);
+    }
+    state.players[0].n_freighters = 2;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "put 2 more colonists on farms at Sol II."));
+    MOX::planet_count = 2;
+    MOX::NUM_COLONIES = 2;
+    Hands_(&state, 1, 1, 0, 2);
+    state.players[0].surplus_food = -1;
+    state.players[0].n_freighters = 5;
     // Hydroponic Farms known (a new game of 24.12.2026: 15 turns of building, and five freighters idle): the farm only while
     // no one at Sol II can take up farming; a worker there feeds Sol I from the next turn on.
     Building_(&state, BUILDING_HYDROPONIC_FARM, 60, "Hydroponic Farm", true);
@@ -2784,7 +2833,7 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
     DOCTEST_REQUIRE_FALSE(plans.empty());
     DOCTEST_CHECK(plans[0].product == BUILDING_HYDROPONIC_FARM);
     POP::Set_Prof(&state.colonies[1].pop[0], POP::PROF_WORKER);
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "put more colonists on farms at Sol II."));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "put 1 more colonist on farms at Sol II."));
     plans = mentat::Colony_Plans(0);
     DOCTEST_REQUIRE_FALSE(plans.empty());
     DOCTEST_CHECK(plans[0].colony == 0);
@@ -2815,11 +2864,11 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
                   "Colony: the colony Sol I is 1 food short: the freighters ordered in the colony Sol II are ready in " + turns +
                       " turns (buying them now: " + price + " BC).");
     state.players[0].surplus_food = -1;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "put more colonists on farms at Sol II; the freighters ordered"));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "put 1 more colonist on farms at Sol II; the freighters ordered"));
     // Bought this turn (the author's game on turn 9): they come at the turn's end, nothing more to pay.
     builder.bought_outright = static_cast<int16_t>(cost - 3);
     DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD),
-                            "put more colonists on farms at Sol II; the freighters bought in the colony Sol II are ready next turn."));
+                            "put 1 more colonist on farms at Sol II; the freighters bought in the colony Sol II are ready next turn."));
     state.players[0].surplus_food = 0;
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
                   "Colony: the colony Sol I is 1 food short: the freighters bought in the colony Sol II are ready next turn.");
@@ -2924,11 +2973,18 @@ DOCTEST_TEST_CASE("economy: a starving colony gets a food building if one is kno
     Food_(&state, 2, 7);
     std::vector<mentat::s_advice> advice = Advice_();
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_FOOD));
-    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_FOOD) == "Colony: the colony Sol I is 5 food short: put more colonists on farms.");
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_FOOD) == "Colony: the colony Sol I is 5 food short: put 1 more colonist on farms.");
     Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", true);
     advice = Advice_();
     DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_FOOD) == "Colony: the colony Sol I is 5 food short: build Hydroponic Farm there.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_FOOD)->why), "makes 2 food and needs 7"));
+    // The line counts the hands (the Darlok game of 24.12.2026 left the number to the player): two units a farmer, three for
+    // five units. The colony itself is only read.
+    Hands_(&state, 0, 1, 6, 4);
+    const s_colony before = state.colonies[0];
+    advice = Advice_();
+    DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_FOOD), "put 3 more colonists on farms"));
+    DOCTEST_CHECK(std::memcmp(&before, &state.colonies[0], sizeof(before)) == 0);
     // Already queued: the building is not asked for again. Already built: not offered.
     state.colonies[0].producing[1] = BUILDING_HYDROPONIC_FARM;
     DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "farms"));
@@ -2947,17 +3003,58 @@ DOCTEST_TEST_CASE("economy: a starving colony gets a food building if one is kno
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_FOOD));
 }
 
+DOCTEST_TEST_CASE("economy: a more urgent building goes right after an advised purchase, not in its place") {
+    // A new game of 24.12.2026, turn 86: "the Pollution Processor at the head of the queue at Sol I (now Biospheres)", and "buy
+    // the Biospheres at Sol I".
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& colony = state.colonies[0];
+    colony.pollution = 12;
+    colony.production[ECON_INDUSTRY] = 12;
+    colony.maintenance[ECON_INDUSTRY] = 2;
+    colony.producing[0] = BUILDING_BIOSPHERES;
+    colony.production_spent = 60;
+    state.players[0].surplus_bc = 10;
+    Building_(&state, BUILDING_BIOSPHERES, 80, "Biospheres", true);
+    Building_(&state, BUILDING_POLLUTION_PROCESSOR, 100, "Pollution Processor", true);
+    const auto said = [](const char* text) {
+        mentat::s_recommendations lines;
+        mentat::Build_Recommendations(0, mentat::DETAIL_DETAILED, &lines);
+        return std::any_of(lines.lines.begin(), lines.lines.end(),
+            [text](const mentat::s_recommendation& line) { return Has_Text_(mentat::Utf8(line.text), text); });
+    };
+    state.players[0].bc = 0;
+    DOCTEST_REQUIRE(mentat::Best_Buy(0).colony < 0);
+    DOCTEST_CHECK(said("Sol I: move Pollution Processor to the head of the queue (now Biospheres); about 10 turns."));
+    state.players[0].bc = 500;
+    DOCTEST_REQUIRE(mentat::Best_Buy(0).colony == 0);
+    DOCTEST_CHECK(said("Sol I: right after the purchase (Biospheres), put Pollution Processor in the queue; about 11 turns."));
+    DOCTEST_CHECK_FALSE(said("to the head of the queue"));
+}
+
 DOCTEST_TEST_CASE("economy: spare food and little industry means move farmers") {
     s_scope scope;
     s_economy_scope tables;
     test::s_game_state state;
     Setup_(&state);
     Food_(&state, 12, 3);
+    Hands_(&state, 0, 6, 0, 4);
     state.colonies[0].production[ECON_INDUSTRY] = 2;
     state.players[0].surplus_food = 9;
     std::vector<mentat::s_advice> advice = Advice_();
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_FOOD_SURPLUS));
     DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_FOOD_SURPLUS), "9 food to spare"));
+    // As many farmers as leave the empire two units: nine spare, two units a farmer. With five spare, one; and none where a
+    // farmer grows more than can be missed.
+    DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_FOOD_SURPLUS), "move 3 farmers to the workers"));
+    state.players[0].surplus_food = 5;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD_SURPLUS), "move 1 farmer to the workers"));
+    Hands_(&state, 0, 2, 0, 12);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_FOOD_SURPLUS));
+    Hands_(&state, 0, 6, 0, 4);
+    state.players[0].surplus_food = 9;
     state.colonies[0].production[ECON_INDUSTRY] = 20;  // industry does not lag
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_FOOD_SURPLUS));
     state.colonies[0].production[ECON_INDUSTRY] = 2;
@@ -3382,7 +3479,7 @@ DOCTEST_TEST_CASE("economy advice reads only: colonies, queues, research, bought
     state.planets[2].colony_index = 1;
     state.colonies[1].owner = 0;
     state.colonies[1].planet = 2;
-    state.colonies[1].n_pops = 1;
+    Hands_(&state, 1, 6, 0, 4);
     state.colonies[1].producing[0] = COLONY_PRODUCTION_NONE;
     state.colonies[1].production[ECON_FOOD] = 12;
     state.colonies[1].maintenance[ECON_FOOD] = 3;
@@ -4381,11 +4478,11 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     // No food building left to build: the farmers (Sol I's grow food).
     sol.buildings[BUILDING_HYDROPONIC_FARM] = 1;
     state.planets[0].food_per_farmer = 2;
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) == "Colony: the colony Sol I is 5 food short: put more colonists on farms.");
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) == "Colony: the colony Sol I is 5 food short: put 1 more colonist on farms.");
     // The farm waits in the queue: the hungry do not (the author's save at turn 0). Fed, the queue is in order.
     sol.buildings[BUILDING_HYDROPONIC_FARM] = 0;
     sol.producing[1] = BUILDING_HYDROPONIC_FARM;
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) == "Colony: the colony Sol I is 5 food short: put more colonists on farms.");
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) == "Colony: the colony Sol I is 5 food short: put 1 more colonist on farms.");
     Food_(&state, 7, 7);
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "food short"));
     sol.producing[1] = COLONY_PRODUCTION_NONE;
@@ -4489,7 +4586,7 @@ DOCTEST_TEST_CASE("recommend build: up to five colonies below detailed, all at d
     state.colonies[6].maintenance[ECON_FOOD] = 3;  // the last colony starves
     const mentat::s_recommendations brief = Recommend_(mentat::DETAIL_BRIEF);
     DOCTEST_CHECK(Area_(brief, mentat::AREA_BUILD).size() == static_cast<size_t>(mentat::RECOMMEND_BUILD_LINES));
-    DOCTEST_CHECK(First_(brief, mentat::AREA_BUILD) == "Colony: the colony S6 I is 3 food short: put more colonists on farms.");
+    DOCTEST_CHECK(First_(brief, mentat::AREA_BUILD) == "Colony: the colony S6 I is 3 food short: put 1 more colonist on farms.");
     DOCTEST_CHECK(Area_(Recommend_(mentat::DETAIL_MEDIUM), mentat::AREA_BUILD).size() == static_cast<size_t>(mentat::RECOMMEND_BUILD_LINES));
     DOCTEST_CHECK(Area_(Recommend_(mentat::DETAIL_DETAILED), mentat::AREA_BUILD).size() == 7);
     DOCTEST_CHECK(Area_(brief, mentat::AREA_SHIPS).size() == 1);  // the other areas keep one line
