@@ -5448,6 +5448,23 @@ DOCTEST_TEST_CASE("recommend leaders: a colony leader goes where their skills ad
     r = Recommend_();
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "post them to Ptolemy; the Colony Leaders tab"));
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "Ptolemy is your most populous system without a leader."));
+    // A better one for industry would take the food of a farming leader away: only while the empire has that food to spare.
+    state.stars[1].officer_index[0] = 5;
+    leader(5, "Gelis", 0, LEADER_POSTED_);
+    Hands_(&state, 0, 6, 8, 4);
+    Hands_(&state, 1, 0, 2, 0);
+    state.leaders[3].special_skills = LEADER_COLONY_SKILL_LABOR_LEADER2;
+    state.leaders[3].xp = 500;
+    state.players[0].surplus_food = 5;
+    DOCTEST_REQUIRE(COLCALC::Colony_Job_Production(&state.colonies[0], ECON_INDUSTRY, nullptr) >= 8);
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "post them to Sol in place of Kimbazzi;"));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "the gain over Kimbazzi is about this much a turn: food -2, industry +9."));
+    state.players[0].surplus_food = 0;
+    DOCTEST_CHECK_FALSE(Has_Text_(First_(Recommend_(), mentat::AREA_LEADERS), "in place of Kimbazzi"));
+    state.leaders[5].player_index = -1;
+    state.stars[1].officer_index[0] = -1;
+    state.leaders[3].xp = 0;
     // An environmentalist goes to the pollution.
     state.stars[0].officer_index[0] = -1;
     state.leaders[4].player_index = -1;
@@ -5455,6 +5472,16 @@ DOCTEST_TEST_CASE("recommend leaders: a colony leader goes where their skills ad
     r = Recommend_();
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "post them to Ptolemy;"));
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "pollution -2."));
+    // Two idle leaders and one post: the one of use there first, though the other comes first in the list.
+    state.stars[0].officer_index[0] = 5;
+    state.leaders[5].player_index = 0;
+    leader(2, "Kimbazzi", 0, 0);
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "Filaina, a colony leader, idles in the Officers HQ: post them to Ptolemy;"));
+    DOCTEST_CHECK(Area_(r, mentat::AREA_LEADERS).size() == 1);
+    state.leaders[2].player_index = -1;
+    state.leaders[5].player_index = -1;
+    state.stars[0].officer_index[0] = -1;
     // In the pool: the reason to hire names it too.
     state.leaders[3].special_skills = LEADER_COLONY_SKILL_FARMING_LEADER2;
     state.leaders[3].status = 4;

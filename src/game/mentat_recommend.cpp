@@ -827,10 +827,11 @@ namespace mentat {
             int16_t star = -1;
             int16_t other = -1;   // the leader replaced there, or -1
             t_post_gain gain{};   // over that leader
+            int32_t value = 0;    // the gain's sum, 0 below POST_GAIN_MIN
         };
         s_post Best_Post_(int16_t player, int16_t index, const std::vector<int16_t>& taken) {
             s_post best;
-            int32_t best_value = 0, best_pops = 0;
+            int32_t best_pops = 0;
             for (int32_t c = 0; c < MOX::NUM_COLONIES; ++c) {
                 const int16_t planet = MOX::colony[c].planet;
                 const int16_t at = planet >= 0 && planet < MAX_PLANETS ? MOX::planet[planet].star_index : static_cast<int16_t>(-1);
@@ -845,14 +846,16 @@ namespace mentat {
                     const t_post_gain now = Post_Gain_(player, post.other, at);
                     for (size_t part = 0; part < now.size(); ++part) post.gain[part] -= now[part];
                 }
-                int32_t value = std::accumulate(post.gain.begin(), post.gain.end(), 0);
-                if (value < POST_GAIN_MIN) value = 0;
-                if (post.other >= 0 && value == 0) continue;  // no better than the leader there
+                post.value = std::accumulate(post.gain.begin(), post.gain.end(), 0);
+                if (post.value < POST_GAIN_MIN) post.value = 0;
+                if (post.other >= 0 && post.value == 0) continue;  // no better than the leader there
+                // Nor in place of a leader who feeds the empire (a new game on turn 109: Brainac for Filaina at Sol, industry +14
+                // and research +5, but food -5 with none to spare).
+                if (post.gain[PART_FOOD] < 0 && MOX::player[player].surplus_food * 100 + post.gain[PART_FOOD] < 0) continue;
                 int32_t pops = 0;
                 for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) pops += Governed_(player, i, at) ? MOX::colony[i].n_pops : 0;
-                if (best.star >= 0 && (value != best_value ? value < best_value : pops <= best_pops)) continue;
+                if (best.star >= 0 && (post.value != best.value ? post.value < best.value : pops <= best_pops)) continue;
                 best = post;
-                best_value = value;
                 best_pops = pops;
             }
             return best;
@@ -890,32 +893,49 @@ namespace mentat {
                 }
             }
             std::stable_sort(ships.begin(), ships.end(), [](int16_t a, int16_t b) { return MOX::ship[a].d.cost > MOX::ship[b].d.cost; });
-            size_t next_ship = 0;
-            for (int16_t i = 0; i < MAX_LEADERS; ++i) {
+            const auto line = [&](int16_t i, const char* name, t_args extra, t_args why, const s_text& where) {
                 const s_leader_data& leader = MOX::leaders[i];
-                if (leader.player_index != player || leader.status != LEADER_IN_HQ) continue;
                 const bool ship = leader.type == LEADER_TYPE_SHIP;
                 t_args args = {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                     {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")}};
-                const std::string upkeep = Num_(OFFICER::Officer_Maintenance(player, i));
-                const std::string free = OFFICER::Officer_Maintenance(player, i) > 0 ? "" : "_free";  // some skills draw no pay
-                if (ship) {
-                    if (next_ship >= ships.size()) continue;
-                    const s_ship_design& design = MOX::ship[ships[next_ship]].d;
-                    args.emplace_back("ship", std::string(design.name, strnlen(design.name, sizeof(design.name))));
-                    lines.push_back(Line_(AREA_LEADERS, "mentat.recommend.leaders.post_ship", args,
-                        "mentat.recommend_why.leaders.post_ship" + free, {{"upkeep", upkeep}, {"ships", Num_(static_cast<int32_t>(ships.size() - next_ship))}}));
-                    ++next_ship;
-                    continue;
+                args.insert(args.end(), extra.begin(), extra.end());
+                const int32_t upkeep = OFFICER::Officer_Maintenance(player, i);
+                why.emplace_back("upkeep", Num_(upkeep));
+                // Some skills draw no pay.
+                s_text reason{std::string("mentat.recommend_why.leaders.") + (ship ? "post_ship" : "post_colony") + (upkeep > 0 ? "" : "_free"), why, {}};
+                if (!where.key.empty()) {
+                    reason = {"mentat.recommend_why.leaders.with_gain", {{"reason", Game(reason)}, {"gain", Game(where)}}, {}};
                 }
-                const s_post post = Best_Post_(player, i, taken);
-                if (post.star < 0) continue;
+                lines.push_back(Line_(AREA_LEADERS, std::string("mentat.recommend.leaders.") + name, args, reason.key, reason.args));
+            };
+            std::vector<int16_t> governors, captains;
+            for (int16_t i = 0; i < MAX_LEADERS; ++i) {
+                const s_leader_data& leader = MOX::leaders[i];
+                if (leader.player_index != player || leader.status != LEADER_IN_HQ) continue;
+                (leader.type == LEADER_TYPE_SHIP ? captains : governors).push_back(i);
+            }
+            // The leader who adds the most chooses first (a new game on turn 116: Kimbazzi, of no use at Ptolemy, took it, and
+            // nothing was said of Brainac, whose industry and research skills count there).
+            while (!governors.empty()) {
+                size_t first = 0;
+                s_post post = Best_Post_(player, governors[0], taken);
+                for (size_t k = 1; k < governors.size(); ++k) {
+                    const s_post next = Best_Post_(player, governors[k], taken);
+                    if (next.star < 0 || (post.star >= 0 && next.value <= post.value)) continue;
+                    first = k;
+                    post = next;
+                }
+                if (post.star < 0) break;
                 taken.push_back(post.star);
-                args.emplace_back("star", Star_Name(post.star));
-                if (post.other >= 0) args.emplace_back("other", Leader_Name_(MOX::leaders[post.other]));
-                const s_text reason{"mentat.recommend_why.leaders.post_colony" + free, {{"upkeep", upkeep}}, {}};
-                lines.push_back(Line_(AREA_LEADERS, post.other >= 0 ? "mentat.recommend.leaders.post_swap" : "mentat.recommend.leaders.post_colony",
-                    args, "mentat.recommend_why.leaders.with_gain", {{"reason", Game(reason)}, {"gain", Game(Post_Why_(post))}}));
+                t_args extra = {{"star", Star_Name(post.star)}};
+                if (post.other >= 0) extra.emplace_back("other", Leader_Name_(MOX::leaders[post.other]));
+                line(governors[first], post.other >= 0 ? "post_swap" : "post_colony", std::move(extra), {}, Post_Why_(post));
+                governors.erase(governors.begin() + static_cast<std::ptrdiff_t>(first));
+            }
+            for (size_t k = 0; k < captains.size() && k < ships.size(); ++k) {
+                const s_ship_design& design = MOX::ship[ships[k]].d;
+                line(captains[k], "post_ship", {{"ship", std::string(design.name, strnlen(design.name, sizeof(design.name)))}},
+                    {{"ships", Num_(static_cast<int32_t>(ships.size() - k))}}, {});
             }
             return lines;
         }
@@ -959,7 +979,7 @@ namespace mentat {
             if (MOX::leaders[index].type != LEADER_TYPE_SHIP) {
                 // What the skills do at the best post, when they do something there now.
                 const s_post post = Best_Post_(player, index, {});
-                if (post.star >= 0 && std::accumulate(post.gain.begin(), post.gain.end(), 0) >= POST_GAIN_MIN) {
+                if (post.star >= 0 && post.value > 0) {
                     reason = {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game(Post_Why_(post))}}, {}};
                 }
             }
