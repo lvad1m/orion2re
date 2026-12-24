@@ -5128,6 +5128,20 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "Leaders: hire Ottar, a colony leader, for " + cost + " BC (" + upkeep +
         " BC a turn); the Colony Leaders tab, POOL, HIRE, then the leader's portrait.");
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "no less than the reserve of 100 BC"));
+    // What a leader brings by themselves, posted or not (colcalc_main.cpp): Megawealth is in the income named (a new game on
+    // turn 82: Slag was advised with 30 a turn, and it became 40), Researcher adds research at the leader's level.
+    const int32_t ottar_level = OFFICER::Owned_Officer_Level(3);
+    state.leaders[3].general_skills = LEADER_GENERAL_SKILL_MEGAWEALTH;
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS),
+        ("the income is " + std::to_string(30 - OFFICER::Officer_Maintenance(0, 3)) + " a turn after the upkeep").c_str()));
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS), "The leader also brings in 10 BC a turn, already counted in that income."));
+    me.surplus_bc = 0;  // the leader pays the upkeep out of their own money
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_LEADERS), "hire Ottar"));
+    me.surplus_bc = 20;
+    state.leaders[3].general_skills = LEADER_GENERAL_SKILL_RESEARCHER;
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS),
+        ("The leader also adds " + std::to_string(5 * ottar_level + 5) + " research points a turn, wherever they serve.").c_str()));
+    state.leaders[3].general_skills = 0;
     // A warship to command: the more skilled ship leader.
     Armed_Ship_(&state, 0, 0, 0, 100, 100);
     r = Recommend_();

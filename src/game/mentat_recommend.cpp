@@ -801,13 +801,55 @@ namespace mentat {
             return lines;
         }
 
+        // What a leader brings the empire from the moment of the hire, even idle in the HQ: money (Megawealth) and research
+        // (Researcher), as colcalc_main.cpp counts them for every leader owned. A new game on turn 82: Slag was advised with
+        // "the income will be 30 a turn", and it became 40.
+        struct s_leader_gain {
+            int32_t money = 0;
+            int32_t research = 0;
+        };
+        s_leader_gain Leader_Gain_(int16_t player, int16_t index) {
+            const s_leader_data& leader = MOX::leaders[index];
+            const bool own = leader.player_index == player;
+            if (own && (leader.status == 0 || leader.status == 1)) return {};  // in the income already
+            s_leader_gain gain;
+            if (leader.general_skills & LEADER_GENERAL_SKILL_MEGAWEALTH2) {
+                gain.money = 15;
+            } else if (leader.general_skills & LEADER_GENERAL_SKILL_MEGAWEALTH) {
+                gain.money = 10;
+            }
+            const int32_t points = 5 * (own ? OFFICER::Owned_Officer_Level(index) : OFFICER::Get_Officer_Level(index)) + 5;
+            if (leader.general_skills & LEADER_GENERAL_SKILL_RESEARCHER2) {
+                gain.research = points * 15 / 10;
+            } else if (leader.general_skills & LEADER_GENERAL_SKILL_RESEARCHER) {
+                gain.research = points;
+            }
+            return gain;
+        }
+
+        // The upkeep less the money the leader brings: below zero, the hire raises the income.
+        int32_t Leader_Net_Upkeep_(int16_t player, int16_t index) {
+            return OFFICER::Officer_Maintenance(player, index) - Leader_Gain_(player, index).money;
+        }
+
+        // The reason to hire, with what the leader brings by themselves.
+        s_text Leader_Why_(int16_t player, int16_t index, const std::string& key, const t_args& args) {
+            const std::string prefix = "mentat.recommend_why.leaders.";
+            const s_leader_gain gain = Leader_Gain_(player, index);
+            const s_text reason{prefix + key, args, {}};
+            if (gain.money == 0 && gain.research == 0) return reason;
+            const char* name = gain.research == 0 ? "gain_money" : gain.money == 0 ? "gain_research" : "gain_both";
+            const s_text brings{prefix + name, {{"money", Num_(gain.money)}, {"research", Num_(gain.research)}}, {}};
+            return {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game(brings)}}, {}};
+        }
+
         // A leader not to be hired now: whether waiting helps. In how many turns the present income brings the price above the
         // reserve, against the turns the leader waits in the pool (a new game on turns 66-69: "wait" with 33 BC short, and
         // "beyond your means" with 5 BC short, one turn), or that the income carries neither the price nor the upkeep. `bc` is
         // the treasury after the advised purchase.
-        s_text Leader_Outlook_(int32_t bc, int32_t reserve, int32_t income, int32_t cost, int32_t upkeep, int32_t turns_left) {
+        s_text Leader_Outlook_(int32_t bc, int32_t reserve, int32_t income, int32_t cost, int32_t upkeep, int32_t net, int32_t turns_left) {
             const std::string prefix = "mentat.recommend_why.leaders.wait_";
-            if (income <= 0 || income < upkeep) return {prefix + "income", {{"income", Num_(income)}, {"upkeep", Num_(upkeep)}}, {}};
+            if (income <= 0 || income < net) return {prefix + "income", {{"income", Num_(income)}, {"upkeep", Num_(upkeep)}}, {}};
             const int32_t ready = std::max(1, (cost + reserve - bc + income - 1) / income);
             return {prefix + (ready < turns_left ? "soon" : "late"), {{"ready", Num_(ready)}}, {}};
         }
@@ -833,22 +875,23 @@ namespace mentat {
                 const bool ship = leader.type == LEADER_TYPE_SHIP;
                 const int32_t cost = OFFICER::Officer_Cost(player, offered);
                 const int32_t upkeep = OFFICER::Officer_Maintenance(player, offered);
+                const int32_t net = Leader_Net_Upkeep_(player, offered);
                 const t_args args = {{"name", Leader_Name_(leader)},
                     {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                     {"cost", Num_(cost)}, {"upkeep", Num_(upkeep)}, {"pool", Num_(LEADER_POOL_TURNS)}};  // turned down: eta 0
                 if (ship && view.self.combat_ships <= 0) {
                     return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args, "mentat.recommend_why.leaders.offer_no_ships", {})};
                 }
-                if (bc - cost < reserve || true_income - upkeep < 0) {
+                if (bc - cost < reserve || true_income - net < 0) {
                     return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args,
                         buying > 0 ? "mentat.recommend_why.leaders.offer_dear_buy" : "mentat.recommend_why.leaders.offer_dear",
                         {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income)},
-                            {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, LEADER_POOL_TURNS))}})};
+                            {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, net, LEADER_POOL_TURNS))}})};
                 }
-                return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_hire", args,
-                    ship ? "mentat.recommend_why.leaders.hire_ship" : "mentat.recommend_why.leaders.hire_colony",
-                    {{"left", Num_(bc - cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - upkeep)},
-                        {"ships", Num_(view.self.combat_ships)}})};
+                const s_text why = Leader_Why_(player, offered, ship ? "hire_ship" : "hire_colony",
+                    {{"left", Num_(bc - cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - net)},
+                        {"ships", Num_(view.self.combat_ships)}});
+                return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_hire", args, why.key, why.args)};
             }
             // Hired leaders idle in the HQ first: posting costs nothing. The pool's line follows, unless it only says
             // there is nothing to hire.
@@ -876,13 +919,14 @@ namespace mentat {
                     if (leader.type == LEADER_TYPE_SHIP && view.self.combat_ships <= 0) continue;
                     const int32_t cost = OFFICER::Officer_Cost(player, i);
                     const int32_t upkeep = OFFICER::Officer_Maintenance(player, i);
+                    const int32_t net = Leader_Net_Upkeep_(player, i);
                     if (cheapest < 0 || cost < cheapest_cost) {
                         cheapest = i;
                         cheapest_cost = cost;
                     }
-                    if (bc - cost < reserve || true_income - upkeep < 0) {
+                    if (bc - cost < reserve || true_income - net < 0) {
                         const int32_t left = bc - cost;
-                        const int32_t income = true_income - upkeep;
+                        const int32_t income = true_income - net;
                         if (peace && LEADER_POOL_TURNS - leader.eta <= LEADER_LEAVING_TURNS && left >= 0 && income > 0
                             && (reserve - left + income - 1) / income <= LEADER_REFILL_TURNS
                             && (leaving < 0 || leader.skill_value > MOX::leaders[leaving].skill_value
@@ -906,21 +950,23 @@ namespace mentat {
                 if (best < 0 && leaving >= 0) {
                     const s_leader_data& leader = MOX::leaders[leaving];
                     const int32_t left = bc - leaving_cost;
-                    const int32_t income = true_income - leaving_upkeep;
+                    const int32_t income = true_income - Leader_Net_Upkeep_(player, leaving);
+                    const s_text why = Leader_Why_(player, leaving, buying > 0 ? "hire_leaving_buy" : "hire_leaving",
+                        {{"left", Num_(left)}, {"reserve", Num_(reserve)}, {"income", Num_(income)},
+                            {"refill", Num_((reserve - left + income - 1) / income)}});
                     return {Line_(AREA_LEADERS, "mentat.recommend.leaders.hire_leaving",
                         {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                             {"kind", texts::Get(leader.type == LEADER_TYPE_SHIP ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                             {"cost", Num_(leaving_cost)}, {"upkeep", Num_(leaving_upkeep)},
                             {"turns", Num_(std::max<int32_t>(1, LEADER_POOL_TURNS - leader.eta))},
                             {"path", Leader_Path_(leader)}},
-                        buying > 0 ? "mentat.recommend_why.leaders.hire_leaving_buy" : "mentat.recommend_why.leaders.hire_leaving",
-                        {{"left", Num_(left)}, {"reserve", Num_(reserve)}, {"income", Num_(income)},
-                            {"refill", Num_((reserve - left + income - 1) / income)}})};
+                        why.key, why.args)};
                 }
                 if (best < 0) {
                     const int32_t upkeep = OFFICER::Officer_Maintenance(player, cheapest);
                     const int32_t turns_left = std::max<int32_t>(1, LEADER_POOL_TURNS - MOX::leaders[cheapest].eta);
-                    const s_text outlook = Leader_Outlook_(bc, reserve, true_income, cheapest_cost, upkeep, turns_left);
+                    const s_text outlook = Leader_Outlook_(bc, reserve, true_income, cheapest_cost, upkeep,
+                        Leader_Net_Upkeep_(player, cheapest), turns_left);
                     return {None_(AREA_LEADERS, buying > 0 ? "leaders_wait_buy" : "leaders_wait",
                         {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)}, {"upkeep", Num_(upkeep)},
                             {"turns", Num_(turns_left)},  // the author's game: Garron left on turn 38
@@ -930,13 +976,14 @@ namespace mentat {
                 }
                 const s_leader_data& leader = MOX::leaders[best];
                 const bool ship = leader.type == LEADER_TYPE_SHIP;
+                const s_text why = Leader_Why_(player, best, ship ? "hire_ship" : "hire_colony",
+                    {{"left", Num_(bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - Leader_Net_Upkeep_(player, best))},
+                        {"ships", Num_(view.self.combat_ships)}});
                 return {Line_(AREA_LEADERS, "mentat.recommend.leaders.hire",
                     {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                         {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                         {"cost", Num_(best_cost)}, {"upkeep", Num_(best_upkeep)}, {"path", Leader_Path_(leader)}},
-                    ship ? "mentat.recommend_why.leaders.hire_ship" : "mentat.recommend_why.leaders.hire_colony",
-                    {{"left", Num_(bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - best_upkeep)},
-                        {"ships", Num_(view.self.combat_ships)}})};
+                    why.key, why.args)};
             }();
             if (lines.empty() || !pool.front().none) lines.insert(lines.end(), pool.begin(), pool.end());
             return lines;

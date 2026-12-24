@@ -1041,6 +1041,10 @@
       leaders: {
         hire_ship: "{left} BC restent dans le trésor, pas moins que la réserve de {reserve} BC, et le revenu est de {income} par tour après l'entretien. Un leader de vaisseau fait mieux combattre le vaisseau de guerre qu'il commande; vous avez {ships|vaisseau de guerre|vaisseaux de guerre}.",
         hire_colony: "{left} BC restent dans le trésor, pas moins que la réserve de {reserve} BC, et le revenu est de {income} par tour après l'entretien. Un leader de colonie augmente le rendement de la colonie qu'il gouverne.",
+        with_gain: "{reason} {gain}",
+        gain_money: "Le leader rapporte lui-même {money} BC par tour, déjà comptés dans ce revenu.",
+        gain_research: "Le leader ajoute aussi {research|point|points} de recherche par tour, où qu'il serve.",
+        gain_both: "Le leader rapporte lui-même {money} BC par tour, déjà comptés dans ce revenu, et ajoute {research|point|points} de recherche par tour.",
         hire_leaving: "Il restera {left} BC dans le trésor, sous la réserve de {reserve} BC, mais c'est la paix, et le revenu de {income} par tour après l'entretien ramène le trésor à la réserve en {refill|tour|tours}; les vaisseaux et les bâtiments restent payés.",
         hire_leaving_buy: "Après l'achat conseillé plus haut, il restera {left} BC dans le trésor, sous la réserve de {reserve} BC, mais c'est la paix, et le revenu de {income} par tour après l'entretien ramène le trésor à la réserve en {refill|tour|tours}; les vaisseaux et les bâtiments restent payés.",
         offer_dear: "Le trésor contient {bc} BC, {reserve} BC restent en réserve et le revenu est de {income} par tour. {outlook}",

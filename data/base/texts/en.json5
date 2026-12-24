@@ -1041,6 +1041,10 @@
       leaders: {
         hire_ship: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A ship leader makes the warship it commands fight better; you have {ships|warship|warships}.",
         hire_colony: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A colony leader raises the output of the colony it governs.",
+        with_gain: "{reason} {gain}",
+        gain_money: "The leader also brings in {money} BC a turn, already counted in that income.",
+        gain_research: "The leader also adds {research|research point|research points} a turn, wherever they serve.",
+        gain_both: "The leader also brings in {money} BC a turn, already counted in that income, and adds {research|research point|research points} a turn.",
         hire_leaving: "{left} BC stay in the treasury, below the reserve of {reserve} BC, but there is peace, and the income of {income} a turn after the upkeep brings the treasury back to the reserve in {refill|turn|turns}; ships and buildings stay paid for.",
         hire_leaving_buy: "After the purchase advised above, {left} BC stay in the treasury, below the reserve of {reserve} BC, but there is peace, and the income of {income} a turn after the upkeep brings the treasury back to the reserve in {refill|turn|turns}; ships and buildings stay paid for.",
         offer_dear: "The treasury holds {bc} BC, {reserve} BC are kept in reserve and the income is {income} a turn. {outlook}",
