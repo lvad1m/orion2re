@@ -1012,6 +1012,7 @@
         research_trade: "{star} treibt nur Handel: {building} ({cost} Produktion) bringt auch ohne Wissenschaftler {points|Punkt|Punkte} Forschung pro Runde; das ganze Imperium erzeugt jetzt {research}.",
         growth_room: "{star} hat Platz für {room} weitere Kolonisten: {building} ({cost} Produktion) beschleunigt das Wachstum.",
         growth_full: "{star} ist voll ({pops} von {max} Kolonisten): {building} ({cost} Produktion) schafft Platz für mehr.",
+        income: "{building} ({cost} Produktion) bringt der Kolonie {star} nach Abzug des Unterhalts {gain} MC mehr pro Spielzug.",
         food_reserve: "Das Imperium hat keine Nahrung übrig, und seine Kolonien wachsen: {building} ({cost} Produktion) ernährt die neuen Kolonisten, bevor sie hungern.",
         blocked: "Der Posten {blocker} wird nie fertig: Solange er die Bauliste anführt, wird nichts dahinter gebaut.",
       },

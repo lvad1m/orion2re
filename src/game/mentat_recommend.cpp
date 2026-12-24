@@ -280,6 +280,10 @@ namespace mentat {
                             why = {{"star", star}, {"research", Num_(colony.production[ECON_RESEARCH])}, {"average", Num_(plan.average)},
                                 {"building", item}, {"cost", Num_(plan.cost)}};
                             break;
+                        case NEED_INCOME:
+                            why_key = "mentat.recommend_why.build.income";
+                            why = {{"star", star}, {"building", item}, {"cost", Num_(plan.cost)}, {"gain", Num_(plan.gain)}};
+                            break;
                         default:  // NEED_GROWTH
                             const int32_t max_population = Colony_Max_Population(colony);
                             if (colony.n_pops >= max_population) {

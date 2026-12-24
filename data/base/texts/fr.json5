@@ -1012,6 +1012,7 @@
         research_trade: "{star} ne fait que du commerce: {building} ({cost} de production) donne {points|point|points} de recherche par tour même sans scientifiques; tout l'empire en produit {research} actuellement.",
         growth_room: "{star} a de la place pour {room} colons de plus: {building} ({cost} de production) accélère sa croissance.",
         growth_full: "{star} est pleine ({pops} sur {max} colons): {building} ({cost} de production) fait de la place pour d'autres.",
+        income: "{building} ({cost} de production) rapporte {gain} BC de plus par tour à la colonie {star}, entretien déduit.",
         food_reserve: "L'empire n'a pas de nourriture en réserve et ses colonies grandissent: {building} ({cost} de production) nourrira les nouveaux colons avant la famine.",
         blocked: "L'élément {blocker} ne se termine jamais: tant qu'il est en tête de la file, rien derrière lui n'est construit.",
       },

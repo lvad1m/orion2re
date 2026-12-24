@@ -14,6 +14,7 @@
 #include "game/geo.h"
 #include "game/legacy_world.h"
 #include "game/mox.h"
+#include "game/pop.h"
 #include "game/shipmove.h"
 #include "game/struct.h"
 #include "game/techdata.h"
@@ -56,6 +57,8 @@ namespace mentat {
         constexpr int16_t RESEARCH_BUILDINGS[] = {BUILDING_RESEARCH_LAB, BUILDING_SUPERCOMPUTER, BUILDING_AUTOLAB, BUILDING_GALACTIC_CYBERNET};
         constexpr int16_t GROWTH_FULL_BUILDINGS[] = {BUILDING_BIOSPHERES};     // a full colony: room for more colonists
         constexpr int16_t GROWTH_ROOM_BUILDINGS[] = {BUILDING_CLONING_CENTER};  // a colony with room: faster growth
+        constexpr int16_t INCOME_BUILDINGS[] = {BUILDING_SPACEPORT, BUILDING_STOCK_EXCHANGE};
+        constexpr int32_t INCOME_GAIN_BC = 3;  // an income building worth advising adds this much a turn after its upkeep
         constexpr int32_t PLAN_TURNS = 15;   // a research or growth building worth advising is paid within this many turns
         constexpr int32_t GROWTH_ROOM = 3;   // a colony with room for this many more colonists grows faster with a cloning center
         constexpr int32_t SCIENCE_GROUPS = 8;     // the science screen's groups: MOX::first_field_in_group[1..8]
@@ -182,6 +185,21 @@ namespace mentat {
                 case BUILDING_GALACTIC_CYBERNET: return COLCALC::research_colony_bonus.galactic_cybernet;
                 default: return 0;
             }
+        }
+
+        // What a building of INCOME_BUILDINGS adds to the colony's BC a turn, its upkeep taken off: its share of the taxes and
+        // of the planet's gold or gems (Colony_BC_Production, which writes the colony and so is not called here).
+        int32_t Income_Gain_(const s_colony& colony, int16_t building) {
+            const int32_t percent = building == BUILDING_SPACEPORT        ? COLCALC::bc_bonus.spaceport
+                                    : building == BUILDING_STOCK_EXCHANGE ? COLCALC::bc_bonus.planetary_stock_exchange
+                                                                          : 0;
+            int32_t payers = 0;
+            for (int32_t i = 0; i < colony.n_pops; ++i) payers += POP::Get_Race(colony.pop[i]) < MAX_PLAYERS ? 1 : 0;
+            int32_t base = ((MOX::player[colony.owner].traits[TRAIT_TAX_BONUS] * 2 + 4) * payers + 2) / 4;
+            const int8_t special = MOX::planet[colony.planet].planet_special;
+            if (special == SYSTEM_SPECIAL_GOLD_DEPOSITS) base += COLCALC::planet_bc_bonus.gold_deposits;
+            if (special == SYSTEM_SPECIAL_GEM_DEPOSITS) base += COLCALC::planet_bc_bonus.gem_deposits;
+            return base * percent / 100 - TECHDATA::buildings[building].maintenance;
         }
 
         // `turns` of building at an income of `income` leave the treasury more than BANKRUPTCY_TURNS from empty.
@@ -1016,7 +1034,8 @@ namespace mentat {
                 [app](int16_t building) { return TECHDATA::buildings[building].tech_app == static_cast<uint16_t>(app); });
         };
         return app > 0 && (opens(FOOD_BUILDINGS) || opens(PRODUCTION_BUILDINGS) || opens(MORALE_BUILDINGS) || opens(POLLUTION_BUILDINGS) ||
-                              opens(RESEARCH_BUILDINGS) || opens(GROWTH_FULL_BUILDINGS) || opens(GROWTH_ROOM_BUILDINGS));
+                              opens(RESEARCH_BUILDINGS) || opens(GROWTH_FULL_BUILDINGS) || opens(GROWTH_ROOM_BUILDINGS) ||
+                              opens(INCOME_BUILDINGS));
     }
 
     bool Food_Application(int16_t app) {
@@ -1135,6 +1154,15 @@ namespace mentat {
                         }
                         break;
                     }
+                    case NEED_INCOME:
+                        applies = true;
+                        max_turns = PLAN_TURNS;
+                        building = Candidate_(&colony, INCOME_BUILDINGS, &queued);
+                        if (building >= 0) {
+                            plan.gain = Income_Gain_(colony, building);
+                            if (plan.gain < INCOME_GAIN_BC) building = -1;
+                        }
+                        break;
                     default:  // NEED_GROWTH
                         applies = full || max_population - colony.n_pops >= GROWTH_ROOM;
                         max_turns = PLAN_TURNS;

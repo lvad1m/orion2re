@@ -153,7 +153,8 @@ namespace mentat {
     // "Recommend" R2 (docs/LocalLLM/mentat.md 10.2): the next thing a settled colony should build, by its first need in
     // this order: food (it starves), morale (low), pollution, production (a building paid within 10 turns), research (a
     // research building where the colony's research is at or above the colonies' average, paid within 15 turns), growth
-    // (biospheres in a full colony, a cloning center where there is room, paid within 15 turns); an empty queue with
+    // (biospheres in a full colony, a cloning center where there is room, paid within 15 turns), income (a spaceport or a stock
+    // exchange that adds at least 3 BC a turn after its upkeep, paid within 15 turns); an empty queue with
     // nothing short is NEED_IDLE. One plan a colony at most: none when its need is in its queue already, when the head of
     // the queue is as urgent, or when it makes no industry after upkeep (a starving colony then gets the farmers, also while
     // its food building waits in the queue: the plan has no product). Read-only, over the same stored fields and pure functions as Economy_Advice. Sorted by need, then
@@ -165,8 +166,9 @@ namespace mentat {
         NEED_PRODUCTION = 3,
         NEED_RESEARCH = 4,
         NEED_GROWTH = 5,
-        NEED_IDLE = 6,
-        NEED_COUNT = 7,
+        NEED_INCOME = 6,
+        NEED_IDLE = 7,
+        NEED_COUNT = 8,
     };
     struct s_colony_plan {
         int32_t colony = -1;
@@ -177,6 +179,7 @@ namespace mentat {
         int32_t net = 0;        // the colony's industry after upkeep
         int32_t average = 0;    // the settled colonies' average research (the reason of NEED_RESEARCH)
         int32_t points = 0;     // NEED_RESEARCH at a colony that only trades: the building's own research, 0 where scientists work
+        int32_t gain = 0;       // NEED_INCOME: the BC a turn the building adds after its upkeep
         bool first = false;     // the head of the queue is less urgent: move the product there (else the queue is empty)
         bool reserve = false;   // NEED_FOOD with nobody hungry yet: the empire has no food to spare and colonies that grow
         bool poor = false;      // NEED_IDLE: a building was needed, but the treasury cannot do without the colony's trade

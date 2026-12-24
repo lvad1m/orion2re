@@ -4293,8 +4293,21 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: Sol I: add Biospheres to the queue; about 7 turns.");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "Sol I is full (10 of 10 colonists): Biospheres (70 production) makes room for more.");
-    // Nothing short and the queue empty: trade goods or a ship.
+    // Income (a new game of 24.12.2026: the Armor Barracks were named and the Spaceport beside them was not): half of the 10 BC
+    // of taxes less the upkeep; under 3 BC a turn it is not worth it. The science line takes it for a building of the economy.
     sol.buildings[BUILDING_BIOSPHERES] = 1;
+    const auto spaceport = TECHDATA::buildings[BUILDING_SPACEPORT];
+    TECHDATA::buildings[BUILDING_STOCK_EXCHANGE].tech_app = 0;  // its real application is one of the test's numbers
+    Building_(&state, BUILDING_SPACEPORT, 80, "Spaceport", true);
+    TECHDATA::buildings[BUILDING_SPACEPORT].maintenance = 1;
+    DOCTEST_CHECK(mentat::Economy_Application(100 + BUILDING_SPACEPORT));
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) == "Colony: Sol I: add Spaceport to the queue; about 8 turns.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "Spaceport (80 production) adds 4 BC a turn to the income of Sol I after its upkeep.");
+    TECHDATA::buildings[BUILDING_SPACEPORT].maintenance = 3;
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "Spaceport"));
+    TECHDATA::buildings[BUILDING_SPACEPORT] = spaceport;
+    // Nothing short and the queue empty: trade goods or a ship.
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_BUILD) ==
         "Colony: Sol I: the queue is empty and nothing is short there: build Trade Goods or a ship from the Ships line.");
