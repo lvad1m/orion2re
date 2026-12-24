@@ -3610,8 +3610,56 @@ DOCTEST_TEST_CASE("recommend: research - a needed building first, then war, then
     me.research_produced = 0;  // no points: no estimate
     me.research_accumulated = 0;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: Field Now gets no research points; next take Big Gun (Field Guns).");
-    // Nothing else on the screen: the current field alone.
+    // The field in work takes far longer than the one you would choose now (the author's save of turn 0: 325 turns of Ion
+    // Fission at 3 points): the change, with the reason and the turns of both.
     me.research_produced = 10;
+    me.research_accumulated = 40;  // kept by the change: both estimates count them
+    const auto turns_of = [&me](int field, int cost) {
+        TECHDATA::technology_fields[field].cost = static_cast<uint16_t>(cost);
+        me.current_research_field = static_cast<decltype(me.current_research_field)>(field);
+        const int32_t turns = COLCALC::Player_N_Turns_Until_Research_Complete(&me);
+        me.current_research_field = 22;
+        return turns;
+    };
+    const int32_t guns = turns_of(29, 500);
+    const int32_t now = turns_of(22, 2000);
+    DOCTEST_REQUIRE(now >= 2 * guns);
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) ==
+                  "Science: change the research: Big Gun (Field Guns, " + std::to_string(guns) + " turns) in place of Field Now (" +
+                      std::to_string(now) + " turns); click the microscope on the right of the main screen.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_RESEARCH) ==
+                  "Field Now takes " + std::to_string(now - guns) +
+                      " turns more. You are at war with Bbbb: better weapons decide the battles. The research points gathered so far are "
+                      "kept, and you can come back to Field Now once your science has grown.");
+    for (size_t i = 1; i < Area_(r, mentat::AREA_RESEARCH).size(); ++i) {
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[i]->text), "also fitting"));
+        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[i]->text), "Field Guns"));
+    }
+    DOCTEST_CHECK(static_cast<uint8_t>(me.current_research_field) == 22);  // read only
+    DOCTEST_CHECK(me.research_accumulated == 40);
+    // Not twice as long, or no more than 40 turns: on with it.
+    DOCTEST_REQUIRE(turns_of(22, 900) < 2 * guns);
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "Field Now is in progress"));
+    turns_of(29, 50);
+    DOCTEST_REQUIRE(turns_of(22, 300) <= 40);
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "Field Now is in progress"));
+    // The long field is the one you would choose (it opens the farm a hungry empire needs): on with it.
+    turns_of(22, 2000);
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "change the research"));
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 22);
+    TECHDATA::technology_fields[22].tech[0] = 100 + BUILDING_HYDROPONIC_FARM;
+    me.current_research_application = static_cast<decltype(me.current_research_application)>(100 + BUILDING_HYDROPONIC_FARM);
+    me.surplus_food = -5;
+    Food_(&state, 2, 7);
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "Field Now is in progress"));
+    Food_(&state, 7, 7);
+    me.surplus_food = 0;
+    Field_(&state, 22, "Field Now", 100, TECH_APP_AUTOMATED_FACTORIES, "Factories");
+    me.current_research_field = 22;
+    me.current_research_application = TECH_APP_AUTOMATED_FACTORIES;
+    me.research_accumulated = 0;
+    // Nothing else on the screen: the current field alone.
     for (const int field : {55, 57, 29}) me.tech_fields[field] = 3;
     r = Recommend_();
     DOCTEST_CHECK(Area_(r, mentat::AREA_RESEARCH)[0]->none);

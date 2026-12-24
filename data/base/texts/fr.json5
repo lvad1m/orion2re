@@ -942,6 +942,7 @@
         next: "{screen}: {current} est en cours, encore {turns|tour|tours}; prenez ensuite {tech} ({field}).",
         next_stalled: "{screen}: {current} ne reçoit aucun point de recherche; prenez ensuite {tech} ({field}).",
         also: "{screen}: conviendrait aussi: {tech} ({field}).",
+        change: "{screen}: changez de recherche: {tech} ({field}, {other|tour|tours}) au lieu de {current} ({turns|tour|tours}); cliquez sur le microscope à droite de l'écran principal.",
       },
       treaties: {
         both: "{screen}: proposez un traité commercial à {trade} et un traité scientifique à {research}.",
@@ -992,6 +993,7 @@
         war_weapon: "Vous êtes en guerre avec {name}: de meilleures armes décident des batailles.",
         war_armor: "Vous êtes en guerre avec {name}: un blindage plus solide garde vos vaisseaux en vie.",
         war_shield: "Vous êtes en guerre avec {name}: les boucliers détournent une partie des tirs.",
+        change: "{current} prend {more|tour|tours} de plus. {reason} Les points de recherche accumulés sont conservés, et vous pourrez revenir à {current} quand votre science aura progressé.",
         cheapest: "Aucun besoin ne se détache: le domaine le moins cher ({cost|point|points}) donne une nouvelle technologie le plus vite.",
         cheapest_food: "L'empire n'a pas de réserve de nourriture: {tech} en ajoute, et le domaine est peu cher ({cost|point|points}).",
         path_food: "Vos colonies manquent de nourriture et vous ne connaissez encore aucun bâtiment pour la nourriture: {target} donne accès à {building}, et le chemin passe par {field}.",

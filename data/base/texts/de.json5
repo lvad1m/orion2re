@@ -942,6 +942,7 @@
         next: "{screen}: {current} läuft, noch {turns|Spielzug|Spielzüge}; als Nächstes nehmen Sie {tech} ({field}).",
         next_stalled: "{screen}: {current} erhält keine Forschungspunkte; als Nächstes nehmen Sie {tech} ({field}).",
         also: "{screen}: Ebenfalls passend: {tech} ({field}).",
+        change: "{screen}: Wechseln Sie die Forschung: {tech} ({field}, {other|Spielzug|Spielzüge}) statt {current} ({turns|Spielzug|Spielzüge}); klicken Sie rechts auf dem Hauptbildschirm auf das Mikroskop.",
       },
       treaties: {
         both: "{screen}: Bieten Sie {trade} einen Handelsvertrag und {research} einen Forschungsvertrag an.",
@@ -992,6 +993,7 @@
         war_weapon: "Sie befinden sich im Krieg mit {name}: Bessere Waffen entscheiden die Schlachten.",
         war_armor: "Sie befinden sich im Krieg mit {name}: Stärkere Panzerung erhält Ihre Schiffe am Leben.",
         war_shield: "Sie befinden sich im Krieg mit {name}: Schilde lenken einen Teil des Feuers ab.",
+        change: "{current} dauert {more|Spielzug|Spielzüge} länger. {reason} Die gesammelten Forschungspunkte bleiben erhalten, und zu {current} können Sie zurückkehren, sobald Ihre Forschung gewachsen ist.",
         cheapest: "Kein Bedarf sticht hervor: Das billigste Gebiet ({cost|Punkt|Punkte}) liefert am schnellsten eine neue Technologie.",
         cheapest_food: "Das Reich hat keine Nahrung übrig: {tech} bringt mehr, und das Gebiet ist billig ({cost|Punkt|Punkte}).",
         path_food: "Den Kolonien fehlt Nahrung, und Sie kennen noch kein Nahrungsgebäude: {target} erschließt {building}, und der Weg dorthin führt über {field}.",

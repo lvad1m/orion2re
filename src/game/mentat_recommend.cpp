@@ -1024,9 +1024,9 @@ namespace mentat {
             return cost;
         }
 
-        std::vector<s_research_pick> Research_Picks_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d,
-            bool has_directive) {
-            s_player& me = MOX::player[player];
+        // The fields to take, the best first; `me` is the player's own record, or a copy of it with another field in work.
+        std::vector<s_research_pick> Research_Picks_(int16_t player, s_player& me, const advisor::s_empire_view& view,
+            const advisor::s_directive& d, bool has_directive) {
             const std::vector<s_building_need> needs = Building_Needs(player);
             std::string enemy;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS && enemy.empty(); ++i) {
@@ -1146,16 +1146,48 @@ namespace mentat {
             return COLCALC::Player_N_Turns_Until_Research_Complete(&me);
         }
 
+        // A field to change to now: the one in work takes more than SHIP_TURNS turns, and the field you would choose today, were
+        // none in work, is done in half of them or fewer. False when the field in work is that choice itself. The points gathered
+        // are one sum for all fields (research_accumulated), so a change loses none; `turns` counts them. The author's save of
+        // turn 0: Ion Fission, 325 turns at 3 points, and Neobiology at less than half its cost; their word of 24.12.2026 is
+        // that the mentat advises the change and says why and how many turns more the present field takes.
+        bool Research_Switch_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive,
+            int32_t turns_left, s_research_pick* to, int32_t* turns) {
+            const s_player& me = MOX::player[player];
+            if (turns_left <= SHIP_TURNS) return false;
+            s_player other = me;
+            other.current_research_field = 0;
+            other.current_research_application = 0;
+            std::vector<s_research_pick> picks = Research_Picks_(player, other, view, d, has_directive);
+            if (picks.empty() || picks[0].field == static_cast<uint8_t>(me.current_research_field)) return false;
+            other.current_research_field = static_cast<decltype(other.current_research_field)>(picks[0].field);
+            *turns = Turns_Left_(other);
+            if (*turns <= 0 || 2 * *turns > turns_left) return false;
+            *to = std::move(picks[0]);
+            return true;
+        }
+
         std::vector<s_recommendation> Research_Lines_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d,
             bool has_directive) {
             s_player& me = MOX::player[player];
-            const std::vector<s_research_pick> picks = Research_Picks_(player, view, d, has_directive);
+            std::vector<s_research_pick> picks = Research_Picks_(player, me, view, d, has_directive);
             const int32_t turns = Turns_Left_(me);
             const int32_t current = static_cast<uint8_t>(me.current_research_field);
             const std::string current_name = current > 0 && current < TECH_FIELD_COUNT ? Table_Name_(TECHDATA::technology_fields[current].name) : "";
             const std::string screen = Screen_("science");
             std::vector<s_recommendation> lines;
-            if (picks.empty()) {
+            s_research_pick to;
+            int32_t to_turns = 0;
+            const bool change = Research_Switch_(player, view, d, has_directive, turns, &to, &to_turns);
+            if (change) {
+                lines.push_back(Line_(AREA_RESEARCH, "mentat.recommend.research.change",
+                    {{"screen", screen}, {"current", current_name}, {"turns", Num_(turns)},
+                        {"field", Table_Name_(TECHDATA::technology_fields[to.field].name)}, {"other", Num_(to_turns)},
+                        {"tech", Table_Name_(TECHDATA::technology_applications[to.app].name)}},
+                    "mentat.recommend_why.research.change",
+                    {{"current", current_name}, {"more", Num_(turns - to_turns)}, {"reason", texts::Expand(to.why_key.c_str(), to.why_args, false)}}));
+                std::erase_if(picks, [&to](const s_research_pick& pick) { return pick.field == to.field; });
+            } else if (picks.empty()) {
                 if (turns > 0) {
                     lines.push_back(None_(AREA_RESEARCH, "research_running", {{"screen", screen}, {"field", current_name}, {"turns", Num_(turns)}}));
                 } else {
@@ -1169,7 +1201,7 @@ namespace mentat {
                     {"tech", Table_Name_(TECHDATA::technology_applications[pick.app].name)}};
                 const char* name = "research.also";
                 bool urgent = false;
-                if (i == 0) {
+                if (i == 0 && !change) {
                     if (turns == 0) {
                         name = "research.choose";
                         urgent = true;
