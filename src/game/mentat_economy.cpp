@@ -988,6 +988,11 @@ namespace mentat {
                               opens(RESEARCH_BUILDINGS) || opens(GROWTH_FULL_BUILDINGS) || opens(GROWTH_ROOM_BUILDINGS));
     }
 
+    bool Food_Application(int16_t app) {
+        return app > 0 && std::any_of(std::begin(FOOD_BUILDINGS), std::end(FOOD_BUILDINGS),
+                              [app](int16_t building) { return TECHDATA::buildings[building].tech_app == static_cast<uint16_t>(app); });
+    }
+
     int32_t Research_Path_Field(const s_player& me, int32_t field) {
         if (field <= 0 || field >= TECH_FIELD_COUNT) return -1;
         for (int32_t group = 1; group <= SCIENCE_GROUPS; ++group) {

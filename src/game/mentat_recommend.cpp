@@ -940,6 +940,7 @@ namespace mentat {
             int16_t app = 0;
             int32_t rank = 0;  // lower first: RANK_* (a needed building by need, war, range, the cheapest)
             bool direct = false;  // the needed building's own application (else an application on the way to its field)
+            bool food = false;    // makes food while the empire has none to spare: first among the fields of one cost
             int32_t cost = 0;
             std::string why_key;
             t_args why_args;
@@ -956,6 +957,10 @@ namespace mentat {
         constexpr int32_t RANK_WAR = 50;       // weapons; armour + 10, shields + 20
         constexpr int32_t RANK_RANGE = 80;
         constexpr int32_t RANK_CHEAPEST = 90;
+
+        // A way to the range that takes longer than this at the present research is no way yet: the cheap fields first (a new
+        // game of 24.12.2026: 200 turns of two fields "for range" at 9 points a turn).
+        constexpr int32_t RANGE_PATH_TURNS = 2 * SHIP_TURNS;
 
         // The field the science screen offers once the current one is done: `field` itself, or the next of its group when it
         // is the current one; 0 when none.
@@ -1004,6 +1009,17 @@ namespace mentat {
             return 0;
         }
 
+        // What the fields from `field` to the one of `app`, further on in its group, cost together.
+        int64_t Path_Cost_(s_player& me, int32_t field, int16_t app) {
+            int64_t cost = 0;
+            for (int32_t f = field, steps = 0; f > 0 && f < TECH_FIELD_COUNT && steps < TECH_FIELD_COUNT; ++steps) {
+                cost += COLCALC::Player_Research_Cost(&me, static_cast<int16_t>(f));
+                if (f == TECHDATA::technology_applications[app].tech_field_id) break;
+                f = TECHDATA::technology_fields[f].next_field_id;
+            }
+            return cost;
+        }
+
         std::vector<s_research_pick> Research_Picks_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d,
             bool has_directive) {
             s_player& me = MOX::player[player];
@@ -1022,7 +1038,9 @@ namespace mentat {
                 if (field <= 0) continue;
                 const s_tech_field_data& data = TECHDATA::technology_fields[field];
                 const int32_t cost = COLCALC::Player_Research_Cost(&me, field);
-                const int16_t range_further = explore ? Range_Further_On_(me, field) : 0;
+                int16_t range_further = explore ? Range_Further_On_(me, field) : 0;
+                const int32_t rp = me.research_produced == 0x7FFF ? 0 : me.research_produced;
+                if (range_further > 0 && rp > 0 && Path_Cost_(me, field, range_further) > static_cast<int64_t>(RANGE_PATH_TURNS) * rp) range_further = 0;
                 for (const int16_t app : data.tech) {
                     if (app <= 0 || app >= TECH_APP_COUNT || me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
                     s_research_pick pick;
@@ -1030,6 +1048,7 @@ namespace mentat {
                     pick.app = app;
                     pick.cost = cost;
                     pick.rank = -1;
+                    pick.food = me.surplus_food <= 0 && Food_Application(app);
                     // A building the empire needs: its own application when its field is offered, any application of the
                     // field offered on the way to it otherwise.
                     for (size_t n = 0; n < needs.size() && pick.rank < 0; ++n) {
@@ -1086,8 +1105,8 @@ namespace mentat {
                     }
                     if (pick.rank < 0) {
                         pick.rank = RANK_CHEAPEST;
-                        pick.why_key = "mentat.recommend_why.research.cheapest";
-                        pick.why_args = {{"cost", Num_(cost)}};
+                        pick.why_key = pick.food ? "mentat.recommend_why.research.cheapest_food" : "mentat.recommend_why.research.cheapest";
+                        pick.why_args = {{"cost", Num_(cost)}, {"tech", Table_Name_(TECHDATA::technology_applications[app].name)}};
                     }
                     picks.push_back(std::move(pick));
                 }
@@ -1099,6 +1118,7 @@ namespace mentat {
                 if (a.rank != b.rank) return a.rank < b.rank;
                 if (a.direct != b.direct) return a.direct;
                 if (a.cost != b.cost) return a.cost < b.cost;
+                if (a.food != b.food) return a.food;
                 // Within a field a player without the creative trait keeps one application: a building of the economy.
                 return Economy_Application(a.app) && !Economy_Application(b.app);
             });

@@ -3488,6 +3488,43 @@ DOCTEST_TEST_CASE("recommend: research - a needed building first, then war, then
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Range Drive (Field Range).");
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "1 of 3 stars explored"));
+    {
+        // Range further on in the group (field 58): the way there, unless it takes more than 80 turns at this research.
+        const s_tech_field_data field = TECHDATA::technology_fields[57];
+        const s_tech_field_data next = TECHDATA::technology_fields[58];
+        const auto apps = me.tech_applications[range_app];
+        Field_(&state, 57, "Field Way", 400, TECH_APP_SPACE_ACADEMY, "Way");
+        TECHDATA::technology_fields[57].next_field_id = 58;
+        TECHDATA::technology_fields[58] = {};
+        TECHDATA::technology_fields[58].name = const_cast<char*>("Field Far");
+        TECHDATA::technology_fields[58].cost = 350;
+        TECHDATA::technology_fields[58].tech[0] = range_app;
+        TECHDATA::technology_applications[range_app].tech_field_id = 58;
+        me.tech_applications[range_app] = TECH_RESEARCH_STATUS_AVAILABLE;
+        DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "(Field Way)"));
+        me.research_produced = 9;  // 750 points: 84 turns
+        r = Recommend_();
+        DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Autolab (Field Cheap).");
+        me.research_produced = 10;
+        me.tech_applications[TECH_APP_SPACE_ACADEMY] = 0;
+        me.tech_applications[range_app] = apps;
+        TECHDATA::technology_applications[range_app].tech_field_id = 57;
+        TECHDATA::technology_fields[57] = field;
+        TECHDATA::technology_fields[58] = next;
+        // Fields of one cost: the one that makes food first while there is none to spare.
+        me.tech_fields[57] = 3;
+        Building_(&state, BUILDING_SOIL_ENRICHMENT, 120, "Soil Enrichment", false, 29);
+        Field_(&state, 29, "Field Soil", 50, 100 + BUILDING_SOIL_ENRICHMENT, "Soil Enrichment");
+        me.surplus_food = 0;
+        r = Recommend_();
+        DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Soil Enrichment (Field Soil).");
+        DOCTEST_CHECK(First_Why_(r, mentat::AREA_RESEARCH) == "The empire has no food to spare: Soil Enrichment adds some, and the field is a cheap one (50 points).");
+        me.surplus_food = 5;
+        DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "no food to spare"));
+        me.surplus_food = 0;
+        me.tech_applications[100 + BUILDING_SOIL_ENRICHMENT] = 0;
+        me.tech_fields[57] = 2;
+    }
     // A war: a weapon before range.
     const int16_t weapon_app = First_App_(TECHDATA::weapons);
     DOCTEST_REQUIRE(weapon_app > 0);

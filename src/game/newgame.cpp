@@ -2,6 +2,7 @@
 
 #include "config/config_decode.h"
 #include "newgame_options.h"
+#include "game/texts.h"
 namespace NEWGAME {
 
     int16_t g_x = 15;
@@ -341,7 +342,7 @@ namespace NEWGAME {
         gal_size_button_strings[GALAXY_SIZE_LARGE] = ESTRINGS::E_Strings(0x168);
         gal_size_button_strings[NEW_GAME_GALAXY_SIZE_HUGE] = ESTRINGS::E_Strings(0x143);
 #if MAX_STARS > ORIGINAL_MAX_STARS
-        gal_size_button_strings[NEW_GAME_GALAXY_SIZE_MAXIMUM] = const_cast<char*>("Maximum");
+        gal_size_button_strings[NEW_GAME_GALAXY_SIZE_MAXIMUM] = const_cast<char*>(texts::Get("new_game.maximum"));
 #endif
 
         gal_age_button_strings[GALAXY_AGE_YOUNG] = ESTRINGS::E_Strings(0x179);
@@ -370,7 +371,7 @@ namespace NEWGAME {
                 strlcpy(localized_random_label, "Aleatorio", sizeof(localized_random_label));
                 break;
             default:
-                strlcpy(localized_random_label, "Random", sizeof(localized_random_label));
+                strlcpy(localized_random_label, texts::Get("new_game.random"), sizeof(localized_random_label));
                 break;
         }
         opp_button_strings[NEW_GAME_PLAYER_COUNT_RANDOM] = localized_random_label;
@@ -385,7 +386,7 @@ namespace NEWGAME {
                 strlcpy(localized_postwarp_label, "Postcurvatura", sizeof(localized_postwarp_label));
                 break;
             default:
-                strlcpy(localized_postwarp_label, "Post-warp", sizeof(localized_postwarp_label));
+                strlcpy(localized_postwarp_label, texts::Get("new_game.post_warp"), sizeof(localized_postwarp_label));
                 break;
         }
         civ_button_strings[NEW_GAME_CIVILIZATION_POST_WARP] = localized_postwarp_label;

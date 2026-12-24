@@ -36,6 +36,7 @@ namespace mentat {
     std::vector<s_building_need> Building_Needs(int16_t player);
     // The application opens a building of the colonies' economy (food, production, morale, pollution, research, growth).
     bool Economy_Application(int16_t app);
+    bool Food_Application(int16_t app);  // opens a building that makes food
 
     // A ship its best builder makes in more turns than this is no next step (the author's game on turn 10: a colony ship
     // of 500 production at 3 a turn): Recommend says how long instead, the colonize advice leaves it out.
