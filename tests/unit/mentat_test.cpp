@@ -1731,6 +1731,9 @@ DOCTEST_TEST_CASE("tab advice: a guarantee for a weak neighbour of a threat, an 
     const mentat::s_advice* join = Find_(advice, mentat::ADVICE_EMBARGO_JOIN);
     DOCTEST_REQUIRE(join != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(join->text), "Diplomacy tab: join the embargo on the empire of Dddd."));
+    pacts::Give_Guarantee(3, 0, 2);  // it guards you
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
+    pacts::End_Guarantee(3, 0, "test");
     state.players[0].trade_treaty[3] = 1;  // something to lose
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
     state.players[0].trade_treaty[3] = 0;
@@ -4284,11 +4287,27 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     me.command_points = 5;
     me.command_points_used = 6;
     me.surplus_bc = 9;
-    DOCTEST_CHECK_FALSE(mentat::Fleet_Affordable(0, 0));
+    DOCTEST_CHECK_FALSE(mentat::Fleet_Affordable(0, 0, false));
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), "The fleet uses 6 of 5 command points; each one over costs 10 BC a turn, and the treasury changes by 9 a turn"));
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "build Frigate"));
     me.surplus_bc = 10;  // the frigate's one point, not the cruiser's
-    DOCTEST_CHECK(mentat::Fleet_Affordable(0, 0));
+    DOCTEST_CHECK(mentat::Fleet_Affordable(0, 0, false));
+    {
+        // Trade goods are part of that income, and the colony would build the ship instead (the author's game on turn 212).
+        const int16_t housing = sol.producing[0];
+        sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+        const int32_t trade = mentat::Builder_Trade(0);
+        DOCTEST_CHECK(trade > 0);
+        DOCTEST_CHECK_FALSE(mentat::Fleet_Affordable(0, 0, false));
+        DOCTEST_CHECK(mentat::Fleet_Affordable(0, 0, true));  // in a queue already: the trade is gone from the income
+        const std::string all = All_Recommend_Texts_(Recommend_());
+        DOCTEST_CHECK_FALSE(Has_Text_(all, "build Frigate"));
+        DOCTEST_CHECK(Has_Text_(all, "is Trade Goods of a colony that would have to build the ship"));
+        me.surplus_bc = static_cast<int16_t>(10 + trade);
+        DOCTEST_CHECK(mentat::Fleet_Affordable(0, 0, false));
+        me.surplus_bc = 10;
+        sol.producing[0] = housing;
+    }
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I (40 production).");
     me.surplus_bc = 0;
     Building_(&state, BUILDING_STAR_BASE, 100, "Star Base", true);

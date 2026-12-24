@@ -920,6 +920,7 @@
         ships: "Aucun nouveau vaisseau n'est nécessaire pour le moment.",
         ships_warship: "Un vaisseau de guerre est déjà en construction: {design}, colonie {star}.",
         ships_command: "La flotte occupe {used} points de commandement sur {points}; chacun en plus coûte {price} BC par tour, et le trésor change de {income} par tour: un nouveau vaisseau de guerre est trop cher pour l'instant. Des points s'ajoutent avec: {building}.",
+        ships_command_trade: "La flotte occupe {used} points de commandement sur {points}; chacun en plus coûte {price} BC par tour. Le trésor change de {income} par tour, mais {trade} viennent des marchandises d'une colonie qui devrait construire le vaisseau: un nouveau vaisseau de guerre est trop cher pour l'instant. Des points s'ajoutent avec: {building}.",
         research: "{screen}: il n'y a encore rien à choisir.",
         research_running: "{screen}: {field} est en cours, encore {turns|tour|tours}; il n'y a rien d'autre à choisir pour le moment.",
         treaties: "Aucun nouveau traité en vue: les meilleures relations sont avec {name} ({relations}), un traité commercial exige {need}.",

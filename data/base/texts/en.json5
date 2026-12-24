@@ -920,6 +920,7 @@
         ships: "No new ships are needed now.",
         ships_warship: "A warship is being built already: {design} in the colony {star}.",
         ships_command: "The fleet uses {used} of {points} command points; each one over costs {price} BC a turn, and the treasury changes by {income} a turn: a new warship is beyond your means for now. More points come with: {building}.",
+        ships_command_trade: "The fleet uses {used} of {points} command points; each one over costs {price} BC a turn. The treasury changes by {income} a turn, but {trade} of it is Trade Goods of a colony that would have to build the ship: a new warship is beyond your means for now. More points come with: {building}.",
         research: "{screen}: there is nothing to choose from yet.",
         research_running: "{screen}: {field} is in progress, {turns|turn|turns} left; there is nothing else to choose from yet.",
         treaties: "No new treaty in view: the best relations are with {name} ({relations}), a trade treaty needs {need}.",

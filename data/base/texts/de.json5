@@ -920,6 +920,7 @@
         ships: "Derzeit werden keine neuen Schiffe benötigt.",
         ships_warship: "Ein Kriegsschiff ist bereits im Bau: {design}, Kolonie {star}.",
         ships_command: "Die Flotte belegt {used} von {points} Kommandopunkten; jeder darüber kostet {price} MC pro Spielzug, und die Schatzkammer ändert sich um {income} pro Spielzug: Ein neues Kriegsschiff ist vorerst zu teuer. Mehr Punkte bringt: {building}.",
+        ships_command_trade: "Die Flotte belegt {used} von {points} Kommandopunkten; jeder darüber kostet {price} MC pro Spielzug. Die Schatzkammer ändert sich um {income} pro Spielzug, davon stammen {trade} aus den Handelsgütern einer Kolonie, die das Schiff bauen müsste: Ein neues Kriegsschiff ist vorerst zu teuer. Mehr Punkte bringt: {building}.",
         research: "{screen}: Es gibt noch nichts zur Auswahl.",
         research_running: "{screen}: {field} läuft, noch {turns|Spielzug|Spielzüge}; sonst gibt es noch nichts zur Auswahl.",
         treaties: "Kein neuer Vertrag in Sicht: Die besten Beziehungen bestehen zu {name} ({relations}), ein Handelsvertrag braucht {need}.",

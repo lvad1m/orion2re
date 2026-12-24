@@ -468,6 +468,13 @@ namespace mentat {
                         {"bonus", Num_(COLCALC::command_points.star_base)}},
                     "mentat.recommend_why.ships.command_base", args)};
             }
+            // The income would carry the ship but for the trade goods its builder makes now: say so.
+            const int32_t trade = Builder_Trade(player);
+            if (trade > 0 && True_Income(player) >= COMMAND_POINT_BC) {
+                t_args with_trade = args;
+                with_trade.emplace_back("trade", Num_(trade));
+                return {None_(AREA_SHIPS, "ships_command_trade", with_trade)};
+            }
             return {None_(AREA_SHIPS, "ships_command", args)};
         }
 
@@ -484,7 +491,7 @@ namespace mentat {
                 for (const int16_t item : colony.producing) {
                     const s_ship_data* ship = Queued_Warship(item);
                     if (ship == nullptr) continue;
-                    if (!Fleet_Affordable(player, ship->d.size)) return Command_Lines_(player, true);
+                    if (!Fleet_Affordable(player, ship->d.size, true)) return Command_Lines_(player, true);
                     return {None_(AREA_SHIPS, "ships_warship", {{"design", Design_Name_(ship->d)}, {"star", Colony_Star_(i)}})};
                 }
             }
@@ -505,7 +512,7 @@ namespace mentat {
                 const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
                 const int32_t colony = Builder_(player, product);
                 if (colony < 0) continue;
-                if (!Fleet_Affordable(player, d.size)) {
+                if (!Fleet_Affordable(player, d.size, false)) {
                     dear = true;
                     continue;
                 }

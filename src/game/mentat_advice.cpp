@@ -107,6 +107,12 @@ namespace mentat {
             return nullptr;
         }
 
+        // An empire bound to defend you: a defence pact, its guarantee or an alliance. No hostile act against it is advised
+        // while it is not at war with you (the author's game on turn 211: an embargo on the Psilon, the player's guarantor).
+        bool Defends_Us_(const advisor::s_view_contact& c) {
+            return !At_War_(c) && (c.pact != 0 || c.they_guarantee != 0 || c.treaty.value == TREATY_ALLIANCE);
+        }
+
         std::string Screen_(const char* screen) {
             const std::string key = std::string("mentat.screen.") + screen;
             return texts::Get(key.c_str());
@@ -301,6 +307,7 @@ namespace mentat {
             if (target == nullptr) return;
             const std::string name = Name_(target->player);
             const bool war = At_War_(*target);
+            if (Defends_Us_(*target)) return;
             if (target->our_spies == 0) {
                 // Spies at home go first; at war or with a rival one of them stays to guard the empire (Recommend asks for it).
                 bool guard = false;
@@ -377,7 +384,7 @@ namespace mentat {
             }
             if (has_directive && d.posture == advisor::POSTURE_START_NEW_WAR && d.main_rival != advisor::NO_PLAYER) {
                 const advisor::s_view_contact* rival = Find_Contact_(view, d.main_rival);
-                if (rival != nullptr && !At_War_(*rival)) {
+                if (rival != nullptr && !At_War_(*rival) && !Defends_Us_(*rival)) {
                     b->Add(ADVICE_WAR, "diplomacy", {{"name", Name_(rival->player)}},
                         {{"name", Name_(rival->player)}, {"theirs", Num_(rival->visible_fleet_strength.value)},
                             {"mine", Num_(view.self.fleet_strength)}}, nullptr, true);
@@ -585,7 +592,7 @@ namespace mentat {
             if (!has_directive || d.main_rival == advisor::NO_PLAYER || rivalry::Rival_Of(player) == d.main_rival) return;
             const advisor::s_view_contact* rival = Find_Contact_(view, d.main_rival);
             if (rival == nullptr || orders::Dip_Why(orders::DIP_RIVAL, player, rival->player) != orders::DIP_OK) return;
-            if (rival->visible_fleet_strength.value <= 0) return;
+            if (rival->visible_fleet_strength.value <= 0 || Defends_Us_(*rival)) return;
             if (2 * static_cast<int64_t>(rival->visible_fleet_strength.value) > 3 * static_cast<int64_t>(view.self.fleet_strength)) return;
             for (const s_advice& advice : *b->list) {
                 if (advice.kind == ADVICE_PEACE) return;
@@ -594,12 +601,12 @@ namespace mentat {
                 {{"name", Name_(rival->player)}, {"theirs", Num_(rival->visible_fleet_strength.value)}, {"mine", Num_(view.self.fleet_strength)}});
         }
 
-        // The strongest empire in view that is stronger than you and not bound to you by a pact or an alliance.
+        // The strongest empire in view that is stronger than you and not bound to defend you.
         const advisor::s_view_contact* Strong_Threat_(const advisor::s_empire_view& view) {
             const advisor::s_view_contact* threat = nullptr;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (c.visible_fleet_strength.value <= view.self.fleet_strength || c.pact != 0 || c.treaty.value == TREATY_ALLIANCE) continue;
+                if (c.visible_fleet_strength.value <= view.self.fleet_strength || Defends_Us_(c)) continue;
                 if (threat == nullptr || c.visible_fleet_strength.value > threat->visible_fleet_strength.value) threat = &c;
             }
             return threat;
@@ -647,7 +654,7 @@ namespace mentat {
                 int16_t threat = -1;
                 if (pacts::Guarantee_Check(player, c.player, &threat) != pacts::ANSWER_YES || threat < 0) continue;
                 const advisor::s_view_contact* foe = Find_Contact_(view, threat);
-                if (foe == nullptr || foe->pact != 0 || foe->they_guarantee != 0 || foe->treaty.value == TREATY_ALLIANCE) continue;
+                if (foe == nullptr || Defends_Us_(*foe)) continue;
                 if (c.visible_fleet_strength.value <= 0 || foe->visible_fleet_strength.value <= 0) continue;
                 if (static_cast<int64_t>(foe->visible_fleet_strength.value) > 2 * static_cast<int64_t>(view.self.fleet_strength)) continue;
                 b->Add(ADVICE_GUARANTEE, "tab_diplomacy", {{"name", Name_(c.player)}, {"threat", Name_(threat)}},
@@ -661,7 +668,7 @@ namespace mentat {
         void Embargo_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (c.trade_treaty.value != 0 || c.research_treaty.value != 0 || c.relations.value > 0) continue;
+                if (c.trade_treaty.value != 0 || c.research_treaty.value != 0 || c.relations.value > 0 || Defends_Us_(c)) continue;
                 if (orders::Dip_Why(orders::DIP_EMBARGO_JOIN, player, c.player) != orders::DIP_OK) continue;
                 b->Add(ADVICE_EMBARGO_JOIN, "tab_diplomacy", {{"name", Name_(c.player)}},
                     {{"name", Name_(c.player)}, {"relations", Num_(c.relations.value)}});
@@ -675,7 +682,7 @@ namespace mentat {
             const advisor::s_view_contact* threat = nullptr;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (c.relations.value > 0 && !At_War_(c)) continue;
+                if ((c.relations.value > 0 && !At_War_(c)) || Defends_Us_(c)) continue;
                 if (2 * static_cast<int64_t>(view.self.fleet_strength) >= c.visible_fleet_strength.value) continue;
                 if (threat == nullptr || c.visible_fleet_strength.value > threat->visible_fleet_strength.value) threat = &c;
             }
@@ -823,7 +830,7 @@ namespace mentat {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
                 if (!(At_War_(c) || c.our_rival != 0) || c.trade_treaty.value != 0 || c.research_treaty.value != 0 || c.pact != 0 ||
-                    c.treaty.value == TREATY_ALLIANCE) {
+                    Defends_Us_(c)) {
                     continue;
                 }
                 if (orders::Dip_Why(orders::DIP_EMBARGO, player, c.player) != orders::DIP_OK) continue;

@@ -347,13 +347,22 @@ namespace mentat {
         return {};
     }
 
-    bool Fleet_Affordable(int16_t player, int32_t size) {
+    int32_t Builder_Trade(int16_t player) {
+        int32_t most = 0;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (Settled_(colony, player) && Trades_(colony)) most = std::max(most, Trade_Income(colony));
+        }
+        return most;
+    }
+
+    bool Fleet_Affordable(int16_t player, int32_t size, bool queued) {
         if (size < 0 || size >= SHIP_SIZE_COUNT) return true;
         const s_player& me = MOX::player[player];
         const int32_t over = std::max(0, me.command_points_used - me.command_points);
         const int32_t after = std::max(0, me.command_points_used + COLCALC::ship_command_points_usage[size] - me.command_points);
         const int32_t rise = COMMAND_POINT_BC * (after - over);
-        return rise <= 0 || True_Income(player) - rise >= 0 || Warships_Near_Colonies(player);
+        return rise <= 0 || True_Income(player) - (queued ? 0 : Builder_Trade(player)) - rise >= 0 || Warships_Near_Colonies(player);
     }
 
     int32_t Treasury_Reserve(int16_t player) {
@@ -567,7 +576,7 @@ namespace mentat {
             if (!Settled_(colony, player) || colony.bought_outright != 0) continue;
             const int16_t item = colony.producing[0];
             const s_ship_data* ship = Queued_Warship(item);
-            const bool warship = war && ship != nullptr && Fleet_Affordable(player, ship->d.size);
+            const bool warship = war && ship != nullptr && Fleet_Affordable(player, ship->d.size, true);
             const bool key = COLBLDG::Colony_Production_Is_Building(item)
                 ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(Morale_Buildings_(colony), item) ||
                       Is_In_(POLLUTION_BUILDINGS, item) || Is_In_(RESEARCH_BUILDINGS, item) || Is_In_(GROWTH_FULL_BUILDINGS, item) ||

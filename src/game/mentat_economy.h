@@ -135,9 +135,13 @@ namespace mentat {
 
     // A command point used over the limit costs a human this many BC a turn (COLCALC, the fleet's maintenance).
     constexpr int32_t COMMAND_POINT_BC = 10;
+    // What the treasury loses when a colony that makes trade goods takes up a ship: the most such a colony brings a turn.
+    int32_t Builder_Trade(int16_t player);
     // One more ship of hull size `size` is within the empire's means: it stays within the command points, or the treasury
-    // does not shrink with its upkeep, or enemy warships are at the colonies and nothing else counts.
-    bool Fleet_Affordable(int16_t player, int32_t size);
+    // does not shrink with its upkeep, or enemy warships are at the colonies and nothing else counts. A ship not yet in a
+    // queue (`queued` false) also costs Builder_Trade: its upkeep cannot rest on trade goods (the author's game on turn 212:
+    // an income of +10 with the trade, -6 with the frigate).
+    bool Fleet_Affordable(int16_t player, int32_t size, bool queued);
 
     // The field the science screen offers now on the way to `field` (TECH::Init_Entry_Data's rule: in the field's group,
     // the first field in progress, status 2, at or before it in the chain): `field` itself when it is offered, an earlier
