@@ -998,6 +998,7 @@
         war_shield: "You are at war with {name}: shields turn part of its fire away.",
         change: "{current} takes {more|turn|turns} more. {reason} The research points gathered so far are kept, and you can come back to {current} once your science has grown.",
         cheapest: "No need stands out: the cheapest field ({cost|point|points}) gives a new technology soonest.",
+        cheapest_rest: "No need stands out: of the remaining fields this one is the cheapest ({cost|point|points}) and gives a new technology soonest.",
         cheapest_food: "The empire has no food to spare: {tech} adds some, and the field is a cheap one ({cost|point|points}).",
         path_food: "The colonies are short of food, and you know no food building yet: {target} opens {building}, and the way there goes through {field}.",
         path_morale: "The morale of the colony {star} is low and you know no building for it yet: {target} opens {building}, and the way there goes through {field}.",

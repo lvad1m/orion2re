@@ -998,6 +998,7 @@
         war_shield: "Vous êtes en guerre avec {name}: les boucliers détournent une partie des tirs.",
         change: "{current} prend {more|tour|tours} de plus. {reason} Les points de recherche accumulés sont conservés, et vous pourrez revenir à {current} quand votre science aura progressé.",
         cheapest: "Aucun besoin ne se détache: le domaine le moins cher ({cost|point|points}) donne une nouvelle technologie le plus vite.",
+        cheapest_rest: "Aucun besoin ne se détache: parmi les domaines restants, celui-ci est le moins cher ({cost|point|points}) et donne une nouvelle technologie le plus vite.",
         cheapest_food: "L'empire n'a pas de réserve de nourriture: {tech} en ajoute, et le domaine est peu cher ({cost|point|points}).",
         path_food: "Vos colonies manquent de nourriture et vous ne connaissez encore aucun bâtiment pour la nourriture: {target} donne accès à {building}, et le chemin passe par {field}.",
         path_morale: "Le moral de la colonie {star} est bas et vous ne connaissez encore aucun bâtiment pour le relever: {target} donne accès à {building}, et le chemin passe par {field}.",

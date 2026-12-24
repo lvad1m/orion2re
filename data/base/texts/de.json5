@@ -998,6 +998,7 @@
         war_shield: "Sie befinden sich im Krieg mit {name}: Schilde lenken einen Teil des Feuers ab.",
         change: "{current} dauert {more|Spielzug|Spielzüge} länger. {reason} Die gesammelten Forschungspunkte bleiben erhalten, und zu {current} können Sie zurückkehren, sobald Ihre Forschung gewachsen ist.",
         cheapest: "Kein Bedarf sticht hervor: Das billigste Gebiet ({cost|Punkt|Punkte}) liefert am schnellsten eine neue Technologie.",
+        cheapest_rest: "Kein Bedarf sticht hervor: Von den übrigen Gebieten ist dieses das billigste ({cost|Punkt|Punkte}) und liefert am schnellsten eine neue Technologie.",
         cheapest_food: "Das Reich hat keine Nahrung übrig: {tech} bringt mehr, und das Gebiet ist billig ({cost|Punkt|Punkte}).",
         path_food: "Den Kolonien fehlt Nahrung, und Sie kennen noch kein Nahrungsgebäude: {target} erschließt {building}, und der Weg dorthin führt über {field}.",
         path_morale: "Die Moral der Kolonie {star} ist niedrig, und Sie kennen noch kein Gebäude dafür: {target} erschließt {building}, und der Weg dorthin führt über {field}.",

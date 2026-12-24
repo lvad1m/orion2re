@@ -3570,6 +3570,9 @@ DOCTEST_TEST_CASE("recommend: research - a needed building first, then war, then
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Range Drive (Field Range).");
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "1 of 3 stars explored"));
+    // A cheapest field below another line is the cheapest of the rest, not of all.
+    DOCTEST_REQUIRE(Area_(r, mentat::AREA_RESEARCH).size() >= 2);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[1]->why), "of the remaining fields this one is the cheapest (50 points)"));
     {
         // Range further on in the group (field 58): the way there, unless it takes more than 80 turns at this research.
         const s_tech_field_data field = TECHDATA::technology_fields[57];

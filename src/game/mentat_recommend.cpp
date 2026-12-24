@@ -1246,7 +1246,11 @@ namespace mentat {
                         args.emplace_back("turns", Num_(turns));
                     }
                 }
-                s_recommendation line = Line_(AREA_RESEARCH, std::string("mentat.recommend.") + name, std::move(args), pick.why_key, pick.why_args);
+                // Only the first line can be "the cheapest field": the picks come by cost, so a later one is the cheapest of the
+                // rest (the new game on turn 71 called both 400 and 650 points the cheapest).
+                std::string why_key = pick.why_key;
+                if (why_key == "mentat.recommend_why.research.cheapest" && !lines.empty()) why_key += "_rest";
+                s_recommendation line = Line_(AREA_RESEARCH, std::string("mentat.recommend.") + name, std::move(args), why_key, pick.why_args);
                 line.urgent = urgent;
                 lines.push_back(std::move(line));
             }
