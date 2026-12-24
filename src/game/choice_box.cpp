@@ -20,15 +20,43 @@ namespace GENDRAW {
         constexpr int16_t OPTION_GAP = 6;
         constexpr int16_t SCREEN_WIDTH = 640;
         constexpr int16_t SCREEN_HEIGHT = 480;
+
+        // The screen under the window. A screen that draws only its moving parts (the hall of the Galactic Council)
+        // takes the rest from the back page; the window writes itself there and takes palette colours for its text, so
+        // without this the hall keeps the window and draws its people in the window's colours.
+        struct s_screen_under {
+            std::vector<uint8_t> back;
+            s_palette_entry colors[256];
+            uint8_t remap_list[256];
+
+            void Save() {
+                const size_t size = static_cast<size_t>(video::g_screen_res_x) * static_cast<size_t>(video::g_screen_res_y);
+                back.assign(video::g_page_back.pixels, video::g_page_back.pixels + size);
+                std::copy(std::begin(video::current_palette), std::end(video::current_palette), std::begin(colors));
+                std::copy(std::begin(remap::picture_remap_color_list), std::end(remap::picture_remap_color_list), std::begin(remap_list));
+            }
+
+            void Restore() const {
+                std::copy(back.begin(), back.end(), video::g_page_back.pixels);
+                std::copy(std::begin(colors), std::end(colors), std::begin(video::current_palette));
+                std::copy(std::begin(remap_list), std::end(remap_list), std::begin(remap::picture_remap_color_list));
+                palette::Set_Palette_Changes(0, 0xFF);
+                video::Set_Page_Off();
+                video::Copy_Back_To_Off();
+                setvesa::Add_Square_To_Scan_List(0, 0, SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1);
+            }
+        };
     } // namespace
 
-    int16_t Choice_Box(const choices::s_text& text) {
+    int16_t Choice_Box(const choices::s_text& text, bool restore_screen) {
         const int32_t count = std::clamp<int32_t>(text.count, 1, 3);
         uint8_t color_1;
         uint8_t color_2;
         s_colors font_colors;
 
         TEXTBOX::Get_Mox_Text_Box_Base_Colors(2, &color_1, &color_2);
+        s_screen_under under;
+        if (restore_screen) under.Save();
         Message_Box_Startup();
 
         const int16_t inner = PANEL_WIDTH - 2 * MARGIN;
@@ -103,6 +131,7 @@ namespace GENDRAW {
         } while (picked < 0);
 
         Message_Box_Cleanup();
+        if (restore_screen) under.Restore();
         MOX::FULL_DRAW_SCREEN_FLAG = 1;
 
         return picked;

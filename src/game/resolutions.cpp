@@ -305,7 +305,7 @@ namespace resolutions {
         texts::Format(result.body, sizeof(result.body), passed ? "choices.council.result.passed" : "choices.council.result.failed", args);
         texts::Format(result.option[0], sizeof(result.option[0]), "choices.council.result.ok", {});
         result.count = 1;
-        GENDRAW::Choice_Box(result);
+        GENDRAW::Choice_Box(result, true);
     }
 
     bool Choice_Text(const choices::s_choice& c, choices::s_text* t) {

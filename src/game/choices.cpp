@@ -121,7 +121,7 @@ namespace choices {
         s_text text;
         if (!Text_(choice, &text) || text.count < 2) return false;
         Log_(choice, "asks the human now");
-        const int16_t picked = GENDRAW::Choice_Box(text);
+        const int16_t picked = GENDRAW::Choice_Box(text, true);
         const int32_t option = std::clamp<int32_t>(picked, 0, text.count - 1);
         Log_(choice, "chose option", option);
         Apply_(choice, option);

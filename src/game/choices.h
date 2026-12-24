@@ -77,7 +77,8 @@ namespace choices {
     int32_t Count(int16_t player);
 
     // Shows `choice` at once in the window and applies the picked option, without queueing it (for a decision
-    // that cannot wait for the next turn, such as a bribe offered during the council session). False when the
+    // that cannot wait for the next turn, such as a bribe offered during the council session; the screen under
+    // the window is put back after it). False when the
     // subject is gone (nothing shown) or the setting is off for the player.
     bool Ask_Now(const s_choice& choice);
 
@@ -103,7 +104,8 @@ namespace choices {
 } // namespace choices
 
 // The window (src/game/choice_box.cpp): the title, the body, then the options as lines with the hotkeys 1 to 3.
-// Returns the index of the option picked.
+// Returns the index of the option picked. `restore_screen` puts back the picture and the palette the window
+// covered: for a screen that goes on after it without a full redraw (the hall of the Galactic Council).
 namespace GENDRAW {
-    int16_t Choice_Box(const choices::s_text& text);
+    int16_t Choice_Box(const choices::s_text& text, bool restore_screen = false);
 } // namespace GENDRAW
