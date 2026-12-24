@@ -426,7 +426,8 @@ namespace mentat {
             if (d.research_focus == advisor::RESEARCH_PROPULSION) {
                 const char* range = Offered_Range_(player);
                 if (range != nullptr) {
-                    b->Add(ADVICE_FOCUS, "science", {{"tech", range}}, {{"explored", Num_(self.stars_explored)}, {"total", Num_(self.stars_total)}});
+                    b->Add(ADVICE_FOCUS, "science", {{"tech", range}},
+                        {{"explored", Num_(self.stars_explored)}, {"total", Num_(self.stars_total)}, {"tech", range}});
                 }
             }
             if (d.weights[advisor::WEIGHT_COLONIZATION] >= advisor::LEVEL_HIGH &&
@@ -1042,7 +1043,7 @@ namespace mentat {
             s_advice range = std::move(*focus);
             out->erase(focus);
             range.urgency = URGENCY[ADVICE_ECON_RESEARCH];
-            range.why.key = "mentat.recommend_why.research.boxed";  // Recommend's reason; the same explored/total
+            range.why.key = "mentat.recommend_why.research.boxed";  // Recommend's reason; the same explored/total/tech
             auto research = std::find_if(out->begin(), out->end(), [](const s_advice& a) { return a.kind == ADVICE_ECON_RESEARCH; });
             if (research != out->end() && research->why.key == "mentat.advice_why.economy.research_need_food") ++research;
             out->insert(research, std::move(range));

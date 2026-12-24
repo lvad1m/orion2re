@@ -801,6 +801,17 @@ namespace mentat {
             return lines;
         }
 
+        // A leader not to be hired now: whether waiting helps. In how many turns the present income brings the price above the
+        // reserve, against the turns the leader waits in the pool (a new game on turns 66-69: "wait" with 33 BC short, and
+        // "beyond your means" with 5 BC short, one turn), or that the income carries neither the price nor the upkeep. `bc` is
+        // the treasury after the advised purchase.
+        s_text Leader_Outlook_(int32_t bc, int32_t reserve, int32_t income, int32_t cost, int32_t upkeep, int32_t turns_left) {
+            const std::string prefix = "mentat.recommend_why.leaders.wait_";
+            if (income <= 0 || income < upkeep) return {prefix + "income", {{"income", Num_(income)}, {"upkeep", Num_(upkeep)}}, {}};
+            const int32_t ready = std::max(1, (cost + reserve - bc + income - 1) / income);
+            return {prefix + (ready < turns_left ? "soon" : "late"), {{"ready", Num_(ready)}}, {}};
+        }
+
         // The most skilled leader of the pool that is of use (a ship leader only with a warship to command) and affordable:
         // the treasury keeps its reserve after the price and the purchase advised under Buildings (Best_Buy: the author's
         // game on turn 21 was advised both, 98 and 100 BC out of 154), and the income stays at zero or above after the
@@ -831,7 +842,8 @@ namespace mentat {
                 if (bc - cost < reserve || true_income - upkeep < 0) {
                     return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args,
                         buying > 0 ? "mentat.recommend_why.leaders.offer_dear_buy" : "mentat.recommend_why.leaders.offer_dear",
-                        {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income)}})};
+                        {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income)},
+                            {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, LEADER_POOL_TURNS))}})};
                 }
                 return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_hire", args,
                     ship ? "mentat.recommend_why.leaders.hire_ship" : "mentat.recommend_why.leaders.hire_colony",
@@ -906,12 +918,15 @@ namespace mentat {
                             {"refill", Num_((reserve - left + income - 1) / income)}})};
                 }
                 if (best < 0) {
+                    const int32_t upkeep = OFFICER::Officer_Maintenance(player, cheapest);
+                    const int32_t turns_left = std::max<int32_t>(1, LEADER_POOL_TURNS - MOX::leaders[cheapest].eta);
+                    const s_text outlook = Leader_Outlook_(bc, reserve, true_income, cheapest_cost, upkeep, turns_left);
                     return {None_(AREA_LEADERS, buying > 0 ? "leaders_wait_buy" : "leaders_wait",
-                        {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)},
-                            {"upkeep", Num_(OFFICER::Officer_Maintenance(player, cheapest))},
-                            {"turns", Num_(std::max<int32_t>(1, LEADER_POOL_TURNS - MOX::leaders[cheapest].eta))},  // the author's game: Garron left on turn 38
+                        {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)}, {"upkeep", Num_(upkeep)},
+                            {"turns", Num_(turns_left)},  // the author's game: Garron left on turn 38
                             {"bc", Num_(me.bc)}, {"income", Num_(true_income)},
-                            {"reserve", Num_(reserve)}, {"buy", Num_(buying)}})};
+                            {"reserve", Num_(reserve)}, {"buy", Num_(buying)}},
+                        outlook.key, outlook.args)};
                 }
                 const s_leader_data& leader = MOX::leaders[best];
                 const bool ship = leader.type == LEADER_TYPE_SHIP;
@@ -1114,7 +1129,9 @@ namespace mentat {
                                      : boxed    ? "mentat.recommend_why.research.boxed"
                                                 : "mentat.advice_why.focus";
                         pick.why_args = {{"explored", Num_(view.self.stars_explored)}, {"total", Num_(view.self.stars_total)}};
-                        if (!offered) {
+                        if (offered) {
+                            pick.why_args.emplace_back("tech", Table_Name_(TECHDATA::technology_applications[app].name));
+                        } else {
                             const auto& further = TECHDATA::technology_applications[range_further];
                             pick.why_args.emplace_back("target", Table_Name_(TECHDATA::technology_fields[further.tech_field_id].name));
                             pick.why_args.emplace_back("tech", Table_Name_(further.name));

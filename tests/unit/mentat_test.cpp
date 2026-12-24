@@ -4005,13 +4005,13 @@ DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - th
     DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Range Drive (Field Range).");
     DOCTEST_CHECK(First_Why_(boxed, mentat::AREA_RESEARCH) ==
                   "1 of 3 stars explored, and no unexplored star lies within your ships' range: until the range grows they can "
-                  "explore nothing more.");
+                  "explore nothing more. More range comes with Range Drive.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(boxed, mentat::AREA_RESEARCH)[1]->text), "Autolab (Chemistry)"));
     // A star within range: the way to the building first again (range, with stars unexplored, after the needs).
     me.ship_range = 12;  // 360 map units: star 1
     boxed = Recommend_();
     DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(boxed, mentat::AREA_RESEARCH)[1]->why), "1 of 3 stars explored: more range"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(boxed, mentat::AREA_RESEARCH)[1]->why), "1 of 3 stars explored. Range Drive gives your ships more range"));
     // Every star visited: nothing to reach, no boxed rank.
     me.ship_range = 4;
     state.stars[1].visited = state.stars[2].visited = 1;
@@ -5160,7 +5160,19 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     // A pool leader leaves after 30 turns (OFFICER::Decrement_Officer_ETA; the author's game: Garron left on turn 38 while
     // the line said "wait"): the line says when.
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "BC a turn (leaves in 30 turns); the treasury"));
+    // Whether waiting helps: the turns to the price above the reserve, against the turns the leader stays.
+    const auto income_was = me.surplus_bc;
+    me.surplus_bc = 100;
+    me.bc = hire_cost + 100 - 150;  // 150 BC short of the price and the reserve of 100
+    const int32_t outlook_turns = (150 + mentat::True_Income(0) - 1) / mentat::True_Income(0);
+    DOCTEST_CHECK(First_Why_(Recommend_(), mentat::AREA_LEADERS) ==
+                  "At the present income there is enough money in " + std::to_string(outlook_turns) + " turns, and the leader is still there then.");
     state.leaders[3].eta = 29;
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS), "after the leader has left. The reserve matters more"));
+    me.surplus_bc = 0;
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS), "does not cover the price and the upkeep"));
+    me.surplus_bc = income_was;
+    me.bc = 150;
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_LEADERS), "(leaves in 1 turn)"));
     // The author's rule (17.12.2026): a leader leaving within 3 turns may be hired below the reserve, in peace only,
     // with the price in the treasury and a positive income after the upkeep that refills the reserve within 10 turns.
