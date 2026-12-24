@@ -45,6 +45,10 @@ namespace mentat {
     // INT32_MAX with no industry.
     int32_t Best_Build_Turns(int16_t player, int16_t product);
 
+    // The name of what a queue holds or a build list offers, as the colony screen shows it (the game's own Option_String is not called:
+    // it reads the colony screen's handle and waits for a key on an unknown product).
+    std::string Product_Name(int16_t player, int16_t product);
+
     // The ship a queue slot builds. The game makes the ship when it is queued (status 6) and keeps its index in the slot
     // (COLBLDG, BUILD_QUEUE, the computer's builds alike): the build list's ids (COLONY_PRODUCTION_COLONY_SHIP, a design)
     // are not what a queue holds (the author's game on turn 12: an outpost ship queued, Recommend counted 0). nullptr for

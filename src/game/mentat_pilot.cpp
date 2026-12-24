@@ -5,7 +5,10 @@
 #if defined(ORION2RE_DEBUG_BUILD)
 #include <fstream>
 
+#include "game/advisor_sources.h"
 #include "game/build_queue.h"
+#include "game/mentat_advice.h"
+#include "game/mentat_computer.h"
 #include "game/mentat_economy.h"
 #include "game/officer.h"
 #include "game/pop.h"
@@ -20,6 +23,9 @@ namespace mentat_pilot {
 
         bool enabled = false;
         uint32_t followers = 0;
+        bool direct = false;  // the computer's turn itself in place of the list
+        bool rehearsing = false;
+        bool ungifted = false;
         std::ofstream record;
 
         bool Mine_(int16_t player, int32_t colony) {
@@ -31,7 +37,10 @@ namespace mentat_pilot {
             if (product == COLONY_PRODUCTION_COLONY_SHIP) return BUILD_QUEUE::INSTRUCTION_COLONY_SHIP;
             if (product == COLONY_PRODUCTION_OUTPOST_SHIP) return BUILD_QUEUE::INSTRUCTION_OUTPOST_SHIP;
             if (product == COLONY_PRODUCTION_FREIGHTERS) return BUILD_QUEUE::INSTRUCTION_FREIGHTER_FLEET;
+            if (product == COLONY_PRODUCTION_TRANSPORT_SHIP) return BUILD_QUEUE::INSTRUCTION_TRANSPORT;
+            if (product == COLONY_PRODUCTION_SPY) return BUILD_QUEUE::INSTRUCTION_SPY;
             if (product == COLONY_PRODUCTION_TRADE_GOODS) return BUILD_QUEUE::INSTRUCTION_TRADE_GOODS;
+            if (product == COLONY_PRODUCTION_HOUSING) return BUILD_QUEUE::INSTRUCTION_HOUSING;
             const int16_t item = static_cast<int16_t>(product);
             if (COLBLDG::Colony_Production_Is_Building(item)) return static_cast<uint8_t>(BUILD_QUEUE::INSTRUCTION_BUILDING_BASE + item);
             if (COLBLDG::Colony_Production_Is_Ship_Design(item)) {
@@ -45,12 +54,13 @@ namespace mentat_pilot {
             const uint8_t item = Instruction_(order.product);
             if (item == BUILD_QUEUE::INSTRUCTION_END) return false;
             s_colony& colony = MOX::colony[index];
+            if (direct) COLBLDG::Clear_Colony_Queue(static_cast<int16_t>(index));  // the computer plans one thing at a time
             const auto length = [&colony]() {
                 int32_t n = 0;
                 while (n < QUEUE_SLOTS && colony.producing[n] != COLONY_PRODUCTION_NONE) ++n;
                 return n;
             };
-            const bool trade = order.product == COLONY_PRODUCTION_TRADE_GOODS;
+            const bool trade = order.product == COLONY_PRODUCTION_TRADE_GOODS || order.product == COLONY_PRODUCTION_HOUSING;
             if (trade && order.kind == mentat::ORDER_BUILD) {
                 const int32_t before = length();
                 const uint8_t list[] = {BUILD_QUEUE::INSTRUCTION_APPEND, item, BUILD_QUEUE::INSTRUCTION_END};
@@ -81,6 +91,59 @@ namespace mentat_pilot {
                 ++moved;
             }
             return moved > 0;
+        }
+
+        // From one work to another, the colonists who gain most by it first.
+        bool Move_Jobs_(int32_t index, int32_t count, int32_t from, int32_t to) {
+            if (from < 0 || from > 2 || to < 0 || to > 2 || from == to) return false;
+            s_colony& colony = MOX::colony[index];
+            int32_t moved = 0;
+            while (moved < count) {
+                int32_t best = -1, best_gain = 0;
+                for (int32_t i = 0; i < colony.n_pops; ++i) {
+                    const auto pop = POP::Load(&colony.pop[i]);
+                    if (POP::Is_Android_Or_Native(pop) || static_cast<int32_t>(POP::Get_Prof(pop)) != from) continue;
+                    const int32_t gain = COLCALC::Colony_Pop_Prod_Produced(&colony, &colony.pop[i], static_cast<int16_t>(to)) -
+                                         COLCALC::Colony_Pop_Prod_Produced(&colony, &colony.pop[i], static_cast<int16_t>(from));
+                    if (best >= 0 && gain <= best_gain) continue;
+                    best = i;
+                    best_gain = gain;
+                }
+                if (best < 0) break;
+                POP::Set_Prof(&colony.pop[best], static_cast<POP::e_prof>(to));
+                ++moved;
+            }
+            return moved > 0;
+        }
+
+        // The computer's turn as orders: the purchases, the queues, the colonists, the research.
+        std::vector<mentat::s_order> Computer_Orders_(int16_t player) {
+            const mentat::s_read_only_scope scope;
+            mentat::s_advice_input in;
+            if (!mentat::Advice_Input(player, &in)) return {};
+            const mentat::s_computer_turn turn = mentat::Computer_Turn(player, in.has_directive ? &in.directive : nullptr);
+            std::vector<mentat::s_order> orders;
+            for (const auto& buy : turn.purchases) orders.push_back({.kind = mentat::ORDER_BUY, .colony = buy.colony, .count = buy.price});
+            for (const auto& queue : turn.queues) {
+                if (queue.product == COLONY_PRODUCTION_REFIT) continue;  // a ship's own button
+                const bool goods = queue.product == COLONY_PRODUCTION_TRADE_GOODS || queue.product == COLONY_PRODUCTION_HOUSING;
+                orders.push_back({.kind = static_cast<uint8_t>(goods ? mentat::ORDER_BUILD : mentat::ORDER_BUILD_FIRST), .colony = queue.colony, .product = queue.product});
+            }
+            for (const auto& jobs : turn.jobs) {
+                int32_t change[3];
+                for (int32_t i = 0; i < 3; ++i) change[i] = jobs.wanted[i] - jobs.hands[i];
+                for (int32_t from = 0; from < 3; ++from) {
+                    for (int32_t to = 0; to < 3; ++to) {
+                        const int32_t count = std::min(-change[from], change[to]);
+                        if (count <= 0) continue;
+                        change[from] += count;
+                        change[to] -= count;
+                        orders.push_back({.kind = mentat::ORDER_JOBS, .colony = jobs.colony, .product = from, .count = count, .target = to});
+                    }
+                }
+            }
+            if (turn.field > 0) orders.push_back({.kind = mentat::ORDER_RESEARCH, .product = turn.application, .target = turn.field});
+            return orders;
         }
 
         bool Hire_(int16_t player, int32_t index) {
@@ -124,13 +187,24 @@ namespace mentat_pilot {
     } // namespace
 
     void Prepare(uint32_t players, const std::filesystem::path& path) {
-        followers = players;
+        followers = players & 0xFFu;
+        direct = (players & 0x100u) != 0;
+        rehearsing = (players & 0x200u) != 0;
+        ungifted = (players & 0x400u) != 0;
         record.open(path, std::ios::binary | std::ios::trunc);
         enabled = record.is_open();
     }
 
     bool Follows(int32_t player) {
-        return enabled && player >= 0 && player < MAX_PLAYERS && ((followers >> player) & 1u) != 0;
+        return !ungifted && enabled && player >= 0 && player < MAX_PLAYERS && ((followers >> player) & 1u) != 0;
+    }
+
+    bool Ungifted(int32_t player) {
+        return enabled && ungifted && player >= 0 && player < 8 && (followers & (1u << player)) != 0;
+    }
+
+    void Rehearse(int16_t player) {
+        if (enabled && rehearsing) Computer_Orders_(player);
     }
 
     bool Carry_Out(int16_t player, const mentat::s_order& order) {
@@ -158,6 +232,9 @@ namespace mentat_pilot {
             case mentat::ORDER_FARMERS:
             case mentat::ORDER_WORKERS:
                 done = Mine_(player, order.colony) && Move_Hands_(order.colony, order.count, order.kind == mentat::ORDER_FARMERS);
+                break;
+            case mentat::ORDER_JOBS:
+                done = Mine_(player, order.colony) && Move_Jobs_(order.colony, order.count, order.product, order.target);
                 break;
             case mentat::ORDER_RESEARCH:
                 if (order.target <= 0 || order.target >= TECH_FIELD_COUNT || order.product <= 0 || order.product >= TECH_APP_COUNT) break;
@@ -196,6 +273,13 @@ namespace mentat_pilot {
         for (int32_t pass = 0; pass < PASSES; ++pass) {
             mentat::s_recommendations list;
             mentat::Build_Recommendations(player, mentat::DETAIL_DETAILED, &list);
+            if (direct) {
+                std::erase_if(list.lines, [](const mentat::s_recommendation& line) { return line.area != mentat::AREA_LEADERS; });
+                mentat::s_recommendation turn;
+                turn.text.key = "computer";
+                turn.orders = Computer_Orders_(player);
+                list.lines.push_back(std::move(turn));
+            }
             bool any = false;
             for (const mentat::s_recommendation& line : list.lines) {
                 for (const mentat::s_order& order : line.orders) {

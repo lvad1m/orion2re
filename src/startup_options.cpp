@@ -122,8 +122,8 @@ namespace startup {
                     const char* begin = option.value.data();
                     const char* end = begin + option.value.size();
                     const auto result = std::from_chars(begin, end, options->oracle_mentat);
-                    if (result.ec != std::errc() || result.ptr != end || options->oracle_mentat < 0 || options->oracle_mentat > 255) {
-                        *error = "oracle-mentat expects the empires that follow the mentat as bits, 0 to 255";
+                    if (result.ec != std::errc() || result.ptr != end || options->oracle_mentat < 0 || options->oracle_mentat > 2047) {
+                        *error = "oracle-mentat expects the empires that follow the mentat as bits, 0 to 2047";
                         return false;
                     }
                     break;

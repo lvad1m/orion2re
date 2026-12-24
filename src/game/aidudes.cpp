@@ -84,11 +84,12 @@ namespace aidudes {
         const uint32_t player_idx = legacy_world::Slot(player_id);
         auto& work = ai->players[player_idx].colony_work;
         work = {};
-        s_ai_colony_context context{player_id, &world->players[player_idx], &work, world};
+        s_ai_colony_context context{player_id, &world->players[player_idx], &work, world, !mentat_pilot::Ungifted(static_cast<int32_t>(player_idx))};
         s_ai_colony_context* ctx = &context;
 
         aidudes::Collect_AI_Colonies(ctx);
 
+        mentat_pilot::Rehearse(static_cast<int16_t>(player_idx));
         // The self-play bench (debug builds): this empire's colonies follow the mentat's advice instead.
         if (mentat_pilot::Follows(static_cast<int32_t>(player_idx))) {
             aidudes::Keep_Ship_Designs_Up_To_Date(ctx);
@@ -98,6 +99,13 @@ namespace aidudes {
             return;
         }
 
+        Colony_AI_Steps(ai, ctx);
+
+        work.complete = true;
+    }
+
+    void Colony_AI_Steps(AIDATA::s_state* ai, s_ai_colony_context* ctx) {
+        const auto* world = ctx->world;
         if (world->settings->game_difficulty > GAME_DIFFICULTY_TUTOR) {
             if (AIBUILD::Player_War_Level(world, ctx->i_ai) < 3) {
                 aidudes::Clear_Build_Queues_If_New_Tech(ctx, ctx->p_ai->got_new_app);
@@ -105,12 +113,12 @@ namespace aidudes {
         }
 
         aidudes::Keep_Ship_Designs_Up_To_Date(ctx);
-        aidudes::Freighter_Cheat(world, ctx->i_ai);
-        aidudes::Do_Ship_Upgrade_Cheats(ai, ctx);
+        if (ctx->gifts) {
+            aidudes::Freighter_Cheat(world, ctx->i_ai);
+            aidudes::Do_Ship_Upgrade_Cheats(ai, ctx);
+        }
         AIBUILD::Empire_Buy_Outright(ai, world, ctx->i_ai);
         aidudes::Colony_AI_Given_Tax(ai, ctx);
-
-        work.complete = true;
     }
 
     void __cdecl Clear_Build_Queues_If_New_Tech(s_ai_colony_context* ctx, bool force_clear) {
@@ -699,7 +707,7 @@ namespace aidudes {
             }
         }
 
-        if (freighter_shortage_flag) {
+        if (freighter_shortage_flag && ctx->gifts) {
             if ((int)game_random::Random(10) <= (int)world->settings->game_difficulty) {
                 ctx->p_ai->n_freighters += 5;
             }

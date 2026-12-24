@@ -171,30 +171,6 @@ namespace mentat {
             return std::string(d.name, strnlen(d.name, sizeof(d.name)));
         }
 
-        // The name of a product of a build queue, as the colony screen shows it (the game's own Option_String is not called:
-        // it reads the colony screen's handle and waits for a key on an unknown product).
-        std::string Product_Name_(int16_t player, int16_t product) {
-            if (COLBLDG::Colony_Production_Is_Building(product)) return Table_Name_(TECHDATA::buildings[product].name);
-            if (COLBLDG::Colony_Production_Is_Ship_Design(product)) {
-                const int32_t index = COLBLDG::Colony_Production_Ship_Design_Index(product);
-                const s_player& me = MOX::player[player];
-                if (index >= 0 && index < static_cast<int32_t>(std::size(me.ship_designs))) return Design_Name_(me.ship_designs[index]);
-            }
-            if (const s_ship_data* ship = Queued_Ship(product)) {
-                if (ship->d.ship_type == SHIP_TYPE_COLONY) return texts::Get("mentat.item.colony_ship");
-                if (ship->d.ship_type == SHIP_TYPE_OUTPOST) return texts::Get("mentat.item.outpost_ship");
-                return Design_Name_(ship->d);
-            }
-            switch (product) {
-                case COLONY_PRODUCTION_COLONY_SHIP: return texts::Get("mentat.item.colony_ship");
-                case COLONY_PRODUCTION_OUTPOST_SHIP: return texts::Get("mentat.item.outpost_ship");
-                case COLONY_PRODUCTION_FREIGHTERS: return texts::Get("mentat.item.freighters");
-                case COLONY_PRODUCTION_TRADE_GOODS: return texts::Get("mentat.item.trade_goods");
-                case COLONY_PRODUCTION_HOUSING: return texts::Get("mentat.item.housing");
-                default: return texts::Get("mentat.item.other");
-            }
-        }
-
         // ---- buildings (R2) ----
 
         // A line per colony plan (mentat_economy.h Colony_Plans), the most urgent first. Before them a queue headed by
@@ -225,9 +201,9 @@ namespace mentat {
                 const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
                 const int32_t turns = net > 0 ? (COLCALC::Colony_Product_Cost(&MOX::colony[i], behind) + net - 1) / net : SHIP_TURNS;
                 if (head == COLONY_PRODUCTION_TRADE_GOODS && !Can_Spare_Trade(colony, std::min(turns, SHIP_TURNS))) continue;
-                const std::string blocker = Product_Name_(player, head);
+                const std::string blocker = Product_Name(player, head);
                 lines.push_back(Line_(AREA_BUILD, "mentat.recommend.build.blocked",
-                    {{"screen", screen}, {"star", Colony_Star_(i)}, {"blocker", blocker}, {"item", Product_Name_(player, behind)}},
+                    {{"screen", screen}, {"star", Colony_Star_(i)}, {"blocker", blocker}, {"item", Product_Name(player, behind)}},
                     "mentat.recommend_why.build.blocked", {{"blocker", blocker}}));
                 lines.back().orders = {{.kind = ORDER_UNBLOCK, .colony = i}};
             }
@@ -270,12 +246,12 @@ namespace mentat {
                         "mentat.advice_why.economy.idle", {{"star", star}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
                     line.orders = {{.kind = ORDER_BUILD, .colony = plan.colony, .product = COLONY_PRODUCTION_TRADE_GOODS}};
                 } else {
-                    const std::string item = Product_Name_(player, plan.product);
+                    const std::string item = Product_Name(player, plan.product);
                     // Where a purchase is advised, right after it: at the head the item would push out what is bought (a new game of
                     // 24.12.2026: the Pollution Processor first at Sol I, and buy the Biospheres there).
                     const bool after = plan.first && plan.colony == buying;
                     t_args args = {{"screen", screen}, {"star", star}, {"item", item}, {"turns", Num_(plan.turns + (after ? 1 : 0))}};
-                    if (plan.first) args.emplace_back("head", Product_Name_(player, colony.producing[0]));
+                    if (plan.first) args.emplace_back("head", Product_Name(player, colony.producing[0]));
                     const std::string key = std::string("mentat.recommend.build.") + (after ? "after" : plan.first ? "first" : "add");
                     std::string why_key;
                     t_args why;
@@ -437,12 +413,12 @@ namespace mentat {
             }
             if (turns <= SHIP_TURNS) {
                 return Line_(AREA_SHIPS, "mentat.recommend.ships.slow_queue",
-                    {{"screen", Screen_("colony")}, {"item", Product_Name_(player, product)}, {"star", Colony_Star_(builder)},
+                    {{"screen", Screen_("colony")}, {"item", Product_Name(player, product)}, {"star", Colony_Star_(builder)},
                         {"turns", Num_(ready)}, {"ahead", Num_(ahead)}},
                     why_key, std::move(why));
             }
             return Line_(AREA_SHIPS, "mentat.recommend.ships.slow",
-                {{"screen", Screen_("colony")}, {"item", Product_Name_(player, product)}, {"star", Colony_Star_(builder)},
+                {{"screen", Screen_("colony")}, {"item", Product_Name(player, product)}, {"star", Colony_Star_(builder)},
                     {"turns", Num_(net > 0 ? turns : 0)}, {"cost", Num_(cost)}},
                 why_key, std::move(why));
         }
@@ -662,7 +638,7 @@ namespace mentat {
             const s_base_site base = Colony_Base_Site(player);
             if (base.colony >= 0 && Build_Turns_(MOX::colony[base.colony], BUILDING_COLONY_BASE, false) <= SHIP_TURNS) {
                 s_colony& colony = MOX::colony[base.colony];
-                const std::string item = Product_Name_(player, BUILDING_COLONY_BASE);
+                const std::string item = Product_Name(player, BUILDING_COLONY_BASE);
                 lines.push_back(Ship_Line_(player, base.colony, BUILDING_COLONY_BASE, "mentat.recommend.ships.base",
                     {{"screen", screen}, {"item", item}, {"star", Colony_Star_(base.colony)},
                         {"cost", Num_(COLCALC::Colony_Product_Cost(&colony, BUILDING_COLONY_BASE))}, {"world", Planet_Name(base.planet)}},

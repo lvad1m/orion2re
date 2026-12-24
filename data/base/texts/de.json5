@@ -689,6 +689,8 @@
     item: {
       colony_ship: "ein Kolonieschiff",
       outpost_ship: "ein Außenpostenschiff",
+      transport: "Transporter",
+      spy: "Spion",
       freighters: "eine Frachterflotte",
       trade_goods: "Handelsgüter",
       housing: "Wohnraum",
@@ -960,6 +962,7 @@
       },
       build: {
         add: "{screen}: {star}: Setzen Sie {item} in die Warteschlange; etwa {turns|Spielzug|Spielzüge}.",
+        jobs: "{screen}: {star}: Versetzen Sie {moves}.",
         first: "{screen}: {star}: Setzen Sie {item} an den Anfang der Warteschlange (derzeit {head}); etwa {turns|Spielzug|Spielzüge}.",
         after: "{screen}: {star}: Reihen Sie {item} direkt hinter dem Kauf ({head}) ein; etwa {turns|Spielzug|Spielzüge}.",
         idle: "{screen}: {star}: Die Warteschlange ist leer, und es fehlt dort an nichts: Bauen Sie Handelsgüter oder ein Schiff aus der Zeile Schiffe.",
@@ -1028,6 +1031,10 @@
         growth_room: "{star} hat Platz für {room} weitere Kolonisten: {building} ({cost} Produktion) beschleunigt das Wachstum.",
         growth_full: "{star} ist voll ({pops} von {max} Kolonisten): {building} ({cost} Produktion) schafft Platz für mehr.",
         income: "{building} ({cost} Produktion) bringt der Kolonie {star} nach Abzug des Unterhalts {gain} MC mehr pro Spielzug.",
+        computer: "Von allem, was diese Kolonie jetzt bauen kann, würde ein Computerspieler Ihrer Rasse dies zuerst wählen: {building}, {cost} Produktion.",
+        jobs: "Nach der Umstellung: {figures}. So würde ein Computerspieler Ihrer Rasse sie einsetzen: Alle sind ernährt, Forschung und Produktion wachsen gemeinsam.",
+        jobs_trade: "Nach der Umstellung: {figures}. Die Kolonie baut nichts, sie handelt nur, und Forschung ist hier mehr wert als dieses Geld.",
+        jobs_same: "Die Kolonie erzeugt so viel wie bisher, und die anderen Kolonien des Imperiums brauchen weniger Farmer.",
         food_reserve: "Das Imperium hat keine Nahrung übrig, und seine Kolonien wachsen: {building} ({cost} Produktion) ernährt die neuen Kolonisten, bevor sie hungern.",
         blocked: "Der Posten {blocker} wird nie fertig: Solange er die Bauliste anführt, wird nichts dahinter gebaut.",
       },

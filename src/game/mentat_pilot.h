@@ -16,6 +16,11 @@ namespace mentat_pilot {
     // the record, a JSON line an order carried out and a JSON line a turn.
     void Prepare(uint32_t players, const std::filesystem::path& path);
     bool Follows(int32_t player);
+    // Bit 9 of `players`: the computer's turn is worked out for the empire and dropped (mentat_computer.h). The game must come out the
+    // same as without it, to the last byte.
+    void Rehearse(int16_t player);
+    // Bit 10: the empires of the mask play as the computer without its gifts of freighters and refits: what advice can reach at best.
+    bool Ungifted(int32_t player);
     // The computer's place for a colony turn (aidudes::Colony_AI), a leader's answer and a research choice: reads the
     // list, carries it out, reads it again as a player does, up to PASSES times.
     constexpr int32_t PASSES = 4;
@@ -27,5 +32,7 @@ namespace mentat_pilot {
 #else
     inline bool Follows(int32_t) { return false; }
     inline void Play_Economy(int16_t) {}
+    inline void Rehearse(int16_t) {}
+    inline bool Ungifted(int32_t) { return false; }
 #endif
 } // namespace mentat_pilot

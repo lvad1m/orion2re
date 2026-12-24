@@ -11,6 +11,7 @@ namespace aidudes {
         s_player* p_ai;
         AIDATA::s_colony_workspace* work;
         const game::s_view* world;
+        bool gifts = true;  // free freighters and refits of a computer player; none where its turn is worked out for a human
     };
 
     struct s_population_sort_context {
@@ -123,6 +124,8 @@ namespace aidudes {
      * @param player_idx AI player index to process.
      */
     void Colony_AI(AIDATA::s_state* ai, const game::s_view* world, game::id_player player_idx);
+    // The same for the colonies already in ctx->work (Collect_AI_Colonies).
+    void Colony_AI_Steps(AIDATA::s_state* ai, s_ai_colony_context* ctx);
 
     /**
      * Runs colony AI for every active player.

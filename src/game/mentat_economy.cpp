@@ -571,17 +571,31 @@ namespace mentat {
         return candidates[pick].planet;
     }
 
-    namespace {
-        // The name of what a queue builds, for the lines of the purchase.
-        std::string Item_Name_(int16_t item) {
-            const int32_t settler = Settler_Type_(item);
-            const s_ship_data* warship = Queued_Warship(item);
-            return settler == SHIP_TYPE_COLONY ? texts::Get("mentat.item.colony_ship")
-                : settler == SHIP_TYPE_OUTPOST ? texts::Get("mentat.item.outpost_ship")
-                : item == COLONY_PRODUCTION_FREIGHTERS ? texts::Get("mentat.item.freighters")
-                : warship != nullptr ? std::string(warship->d.name, strnlen(warship->d.name, sizeof(warship->d.name))) : Building_Name_(item);
+    std::string Product_Name(int16_t player, int16_t product) {
+        const auto design_name = [](const s_ship_design& d) { return std::string(d.name, strnlen(d.name, sizeof(d.name))); };
+        if (COLBLDG::Colony_Production_Is_Building(product)) return Building_Name_(product);
+        if (COLBLDG::Colony_Production_Is_Ship_Design(product)) {
+            const int32_t index = COLBLDG::Colony_Production_Ship_Design_Index(product);
+            const s_player& me = MOX::player[player];
+            if (index >= 0 && index < static_cast<int32_t>(std::size(me.ship_designs))) return design_name(me.ship_designs[index]);
         }
-    } // namespace
+        if (const s_ship_data* ship = Queued_Ship(product)) {
+            if (ship->d.ship_type == SHIP_TYPE_COLONY) return texts::Get("mentat.item.colony_ship");
+            if (ship->d.ship_type == SHIP_TYPE_OUTPOST) return texts::Get("mentat.item.outpost_ship");
+            return design_name(ship->d);
+        }
+        switch (product) {
+            case COLONY_PRODUCTION_COLONY_SHIP: return texts::Get("mentat.item.colony_ship");
+            case COLONY_PRODUCTION_OUTPOST_SHIP: return texts::Get("mentat.item.outpost_ship");
+            case COLONY_PRODUCTION_TRANSPORT_SHIP: return texts::Get("mentat.item.transport");
+            case COLONY_PRODUCTION_FREIGHTERS: return texts::Get("mentat.item.freighters");
+            case COLONY_PRODUCTION_SPY: return texts::Get("mentat.item.spy");
+            case COLONY_PRODUCTION_TRADE_GOODS:
+            case COLONY_PRODUCTION_AI_TRADE_GOODS: return texts::Get("mentat.item.trade_goods");
+            case COLONY_PRODUCTION_HOUSING: return texts::Get("mentat.item.housing");
+            default: return texts::Get("mentat.item.other");
+        }
+    }
 
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit) {
         const s_colony& hungry = MOX::colony[colony];
@@ -711,7 +725,7 @@ namespace mentat {
             if (yard >= 0) {
                 fix.args.emplace_back("builder", Colony_Name_(MOX::colony[yard]));
                 fix.args.emplace_back("turns", Num_(yard_turns));
-                if (yard_after) fix.args.emplace_back("item", Item_Name_(MOX::colony[yard].producing[0]));
+                if (yard_after) fix.args.emplace_back("item", Product_Name(player, MOX::colony[yard].producing[0]));
                 fix.orders.push_back({.kind = yard_after ? ORDER_BUILD_AFTER : ORDER_BUILD_FIRST, .colony = yard, .product = COLONY_PRODUCTION_FREIGHTERS});
             }
         }
@@ -903,7 +917,7 @@ namespace mentat {
         if (buy >= 0) {
             const s_colony& colony = MOX::colony[buy];
             const int16_t item = colony.producing[0];
-            const std::string name = Item_Name_(item);
+            const std::string name = Product_Name(player, item);
             // What the purchase gains: the turns the colony's own industry would take, or that it would never finish.
             const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
             const int32_t rest = COLCALC::Colony_Product_Cost(&MOX::colony[buy], item) - colony.production_spent;

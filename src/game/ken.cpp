@@ -118,6 +118,185 @@ namespace KEN {
         }
     }
 
+    // How much a race leans to each objective, ship design theme and special theme: by its traits.
+    static void Theme_Weights_(const s_player& player, int* obj_w, int* des_w, int* spec_w) {
+        obj_w[0] = 1;
+        obj_w[2] = 1;
+        obj_w[5] = 1;
+        des_w[AI_SHIP_DESIGN_THEME_CARRIER] = 1;
+
+        obj_w[1] = 2;
+        obj_w[3] = 2;
+        obj_w[4] = 2;
+        des_w[AI_SHIP_DESIGN_THEME_BALANCED] = 2;
+        des_w[AI_SHIP_DESIGN_THEME_MISSILE] = 2;
+        spec_w[AI_SHIP_SPECIAL_THEME_BEAM_DEFENSE] = 2;
+        spec_w[AI_SHIP_SPECIAL_THEME_CAPTURE] = 2;
+        spec_w[AI_SHIP_SPECIAL_THEME_MISSILE_DEFENSE] = 2;
+
+        des_w[AI_SHIP_DESIGN_THEME_SPECIAL] = 1;
+        spec_w[AI_SHIP_SPECIAL_THEME_ARMOR] = 2;
+        spec_w[AI_SHIP_SPECIAL_THEME_BIO_WEAPON] = 1;
+        spec_w[AI_SHIP_SPECIAL_THEME_CLOAKING] = 1;
+        spec_w[AI_SHIP_SPECIAL_THEME_SHIELD] = 3;
+
+        const int8_t* traits = player.traits;
+
+        if (traits[TRAIT_POP_GROWTH_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_GROWTH][raceopt::PRIMARY_CHOICE_BONUS].value) {
+            obj_w[5] = 11;
+            obj_w[2] = 11;
+        }
+        if (traits[TRAIT_POP_GROWTH_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_GROWTH][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
+            obj_w[5] += 100;
+            obj_w[2] += 100;
+        }
+        if (traits[TRAIT_FOOD_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_FOOD][raceopt::PRIMARY_CHOICE_BONUS].value) {
+            obj_w[5] += 3;
+            obj_w[4] = 5;
+            obj_w[3] = 5;
+        }
+        if (traits[TRAIT_FOOD_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_FOOD][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
+            obj_w[5] += 100;
+            obj_w[4] += 100;
+            obj_w[3] += 100;
+        }
+        if (traits[TRAIT_PRODUCTION_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_PRODUCTION][raceopt::PRIMARY_CHOICE_BONUS].value) {
+            obj_w[5] += 3;
+            obj_w[4] += 3;
+            obj_w[3] += 3;
+        }
+        if (traits[TRAIT_PRODUCTION_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_PRODUCTION][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
+            obj_w[5] += 10;
+            obj_w[4] += 10;
+            obj_w[3] += 10;
+        }
+        if (traits[TRAIT_RESEARCH_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_RESEARCH][raceopt::PRIMARY_CHOICE_BONUS].value) {
+            obj_w[4] += 3;
+            obj_w[3] += 10;
+        }
+        if (traits[TRAIT_RESEARCH_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_RESEARCH][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
+            obj_w[4] += 10;
+            obj_w[3] += 100;
+        }
+        if (traits[TRAIT_SHIP_DEFENSE] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SHIP_DEFENSE][raceopt::PRIMARY_CHOICE_BONUS].value) {
+            obj_w[1] = 12;
+            spec_w[AI_SHIP_SPECIAL_THEME_MISSILE_DEFENSE] = 102;
+            des_w[AI_SHIP_DESIGN_THEME_CARRIER] = 11;
+        }
+        if (traits[TRAIT_SHIP_DEFENSE] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SHIP_DEFENSE][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
+            obj_w[1] += 100;
+            spec_w[AI_SHIP_SPECIAL_THEME_MISSILE_DEFENSE] += 1000;
+            des_w[AI_SHIP_DESIGN_THEME_CARRIER] += 100;
+        }
+        if (traits[TRAIT_SHIP_ATTACK] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SHIP_ATTACK][raceopt::PRIMARY_CHOICE_BONUS].value) {
+            spec_w[AI_SHIP_SPECIAL_THEME_CLOAKING] = 4;
+            des_w[AI_SHIP_DESIGN_THEME_BALANCED] = 102;
+            obj_w[1] += 10;
+        }
+        if (traits[TRAIT_SHIP_ATTACK] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SHIP_ATTACK][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
+            obj_w[1] += 100;
+            spec_w[AI_SHIP_SPECIAL_THEME_CLOAKING] += 10;
+            des_w[AI_SHIP_DESIGN_THEME_BALANCED] += 1000;
+        }
+        if (traits[TRAIT_GROUND_COMBAT_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_GROUND_COMBAT][raceopt::PRIMARY_CHOICE_BONUS].value) {
+            spec_w[AI_SHIP_SPECIAL_THEME_CAPTURE] = 102;
+            obj_w[2] += 10;
+        }
+        if (traits[TRAIT_GROUND_COMBAT_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_GROUND_COMBAT][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
+            obj_w[2] += 100;
+            spec_w[AI_SHIP_SPECIAL_THEME_CAPTURE] += 1000;
+        }
+        if (traits[TRAIT_SPYING_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SPYING][raceopt::PRIMARY_CHOICE_BONUS].value) {
+            obj_w[0] = 4;
+        }
+        if (traits[TRAIT_SPYING_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SPYING][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
+            obj_w[0] += 10;
+        }
+        if (traits[TRAIT_LOW_G_WORLD] == 1) {
+            obj_w[4] += 10;
+            obj_w[5] += 3;
+            obj_w[3] += 3;
+        }
+        if (traits[TRAIT_HEAVY_G_WORLD] == 1) {
+            obj_w[2] += 10;
+            spec_w[AI_SHIP_SPECIAL_THEME_CAPTURE] += 1000;
+        }
+        if (traits[TRAIT_AQUATIC] == 1) {
+            obj_w[4] += 3;
+            obj_w[5] += 3;
+            obj_w[3] += 3;
+        }
+        if (traits[TRAIT_SUBTERRANEAN] == 1) {
+            obj_w[4] += 10;
+            obj_w[5] += 3;
+            obj_w[3] += 3;
+        }
+        if (traits[TRAIT_LARGE_HOME_WORLD] == 1) {
+            obj_w[4] += 3;
+            obj_w[5] += 10;
+        }
+        if (traits[TRAIT_RICH_HOME_WORLD] == 1) {
+            obj_w[4] += 10;
+        }
+        if (traits[TRAIT_CYBERNETIC] == 1) {
+            obj_w[4] += 3;
+            des_w[AI_SHIP_DESIGN_THEME_BALANCED] += 10;
+            spec_w[AI_SHIP_SPECIAL_THEME_ARMOR] = 1002;
+        }
+        if (traits[TRAIT_EATS_MINERALS] == 1) {
+            obj_w[4] += 3;
+            obj_w[2] += 10;
+            obj_w[3] += 3;
+        }
+        if (traits[TRAIT_CHARISMATIC] == 1) {
+            obj_w[0] += 100;
+        }
+        if (traits[TRAIT_CREATIVE] == 1) {
+            obj_w[3] += 1000;
+        }
+        if (traits[TRAIT_ENVIRONMENT_IMMUNE] == 1) {
+            obj_w[4] += 100;
+        }
+        if (traits[TRAIT_FANTASTIC_TRADERS] == 1) {
+            obj_w[0] += 100;
+        }
+        if (traits[TRAIT_STEALTHY_SHIPS] == 1) {
+            obj_w[1] += 100;
+        }
+        if (traits[TRAIT_WARLORD] == 1) {
+            obj_w[2] += 10;
+        }
+        if (traits[TRAIT_TRANS_DIMENSIONAL] == 1) {
+            obj_w[2] += 10;
+            obj_w[1] += 13;
+            spec_w[AI_SHIP_SPECIAL_THEME_MISSILE_DEFENSE] += 100;
+        }
+
+        if (MOX::settings.game_difficulty == GAME_DIFFICULTY_HARD) {
+            obj_w[4] += 3;
+            obj_w[2] += 3;
+            obj_w[3] += 3;
+        }
+        if (MOX::settings.game_difficulty == GAME_DIFFICULTY_IMPOSSIBLE) {
+            obj_w[4] += 10;
+            obj_w[2] += 10;
+            obj_w[3] += 10;
+        }
+        if (player.personality == PLAYER_PERSONALITY_XENOPHOBIC) {
+            spec_w[AI_SHIP_SPECIAL_THEME_BIO_WEAPON] = 4;
+        }
+    }
+
+    int32_t Race_Objective(const s_player& player) {
+        int obj_w[6] = {}, des_w[4] = {}, spec_w[7] = {};
+        Theme_Weights_(player, obj_w, des_w, spec_w);
+        int32_t best = 0;
+        for (int32_t i = 1; i < 6; ++i) {
+            if (obj_w[i] > obj_w[best]) best = i;
+        }
+        return best;
+    }
+
     void __cdecl Init_NPC_Personalities_Objectives_Themes() {
         if (MOX::NUM_PLAYERS <= 0) {
             return;
@@ -140,171 +319,7 @@ namespace KEN {
             const int32_t design_weight_count = (int32_t)(sizeof(des_w) / sizeof(des_w[0]));
             const int32_t special_weight_count = (int32_t)(sizeof(spec_w) / sizeof(spec_w[0]));
 
-            obj_w[0] = 1;
-            obj_w[2] = 1;
-            obj_w[5] = 1;
-            des_w[AI_SHIP_DESIGN_THEME_CARRIER] = 1;
-
-            obj_w[1] = 2;
-            obj_w[3] = 2;
-            obj_w[4] = 2;
-            des_w[AI_SHIP_DESIGN_THEME_BALANCED] = 2;
-            des_w[AI_SHIP_DESIGN_THEME_MISSILE] = 2;
-            spec_w[AI_SHIP_SPECIAL_THEME_BEAM_DEFENSE] = 2;
-            spec_w[AI_SHIP_SPECIAL_THEME_CAPTURE] = 2;
-            spec_w[AI_SHIP_SPECIAL_THEME_MISSILE_DEFENSE] = 2;
-
-            des_w[AI_SHIP_DESIGN_THEME_SPECIAL] = 1;
-            spec_w[AI_SHIP_SPECIAL_THEME_ARMOR] = 2;
-            spec_w[AI_SHIP_SPECIAL_THEME_BIO_WEAPON] = 1;
-            spec_w[AI_SHIP_SPECIAL_THEME_CLOAKING] = 1;
-            spec_w[AI_SHIP_SPECIAL_THEME_SHIELD] = 3;
-
-            int8_t* traits = MOX::player[i].traits;
-
-            if (traits[TRAIT_POP_GROWTH_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_GROWTH][raceopt::PRIMARY_CHOICE_BONUS].value) {
-                obj_w[5] = 11;
-                obj_w[2] = 11;
-            }
-            if (traits[TRAIT_POP_GROWTH_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_GROWTH][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
-                obj_w[5] += 100;
-                obj_w[2] += 100;
-            }
-            if (traits[TRAIT_FOOD_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_FOOD][raceopt::PRIMARY_CHOICE_BONUS].value) {
-                obj_w[5] += 3;
-                obj_w[4] = 5;
-                obj_w[3] = 5;
-            }
-            if (traits[TRAIT_FOOD_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_FOOD][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
-                obj_w[5] += 100;
-                obj_w[4] += 100;
-                obj_w[3] += 100;
-            }
-            if (traits[TRAIT_PRODUCTION_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_PRODUCTION][raceopt::PRIMARY_CHOICE_BONUS].value) {
-                obj_w[5] += 3;
-                obj_w[4] += 3;
-                obj_w[3] += 3;
-            }
-            if (traits[TRAIT_PRODUCTION_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_PRODUCTION][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
-                obj_w[5] += 10;
-                obj_w[4] += 10;
-                obj_w[3] += 10;
-            }
-            if (traits[TRAIT_RESEARCH_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_RESEARCH][raceopt::PRIMARY_CHOICE_BONUS].value) {
-                obj_w[4] += 3;
-                obj_w[3] += 10;
-            }
-            if (traits[TRAIT_RESEARCH_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_RESEARCH][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
-                obj_w[4] += 10;
-                obj_w[3] += 100;
-            }
-            if (traits[TRAIT_SHIP_DEFENSE] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SHIP_DEFENSE][raceopt::PRIMARY_CHOICE_BONUS].value) {
-                obj_w[1] = 12;
-                spec_w[AI_SHIP_SPECIAL_THEME_MISSILE_DEFENSE] = 102;
-                des_w[AI_SHIP_DESIGN_THEME_CARRIER] = 11;
-            }
-            if (traits[TRAIT_SHIP_DEFENSE] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SHIP_DEFENSE][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
-                obj_w[1] += 100;
-                spec_w[AI_SHIP_SPECIAL_THEME_MISSILE_DEFENSE] += 1000;
-                des_w[AI_SHIP_DESIGN_THEME_CARRIER] += 100;
-            }
-            if (traits[TRAIT_SHIP_ATTACK] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SHIP_ATTACK][raceopt::PRIMARY_CHOICE_BONUS].value) {
-                spec_w[AI_SHIP_SPECIAL_THEME_CLOAKING] = 4;
-                des_w[AI_SHIP_DESIGN_THEME_BALANCED] = 102;
-                obj_w[1] += 10;
-            }
-            if (traits[TRAIT_SHIP_ATTACK] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SHIP_ATTACK][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
-                obj_w[1] += 100;
-                spec_w[AI_SHIP_SPECIAL_THEME_CLOAKING] += 10;
-                des_w[AI_SHIP_DESIGN_THEME_BALANCED] += 1000;
-            }
-            if (traits[TRAIT_GROUND_COMBAT_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_GROUND_COMBAT][raceopt::PRIMARY_CHOICE_BONUS].value) {
-                spec_w[AI_SHIP_SPECIAL_THEME_CAPTURE] = 102;
-                obj_w[2] += 10;
-            }
-            if (traits[TRAIT_GROUND_COMBAT_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_GROUND_COMBAT][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
-                obj_w[2] += 100;
-                spec_w[AI_SHIP_SPECIAL_THEME_CAPTURE] += 1000;
-            }
-            if (traits[TRAIT_SPYING_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SPYING][raceopt::PRIMARY_CHOICE_BONUS].value) {
-                obj_w[0] = 4;
-            }
-            if (traits[TRAIT_SPYING_BONUS] == raceopt::pick_rules.primary[raceopt::PRIMARY_PICK_SPYING][raceopt::PRIMARY_CHOICE_MAJOR_BONUS].value) {
-                obj_w[0] += 10;
-            }
-            if (traits[TRAIT_LOW_G_WORLD] == 1) {
-                obj_w[4] += 10;
-                obj_w[5] += 3;
-                obj_w[3] += 3;
-            }
-            if (traits[TRAIT_HEAVY_G_WORLD] == 1) {
-                obj_w[2] += 10;
-                spec_w[AI_SHIP_SPECIAL_THEME_CAPTURE] += 1000;
-            }
-            if (traits[TRAIT_AQUATIC] == 1) {
-                obj_w[4] += 3;
-                obj_w[5] += 3;
-                obj_w[3] += 3;
-            }
-            if (traits[TRAIT_SUBTERRANEAN] == 1) {
-                obj_w[4] += 10;
-                obj_w[5] += 3;
-                obj_w[3] += 3;
-            }
-            if (traits[TRAIT_LARGE_HOME_WORLD] == 1) {
-                obj_w[4] += 3;
-                obj_w[5] += 10;
-            }
-            if (traits[TRAIT_RICH_HOME_WORLD] == 1) {
-                obj_w[4] += 10;
-            }
-            if (traits[TRAIT_CYBERNETIC] == 1) {
-                obj_w[4] += 3;
-                des_w[AI_SHIP_DESIGN_THEME_BALANCED] += 10;
-                spec_w[AI_SHIP_SPECIAL_THEME_ARMOR] = 1002;
-            }
-            if (traits[TRAIT_EATS_MINERALS] == 1) {
-                obj_w[4] += 3;
-                obj_w[2] += 10;
-                obj_w[3] += 3;
-            }
-            if (traits[TRAIT_CHARISMATIC] == 1) {
-                obj_w[0] += 100;
-            }
-            if (traits[TRAIT_CREATIVE] == 1) {
-                obj_w[3] += 1000;
-            }
-            if (traits[TRAIT_ENVIRONMENT_IMMUNE] == 1) {
-                obj_w[4] += 100;
-            }
-            if (traits[TRAIT_FANTASTIC_TRADERS] == 1) {
-                obj_w[0] += 100;
-            }
-            if (traits[TRAIT_STEALTHY_SHIPS] == 1) {
-                obj_w[1] += 100;
-            }
-            if (traits[TRAIT_WARLORD] == 1) {
-                obj_w[2] += 10;
-            }
-            if (traits[TRAIT_TRANS_DIMENSIONAL] == 1) {
-                obj_w[2] += 10;
-                obj_w[1] += 13;
-                spec_w[AI_SHIP_SPECIAL_THEME_MISSILE_DEFENSE] += 100;
-            }
-
-            if (MOX::settings.game_difficulty == GAME_DIFFICULTY_HARD) {
-                obj_w[4] += 3;
-                obj_w[2] += 3;
-                obj_w[3] += 3;
-            }
-            if (MOX::settings.game_difficulty == GAME_DIFFICULTY_IMPOSSIBLE) {
-                obj_w[4] += 10;
-                obj_w[2] += 10;
-                obj_w[3] += 10;
-            }
-            if (MOX::player[i].personality == PLAYER_PERSONALITY_XENOPHOBIC) {
-                spec_w[AI_SHIP_SPECIAL_THEME_BIO_WEAPON] = 4;
-            }
+            Theme_Weights_(MOX::player[i], obj_w, des_w, spec_w);
 
             // Calculate objectives
             int total_obj = 0;

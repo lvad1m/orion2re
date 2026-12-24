@@ -2882,6 +2882,14 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
     builder.production[ECON_INDUSTRY] = 0;  // bought: they come even with no industry
     DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "bought in the colony Sol II"));
     builder.production[ECON_INDUSTRY] = 3;
+    // A spy bought at the head: the freighters go behind it, by the spy's name (an automatic game of 24.12.2026 crashed here: the
+    // item is no building, and its number was looked up among the buildings).
+    const uint8_t freighters = state.players[0].tech_applications[TECH_APP_FREIGHTERS];
+    state.players[0].tech_applications[TECH_APP_FREIGHTERS] = TECH_RESEARCH_STATUS_RESEARCHED;
+    builder.producing[0] = COLONY_PRODUCTION_SPY;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "right after the purchase (spy)"));
+    state.players[0].tech_applications[TECH_APP_FREIGHTERS] = freighters;
+    builder.producing[0] = COLONY_PRODUCTION_FREIGHTERS;
     builder.bought_outright = 0;
     state.players[0].surplus_food = -1;
     // Not at the head: nothing is built there now, so they are asked for.

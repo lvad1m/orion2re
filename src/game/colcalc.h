@@ -558,6 +558,10 @@ namespace COLCALC {
     void __cdecl Ensure_Uncreative_Field_OK(s_player* player, int field_idx);
 
     void __cdecl Do_Player_Colony_Calculations(int16_t player_idx);
+    // The empire has a computer player's bonuses to production, growth, taxes and fleet upkeep: every computer player, but not
+    // `no_bonus_player`, the human whose turn the computer works out (mentat_computer.cpp; -1 outside of it).
+    extern int16_t no_bonus_player;
+    bool Computer_Bonus(int32_t player);
 
     void __cdecl Do_Player_Colony_Post_Production(int16_t player_idx);
 

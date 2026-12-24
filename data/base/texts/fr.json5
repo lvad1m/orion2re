@@ -689,6 +689,8 @@
     item: {
       colony_ship: "un vaisseau colonial",
       outpost_ship: "un vaisseau avant-poste",
+      transport: "transport",
+      spy: "espion",
       freighters: "une flotte de cargos",
       trade_goods: "Biens commerciaux",
       housing: "Logements",
@@ -960,6 +962,7 @@
       },
       build: {
         add: "{screen}: {star}: ajoutez {item} à la file; environ {turns|tour|tours}.",
+        jobs: "{screen}: {star}: affectez {moves}.",
         first: "{screen}: {star}: placez {item} en tête de la file (actuellement {head}); environ {turns|tour|tours}.",
         after: "{screen}: {star}: placez {item} juste après l'achat ({head}); environ {turns|tour|tours}.",
         idle: "{screen}: {star}: la file est vide et rien n'y manque: construisez des biens commerciaux ou un vaisseau de la ligne Vaisseaux.",
@@ -1028,6 +1031,10 @@
         growth_room: "{star} a de la place pour {room} colons de plus: {building} ({cost} de production) accélère sa croissance.",
         growth_full: "{star} est pleine ({pops} sur {max} colons): {building} ({cost} de production) fait de la place pour d'autres.",
         income: "{building} ({cost} de production) rapporte {gain} BC de plus par tour à la colonie {star}, entretien déduit.",
+        computer: "De tout ce que cette colonie peut construire, un joueur informatique de votre race choisirait ceci en premier: {building}, {cost} de production.",
+        jobs: "Après ce changement: {figures}. Un joueur informatique de votre race les placerait ainsi: tous sont nourris, recherche et production progressent ensemble.",
+        jobs_trade: "Après ce changement: {figures}. La colonie ne construit rien, elle commerce, et la recherche y vaut plus que cet argent.",
+        jobs_same: "La colonie produit autant qu'avant, et les autres colonies de l'empire ont besoin de moins de fermiers.",
         food_reserve: "L'empire n'a pas de nourriture en réserve et ses colonies grandissent: {building} ({cost} de production) nourrira les nouveaux colons avant la famine.",
         blocked: "L'élément {blocker} ne se termine jamais: tant qu'il est en tête de la file, rien derrière lui n'est construit.",
       },

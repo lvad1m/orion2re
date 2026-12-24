@@ -788,7 +788,7 @@ namespace COLCALC {
                     final.govt_bonus += cur_stat.govt_bonus;
                 }
 
-                if (MOX::player[owner].objectives != PLAYER_OBJECTIVE_HUMAN) {
+                if (Computer_Bonus(owner)) {
                     int diff_bonus = colony_job_production_difficulty_lookup[MOX::settings.game_difficulty];
                     cur_stat.difficulty_bonus = diff_bonus;
                     final.difficulty_bonus += diff_bonus;
@@ -989,7 +989,7 @@ namespace COLCALC {
         if (plr->command_points_used != 0) {
             if (plr->command_points < plr->command_points_used) {
                 int32_t diff = plr->command_points_used - plr->command_points;
-                int32_t cost_mult = (plr->objectives == PLAYER_OBJECTIVE_HUMAN) ? 10 : (12 - MOX::settings.game_difficulty);
+                int32_t cost_mult = !Computer_Bonus(static_cast<int32_t>(plr - MOX::player)) ? 10 : (12 - MOX::settings.game_difficulty);
                 plr->maintenance[2] = (int16_t)(cost_mult * diff);
                 if (debug_out) {
                     STRBUILD::Sprintf(debug_out, "(%s %d * %d + %d * %d : %d BC)\n", ship_maintenance_costs_msg, 0, (int)plr->command_points, (int)cost_mult, (int)diff, (int)plr->maintenance[2]);
@@ -1070,7 +1070,7 @@ namespace COLCALC {
         }
 
         int owner_idx = (int)colony->owner;
-        if (MOX::player[owner_idx].objectives != PLAYER_OBJECTIVE_HUMAN) {
+        if (Computer_Bonus(owner_idx)) {
             base_tax_per_pop += (int)difficulty_bc_lookup_table[MOX::settings.game_difficulty];
         }
 
@@ -1476,7 +1476,7 @@ namespace COLCALC {
             colony->n_industry_recyclers = static_cast<char>(bonus_recycling);
         }
 
-        if (MOX::player[colony->owner].objectives != PLAYER_OBJECTIVE_HUMAN) {
+        if (Computer_Bonus(colony->owner)) {
             int32_t difficulty_bonus = (MOX::settings.game_difficulty * n_pops + 4) >> 3;
             colony->n_industry_recyclers += static_cast<char>(difficulty_bonus);
         }

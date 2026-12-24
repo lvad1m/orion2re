@@ -950,7 +950,7 @@ namespace COLCALC {
                 }
 
                 if (i == static_cast<uint8_t>(colony->owner) || race_conquered_count[i] == 0) {
-                    if (owner_ptr->objectives != PLAYER_OBJECTIVE_HUMAN) {
+                    if (Computer_Bonus(colony->owner)) {
                         growth_modifier += static_cast<int>(MOX::settings.game_difficulty);
                     }
                 } else if (growth_modifier > 0 && colony->occupation_policy == 0) {
@@ -1391,6 +1391,12 @@ namespace COLCALC {
         int32_t result = (int32_t)(population_factor * planet_max_val + 50) / 100;
 
         return result;
+    }
+
+    int16_t no_bonus_player = -1;
+
+    bool Computer_Bonus(int32_t player) {
+        return player != no_bonus_player && MOX::player[player].objectives != PLAYER_OBJECTIVE_HUMAN;
     }
 
     void __cdecl Do_Player_Colony_Calculations(int16_t player_idx) {

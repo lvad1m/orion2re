@@ -29,6 +29,9 @@ namespace KEN {
 
     /* Assigns NPC personalities, objectives, and ship themes. */
     void __cdecl Init_NPC_Personalities_Objectives_Themes();
+    // The objective (PLAYER_OBJECTIVE_*) a computer player of this race draws most often, by the same table; the first of equals.
+    // Draws nothing.
+    int32_t Race_Objective(const s_player& player);
 
     /* Performs secondary KEN initialization. */
     void __cdecl Ken_Init2();

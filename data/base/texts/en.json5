@@ -689,6 +689,8 @@
     item: {
       colony_ship: "a colony ship",
       outpost_ship: "an outpost ship",
+      transport: "transport",
+      spy: "spy",
       freighters: "a freighter fleet",
       trade_goods: "Trade Goods",
       housing: "Housing",
@@ -960,6 +962,7 @@
       },
       build: {
         add: "{screen}: {star}: add {item} to the queue; about {turns|turn|turns}.",
+        jobs: "{screen}: {star}: move {moves}.",
         first: "{screen}: {star}: move {item} to the head of the queue (now {head}); about {turns|turn|turns}.",
         after: "{screen}: {star}: right after the purchase ({head}), put {item} in the queue; about {turns|turn|turns}.",
         idle: "{screen}: {star}: the queue is empty and nothing is short there: build Trade Goods or a ship from the Ships line.",
@@ -1028,6 +1031,10 @@
         growth_room: "{star} has room for {room} more colonists: {building} ({cost} production) speeds up its growth.",
         growth_full: "{star} is full ({pops} of {max} colonists): {building} ({cost} production) makes room for more.",
         income: "{building} ({cost} production) adds {gain} BC a turn to the income of {star} after its upkeep.",
+        computer: "Of all this colony can build now, a computer player of your race would choose it first: {building}, {cost} production.",
+        jobs: "After the move: {figures}. A computer player of your race would place them so: everyone is fed, and research and production grow together.",
+        jobs_trade: "After the move: {figures}. The colony builds nothing but trade goods, and there research is worth more than the coins.",
+        jobs_same: "The colony makes as much as before, and the empire's other colonies need fewer farmers.",
         food_reserve: "The empire has no food to spare, and its colonies grow: {building} ({cost} production) feeds the new colonists before they go hungry.",
         blocked: "{blocker} never finishes: while it heads the queue, nothing behind it is built.",
       },
