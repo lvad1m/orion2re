@@ -669,6 +669,10 @@ namespace mentat {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
                 if (c.trade_treaty.value != 0 || c.research_treaty.value != 0 || c.relations.value > 0 || Defends_Us_(c)) continue;
+                // It holds the embargo against you (opinion::REASON_EMBARGO): not worth it with an empire at peace that is stronger
+                // by Peace_Advice_'s measure or of unseen strength (the author's game on turn 217: the Psilon next door).
+                if (!At_War_(c) && (c.visible_fleet_strength.value <= 0 ||
+                    2 * static_cast<int64_t>(c.visible_fleet_strength.value) > 3 * static_cast<int64_t>(view.self.fleet_strength))) continue;
                 if (orders::Dip_Why(orders::DIP_EMBARGO_JOIN, player, c.player) != orders::DIP_OK) continue;
                 b->Add(ADVICE_EMBARGO_JOIN, "tab_diplomacy", {{"name", Name_(c.player)}},
                     {{"name", Name_(c.player)}, {"relations", Num_(c.relations.value)}});

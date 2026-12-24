@@ -1734,6 +1734,13 @@ DOCTEST_TEST_CASE("tab advice: a guarantee for a weak neighbour of a threat, an 
     pacts::Give_Guarantee(3, 0, 2);  // it guards you
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
     pacts::End_Guarantee(3, 0, "test");
+    const int8_t escort = state.ships[2].owner;  // three warships of Dddd against the one left to you: not worth its anger
+    state.ships[2].owner = 3;
+    state.ships[3].owner = 3;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
+    state.ships[2].owner = escort;
+    state.ships[3].owner = escort;
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
     state.players[0].trade_treaty[3] = 1;  // something to lose
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_EMBARGO_JOIN));
     state.players[0].trade_treaty[3] = 0;
