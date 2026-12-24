@@ -5390,6 +5390,79 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS), "A ship leader commands a warship, and you have none."));
 }
 
+DOCTEST_TEST_CASE("recommend leaders: a colony leader goes where their skills add the most") {
+    // A new game on turn 90: Filaina, a farming leader, was told to govern Ptolemy, a barren world without farms; the farms were
+    // at Sol, under a weaker farming leader.
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[0].bc = 1000;
+    state.players[0].surplus_bc = 20;
+    state.players[0].traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_UNIFICATION;  // no morale
+    const auto leader = [&state](int index, const char* name, uint32_t skills, int8_t status) {
+        s_leader_data& l = state.leaders[index];
+        strncpy(l.name, name, sizeof(l.name) - 1);
+        l.type = LEADER_TYPE_COLONY;
+        l.player_index = 0;
+        l.status = status;
+        l.special_skills = skills;
+        l.location = -1;
+    };
+    // Sol I: six farmers, twelve food. A world at another star: more people, no farms, twenty of pollution.
+    Hands_(&state, 0, 6, 0, 4);
+    std::snprintf(state.stars[1].name, sizeof(state.stars[1].name), "%s", "Ptolemy");
+    state.stars[0].officer_index[0] = -1;
+    state.stars[1].officer_index[0] = -1;
+    state.planets[1].star_index = 1;
+    state.planets[1].colony_index = 1;
+    state.colonies[1].owner = 0;
+    state.colonies[1].planet = 1;
+    Hands_(&state, 1, 0, 8, 0);
+    state.colonies[1].pollution = 20;
+    MOX::planet_count = 2;
+    MOX::NUM_COLONIES = 2;
+    MOX::NUM_STARS = 2;
+    leader(3, "Filaina", LEADER_COLONY_SKILL_FARMING_LEADER2, 0);
+    const int32_t food = COLCALC::Colony_Job_Production(&state.colonies[0], ECON_FOOD, nullptr);
+    DOCTEST_REQUIRE(food >= 10);
+    const auto whole = [](int32_t hundredths) { return std::to_string((hundredths + 50) / 100); };
+    mentat::s_recommendations r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "post them to Sol; the Colony Leaders tab"));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), ("In the system Sol they bring about this much a turn: food +" + whole(food * 15) + ".").c_str()));
+    // A weaker farming leader governs Sol: in their place, and the gain is the difference.
+    leader(4, "Kimbazzi", LEADER_COLONY_SKILL_FARMING_LEADER, LEADER_POSTED_);
+    state.stars[0].officer_index[0] = 4;
+    leader(3, "Filaina", LEADER_COLONY_SKILL_FARMING_LEADER2 | LEADER_COLONY_SKILL_FARMING_LEADER, 0);
+    state.leaders[3].xp = 500;
+    const int32_t level = 1 + OFFICER::Owned_Officer_Level(3);
+    DOCTEST_REQUIRE(level > 1);
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "post them to Sol in place of Kimbazzi; the Colony Leaders tab"));
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "YES twice."));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS),
+        ("In the system Sol the gain over Kimbazzi is about this much a turn: food +" + whole(food * (15 * level - 10)) + ".").c_str()));
+    // No better than the leader there: the system without one.
+    state.leaders[3].xp = 0;
+    state.leaders[3].special_skills = LEADER_COLONY_SKILL_FARMING_LEADER;
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "post them to Ptolemy; the Colony Leaders tab"));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "Ptolemy is your most populous system without a leader."));
+    // An environmentalist goes to the pollution.
+    state.stars[0].officer_index[0] = -1;
+    state.leaders[4].player_index = -1;
+    state.leaders[3].special_skills = LEADER_COLONY_SKILL_ENVIRONMENTALIST;
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "post them to Ptolemy;"));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "pollution -2."));
+    // In the pool: the reason to hire names it too.
+    state.leaders[3].special_skills = LEADER_COLONY_SKILL_FARMING_LEADER2;
+    state.leaders[3].status = 4;
+    r = Recommend_();
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "hire Filaina, a colony leader"));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "governs. In the system Sol they bring about this much a turn: food +"));
+}
+
 DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is told where to go") {
     // The author's game: Gelis, hired on turn 35, sat in the HQ to turn 52 (no bonus: COLCALC::Colony_Officer reads the
     // star's officer_index) while the line spoke only of the pool.

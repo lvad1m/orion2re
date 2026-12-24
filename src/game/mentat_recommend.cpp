@@ -16,6 +16,8 @@
 #include "game/officer.h"
 #include "game/techdata.h"
 
+#include <numeric>
+
 // "Recommend" (docs/LocalLLM/mentat.md section 10): the next step in every area, worked out when the human asks. It reads
 // what the advice reads (mentat_advice.h: the same view and directive, every advice line before the cut) and adds:
 // - the research ranker: the fields the science screen offers now (TECH::Init_Entry_Data's rule: in each of the eight groups
@@ -771,6 +773,109 @@ namespace mentat {
         // leader's only on the ship it commands, and the HQ pays the upkeep for nothing (the author's game: Gelis, hired on
         // turn 35, sat in the HQ to turn 52 while the line spoke only of the pool). A colony leader goes to the most
         // populous of the systems without a leader, a ship leader to a warship without one; one line per leader.
+        constexpr int32_t POST_GAIN_MIN = 100;  // hundredths of a unit a turn: a smaller gain does not choose a post
+
+        // The player's settled colony `index` lies at `star`: the leader of the star governs it.
+        bool Governed_(int16_t player, int32_t index, int16_t star) {
+            const s_colony& colony = MOX::colony[index];
+            return colony.owner == player && colony.outpost_flag == 0 && colony.n_pops > 0 && colony.planet >= 0 && colony.planet < MAX_PLANETS
+                && MOX::planet[colony.planet].star_index == star;
+        }
+
+        // What a colony leader's skills add to the player's colonies at a star in a turn, in hundredths of a unit: the percentages
+        // of colcalc_main.cpp on what the colonies make now (money: one BC a colonist), so about right, not to the unit.
+        enum e_post_part : uint8_t { PART_FOOD, PART_INDUSTRY, PART_RESEARCH, PART_MONEY, PART_POLLUTION, PART_COUNT };
+        using t_post_gain = std::array<int32_t, PART_COUNT>;
+        t_post_gain Post_Gain_(int16_t player, int16_t index, int16_t star) {
+            const s_leader_data& leader = MOX::leaders[index];
+            const bool pooled = leader.status == LEADER_FOR_HIRE || leader.player_index != player;
+            const int32_t level = 1 + (pooled ? OFFICER::Get_Officer_Level(index) : OFFICER::Owned_Officer_Level(index));
+            const auto percent = [&leader, level](uint32_t skill, uint32_t better) {
+                return leader.special_skills & better ? 15 * level : leader.special_skills & skill ? 10 * level : 0;
+            };
+            // Morale moves food, industry, research and money by five percent a step, except under Unification.
+            int32_t morale = 0;
+            if (MOX::player[player].traits[TRAIT_CURRENT_GOVERNMENT] / 2 != GOVERNMENT_UNIFICATION / 2) {
+                if (leader.special_skills & LEADER_COLONY_SKILL_SPIRITUAL_LEADER2) {
+                    morale = (3 * (level - 1) + 4) / 2 * 5;
+                } else if (leader.special_skills & LEADER_COLONY_SKILL_SPIRITUAL_LEADER) {
+                    morale = level * 5;
+                }
+            }
+            const int32_t food = morale + percent(LEADER_COLONY_SKILL_FARMING_LEADER, LEADER_COLONY_SKILL_FARMING_LEADER2);
+            const int32_t industry = morale + percent(LEADER_COLONY_SKILL_LABOR_LEADER, LEADER_COLONY_SKILL_LABOR_LEADER2);
+            const int32_t research = morale + percent(LEADER_COLONY_SKILL_SCIENCE_LEADER, LEADER_COLONY_SKILL_SCIENCE_LEADER2);
+            const int32_t money = morale + percent(LEADER_COLONY_SKILL_FINANCIAL_LEADER, LEADER_COLONY_SKILL_FINANCIAL_LEADER2);
+            const int32_t pollution = percent(LEADER_COLONY_SKILL_ENVIRONMENTALIST, LEADER_COLONY_SKILL_ENVIRONMENTALIST2);
+            t_post_gain gain{};
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                if (!Governed_(player, i, star)) continue;
+                s_colony colony = MOX::colony[i];
+                gain[PART_FOOD] += food * COLCALC::Colony_Job_Production(&colony, ECON_FOOD, nullptr);
+                gain[PART_INDUSTRY] += industry * COLCALC::Colony_Job_Production(&colony, ECON_INDUSTRY, nullptr);
+                gain[PART_RESEARCH] += research * COLCALC::Colony_Job_Production(&colony, ECON_RESEARCH, nullptr);
+                gain[PART_MONEY] += money * colony.n_pops;
+                gain[PART_POLLUTION] += pollution * colony.pollution;
+            }
+            return gain;
+        }
+
+        // Where a colony leader does the most good: the system where their skills add the most over the leader who governs it now,
+        // else the most populous one without a leader (a new game on turn 90: Filaina, a farming leader, was told to govern
+        // Ptolemy, one colonist and no farms, while the farms were at Sol under a weaker one). star -1: nowhere.
+        struct s_post {
+            int16_t star = -1;
+            int16_t other = -1;   // the leader replaced there, or -1
+            t_post_gain gain{};   // over that leader
+        };
+        s_post Best_Post_(int16_t player, int16_t index, const std::vector<int16_t>& taken) {
+            s_post best;
+            int32_t best_value = 0, best_pops = 0;
+            for (int32_t c = 0; c < MOX::NUM_COLONIES; ++c) {
+                const int16_t planet = MOX::colony[c].planet;
+                const int16_t at = planet >= 0 && planet < MAX_PLANETS ? MOX::planet[planet].star_index : static_cast<int16_t>(-1);
+                if (at < 0 || at >= MOX::NUM_STARS || !Governed_(player, c, at) || at == best.star) continue;
+                if (std::find(taken.begin(), taken.end(), at) != taken.end()) continue;
+                s_post post;
+                post.star = at;
+                post.other = MOX::star[at].officer_index[player];
+                if (post.other >= MAX_LEADERS) continue;
+                post.gain = Post_Gain_(player, index, at);
+                if (post.other >= 0) {
+                    const t_post_gain now = Post_Gain_(player, post.other, at);
+                    for (size_t part = 0; part < now.size(); ++part) post.gain[part] -= now[part];
+                }
+                int32_t value = std::accumulate(post.gain.begin(), post.gain.end(), 0);
+                if (value < POST_GAIN_MIN) value = 0;
+                if (post.other >= 0 && value == 0) continue;  // no better than the leader there
+                int32_t pops = 0;
+                for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) pops += Governed_(player, i, at) ? MOX::colony[i].n_pops : 0;
+                if (best.star >= 0 && (value != best_value ? value < best_value : pops <= best_pops)) continue;
+                best = post;
+                best_value = value;
+                best_pops = pops;
+            }
+            return best;
+        }
+
+        // The sentence on what the leader does at that post: "food +5, pollution -3".
+        s_text Post_Why_(const s_post& post) {
+            const std::string prefix = "mentat.recommend_why.leaders.";
+            static constexpr std::array<const char*, PART_COUNT> NAMES = {"part_food", "part_industry", "part_research", "part_money", "part_pollution"};
+            std::string parts;
+            for (size_t part = 0; part < NAMES.size(); ++part) {
+                int32_t units = (std::abs(post.gain[part]) + 50) / 100;
+                if (units == 0) continue;
+                if ((post.gain[part] < 0) != (part == PART_POLLUTION)) units = -units;
+                if (!parts.empty()) parts += ", ";
+                parts += Game({prefix + NAMES[part], {{"n", (units > 0 ? "+" : "") + Num_(units)}}, {}});
+            }
+            const std::string star = Star_Name(post.star);
+            if (parts.empty()) return {prefix + "where_pops", {{"star", star}}, {}};
+            if (post.other < 0) return {prefix + "where_gain", {{"star", star}, {"parts", parts}}, {}};
+            return {prefix + "where_swap", {{"star", star}, {"other", Leader_Name_(MOX::leaders[post.other])}, {"parts", parts}}, {}};
+        }
+
         std::vector<s_recommendation> Post_Lines_(int16_t player) {
             std::vector<s_recommendation> lines;
             std::vector<int16_t> taken;  // systems advised to an idle leader above
@@ -803,32 +908,14 @@ namespace mentat {
                     ++next_ship;
                     continue;
                 }
-                int16_t star = -1;
-                int32_t star_pops = 0;
-                for (int32_t c = 0; c < MOX::NUM_COLONIES; ++c) {
-                    const s_colony& colony = MOX::colony[c];
-                    if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops <= 0 || colony.planet < 0 || colony.planet >= MAX_PLANETS) continue;
-                    const int16_t at = MOX::planet[colony.planet].star_index;
-                    if (at < 0 || at >= MOX::NUM_STARS || MOX::star[at].officer_index[player] != -1) continue;
-                    if (std::find(taken.begin(), taken.end(), at) != taken.end()) continue;
-                    int32_t pops = 0;  // the whole system's: the leader governs every colony of the player there
-                    for (int32_t d = 0; d < MOX::NUM_COLONIES; ++d) {
-                        const s_colony& other = MOX::colony[d];
-                        if (other.owner == player && other.outpost_flag == 0 && other.planet >= 0 && other.planet < MAX_PLANETS
-                            && MOX::planet[other.planet].star_index == at) {
-                            pops += other.n_pops;
-                        }
-                    }
-                    if (star < 0 || pops > star_pops) {
-                        star = at;
-                        star_pops = pops;
-                    }
-                }
-                if (star < 0) continue;
-                taken.push_back(star);
-                args.emplace_back("star", Star_Name(star));
-                lines.push_back(Line_(AREA_LEADERS, "mentat.recommend.leaders.post_colony", args,
-                    "mentat.recommend_why.leaders.post_colony" + free, {{"upkeep", upkeep}, {"star", Star_Name(star)}}));
+                const s_post post = Best_Post_(player, i, taken);
+                if (post.star < 0) continue;
+                taken.push_back(post.star);
+                args.emplace_back("star", Star_Name(post.star));
+                if (post.other >= 0) args.emplace_back("other", Leader_Name_(MOX::leaders[post.other]));
+                const s_text reason{"mentat.recommend_why.leaders.post_colony" + free, {{"upkeep", upkeep}}, {}};
+                lines.push_back(Line_(AREA_LEADERS, post.other >= 0 ? "mentat.recommend.leaders.post_swap" : "mentat.recommend.leaders.post_colony",
+                    args, "mentat.recommend_why.leaders.with_gain", {{"reason", Game(reason)}, {"gain", Game(Post_Why_(post))}}));
             }
             return lines;
         }
@@ -868,7 +955,14 @@ namespace mentat {
         s_text Leader_Why_(int16_t player, int16_t index, const std::string& key, const t_args& args) {
             const std::string prefix = "mentat.recommend_why.leaders.";
             const s_leader_gain gain = Leader_Gain_(player, index);
-            const s_text reason{prefix + key, args, {}};
+            s_text reason{prefix + key, args, {}};
+            if (MOX::leaders[index].type != LEADER_TYPE_SHIP) {
+                // What the skills do at the best post, when they do something there now.
+                const s_post post = Best_Post_(player, index, {});
+                if (post.star >= 0 && std::accumulate(post.gain.begin(), post.gain.end(), 0) >= POST_GAIN_MIN) {
+                    reason = {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game(Post_Why_(post))}}, {}};
+                }
+            }
             if (gain.money == 0 && gain.research == 0) return reason;
             const char* name = gain.research == 0 ? "gain_money" : gain.money == 0 ? "gain_research" : "gain_both";
             const s_text brings{prefix + name, {{"money", Num_(gain.money)}, {"research", Num_(gain.research)}}, {}};
