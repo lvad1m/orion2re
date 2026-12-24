@@ -2,11 +2,13 @@
 
 #include <array>
 #include <cstring>
+#include <string>
 
 #include "doctest/doctest.h"
 #include "game/ship_config.h"
 #include "game/initship.h"
 #include "game/shipstak.h"
+#include "game/text_language.h"
 
 namespace {
     constexpr int16_t kPlayer = 0;
@@ -1181,6 +1183,23 @@ DOCTEST_TEST_CASE("all lander designs install Phase Shifter only after their own
         DOCTEST_CHECK(struct_::Test_Bit_Field(design.special_device_flags, SPECIAL_PHASE_SHIFTER));
         DOCTEST_CHECK(design.combat_speed == 5);
     }
+}
+
+DOCTEST_TEST_CASE("a civil ship's name follows the interface language and leaves room for its number") {
+    Reset_Initship_();
+    s_ship_design design = {};
+    text_language::language = text_language::LANGUAGE_RU;
+    INITSHIP::Load_Colony_Ship_Design(kPlayer, &design);
+    DOCTEST_CHECK(std::string(design.name) == "\x8A\xAE\xAB\xAE\xAD\xA8\xE1\xE2");
+    INITSHIP::Load_Outpost_Ship_Design(kPlayer, &design);
+    DOCTEST_CHECK(std::string(design.name) == "\x80\xA2\xA0\xAD\xAF\xAE\xE1\xE2");
+    INITSHIP::Load_Transport_Ship_Design(kPlayer, &design);
+    DOCTEST_CHECK(std::string(design.name) == "\x92\xE0\xA0\xAD\xE1\xAF\xAE\xE0\xE2");
+    for (const int type : {SHIP_TYPE_COLONY, SHIP_TYPE_OUTPOST, SHIP_TYPE_TRANSPORT}) {
+        DOCTEST_CHECK(strlen(INITSHIP::Civil_Ship_Name(type)) + 5 < sizeof(design.name));  // " 9999"
+    }
+    text_language::language = text_language::LANGUAGE_EN;
+    DOCTEST_CHECK(INITSHIP::Civil_Ship_Name(SHIP_TYPE_COLONY) == MOX::ship_type_names[SHIP_TYPE_COLONY][0]);
 }
 
 DOCTEST_TEST_CASE("lander tech lists override legacy stealth per ship type and do not stack stealth devices") {

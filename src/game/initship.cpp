@@ -3,6 +3,7 @@
 #include "legacy_ids.h"
 #include "game/ship_config.h"
 #include "game/shipstak.h"
+#include "game/text_language.h"
 
 namespace INITSHIP {
     namespace {
@@ -669,10 +670,22 @@ namespace INITSHIP {
         Load_Configured_Antaran_Design(design, hull_size);
     }
 
+    const char* Civil_Ship_Name(int32_t ship_type) {
+        if (text_language::language == text_language::LANGUAGE_RU) {
+            switch (ship_type) {
+                case SHIP_TYPE_COLONY: return "\x8A\xAE\xAB\xAE\xAD\xA8\xE1\xE2";     // CP866: Kolonist
+                case SHIP_TYPE_TRANSPORT: return "\x92\xE0\xA0\xAD\xE1\xAF\xAE\xE0\xE2"; // CP866: Transport
+                case SHIP_TYPE_OUTPOST: return "\x80\xA2\xA0\xAD\xAF\xAE\xE1\xE2";    // CP866: Avanpost
+                default: break;
+            }
+        }
+        return MOX::ship_type_names[ship_type][(uint8_t)MOX::settings.language];
+    }
+
     void __cdecl Load_Colony_Ship_Design(int16_t player_idx, s_ship_design* design) {
         struct_::Clear_Structure(design, sizeof(*design));
 
-        const char* localized_name = MOX::ship_type_names[SHIP_TYPE_COLONY][(uint8_t)MOX::settings.language];
+        const char* localized_name = Civil_Ship_Name(SHIP_TYPE_COLONY);
         strlcpy(design->name, localized_name, sizeof(design->name));
 
         design->size = landers_size_class;
@@ -698,7 +711,7 @@ namespace INITSHIP {
     void __cdecl Load_Outpost_Ship_Design(int16_t player_idx, s_ship_design* design) {
         struct_::Clear_Structure(design, sizeof(*design));
 
-        strlcpy(design->name, MOX::ship_type_names[SHIP_TYPE_OUTPOST][(uint8_t)MOX::settings.language], sizeof(design->name));
+        strlcpy(design->name, Civil_Ship_Name(SHIP_TYPE_OUTPOST), sizeof(design->name));
 
         design->size = landers_size_class;
         design->ship_type = SHIP_TYPE_OUTPOST;
@@ -1475,7 +1488,7 @@ namespace INITSHIP {
         struct_::Clear_Structure(design, sizeof(*design));
 
         // Copy localized "Transport" name
-        const char* localized_name = MOX::ship_type_names[SHIP_TYPE_TRANSPORT][(uint8_t)MOX::settings.language];
+        const char* localized_name = Civil_Ship_Name(SHIP_TYPE_TRANSPORT);
         strlcpy(design->name, localized_name, sizeof(design->name));
 
         design->size = INITSHIP::landers_size_class;
@@ -1529,7 +1542,7 @@ namespace INITSHIP {
             const int32_t ship_type = (int32_t)ship->d.ship_type;
 
             if (ship_type != SHIP_TYPE_COMBAT) {
-                const char* localized_name = MOX::ship_type_names[ship_type][(uint8_t)MOX::settings.language];
+                const char* localized_name = Civil_Ship_Name(ship_type);
 
                 strlcpy(ship->d.name, localized_name, sizeof(ship->d.name));
             }

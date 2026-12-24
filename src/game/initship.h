@@ -184,6 +184,9 @@ namespace INITSHIP {
 
     /** Updates localized non-combat ship names after a language change. */
     void __cdecl Update_Ship_Names_To_New_Language();
+    // The name a new colony, outpost or transport ship gets: the original table's in the game's language, or with the
+    // interface language "ru" the Russian release's own ones (its EXE holds them in the English column).
+    const char* Civil_Ship_Name(int32_t ship_type);
 
     int16_t __cdecl Best_Missile_Damage_Special(int16_t player_idx);
 

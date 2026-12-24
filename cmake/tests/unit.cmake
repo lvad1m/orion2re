@@ -1411,6 +1411,7 @@ orion2re_add_unit_test(test_initship
     PRODUCTION_SOURCES
         src/game/initship.cpp
         src/game/ship_config.cpp
+        src/game/text_language_config.cpp
     FAKE_SOURCES
         tests/fakes/fake_memory.cpp
         tests/fakes/fake_world_events_speed.cpp
