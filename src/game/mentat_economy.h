@@ -194,6 +194,7 @@ namespace mentat {
     struct s_food_fix {
         const char* name = "food_farmers";
         std::vector<std::pair<std::string, std::string>> args;
+        int32_t yard = -1;  // the colony told to build freighters, or -1
     };
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit);
 

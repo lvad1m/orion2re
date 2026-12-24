@@ -166,6 +166,7 @@ namespace {
         ship.x = static_cast<int16_t>(x);
         ship.y = static_cast<int16_t>(y);
         ship.d.ship_type = SHIP_TYPE_COMBAT;
+        ship.officer_index = -1;
         if (index + 1 > MOX::NUM_SHIPS) MOX::NUM_SHIPS = static_cast<int16_t>(index + 1);
     }
 
@@ -2842,6 +2843,24 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
                   "Colony: the colony Sol I is 1 food short: build freighters to carry food there (0 free now): in the colony Sol II put them at "
                   "the head of the queue, about " + whole + " turns.");
     {
+        // The yard's empty queue is not a second line: "nothing is lacking there" would be false (the Darlok game, turn 240).
+        builder.producing[0] = COLONY_PRODUCTION_NONE;
+        const auto behind = builder.producing[1];
+        builder.producing[1] = COLONY_PRODUCTION_NONE;
+        DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "in the colony Sol II put them at the head"));
+        DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_IDLE), "in 1 colony, the first is Sol II"));
+        mentat::s_recommendations lines;
+        mentat::Build_Recommendations(0, mentat::DETAIL_DETAILED, &lines);
+        int32_t food = 0;
+        for (const mentat::s_recommendation& line : lines.lines) {
+            food += Has_Text_(mentat::Utf8(line.text), "in the colony Sol II put them at the head") ? 1 : 0;
+            DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line.text), "Sol II: the queue is empty"));
+        }
+        DOCTEST_CHECK(food == 1);
+        builder.producing[1] = behind;
+        builder.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    }
+    {
         // A purchase advised in that colony: the freighters go right after it, not in its place (the Darlok game on turn 237).
         const int32_t bc = state.players[0].bc;
         const auto spent = builder.production_spent;
@@ -5308,12 +5327,13 @@ DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is 
     DOCTEST_REQUIRE(Area_(r, mentat::AREA_LEADERS).size() == 2);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_LEADERS)[1]->text), "hire Ottar, a colony leader"));
     Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    strncpy(state.ships[0].d.name, "Frigate 2", sizeof(state.ships[0].d.name) - 1);
     r = Recommend_();
     const std::vector<const mentat::s_recommendation*> lines = Area_(r, mentat::AREA_LEADERS);
     DOCTEST_REQUIRE(lines.size() == 3);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[0]->text), "Gelis, a colony leader, idles in the Officers HQ"));
-    DOCTEST_CHECK(mentat::Utf8(lines[1]->text) == "Leaders: Altos, a ship leader, idles in the Officers HQ: give them a warship; the Ship "
-        "Officers tab, a warship in the grid, then the leader's portrait and YES (the leader takes a few turns to get there).");
+    DOCTEST_CHECK(mentat::Utf8(lines[1]->text) == "Leaders: Altos, a ship leader, idles in the Officers HQ: give them the warship Frigate 2; the Ship "
+        "Officers tab, that ship in the grid, then the leader's portrait and YES (the leader takes a few turns to get there).");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[1]->why), "Warships without a leader: 1."));
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[2]->text), "hire Ottar"));
     // The warship has a leader already: Altos waits.
@@ -5321,6 +5341,7 @@ DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is 
     posted.type = LEADER_TYPE_SHIP;
     posted.player_index = 0;
     posted.status = LEADER_POSTED_;
+    state.ships[0].officer_index = 6;
     r = Recommend_();
     DOCTEST_CHECK(Area_(r, mentat::AREA_LEADERS).size() == 2);
     DOCTEST_CHECK(!Has_Text_(First_(r, mentat::AREA_LEADERS) + mentat::Utf8(Area_(r, mentat::AREA_LEADERS)[1]->text), "Altos"));

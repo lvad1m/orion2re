@@ -223,7 +223,17 @@ namespace mentat {
                     {{"screen", screen}, {"star", Colony_Star_(i)}, {"blocker", blocker}, {"item", Product_Name_(player, behind)}},
                     "mentat.recommend_why.build.blocked", {{"blocker", blocker}}));
             }
-            for (const s_colony_plan& plan : Colony_Plans(player)) {
+            // A colony told to build freighters for a hungry one is not idle (the Darlok game on turn 240: "put freighters at the
+            // head of the queue at Nazin III", and under it "Nazin III: the queue is empty and nothing is lacking there").
+            const std::vector<s_colony_plan> plans = Colony_Plans(player);
+            std::vector<int32_t> yards;
+            for (const s_colony_plan& plan : plans) {
+                if (plan.need != NEED_FOOD || plan.product >= 0) continue;
+                const s_colony& colony = MOX::colony[plan.colony];
+                yards.push_back(Food_Fix(player, plan.colony, colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD]).yard);
+            }
+            for (const s_colony_plan& plan : plans) {
+                if (plan.need == NEED_IDLE && std::find(yards.begin(), yards.end(), plan.colony) != yards.end()) continue;
                 const s_colony& colony = MOX::colony[plan.colony];
                 const std::string star = Colony_Star_(plan.colony);
                 s_recommendation line;
@@ -749,14 +759,21 @@ namespace mentat {
         // leader's only on the ship it commands, and the HQ pays the upkeep for nothing (the author's game: Gelis, hired on
         // turn 35, sat in the HQ to turn 52 while the line spoke only of the pool). A colony leader goes to the most
         // populous of the systems without a leader, a ship leader to a warship without one; one line per leader.
-        std::vector<s_recommendation> Post_Lines_(int16_t player, const advisor::s_empire_view& view) {
+        std::vector<s_recommendation> Post_Lines_(int16_t player) {
             std::vector<s_recommendation> lines;
             std::vector<int16_t> taken;  // systems advised to an idle leader above
-            int32_t free_ships = view.self.combat_ships;
-            for (int16_t i = 0; i < MAX_LEADERS; ++i) {
-                const s_leader_data& leader = MOX::leaders[i];
-                if (leader.player_index == player && leader.status == LEADER_POSTED && leader.type == LEADER_TYPE_SHIP) --free_ships;
+            // Armed ships without a leader, the dearest first. The line names one: the grid does not show who commands what (a
+            // new game on turn 84: "a warship in the grid", and of two frigates the one clicked already had Keirn).
+            std::vector<int16_t> ships;
+            for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+                const s_ship_data& ship = MOX::ship[i];
+                if (ship.owner != player || ship.status < 0 || ship.status >= 5 || ship.officer_index >= 0 || ship.d.ship_type != SHIP_TYPE_COMBAT) continue;
+                if (std::any_of(std::begin(ship.d.ship_weapon), std::end(ship.d.ship_weapon), [](const s_ship_weapons& w) { return w.count > 0; })) {
+                    ships.push_back(i);
+                }
             }
+            std::stable_sort(ships.begin(), ships.end(), [](int16_t a, int16_t b) { return MOX::ship[a].d.cost > MOX::ship[b].d.cost; });
+            size_t next_ship = 0;
             for (int16_t i = 0; i < MAX_LEADERS; ++i) {
                 const s_leader_data& leader = MOX::leaders[i];
                 if (leader.player_index != player || leader.status != LEADER_IN_HQ) continue;
@@ -764,11 +781,14 @@ namespace mentat {
                 t_args args = {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                     {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")}};
                 const std::string upkeep = Num_(OFFICER::Officer_Maintenance(player, i));
+                const std::string free = OFFICER::Officer_Maintenance(player, i) > 0 ? "" : "_free";  // some skills draw no pay
                 if (ship) {
-                    if (free_ships <= 0) continue;
+                    if (next_ship >= ships.size()) continue;
+                    const s_ship_design& design = MOX::ship[ships[next_ship]].d;
+                    args.emplace_back("ship", std::string(design.name, strnlen(design.name, sizeof(design.name))));
                     lines.push_back(Line_(AREA_LEADERS, "mentat.recommend.leaders.post_ship", args,
-                        "mentat.recommend_why.leaders.post_ship", {{"upkeep", upkeep}, {"ships", Num_(free_ships)}}));
-                    --free_ships;
+                        "mentat.recommend_why.leaders.post_ship" + free, {{"upkeep", upkeep}, {"ships", Num_(static_cast<int32_t>(ships.size() - next_ship))}}));
+                    ++next_ship;
                     continue;
                 }
                 int16_t star = -1;
@@ -796,7 +816,7 @@ namespace mentat {
                 taken.push_back(star);
                 args.emplace_back("star", Star_Name(star));
                 lines.push_back(Line_(AREA_LEADERS, "mentat.recommend.leaders.post_colony", args,
-                    "mentat.recommend_why.leaders.post_colony", {{"upkeep", upkeep}, {"star", Star_Name(star)}}));
+                    "mentat.recommend_why.leaders.post_colony" + free, {{"upkeep", upkeep}, {"star", Star_Name(star)}}));
             }
             return lines;
         }
@@ -895,7 +915,7 @@ namespace mentat {
             }
             // Hired leaders idle in the HQ first: posting costs nothing. The pool's line follows, unless it only says
             // there is nothing to hire.
-            std::vector<s_recommendation> lines = Post_Lines_(player, view);
+            std::vector<s_recommendation> lines = Post_Lines_(player);
             const std::vector<s_recommendation> pool = [&]() -> std::vector<s_recommendation> {
                 // The author's rule (17.12.2026; the author's game: Garron left the pool on turn 38 while the line said "wait"):
                 // a leader leaving within LEADER_LEAVING_TURNS may break into the reserve, in peace only, when the price is in

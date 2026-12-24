@@ -633,6 +633,7 @@ namespace mentat {
             }
         } else if (freighters) {
             fix.args.emplace_back("free", Num_(std::max(0, spare)));
+            fix.yard = yard;
             if (yard >= 0) {
                 fix.args.emplace_back("builder", Colony_Name_(MOX::colony[yard]));
                 fix.args.emplace_back("turns", Num_(yard_turns));
@@ -766,6 +767,7 @@ namespace mentat {
         const int32_t buy_price = buy_pick.price;
 
         // Food.
+        int32_t yard = -1;  // told to build freighters: not idle
         if (starving >= 0) {
             s_colony& colony = MOX::colony[starving];
             const int16_t building = First_Buildable_(&colony, FOOD_BUILDINGS);
@@ -776,6 +778,7 @@ namespace mentat {
                     {{"star", Colony_Name_(colony)}, {"deficit", Num_(starving_deficit)}, {"building", Building_Name_(building)}}, why, "food");
             } else {
                 s_food_fix fix = Food_Fix(player, starving, starving_deficit);
+                yard = fix.yard;
                 Add_(out, ADVICE_ECON_FOOD, 1, "colony", fix.name, std::move(fix.args), why, "food");
             }
         }
@@ -784,7 +787,7 @@ namespace mentat {
         if (me.current_research_field == 0 && rp > 0) {
             Add_(out, ADVICE_ECON_NO_RESEARCH, 1, "science", "no_research", {}, {{"rp", Num_(rp)}});
         }
-        if (idle >= 0) {
+        if (idle >= 0 && !(idle == yard && idle_count == 1)) {
             const s_colony& colony = MOX::colony[idle];
             Add_(out, ADVICE_ECON_IDLE, 1, "colony", "idle", {{"star", Colony_Name_(colony)}, {"count", Num_(idle_count)}},
                 {{"star", Colony_Name_(colony)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
