@@ -3015,7 +3015,7 @@ DOCTEST_TEST_CASE("economy: a more urgent building goes right after an advised p
     colony.production[ECON_INDUSTRY] = 12;
     colony.maintenance[ECON_INDUSTRY] = 2;
     colony.producing[0] = BUILDING_BIOSPHERES;
-    colony.production_spent = 60;
+    colony.production_spent = 50;
     state.players[0].surplus_bc = 10;
     Building_(&state, BUILDING_BIOSPHERES, 80, "Biospheres", true);
     Building_(&state, BUILDING_POLLUTION_PROCESSOR, 100, "Pollution Processor", true);
@@ -3031,7 +3031,16 @@ DOCTEST_TEST_CASE("economy: a more urgent building goes right after an advised p
     state.players[0].bc = 500;
     DOCTEST_REQUIRE(mentat::Best_Buy(0).colony == 0);
     DOCTEST_CHECK(said("Sol I: right after the purchase (Biospheres), put Pollution Processor in the queue; about 11 turns."));
+    colony.production_spent = 60;
     DOCTEST_CHECK_FALSE(said("to the head of the queue"));
+    // Bought, or done in two turns: behind it, and nothing is pushed out. Three turns from done: the head gives way.
+    colony.bought_outright = 1;
+    DOCTEST_CHECK(said("Sol I: add Pollution Processor to the queue; about 11 turns."));
+    colony.bought_outright = 0;
+    state.players[0].bc = 0;
+    DOCTEST_CHECK(said("Sol I: add Pollution Processor to the queue; about 12 turns."));
+    colony.production_spent = 59;
+    DOCTEST_CHECK(said("Sol I: move Pollution Processor to the head of the queue (now Biospheres); about 10 turns."));
 }
 
 DOCTEST_TEST_CASE("economy: spare food and little industry means move farmers") {

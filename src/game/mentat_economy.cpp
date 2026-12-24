@@ -37,6 +37,7 @@ namespace mentat {
 
     namespace {
         // Programmer's choices, tuned by the author's play.
+        constexpr int32_t HEAD_DONE_TURNS = 2;       // the head of a queue this near its end is left there
         constexpr int32_t FOOD_KEEP = 2;             // food the empire keeps to spare when farmers move to the factories
         constexpr int32_t FOOD_SURPLUS_MIN = 5;      // a colony and the empire this far above their food need: farmers could work
         constexpr int32_t POLLUTION_MIN = 5;         // a colony polluted above this (the computer's own threshold, aibuild.cpp)
@@ -210,6 +211,18 @@ namespace mentat {
                 count += !POP::Is_Farmer(colony.pop[i]) && POP::Get_Race(colony.pop[i]) != POP::RACE_ANDROID ? 1 : 0;
             }
             return count;
+        }
+
+        // Turns until the item at the head of the queue is done, the turn it was bought for included; INT32_MAX when nothing
+        // there gets done (an empty queue, trade goods, housing, no industry).
+        int32_t Head_Turns_(s_colony& colony) {
+            const int16_t head = colony.producing[0];
+            if (head == COLONY_PRODUCTION_NONE || head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_HOUSING) return INT32_MAX;
+            if (colony.bought_outright != 0) return 1;
+            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+            if (net <= 0) return INT32_MAX;
+            const int32_t left = std::max(0, COLCALC::Colony_Product_Cost(&colony, head) - colony.production_spent);
+            return std::max(1, (left + net - 1) / net);
         }
 
         // How many colonists to move so that the colony grows `food` more (to_farms), or how many farmers can go to the factories
@@ -618,14 +631,17 @@ namespace mentat {
         // bought (the Darlok game on turn 237: freighters first at Nazin III, and buy the factory there).
         const int32_t buying = freighters && order < 0 ? Best_Buy(player).colony : -1;
         int32_t yard = -1, yard_turns = 0;
+        bool yard_after = false;  // behind what is bought there, or what the mentat advises to buy
         for (int32_t i = 0; freighters && order < 0 && i < MOX::NUM_COLONIES; ++i) {
             s_colony& builder = MOX::colony[i];
             const int32_t net = builder.production[ECON_INDUSTRY] - builder.maintenance[ECON_INDUSTRY];
             if (!Settled_(builder, player) || net <= 0 || COLCALC::Colony_Can_Build_Product(&builder, COLONY_PRODUCTION_FREIGHTERS) != 1) continue;
-            const int32_t turns = std::max(1, (COLCALC::Colony_Product_Cost(&builder, COLONY_PRODUCTION_FREIGHTERS) + net - 1) / net) + (i == buying ? 1 : 0);
+            const bool after = i == buying || builder.bought_outright != 0;
+            const int32_t turns = std::max(1, (COLCALC::Colony_Product_Cost(&builder, COLONY_PRODUCTION_FREIGHTERS) + net - 1) / net) + (after ? 1 : 0);
             if (yard >= 0 && turns >= yard_turns) continue;
             yard = i;
             yard_turns = turns;
+            yard_after = after;
         }
         // Its own food building at the head of its queue covers the shortage, and freighters are not there far sooner: that
         // building, its turns and price (a new game of 24.12.2026: the farm queued as told, 10 turns, and the next line asked
@@ -657,7 +673,7 @@ namespace mentat {
         }
         if (farm >= 0) {
             fix.name = order >= 0 ? (order_bought ? "food_elsewhere_bought" : "food_elsewhere_ordered")
-                                  : yard >= 0 ? (yard == buying ? "food_elsewhere_freighters_after" : "food_elsewhere_freighters_at")
+                                  : yard >= 0 ? (yard_after ? "food_elsewhere_freighters_after" : "food_elsewhere_freighters_at")
                                   : (freighters ? "food_elsewhere_freighters" : "food_elsewhere");
             fix.args.emplace_back("farm", Colony_Name_(MOX::colony[farm]));
             const int32_t grow = std::min<int32_t>(carry, -me.surplus_food);
@@ -665,7 +681,7 @@ namespace mentat {
         } else if (order >= 0) {
             fix.name = order_bought ? "food_bought" : "food_ordered";
         } else if (freighters) {
-            fix.name = yard < 0 ? "food_freighters" : yard == buying ? "food_freighters_after" : "food_freighters_at";
+            fix.name = yard < 0 ? "food_freighters" : yard_after ? "food_freighters_after" : "food_freighters_at";
         }
         if (order >= 0) {
             fix.args.emplace_back("builder", Colony_Name_(MOX::colony[order]));
@@ -679,7 +695,7 @@ namespace mentat {
             if (yard >= 0) {
                 fix.args.emplace_back("builder", Colony_Name_(MOX::colony[yard]));
                 fix.args.emplace_back("turns", Num_(yard_turns));
-                if (yard == buying) fix.args.emplace_back("item", Item_Name_(MOX::colony[yard].producing[0]));
+                if (yard_after) fix.args.emplace_back("item", Item_Name_(MOX::colony[yard].producing[0]));
             }
         }
         return fix;
@@ -1298,6 +1314,14 @@ namespace mentat {
                 plan.cost = cost;
                 plan.turns = turns;
                 plan.first = !empty;
+                // What is bought, or done in a turn or two, is not pushed out: the building goes behind it (a new game of
+                // 24.12.2026, turn 87: the Pollution Processor at the head in place of Biospheres done next turn). Only hunger
+                // does not wait.
+                const int32_t head_turns = Head_Turns_(colony);
+                if (!empty && (colony.bought_outright != 0 || (head_turns <= HEAD_DONE_TURNS && !(need == NEED_FOOD && unmet > 0)))) {
+                    plan.first = false;
+                    plan.turns += head_turns;
+                }
                 plan.reserve = need == NEED_FOOD && unmet <= 0;
                 plans.push_back(plan);
             }
