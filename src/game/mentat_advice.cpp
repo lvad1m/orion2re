@@ -636,13 +636,20 @@ namespace mentat {
             }
         }
 
-        // A guarantee for a weak neighbour of a threat (the act's own conditions: twice the ward's strength, a threat to it).
+        // A guarantee for a weak neighbour of a threat (the act's own conditions: twice the ward's strength, a threat to it). It
+        // binds you to fight the threat: not one much stronger than you (End_Advice_'s measure) or bound to protect you, and
+        // no strength unseen (0) is taken for weakness (the author's game on turn 198: a guarantee against the Psilon, just
+        // accepted as the player's own guarantor).
         void Guarantee_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
                 if (c.we_guarantee != 0 || At_War_(c) || orders::Dip_Why(orders::DIP_GUARANTEE, player, c.player) != orders::DIP_OK) continue;
                 int16_t threat = -1;
                 if (pacts::Guarantee_Check(player, c.player, &threat) != pacts::ANSWER_YES || threat < 0) continue;
+                const advisor::s_view_contact* foe = Find_Contact_(view, threat);
+                if (foe == nullptr || foe->pact != 0 || foe->they_guarantee != 0 || foe->treaty.value == TREATY_ALLIANCE) continue;
+                if (c.visible_fleet_strength.value <= 0 || foe->visible_fleet_strength.value <= 0) continue;
+                if (static_cast<int64_t>(foe->visible_fleet_strength.value) > 2 * static_cast<int64_t>(view.self.fleet_strength)) continue;
                 b->Add(ADVICE_GUARANTEE, "tab_diplomacy", {{"name", Name_(c.player)}, {"threat", Name_(threat)}},
                     {{"name", Name_(c.player)}, {"threat", Name_(threat)}, {"mine", Num_(view.self.fleet_strength)},
                         {"theirs", Num_(c.visible_fleet_strength.value)}});

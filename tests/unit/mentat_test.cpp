@@ -1679,9 +1679,13 @@ DOCTEST_TEST_CASE("tab advice: a defence pact, the answer predicted only at the 
 DOCTEST_TEST_CASE("tab advice: a guarantee for a weak neighbour of a threat, an embargo to join") {
     s_scope scope;
     s_actions_scope actions;
+    s_weapon_scope weapons;
     test::s_game_state state;
     Setup_(&state);
     Both_Contact_(&state, 1, 3);
+    Fleet_(&state, 0, 1, 1);  // a warship each seen, and two of yours
+    Fleet_(&state, 1, 1, 3);
+    Fleet_(&state, 2, 2, 0);
     state.players[0].within_range[1] = 1;
     state.players[0].total_ship_strength[1] = 10;  // twice Bbbb's strength against you, and Dddd threatens Bbbb
     std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
@@ -1689,6 +1693,27 @@ DOCTEST_TEST_CASE("tab advice: a guarantee for a weak neighbour of a threat, an 
     DOCTEST_REQUIRE(guarantee != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(guarantee->text), "Diplomacy tab: guarantee the weak empire of Bbbb against the empire of Dddd."));
     DOCTEST_CHECK_FALSE(guarantee->estimate);
+    // The threat guarantees you, or a strength is not seen (the author's game on turn 198): no.
+    pacts::Give_Guarantee(3, 0, 1);
+    DOCTEST_REQUIRE(pacts::Guarantees(3, 0));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
+    pacts::End_Guarantee(3, 0, "test");
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
+    for (const int unseen : {0, 1}) {
+        DOCTEST_CAPTURE(unseen);
+        const s_ship_data ship = state.ships[unseen];
+        state.ships[unseen].owner = 0;
+        DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
+        state.ships[unseen] = ship;
+    }
+    // The threat much stronger than you: a war you cannot win (one warship of yours against three).
+    state.ships[3].owner = 3;
+    state.ships[2].owner = 3;
+    Fleet_(&state, 4, 1, 0);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
+    state.ships[3].owner = 0;
+    state.ships[2].owner = 0;
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
     pacts::guarantees_max = 0;  // no slot: the tab refuses
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
     pacts::guarantees_max = 2;
@@ -2315,6 +2340,8 @@ namespace {
         Armed_Ship_(state, 0, 0, 0, 100, 100);
         Fleet_(state, 1, 3, 1);
         Fleet_(state, 4, 2, 3);
+        Fleet_(state, 6, 1, 2);  // Cccc, weak and seen: a guarantee against a threat not twice your two warships
+        Armed_Ship_(state, 7, 0, 0, 100, 100);
         state->players[0].relations[3] = 70;
         state->players[3].relations[0] = 70;
         state->players[3].relations[1] = -30;
