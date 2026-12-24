@@ -792,6 +792,8 @@
         food_elsewhere_bought: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung, und ihre Farmer bauen nichts an: Setzen Sie mehr Kolonisten auf Farmen in {farm}; die in der Kolonie {builder} gekauften Frachter sind im nächsten Spielzug fertig.",
         food_ordered: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung: Die in der Kolonie {builder} bestellten Frachter sind in {turns|Spielzug|Spielzügen} fertig (Kauf jetzt: {price} MC).",
         food_bought: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung: Die in der Kolonie {builder} gekauften Frachter sind im nächsten Spielzug fertig.",
+        food_own_ordered: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung: Dort bereits im Bau: {building}, fertig in {turns|Spielzug|Spielzügen} (Kauf jetzt: {price} MC).",
+        food_own_bought: "{screen}: Der Kolonie {star} fehlen {deficit} Nahrung: Dort bereits gekauft: {building}, fertig im nächsten Spielzug.",
         food_surplus: "{screen}: Die Kolonie {star} hat {surplus} Nahrung übrig und kaum Industrie: Setzen Sie einige Farmer als Arbeiter ein.",
         idle: "{screen}: Die Bauliste ist in {count|Kolonie|Kolonien} leer, die erste ist {star}: Geben Sie ihr ein Projekt.",
         build_production: "{screen}: Die Kolonie {star} kann in {turns|Spielzug|Spielzügen} {building} bauen: dauerhaft mehr Industrie.",

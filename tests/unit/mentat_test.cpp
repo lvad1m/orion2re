@@ -2809,6 +2809,43 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
                   "Colony: the colony Sol I is 1 food short: build freighters to carry food there (0 free now): in the colony Sol II put them at "
                   "the head of the queue, about " + whole + " turns.");
+    // Its own farm at the head of its queue (a new game of 24.12.2026): its turns and price, no freighters in its place.
+    s_colony& hungry = state.colonies[0];
+    const std::vector<int16_t> items(std::begin(hungry.producing), std::end(hungry.producing));
+    const int16_t industry = hungry.production[ECON_INDUSTRY];
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 60, "Hydroponic Farm", true);
+    hungry.producing[0] = BUILDING_HYDROPONIC_FARM;
+    hungry.production[ECON_INDUSTRY] = static_cast<int16_t>(hungry.maintenance[ECON_INDUSTRY] + 6);
+    hungry.production_spent = 30;
+    const std::string farm_price = std::to_string(COLCALC::Colony_Cost_To_Buy_Given_Product(&hungry, BUILDING_HYDROPONIC_FARM, 30));
+    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
+                  "Colony: the colony Sol I is 1 food short: Hydroponic Farm, in production there, is ready in 5 turns (buying it now: " + farm_price + " BC).");
+    // The farm there is bought before one of the same price in a fed colony, listed first or not.
+    Food_(&state, 2, 2);
+    state.colonies[1].production[ECON_FOOD] = 1;
+    builder.producing[0] = BUILDING_HYDROPONIC_FARM;
+    builder.production[ECON_INDUSTRY] = static_cast<int16_t>(builder.maintenance[ECON_INDUSTRY] + 6);
+    builder.production_spent = 30;
+    state.players[0].bc = 1000;
+    state.players[0].surplus_bc = 10;
+    DOCTEST_CHECK(mentat::Best_Buy(0).colony == 1);
+    Food_(&state, 0, 1);
+    state.colonies[1].production[ECON_FOOD] = 2;
+    DOCTEST_CHECK(mentat::Best_Buy(0).colony == 0);
+    // Bought: ready next turn.
+    hungry.bought_outright = 30;
+    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
+                  "Colony: the colony Sol I is 1 food short: Hydroponic Farm, bought there, is ready next turn.");
+    hungry.bought_outright = 0;
+    // It covers 2 food: more is short, or freighters far sooner, and the freighters stand.
+    Food_(&state, 0, 3);
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "freighters"));
+    Food_(&state, 0, 1);
+    hungry.production[ECON_INDUSTRY] = static_cast<int16_t>(hungry.maintenance[ECON_INDUSTRY] + 1);
+    builder.production[ECON_INDUSTRY] = static_cast<int16_t>(builder.maintenance[ECON_INDUSTRY] + 60);
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "freighters"));
+    std::copy(items.begin(), items.end(), std::begin(hungry.producing));
+    hungry.production[ECON_INDUSTRY] = industry;
 }
 
 DOCTEST_TEST_CASE("economy: a starving colony gets a food building if one is known, else farmers") {

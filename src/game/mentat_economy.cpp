@@ -521,6 +521,32 @@ namespace mentat {
             yard = i;
             yard_turns = turns;
         }
+        // Its own food building at the head of its queue covers the shortage, and freighters are not there far sooner: that
+        // building, its turns and price (a new game of 24.12.2026: the farm queued as told, 10 turns, and the next line asked
+        // for freighters in the other colony, 9 turns, in place of its own farm).
+        s_colony& mine = MOX::colony[colony];
+        const int16_t own = mine.producing[0];
+        const int32_t makes = own == BUILDING_HYDROPONIC_FARM      ? COLCALC::food_colony_bonus.hydroponic_farms
+                              : own == BUILDING_SUBTERRANEAN_FARMS ? COLCALC::food_colony_bonus.subterranean_farms
+                                                                   : 0;
+        if (freighters && !order_bought && makes >= deficit) {
+            if (mine.bought_outright != 0) {
+                fix.name = "food_own_bought";
+                fix.args.emplace_back("building", Building_Name_(own));
+                return fix;
+            }
+            const int32_t net = mine.production[ECON_INDUSTRY] - mine.maintenance[ECON_INDUSTRY];
+            const int32_t left = std::max(0, COLCALC::Colony_Product_Cost(&mine, own) - mine.production_spent);
+            const int32_t own_turns = net > 0 ? std::max(1, (left + net - 1) / net) : INT32_MAX;
+            const int32_t fleet_turns = order >= 0 ? order_turns : yard >= 0 ? yard_turns : INT32_MAX / 2;
+            if (net > 0 && own_turns <= 2 * fleet_turns) {
+                fix.name = "food_own_ordered";
+                fix.args.emplace_back("building", Building_Name_(own));
+                fix.args.emplace_back("turns", Num_(own_turns));
+                fix.args.emplace_back("price", Num_(COLCALC::Colony_Cost_To_Buy_Given_Product(&mine, own, mine.production_spent)));
+                return fix;
+            }
+        }
         if (farm >= 0) {
             fix.name = order >= 0 ? (order_bought ? "food_elsewhere_bought" : "food_elsewhere_ordered")
                                   : yard >= 0 ? "food_elsewhere_freighters_at"
@@ -570,7 +596,7 @@ namespace mentat {
         const s_player& me = MOX::player[player];
         const int32_t reserve = Treasury_Reserve(player);
         const bool war = At_War(player);
-        bool best_warship = false;
+        int32_t best_rank = -1;
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
             s_colony& colony = MOX::colony[i];
             if (!Settled_(colony, player) || colony.bought_outright != 0) continue;
@@ -590,8 +616,13 @@ namespace mentat {
             if (net > 0 && colony.production_spent + net >= COLCALC::Colony_Product_Cost(&colony, item)) continue;
             const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
             if (price <= 0 || price > BUY_CHEAP_BC || me.bc - price < reserve) continue;
-            if (best.colony < 0 || (warship != best_warship ? warship : price < best.price)) {
-                best_warship = warship;
+            // A warship at war, then the food of a colony that starves now, then the lowest price (a new game of 24.12.2026:
+            // farms at one price in two colonies, and the fed one was named; without freighters its food stays there).
+            const bool feeds = Is_In_(FOOD_BUILDINGS, item) && COLBLDG::Colony_Production_Is_Building(item) &&
+                               colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD] > 0;
+            const int32_t rank = warship ? 2 : feeds ? 1 : 0;
+            if (best.colony < 0 || (rank != best_rank ? rank > best_rank : price < best.price)) {
+                best_rank = rank;
                 best.colony = i;
                 best.price = price;
             }
