@@ -2763,6 +2763,28 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
     state.players[0].n_freighters = 5;
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
                   "Colony: the colony Sol I is 1 food short, and its farmers grow nothing: put more colonists on farms at Sol II.");
+    // Hydroponic Farms known (a new game of 24.12.2026: 15 turns of building, and five freighters idle): the farm only while
+    // no one at Sol II can take up farming; a worker there feeds Sol I from the next turn on.
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 60, "Hydroponic Farm", true);
+    state.colonies[0].production[ECON_INDUSTRY] = 4;
+    state.colonies[0].producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "build Hydroponic Farm there"));
+    std::vector<mentat::s_colony_plan> plans = mentat::Colony_Plans(0);
+    DOCTEST_REQUIRE_FALSE(plans.empty());
+    DOCTEST_CHECK(plans[0].product == BUILDING_HYDROPONIC_FARM);
+    POP::Set_Prof(&state.colonies[1].pop[0], POP::PROF_WORKER);
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "put more colonists on farms at Sol II."));
+    plans = mentat::Colony_Plans(0);
+    DOCTEST_REQUIRE_FALSE(plans.empty());
+    DOCTEST_CHECK(plans[0].colony == 0);
+    DOCTEST_CHECK(plans[0].need == mentat::NEED_FOOD);
+    DOCTEST_CHECK(plans[0].product < 0);
+    state.players[0].n_freighters = 0;  // nothing to carry the food: the farm
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD), "build Hydroponic Farm there"));
+    state.players[0].n_freighters = 5;
+    POP::Set_Prof(&state.colonies[1].pop[0], POP::PROF_FARMER);
+    state.players[0].tech_applications[100 + BUILDING_HYDROPONIC_FARM] = TECH_RESEARCH_STATUS_AVAILABLE;
+    state.colonies[0].production[ECON_INDUSTRY] = 0;
     // Food enough in the empire, every freighter busy: the freighters alone.
     state.players[0].surplus_food = 0;
     state.players[0].food_freighted = 5;

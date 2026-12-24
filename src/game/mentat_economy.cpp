@@ -202,6 +202,38 @@ namespace mentat {
             return base * percent / 100 - TECHDATA::buildings[building].maintenance;
         }
 
+        // Colonists who could take up farming: not on the farms yet, and no androids (built for one work).
+        int32_t Could_Farm_(const s_colony& colony) {
+            int32_t count = 0;
+            for (int32_t i = 0; i < colony.n_pops; ++i) {
+                count += !POP::Is_Farmer(colony.pop[i]) && POP::Get_Race(colony.pop[i]) != POP::RACE_ANDROID ? 1 : 0;
+            }
+            return count;
+        }
+
+        // Food goes by freighter, one unit each (colcalc_main.cpp Pass_Out_Imports): those not carrying settlers or food.
+        int32_t Free_Freighters_(const s_player& me) {
+            return me.n_freighters - me.settlers_freighted * 5 - me.food_freighted;
+        }
+
+        // The colonists feed `colony` from the next turn on: it has land and hands for its own farms, or another colony has and
+        // free freighters carry the food. Then no one starves while a farm is built (a new game of 24.12.2026: a new colony on
+        // barren land, five idle freighters, and the advice was a farm of 15 turns).
+        bool Farmers_Feed_Now_(int16_t player, int32_t colony, int32_t deficit) {
+            const s_colony& hungry = MOX::colony[colony];
+            if (COLCALC::Colony_Food2_Per_Farmer(&hungry, player, nullptr) > 0) return Could_Farm_(hungry) > 0;
+            const s_player& me = MOX::player[player];
+            if (me.surplus_food >= 0 || Free_Freighters_(me) < deficit) return false;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& other = MOX::colony[i];
+                if (i != colony && Settled_(other, player) && Could_Farm_(other) > 0 &&
+                    COLCALC::Colony_Food2_Per_Farmer(&other, player, nullptr) > 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // `turns` of building at an income of `income` leave the treasury more than BANKRUPTCY_TURNS from empty.
         bool Treasury_Lasts_(int16_t player, int32_t income, int32_t turns) {
             return income >= 0 || MOX::player[player].bc + (turns + BANKRUPTCY_TURNS) * income >= 0;
@@ -493,19 +525,22 @@ namespace mentat {
         fix.args = {{"star", Colony_Name_(hungry)}, {"deficit", Num_(deficit)}};
         if (COLCALC::Colony_Food2_Per_Farmer(&hungry, player, nullptr) > 0) return fix;  // its own farms can feed it
         const s_player& me = MOX::player[player];
+        // The richest land where someone does not farm yet; with none, the richest land.
         int32_t farm = -1, farm_food = 0;
+        bool farm_hands = false;
         if (me.surplus_food < 0) {
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 if (i == colony || !Settled_(MOX::colony[i], player)) continue;
                 const int32_t food = COLCALC::Colony_Food2_Per_Farmer(&MOX::colony[i], player, nullptr);
-                if (food > farm_food) {
+                const bool hands = Could_Farm_(MOX::colony[i]) > 0;
+                if (food > 0 && (hands != farm_hands ? hands : food > farm_food)) {
                     farm = i;
                     farm_food = food;
+                    farm_hands = hands;
                 }
             }
         }
-        // Food goes by freighter, one unit each (colcalc_main.cpp Pass_Out_Imports): those not carrying settlers or food.
-        const int32_t spare = me.n_freighters - me.settlers_freighted * 5 - me.food_freighted;
+        const int32_t spare = Free_Freighters_(me);
         const bool freighters = spare < deficit;
         // Freighters already at the head of a queue that builds: when they come and their price now, not a second order.
         // Bought this turn (bought_outright), they come at the turn's end and cost nothing more (the author's game on
@@ -596,7 +631,7 @@ namespace mentat {
         // could bring.
         bool Freighters_Short_(int16_t player) {
             const s_player& me = MOX::player[player];
-            const int32_t spare = me.n_freighters - me.settlers_freighted * 5 - me.food_freighted;
+            const int32_t spare = Free_Freighters_(me);
             if (me.food_freighted > 0 && spare <= 0) return true;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
@@ -720,7 +755,7 @@ namespace mentat {
             const int16_t building = First_Buildable_(&colony, FOOD_BUILDINGS);
             const t_args why = {{"star", Colony_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])},
                 {"need", Num_(colony.maintenance[ECON_FOOD])}, {"deficit", Num_(starving_deficit)}};
-            if (building >= 0) {
+            if (building >= 0 && !Farmers_Feed_Now_(player, starving, starving_deficit)) {
                 Add_(out, ADVICE_ECON_FOOD, 1, "colony", "food_build",
                     {{"star", Colony_Name_(colony)}, {"deficit", Num_(starving_deficit)}, {"building", Building_Name_(building)}}, why, "food");
             } else {
@@ -1175,7 +1210,8 @@ namespace mentat {
                 if (!applies) continue;
                 // A colony that starves now does not wait for a farm in its queue: the farmers, as in Economy_Advice (the
                 // author's save at turn 0: Hydroponic Farms second in the queue, a colonist starved on the first turn).
-                if (need == NEED_FOOD && queued && unmet > 0) building = -1;
+                // Nor for one to be built where the farmers can feed it at once; the farm comes after, when no food is spare.
+                if (need == NEED_FOOD && unmet > 0 && (queued || Farmers_Feed_Now_(player, i, unmet))) building = -1;
                 if (queued && !(need == NEED_FOOD && unmet > 0)) {
                     decided = true;  // the queue meets the need: in order
                     break;
