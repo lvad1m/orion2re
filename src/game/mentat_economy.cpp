@@ -519,6 +519,18 @@ namespace mentat {
         return candidates[pick].planet;
     }
 
+    namespace {
+        // The name of what a queue builds, for the lines of the purchase.
+        std::string Item_Name_(int16_t item) {
+            const int32_t settler = Settler_Type_(item);
+            const s_ship_data* warship = Queued_Warship(item);
+            return settler == SHIP_TYPE_COLONY ? texts::Get("mentat.item.colony_ship")
+                : settler == SHIP_TYPE_OUTPOST ? texts::Get("mentat.item.outpost_ship")
+                : item == COLONY_PRODUCTION_FREIGHTERS ? texts::Get("mentat.item.freighters")
+                : warship != nullptr ? std::string(warship->d.name, strnlen(warship->d.name, sizeof(warship->d.name))) : Building_Name_(item);
+        }
+    } // namespace
+
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit) {
         const s_colony& hungry = MOX::colony[colony];
         s_food_fix fix;
@@ -564,12 +576,15 @@ namespace mentat {
         }
         // None at the head of a queue: the colony that brings them out first from the head of its queue (hunger does not wait
         // behind the queue; the author's game on turn 190: "build freighters", and not where).
+        // Where a purchase is advised (Best_Buy), they go right after it, a turn later: at the head they would push out what is
+        // bought (the Darlok game on turn 237: freighters first at Nazin III, and buy the factory there).
+        const int32_t buying = freighters && order < 0 ? Best_Buy(player).colony : -1;
         int32_t yard = -1, yard_turns = 0;
         for (int32_t i = 0; freighters && order < 0 && i < MOX::NUM_COLONIES; ++i) {
             s_colony& builder = MOX::colony[i];
             const int32_t net = builder.production[ECON_INDUSTRY] - builder.maintenance[ECON_INDUSTRY];
             if (!Settled_(builder, player) || net <= 0 || COLCALC::Colony_Can_Build_Product(&builder, COLONY_PRODUCTION_FREIGHTERS) != 1) continue;
-            const int32_t turns = std::max(1, (COLCALC::Colony_Product_Cost(&builder, COLONY_PRODUCTION_FREIGHTERS) + net - 1) / net);
+            const int32_t turns = std::max(1, (COLCALC::Colony_Product_Cost(&builder, COLONY_PRODUCTION_FREIGHTERS) + net - 1) / net) + (i == buying ? 1 : 0);
             if (yard >= 0 && turns >= yard_turns) continue;
             yard = i;
             yard_turns = turns;
@@ -602,13 +617,13 @@ namespace mentat {
         }
         if (farm >= 0) {
             fix.name = order >= 0 ? (order_bought ? "food_elsewhere_bought" : "food_elsewhere_ordered")
-                                  : yard >= 0 ? "food_elsewhere_freighters_at"
+                                  : yard >= 0 ? (yard == buying ? "food_elsewhere_freighters_after" : "food_elsewhere_freighters_at")
                                   : (freighters ? "food_elsewhere_freighters" : "food_elsewhere");
             fix.args.emplace_back("farm", Colony_Name_(MOX::colony[farm]));
         } else if (order >= 0) {
             fix.name = order_bought ? "food_bought" : "food_ordered";
         } else if (freighters) {
-            fix.name = yard >= 0 ? "food_freighters_at" : "food_freighters";
+            fix.name = yard < 0 ? "food_freighters" : yard == buying ? "food_freighters_after" : "food_freighters_at";
         }
         if (order >= 0) {
             fix.args.emplace_back("builder", Colony_Name_(MOX::colony[order]));
@@ -621,6 +636,7 @@ namespace mentat {
             if (yard >= 0) {
                 fix.args.emplace_back("builder", Colony_Name_(MOX::colony[yard]));
                 fix.args.emplace_back("turns", Num_(yard_turns));
+                if (yard == buying) fix.args.emplace_back("item", Item_Name_(MOX::colony[yard].producing[0]));
             }
         }
         return fix;
@@ -804,12 +820,7 @@ namespace mentat {
         if (buy >= 0) {
             const s_colony& colony = MOX::colony[buy];
             const int16_t item = colony.producing[0];
-            const int32_t settler = Settler_Type_(item);
-            const s_ship_data* warship = Queued_Warship(item);
-            const std::string name = settler == SHIP_TYPE_COLONY ? texts::Get("mentat.item.colony_ship")
-                : settler == SHIP_TYPE_OUTPOST ? texts::Get("mentat.item.outpost_ship")
-                : item == COLONY_PRODUCTION_FREIGHTERS ? texts::Get("mentat.item.freighters")
-                : warship != nullptr ? std::string(warship->d.name, strnlen(warship->d.name, sizeof(warship->d.name))) : Building_Name_(item);
+            const std::string name = Item_Name_(item);
             // What the purchase gains: the turns the colony's own industry would take, or that it would never finish.
             const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
             const int32_t rest = COLCALC::Colony_Product_Cost(&MOX::colony[buy], item) - colony.production_spent;

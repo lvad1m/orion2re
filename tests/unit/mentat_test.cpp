@@ -2841,6 +2841,22 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
                   "Colony: the colony Sol I is 1 food short: build freighters to carry food there (0 free now): in the colony Sol II put them at "
                   "the head of the queue, about " + whole + " turns.");
+    {
+        // A purchase advised in that colony: the freighters go right after it, not in its place (the Darlok game on turn 237).
+        const int32_t bc = state.players[0].bc;
+        const auto spent = builder.production_spent;
+        state.players[0].bc = 1000;
+        Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
+        builder.producing[0] = BUILDING_AUTOMATED_FACTORY;
+        builder.production_spent = 40;
+        DOCTEST_REQUIRE(mentat::Best_Buy(0).colony == 1);
+        DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD),
+            ("in the colony Sol II queue them right after the purchase (Automated Factory), about " + std::to_string((cost + 2) / 3 + 1) + " turns.").c_str()));
+        state.players[0].tech_applications[100 + BUILDING_AUTOMATED_FACTORY] = TECH_RESEARCH_STATUS_AVAILABLE;
+        builder.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+        builder.production_spent = spent;
+        state.players[0].bc = bc;
+    }
     // Its own farm at the head of its queue (a new game of 24.12.2026): its turns and price, no freighters in its place.
     s_colony& hungry = state.colonies[0];
     const std::vector<int16_t> items(std::begin(hungry.producing), std::end(hungry.producing));
