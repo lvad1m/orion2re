@@ -27,6 +27,7 @@ namespace startup {
             {"oracle-players", true},
             {"oracle-human-save", true},
             {"ui-script", true},
+            {"oracle-mentat", true},
 #endif
         };
         std::vector<command_line::s_option> parsed;
@@ -117,6 +118,16 @@ namespace startup {
                 case 14:
                     options->ui_script = option.value;
                     break;
+                case 15: {
+                    const char* begin = option.value.data();
+                    const char* end = begin + option.value.size();
+                    const auto result = std::from_chars(begin, end, options->oracle_mentat);
+                    if (result.ec != std::errc() || result.ptr != end || options->oracle_mentat < 0 || options->oracle_mentat > 255) {
+                        *error = "oracle-mentat expects the empires that follow the mentat as bits, 0 to 255";
+                        return false;
+                    }
+                    break;
+                }
             }
         }
         if ((!options->oracle_record.empty() && !options->oracle_replay.empty()) ||
@@ -134,9 +145,9 @@ namespace startup {
                 return false;
             }
             if ((option.definition_index == 9 || option.definition_index == 10 || option.definition_index == 11 ||
-                    option.definition_index == 12 || option.definition_index == 13) &&
+                    option.definition_index == 12 || option.definition_index == 13 || option.definition_index == 15) &&
                 options->oracle_record.empty()) {
-                *error = "oracle-seed, oracle-difficulty, oracle-tactical, oracle-players and oracle-human-save require oracle-record; replay uses the recorded game";
+                *error = "oracle-seed, oracle-difficulty, oracle-tactical, oracle-players, oracle-human-save and oracle-mentat require oracle-record; replay uses the recorded game";
                 return false;
             }
         }

@@ -214,12 +214,42 @@ namespace mentat {
         ADVICE_ECON_EXPLORE = 59,  // in peace, ships idle in orbit while an unexplored star lies in reach
         ADVICE_COUNT = 60,
     };
+    // What a line tells the player to do, besides its words (docs/LocalLLM/mentat.md 12, F3): the bench's follower carries
+    // it out (mentat_pilot.h), the panel does not show it. A line with no order is a word of caution or a step the follower
+    // leaves to the computer (ships' moves, diplomacy, spies).
+    enum e_order : uint8_t {
+        ORDER_NONE = 0,
+        ORDER_BUILD = 1,        // colony: product at the end of the queue
+        ORDER_BUILD_FIRST = 2,  // colony: product at the head of the queue
+        ORDER_BUILD_AFTER = 3,  // colony: product right behind the head
+        ORDER_UNBLOCK = 4,      // colony: trade goods and housing out of the queue
+        ORDER_BUY = 5,          // colony: the head of the queue, for `count` BC
+        ORDER_FARMERS = 6,      // colony: `count` colonists to the farms
+        ORDER_WORKERS = 7,      // colony: `count` farmers to the factories
+        ORDER_RESEARCH = 8,     // field `target`, its application `product`
+        ORDER_HIRE = 9,         // leader, for `count` BC
+        ORDER_REJECT = 10,      // leader who offers service: to the pool
+        ORDER_GOVERN = 11,      // leader to the star `target`
+        ORDER_CAPTAIN = 12,     // leader to the ship `target`
+        ORDER_TAX = 13,         // the tax to `count` percent
+        ORDER_COUNT = 14,
+    };
+    struct s_order {
+        uint8_t kind = ORDER_NONE;
+        int32_t colony = -1;
+        int32_t product = -1;
+        int32_t count = 0;
+        int32_t leader = -1;
+        int32_t target = -1;
+        bool operator==(const s_order&) const = default;
+    };
     struct s_advice {
         uint8_t kind = ADVICE_COUNT;
         uint8_t urgency = 0;  // 0 first: threats; then decisions and the economy, spies, diplomacy, growth
         bool estimate = false;
         s_text text;          // what to do and where (the screen is named in the line)
         s_text why;           // the reason in words
+        std::vector<s_order> orders;  // the same step, to be carried out
     };
     // Builds the advice of `player` at `detail`: most urgent first, at most ADVICE_BRIEF / ADVICE_MEDIUM lines (all at
     // detailed). Read-only: the human's own view is built with AIPOWER::read_only_strength set, so no ship design is
@@ -252,6 +282,7 @@ namespace mentat {
         bool estimate = false;  // rests on another empire's hidden state (detailed only)
         s_text text;
         s_text why;             // the reason in words; an empty key when there is none
+        std::vector<s_order> orders;  // the same step, to be carried out
     };
     struct s_recommendations {
         int32_t stardate = -1;

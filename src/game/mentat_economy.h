@@ -197,6 +197,7 @@ namespace mentat {
         bool shared = false;  // it feeds every hungry colony on barren land, not this one alone
         std::vector<std::pair<std::string, std::string>> args;
         int32_t yard = -1;  // the colony told to build freighters, or -1
+        std::vector<s_order> orders;
     };
     s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit);
 
@@ -212,6 +213,7 @@ namespace mentat {
         const char* name = "bankrupt";
         const char* screen = "colony";
         std::vector<std::pair<std::string, std::string>> args;
+        std::vector<s_order> orders;
     };
     s_treasury_fix Treasury_Fix(int16_t player);
     // The colony's population limit as the game shows it (COLCALC::Planet_Max_Population_For_Player; reads only).

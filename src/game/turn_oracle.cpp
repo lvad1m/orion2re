@@ -9,6 +9,7 @@
 
 #include "game/config_refresh.h"
 #include "game/council_ai.h"
+#include "game/mentat_pilot.h"
 #include "game/savegame.h"
 #include "game/turn_oracle_history.h"
 #include "game/user_paths.h"
@@ -96,6 +97,7 @@ namespace turn_oracle {
             for (int32_t turn = 1; turn <= turns; ++turn) {
                 MOX::return_screen = SCREEN_MAIN;
                 NEXTTURN::Next_Turn();
+                mentat_pilot::Write_Turn(turn);
                 const auto canonical = Turn_Path(history_directory, turn);
                 const auto actual = Turn_Path(temporary_directory, turn);
                 if (!Capture_(recording ? canonical : actual, error)) return false;
@@ -224,6 +226,9 @@ namespace turn_oracle {
             return false;
         }
         user_paths::Set_Session_Directory(temporary_directory.string());
+        if (options->oracle_mentat >= 0) {
+            mentat_pilot::Prepare(static_cast<uint32_t>(options->oracle_mentat), std::filesystem::path(history_directory) += ".pilot.jsonl");
+        }
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "oracle history: %s; temporary files: %s", history_directory.string().c_str(), temporary_directory.string().c_str());
         return true;
     }

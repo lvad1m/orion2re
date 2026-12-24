@@ -527,6 +527,10 @@ namespace BUILD_QUEUE {
         return preset;
     }
 
+    bool Apply_List(int16_t colony_idx, const uint8_t* list) {
+        return Apply(colony_idx, list, true);
+    }
+
     bool Apply_Preset_To_Colony(int16_t colony_idx, int preset_idx) {
         return preset_idx >= 0 && preset_idx < PRESET_COUNT &&
             Apply(colony_idx, presets[preset_idx], true);

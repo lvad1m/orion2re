@@ -1,0 +1,290 @@
+#include "pch.h"
+
+#include "game/mentat_pilot.h"
+
+#if defined(ORION2RE_DEBUG_BUILD)
+#include <fstream>
+
+#include "game/build_queue.h"
+#include "game/mentat_economy.h"
+#include "game/officer.h"
+#include "game/pop.h"
+#include "game/texts.h"
+
+namespace mentat_pilot {
+    namespace {
+        constexpr int32_t QUEUE_SLOTS = 7;        // s_colony::producing
+        constexpr uint8_t RESEARCH_DONE = 3;      // s_player::tech_fields
+        constexpr int8_t LEADER_FOR_HIRE = 4;     // s_leader_data::status
+        constexpr int8_t SHIP_STATUS_GONE = 5;    // s_ship_data::status, from this one up: not out
+
+        bool enabled = false;
+        uint32_t followers = 0;
+        std::ofstream record;
+
+        bool Mine_(int16_t player, int32_t colony) {
+            return colony >= 0 && colony < MOX::NUM_COLONIES && MOX::colony[colony].owner == player && MOX::colony[colony].outpost_flag == 0;
+        }
+
+        // The build queue's instruction for `product` (BUILD_QUEUE: the game's own checks of what may be built); END for none.
+        uint8_t Instruction_(int32_t product) {
+            if (product == COLONY_PRODUCTION_COLONY_SHIP) return BUILD_QUEUE::INSTRUCTION_COLONY_SHIP;
+            if (product == COLONY_PRODUCTION_OUTPOST_SHIP) return BUILD_QUEUE::INSTRUCTION_OUTPOST_SHIP;
+            if (product == COLONY_PRODUCTION_FREIGHTERS) return BUILD_QUEUE::INSTRUCTION_FREIGHTER_FLEET;
+            if (product == COLONY_PRODUCTION_TRADE_GOODS) return BUILD_QUEUE::INSTRUCTION_TRADE_GOODS;
+            const int16_t item = static_cast<int16_t>(product);
+            if (COLBLDG::Colony_Production_Is_Building(item)) return static_cast<uint8_t>(BUILD_QUEUE::INSTRUCTION_BUILDING_BASE + item);
+            if (COLBLDG::Colony_Production_Is_Ship_Design(item)) {
+                return static_cast<uint8_t>(BUILD_QUEUE::INSTRUCTION_DESIGN1 + COLBLDG::Colony_Production_Ship_Design_Index(item));
+            }
+            return BUILD_QUEUE::INSTRUCTION_END;
+        }
+
+        // As the build list does it: a new item takes trade goods and housing out of the queue (Handle_Queue_Blockers).
+        bool Build_(int32_t index, const mentat::s_order& order) {
+            const uint8_t item = Instruction_(order.product);
+            if (item == BUILD_QUEUE::INSTRUCTION_END) return false;
+            s_colony& colony = MOX::colony[index];
+            const auto length = [&colony]() {
+                int32_t n = 0;
+                while (n < QUEUE_SLOTS && colony.producing[n] != COLONY_PRODUCTION_NONE) ++n;
+                return n;
+            };
+            const bool trade = order.product == COLONY_PRODUCTION_TRADE_GOODS;
+            if (trade && order.kind == mentat::ORDER_BUILD) {
+                const int32_t before = length();
+                const uint8_t list[] = {BUILD_QUEUE::INSTRUCTION_APPEND, item, BUILD_QUEUE::INSTRUCTION_END};
+                return BUILD_QUEUE::Apply_List(static_cast<int16_t>(index), list) && length() > before;
+            }
+            const uint8_t clear[] = {BUILD_QUEUE::INSTRUCTION_CLEAR_CONTINUOUS, BUILD_QUEUE::INSTRUCTION_END};
+            if (!BUILD_QUEUE::Apply_List(static_cast<int16_t>(index), clear)) return false;
+            const int32_t before = length();
+            const uint8_t place = order.kind == mentat::ORDER_BUILD_FIRST ? BUILD_QUEUE::INSTRUCTION_PREPEND : BUILD_QUEUE::INSTRUCTION_APPEND;
+            const uint8_t list[] = {place, item, BUILD_QUEUE::INSTRUCTION_END};
+            if (!BUILD_QUEUE::Apply_List(static_cast<int16_t>(index), list) || length() <= before) return false;
+            if (order.kind == mentat::ORDER_BUILD_AFTER) {
+                const int16_t added = colony.producing[before];
+                for (int32_t slot = before; slot > 1; --slot) colony.producing[slot] = colony.producing[slot - 1];
+                if (before >= 1) colony.producing[1] = added;
+            }
+            return true;
+        }
+
+        // The colonists the advice counted (mentat_economy.cpp Hands_To_Move_), in the same order.
+        bool Move_Hands_(int32_t index, int32_t count, bool to_farms) {
+            s_colony& colony = MOX::colony[index];
+            int32_t moved = 0;
+            for (int32_t i = 0; i < colony.n_pops && moved < count; ++i) {
+                const auto pop = POP::Load(&colony.pop[i]);
+                if (!POP::Is_Assigned(pop) || POP::Is_Android_Or_Native(pop) || POP::Is_Farmer(pop) == to_farms) continue;
+                POP::Set_Prof(&colony.pop[i], to_farms ? POP::PROF_FARMER : POP::PROF_WORKER);
+                ++moved;
+            }
+            return moved > 0;
+        }
+
+        bool Hire_(int16_t player, int32_t index) {
+            if (index < 0 || index >= MAX_LEADERS) return false;
+            const int16_t leader = static_cast<int16_t>(index);
+            s_player& me = MOX::player[player];
+            const bool offered = me.officer_for_hire == leader;
+            if (!offered && (MOX::leaders[leader].player_index != player || MOX::leaders[leader].status != LEADER_FOR_HIRE)) return false;
+            const int32_t cost = OFFICER::Officer_Cost(player, leader);
+            if (cost > me.bc) return false;
+            me.bc -= cost;
+            OFFICER::Set_Officer_To_Player(leader, player, 1);
+            if (offered) me.officer_for_hire = -1;
+            return true;
+        }
+
+        bool Reject_(int16_t player, int32_t index) {
+            s_player& me = MOX::player[player];
+            if (index < 0 || me.officer_for_hire != index) return false;
+            OFFICER::Set_Officer_To_Player(static_cast<int16_t>(index), player, 0);
+            me.officer_for_hire = -1;
+            return true;
+        }
+
+        std::string Quote_(const std::string& text) {
+            std::string out = "\"";
+            for (const char c : text) {
+                if (c == '"' || c == '\\') out += '\\';
+                out += static_cast<unsigned char>(c) < 0x20 ? ' ' : c;
+            }
+            return out + "\"";
+        }
+
+        void Write_Order_(int16_t player, int32_t pass, const mentat::s_recommendation& line, const mentat::s_order& order, bool done) {
+            const int32_t head = Mine_(player, order.colony) ? MOX::colony[order.colony].producing[0] : -1;
+            record << "{\"date\":" << MOX::stardate << ",\"player\":" << player << ",\"pass\":" << pass << ",\"key\":" << Quote_(line.text.key)
+                   << ",\"kind\":" << static_cast<int32_t>(order.kind) << ",\"colony\":" << order.colony << ",\"product\":" << order.product
+                   << ",\"count\":" << order.count << ",\"leader\":" << order.leader << ",\"target\":" << order.target << ",\"head\":" << head
+                   << ",\"done\":" << (done ? 1 : 0) << ",\"text\":" << Quote_(texts::Expand(line.text.key.c_str(), line.text.args, true)) << "}\n";
+        }
+    } // namespace
+
+    void Prepare(uint32_t players, const std::filesystem::path& path) {
+        followers = players;
+        record.open(path, std::ios::binary | std::ios::trunc);
+        enabled = record.is_open();
+    }
+
+    bool Follows(int32_t player) {
+        return enabled && player >= 0 && player < MAX_PLAYERS && ((followers >> player) & 1u) != 0;
+    }
+
+    bool Carry_Out(int16_t player, const mentat::s_order& order) {
+        s_player& me = MOX::player[player];
+        bool done = false;
+        switch (order.kind) {
+            case mentat::ORDER_BUILD:
+            case mentat::ORDER_BUILD_FIRST:
+            case mentat::ORDER_BUILD_AFTER:
+                done = Mine_(player, order.colony) && Build_(order.colony, order);
+                break;
+            case mentat::ORDER_UNBLOCK: {
+                if (!Mine_(player, order.colony)) break;
+                const int16_t head = MOX::colony[order.colony].producing[0];
+                const uint8_t list[] = {BUILD_QUEUE::INSTRUCTION_CLEAR_CONTINUOUS, BUILD_QUEUE::INSTRUCTION_END};
+                done = BUILD_QUEUE::Apply_List(static_cast<int16_t>(order.colony), list) && MOX::colony[order.colony].producing[0] != head;
+                break;
+            }
+            case mentat::ORDER_BUY: {
+                if (!Mine_(player, order.colony) || MOX::colony[order.colony].bought_outright != 0) break;
+                const uint8_t list[] = {BUILD_QUEUE::INSTRUCTION_BUY, BUILD_QUEUE::INSTRUCTION_END};
+                done = BUILD_QUEUE::Apply_List(static_cast<int16_t>(order.colony), list) && MOX::colony[order.colony].bought_outright != 0;
+                break;
+            }
+            case mentat::ORDER_FARMERS:
+            case mentat::ORDER_WORKERS:
+                done = Mine_(player, order.colony) && Move_Hands_(order.colony, order.count, order.kind == mentat::ORDER_FARMERS);
+                break;
+            case mentat::ORDER_RESEARCH:
+                if (order.target <= 0 || order.target >= TECH_FIELD_COUNT || order.product <= 0 || order.product >= TECH_APP_COUNT) break;
+                me.current_research_field = static_cast<decltype(me.current_research_field)>(order.target);
+                me.current_research_application = static_cast<decltype(me.current_research_application)>(order.product);
+                done = true;
+                break;
+            case mentat::ORDER_HIRE:
+                done = Hire_(player, order.leader);
+                break;
+            case mentat::ORDER_REJECT:
+                done = Reject_(player, order.leader);
+                break;
+            case mentat::ORDER_GOVERN:
+                if (order.leader < 0 || order.leader >= MAX_LEADERS || order.target < 0 || order.target >= MOX::NUM_STARS) break;
+                OFFICER::Ai_Assign_Leader_To_Star(&me, &MOX::leaders[order.leader], &MOX::star[order.target]);
+                done = MOX::star[order.target].officer_index[player] == order.leader;
+                break;
+            case mentat::ORDER_CAPTAIN:
+                if (order.leader < 0 || order.leader >= MAX_LEADERS || order.target < 0 || order.target >= MOX::NUM_SHIPS) break;
+                OFFICER::Ai_Assign_Leader_To_Ship(&me, &MOX::leaders[order.leader], &MOX::ship[order.target]);
+                done = MOX::ship[order.target].officer_index == order.leader;
+                break;
+            case mentat::ORDER_TAX:
+                done = me.tax_rate != order.count;
+                me.tax_rate = static_cast<decltype(me.tax_rate)>(order.count);
+                break;
+            default: break;
+        }
+        if (done) COLCALC::Do_Player_Colony_Calculations(player);
+        return done;
+    }
+
+    void Play_Economy(int16_t player) {
+        std::vector<mentat::s_order> refused;
+        for (int32_t pass = 0; pass < PASSES; ++pass) {
+            mentat::s_recommendations list;
+            mentat::Build_Recommendations(player, mentat::DETAIL_DETAILED, &list);
+            bool any = false;
+            for (const mentat::s_recommendation& line : list.lines) {
+                for (const mentat::s_order& order : line.orders) {
+                    if (std::find(refused.begin(), refused.end(), order) != refused.end()) continue;
+                    const bool done = Carry_Out(player, order);
+                    if (!done) refused.push_back(order);
+                    any = any || done;
+                    Write_Order_(player, pass, line, order, done);
+                }
+            }
+            if (!any) break;
+        }
+        s_player& me = MOX::player[player];
+        // An offer the list did not answer: the window closed.
+        if (me.officer_for_hire >= 0) Reject_(player, me.officer_for_hire);
+        // The research goes on, or the list chose the next field: the computer's choice (aitech::AI_Tech_Select) is only for the
+        // fields the list does not know (the hyper-advanced ones).
+        const int32_t field = static_cast<uint8_t>(me.current_research_field);
+        if (field > 0 && field < TECH_FIELD_COUNT && me.tech_fields[field] != RESEARCH_DONE) {
+            me.got_new_app = 0;
+            me.research_breakthrough = 0;
+        } else {
+            record << "{\"date\":" << MOX::stardate << ",\"player\":" << player << ",\"no_research\":1}\n";
+        }
+    }
+
+    void Write_Turn(int32_t turn) {
+        if (!enabled) return;
+        record << "{\"turn\":" << turn << ",\"date\":" << MOX::stardate << ",\"empires\":[";
+        for (int16_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
+            const s_player& me = MOX::player[p];
+            int32_t colonies = 0, outposts = 0, pops = 0, food = 0, industry = 0, hungry = 0, idle = 0, trade = 0, warships = 0, techs = 0, leaders = 0;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (colony.owner != p) continue;
+                if (colony.outpost_flag != 0) {
+                    ++outposts;
+                    continue;
+                }
+                ++colonies;
+                pops += colony.n_pops;
+                food += colony.production[ECON_FOOD];
+                industry += colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+                hungry += colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD] > 0 ? 1 : 0;
+                idle += colony.producing[0] == COLONY_PRODUCTION_NONE ? 1 : 0;
+                trade += colony.producing[0] == COLONY_PRODUCTION_TRADE_GOODS ? 1 : 0;
+            }
+            for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+                const s_ship_data& ship = MOX::ship[i];
+                warships += ship.owner == p && ship.status >= 0 && ship.status < SHIP_STATUS_GONE && ship.d.ship_type == SHIP_TYPE_COMBAT ? 1 : 0;
+            }
+            for (int32_t i = 0; i < TECH_APP_COUNT; ++i) techs += me.tech_applications[i] == TECH_RESEARCH_STATUS_RESEARCHED ? 1 : 0;
+            for (int32_t i = 0; i < MAX_LEADERS; ++i) {
+                leaders += MOX::leaders[i].player_index == p && MOX::leaders[i].status >= 0 && MOX::leaders[i].status < LEADER_FOR_HIRE ? 1 : 0;
+            }
+            record << (p > 0 ? "," : "") << "{\"p\":" << p << ",\"alive\":" << (me.eliminated == 0 ? 1 : 0) << ",\"colonies\":" << colonies
+                   << ",\"outposts\":" << outposts << ",\"pops\":" << pops << ",\"food\":" << food << ",\"spare\":" << me.surplus_food
+                   << ",\"industry\":" << industry << ",\"research\":" << (me.research_produced == 0x7FFF ? 0 : me.research_produced)
+                   << ",\"bc\":" << me.bc << ",\"income\":" << me.surplus_bc << ",\"techs\":" << techs << ",\"warships\":" << warships
+                   << ",\"hungry\":" << hungry << ",\"idle\":" << idle << ",\"trade\":" << trade << ",\"leaders\":" << leaders
+                   << ",\"freighters\":" << me.n_freighters << ",\"field\":" << static_cast<int32_t>(static_cast<uint8_t>(me.current_research_field)) << "}";
+        }
+        record << "],\"colonies\":[";
+        bool first = true;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (!(followers == 0 ? colony.owner == 0 : Follows(colony.owner)) || colony.outpost_flag != 0 || colony.n_pops <= 0) continue;
+            int32_t hands[3] = {};
+            for (int32_t k = 0; k < colony.n_pops; ++k) {
+                const uint32_t work = POP::Get_Prof(POP::Load(&colony.pop[k]));
+                if (work < std::size(hands)) ++hands[work];
+            }
+            record << (first ? "" : ",") << "{\"i\":" << i << ",\"p\":" << static_cast<int32_t>(colony.owner) << ",\"pops\":" << static_cast<int32_t>(colony.n_pops)
+                   << ",\"max\":" << mentat::Colony_Max_Population(colony) << ",\"farmers\":" << hands[0] << ",\"workers\":" << hands[1] << ",\"scientists\":" << hands[2]
+                   << ",\"food\":" << static_cast<int32_t>(colony.production[ECON_FOOD]) << ",\"eats\":" << static_cast<int32_t>(colony.maintenance[ECON_FOOD])
+                   << ",\"imports\":" << static_cast<int32_t>(colony.imports[ECON_FOOD]) << ",\"industry\":" << colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY]
+                   << ",\"research\":" << static_cast<int32_t>(colony.production[ECON_RESEARCH]) << ",\"morale\":" << static_cast<int32_t>(colony.morale)
+                   << ",\"pollution\":" << static_cast<int32_t>(colony.pollution) << ",\"head\":" << colony.producing[0] << ",\"spent\":" << static_cast<int32_t>(colony.production_spent) << ",\"built\":[";
+            bool more = false;
+            for (int32_t b = 0; b < BUILDING_COUNT; ++b) {
+                if (colony.buildings[b] == 0) continue;
+                record << (more ? "," : "") << b;
+                more = true;
+            }
+            record << "]}";
+            first = false;
+        }
+        record << "]}\n";
+        record.flush();
+    }
+} // namespace mentat_pilot
+#endif

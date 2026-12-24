@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "legacy_world.h"
 #include "game/advisor_apply.h"
+#include "game/mentat_pilot.h"
 
 namespace aidudes {
 
@@ -87,6 +88,15 @@ namespace aidudes {
         s_ai_colony_context* ctx = &context;
 
         aidudes::Collect_AI_Colonies(ctx);
+
+        // The self-play bench (debug builds): this empire's colonies follow the mentat's advice instead.
+        if (mentat_pilot::Follows(static_cast<int32_t>(player_idx))) {
+            aidudes::Keep_Ship_Designs_Up_To_Date(ctx);
+            aidudes::Do_Ship_Upgrade_Cheats(ai, ctx);
+            mentat_pilot::Play_Economy(static_cast<int16_t>(player_idx));
+            work.complete = true;
+            return;
+        }
 
         if (world->settings->game_difficulty > GAME_DIFFICULTY_TUTOR) {
             if (AIBUILD::Player_War_Level(world, ctx->i_ai) < 3) {

@@ -1,12 +1,13 @@
 #include "pch.h"
 #include "legacy_ids.h"
+#include "game/mentat_pilot.h"
 
 namespace aileader {
     void __cdecl Do_AI_Leaders(AIDATA::s_state* ai, const game::s_view* world) {
         for (int16_t i = 0; i < world->Player_Count(); ++i) {
             s_player* player = &world->players[i];
 
-            if (player->objectives != PLAYER_OBJECTIVE_HUMAN) {
+            if (player->objectives != PLAYER_OBJECTIVE_HUMAN && !mentat_pilot::Follows(i)) {
                 int8_t leader_idx = player->officer_for_hire;
 
                 if (leader_idx != -1) {
@@ -61,7 +62,7 @@ namespace aileader {
         }
 
         for (int32_t i = 0; i < world->Player_Count(); ++i) {
-            if (world->players[i].objectives != PLAYER_OBJECTIVE_HUMAN) {
+            if (world->players[i].objectives != PLAYER_OBJECTIVE_HUMAN && !mentat_pilot::Follows(i)) {
                 Assign_Unassigned_Leaders(ai, world, legacy_world::Player_Id(i));
             }
         }

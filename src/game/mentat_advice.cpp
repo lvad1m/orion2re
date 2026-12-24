@@ -160,6 +160,7 @@ namespace mentat {
                         s_treasury_fix fix = Treasury_Fix(player);
                         fix.args.insert(fix.args.end(), alert.why.args.begin(), alert.why.args.end());
                         b->Add(ADVICE_BANKRUPT, fix.screen, std::move(fix.args), alert.why.args, nullptr, false, fix.name);
+                        b->list->back().orders = std::move(fix.orders);
                         break;
                     }
                     case ALERT_SPY: {

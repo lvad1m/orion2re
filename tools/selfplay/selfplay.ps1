@@ -10,6 +10,10 @@ and passed with /config; the copies are removed at the end. With "advisor journa
 game is moved to <OutDir>/d<difficulty>-s<seed>-<variant>.jsonl; tools/selfplay/report.py
 compares the variants from those journals.
 
+A variant line that starts with "# oracle:" is not config: its words are added to the command line of that variant's games
+("# oracle: /oracle-mentat 1": empire 0 follows the mentat's economy advice). The record of /oracle-mentat stays in
+<OutDir>/history/d<difficulty>-s<seed>-<variant>.pilot.jsonl.
+
 Games run silent: they are started with SDL's dummy audio driver (SDL_AUDIO_DRIVER=dummy), so the
 sound code runs as usual and nothing is played. -Sound keeps the sound.
 
@@ -127,13 +131,16 @@ foreach ($difficulty in $Difficulties) {
             $configName = "selfplay-$name.cfg"
             $config = Join-Path $GameDir "data\$configName"
             Copy-Item $baseConfig $config -Force
-            Add-Content $config "`n$($Variants[$name])`n"
+            $lines = @("$($Variants[$name])" -split "`n")
+            $switches = @($lines | Where-Object { $_ -like "# oracle:*" } | ForEach-Object { $_.Substring(9).Trim() })
+            Add-Content $config "`n$(($lines | Where-Object { $_ -notlike "# oracle:*" }) -join "`n")`n"
             $history = Join-Path $historyRoot $tag
             if (Test-Path $history) { Remove-Item -Recurse -Force $history }
             New-Item -ItemType Directory -Force $historyRoot | Out-Null
             if (Test-Path $journalDir) { Remove-Item -Recurse -Force $journalDir }
             $arguments = @("/config", $configName, "/oracle-record", "`"$history`"", "/oracle-turns", "$Turns",
                 "/oracle-seed", "$seed", "/oracle-difficulty", "$difficulty")
+            $arguments += $switches
             if ($Tactical) { $arguments += "/oracle-tactical" }
             if ($Players -gt 0) { $arguments += @("/oracle-players", "$Players") }
             if ($Visible) {

@@ -61,6 +61,8 @@ namespace BUILD_QUEUE {
 
     bool Colony_Production_Is_Continuous_Project(int16_t product);
     bool Unbuy_Product(s_colony* colony);
+    // Carries out an instruction list (e_instruction, closed by INSTRUCTION_END) on a colony's queue and recalculates it.
+    bool Apply_List(int16_t colony_idx, const uint8_t* list);
     bool Validate_Queued_Ships(const game::s_view* world, std::string* diagnostic);
 
     constexpr uint8_t Encode_Autobuild_Preset(int preset_idx) {

@@ -2789,6 +2789,13 @@ DOCTEST_TEST_CASE("economy: a colony whose farmers grow nothing is fed from the 
     state.players[0].n_freighters = 5;
     DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
                   "Colony: the colony Sol I is 1 food short, and its farmers grow nothing: put 1 more colonist on farms at Sol II.");
+    // Good land, but its one colonist farms already (the first automatic games: told turn after turn to put one more there): the
+    // farms elsewhere, and why.
+    state.planets[0].food_per_farmer = 2;
+    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_FOOD) ==
+                  "Colony: the colony Sol I is 1 food short, and everyone there who can farm is on the farms already: put 1 more colonist "
+                  "on farms at Sol II.");
+    state.planets[0].food_per_farmer = 0;
     // Two hungry colonies, a unit each, and one free freighter (the Darlok game on turn 241): the farmers grow for both, and the
     // freighters are short though one is enough for Sol I alone.
     state.planets[2].star_index = 0;
@@ -2970,10 +2977,12 @@ DOCTEST_TEST_CASE("economy: a starving colony gets a food building if one is kno
     test::s_game_state state;
     Setup_(&state);
     state.planets[0].food_per_farmer = 2;  // its own farmers grow food
+    POP::Set_Prof(&state.colonies[0].pop[0], POP::PROF_WORKER);
     Food_(&state, 2, 7);
     std::vector<mentat::s_advice> advice = Advice_();
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_FOOD));
     DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_FOOD) == "Colony: the colony Sol I is 5 food short: put 1 more colonist on farms.");
+    POP::Set_Prof(&state.colonies[0].pop[0], POP::PROF_FARMER);  // everyone farms: the building
     Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", true);
     advice = Advice_();
     DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_FOOD) == "Colony: the colony Sol I is 5 food short: build Hydroponic Farm there.");
@@ -4487,6 +4496,7 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     // No food building left to build: the farmers (Sol I's grow food).
     sol.buildings[BUILDING_HYDROPONIC_FARM] = 1;
     state.planets[0].food_per_farmer = 2;
+    POP::Set_Prof(&sol.pop[0], POP::PROF_WORKER);
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) == "Colony: the colony Sol I is 5 food short: put 1 more colonist on farms.");
     // The farm waits in the queue: the hungry do not (the author's save at turn 0). Fed, the queue is in order.
     sol.buildings[BUILDING_HYDROPONIC_FARM] = 0;
@@ -4584,6 +4594,7 @@ DOCTEST_TEST_CASE("recommend build: up to five colonies below detailed, all at d
         colony.owner = 0;
         colony.planet = static_cast<int16_t>(c);
         colony.n_pops = 1;
+        POP::Set_Prof(&colony.pop[0], POP::PROF_WORKER);
         state.planets[c].size = 0;  // with climate 0 (25%): a limit of 1
         colony.production[ECON_INDUSTRY] = 5;
         for (int16_t& item : colony.producing) item = COLONY_PRODUCTION_NONE;
@@ -4664,6 +4675,9 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "build Star Base"));
     me.bc = 500;
     DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), "build Star Base"));
+    // On its way already, and it covers the points: nothing more (the first automatic games advised it again every turn).
+    sol.producing[0] = BUILDING_STAR_BASE;
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "build Star Base"));
     sol.producing[0] = head_before;
     sol.buildings[BUILDING_STAR_BASE] = 1;
     me.command_points = 20;
@@ -4936,6 +4950,18 @@ DOCTEST_TEST_CASE("recommend ships: a colony ship too slow - a Colony Base for a
                                                    "production, and Colony Base waits behind it: press CHANGE and, on leaving "
                                                    "the build list, answer YES to the question about removing it.");
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_BUILD) == "Trade Goods never finishes: while it heads the queue, nothing behind it is built.");
+    {
+        // The treasury lives on them: they stay (the first automatic games: "trade goods to the head" and "take them out" in one
+        // list, turn after turn).
+        s_player& me = state.players[0];
+        const int16_t income = me.surplus_bc;
+        const int32_t bc = me.bc;
+        me.surplus_bc = -5;
+        me.bc = 20;
+        DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "press CHANGE"));
+        me.surplus_bc = income;
+        me.bc = bc;
+    }
     sol.producing[0] = BUILDING_COLONY_BASE;
     sol.producing[1] = COLONY_PRODUCTION_NONE;
     DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "press CHANGE"));
@@ -4945,6 +4971,9 @@ DOCTEST_TEST_CASE("recommend ships: a colony ship too slow - a Colony Base for a
     DOCTEST_REQUIRE(price > 0);
     DOCTEST_REQUIRE(price <= 150);
     DOCTEST_CHECK(mentat::Best_Buy(0).colony == 0);
+    state.stars[0].blockaded = 1;  // under a blockade nothing can be bought
+    DOCTEST_CHECK(mentat::Best_Buy(0).colony < 0);
+    state.stars[0].blockaded = 0;
     sol.production_spent = 0;
     // The base built and waiting still takes the planet.
     sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;

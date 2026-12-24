@@ -44,6 +44,7 @@ namespace mentat {
         constexpr int32_t MORALE_LOW = -2;           // the colony's morale from this down is low (the screen shows five percent a step)
         constexpr int32_t PRODUCTION_TURNS = 10;     // a production building worth advising is paid within this many turns
         constexpr int32_t TAX_MAX = 50;              // the highest tax rate of the game's popup, percent
+        constexpr int32_t TAX_STEP = 10;             // ... and its step
         constexpr int32_t PRODUCTION_NEED = 5;       // a colony with this net industry needs a production building
         constexpr int32_t BUY_CHEAP_BC = 150;        // a "cheap" item to finish
         constexpr int32_t RESERVE_BC = 100;          // the treasury kept after a purchase or a hire
@@ -94,7 +95,7 @@ namespace mentat {
         }
 
         void Add_(std::vector<s_advice>* out, e_advice kind, uint8_t urgency, const char* screen, const char* name, t_args args,
-            t_args why_args, const char* why_name = nullptr) {
+            t_args why_args, const char* why_name = nullptr, std::vector<s_order> orders = {}) {
             s_advice advice;
             advice.kind = kind;
             advice.urgency = urgency;
@@ -103,6 +104,7 @@ namespace mentat {
             advice.text.args = std::move(args);
             advice.why.key = std::string("mentat.advice_why.economy.") + (why_name != nullptr ? why_name : name);
             advice.why.args = std::move(why_args);
+            advice.orders = std::move(orders);
             out->push_back(std::move(advice));
         }
 
@@ -213,6 +215,11 @@ namespace mentat {
             return count;
         }
 
+        // The colony's own farms can grow more: its land bears food and someone there does not farm yet.
+        bool Can_Grow_More_(const s_colony& colony, int16_t player) {
+            return COLCALC::Colony_Food2_Per_Farmer(&colony, player, nullptr) > 0 && Could_Farm_(colony) > 0;
+        }
+
         // Turns until the item at the head of the queue is done, the turn it was bought for included; INT32_MAX when nothing
         // there gets done (an empty queue, trade goods, housing, no industry).
         int32_t Head_Turns_(s_colony& colony) {
@@ -249,12 +256,12 @@ namespace mentat {
             return me.n_freighters - me.settlers_freighted * 5 - me.food_freighted;
         }
 
-        // The food that freighters still have to bring: what the colonies on barren land lack, all of them together.
+        // The food that freighters still have to bring: what the colonies that cannot grow more lack, all of them together.
         int32_t Food_To_Carry_(int16_t player) {
             int32_t carry = 0;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
-                if (!Settled_(colony, player) || COLCALC::Colony_Food2_Per_Farmer(&colony, player, nullptr) > 0) continue;
+                if (!Settled_(colony, player) || Can_Grow_More_(colony, player)) continue;
                 carry += std::max(0, colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD]);
             }
             return carry;
@@ -265,15 +272,12 @@ namespace mentat {
         // barren land, five idle freighters, and the advice was a farm of 15 turns).
         bool Farmers_Feed_Now_(int16_t player, int32_t colony, int32_t deficit) {
             const s_colony& hungry = MOX::colony[colony];
-            if (COLCALC::Colony_Food2_Per_Farmer(&hungry, player, nullptr) > 0) return Could_Farm_(hungry) > 0;
+            if (Can_Grow_More_(hungry, player)) return true;
             const s_player& me = MOX::player[player];
             if (me.surplus_food >= 0 || Free_Freighters_(me) < deficit) return false;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& other = MOX::colony[i];
-                if (i != colony && Settled_(other, player) && Could_Farm_(other) > 0 &&
-                    COLCALC::Colony_Food2_Per_Farmer(&other, player, nullptr) > 0) {
-                    return true;
-                }
+                if (i != colony && Settled_(other, player) && Can_Grow_More_(other, player)) return true;
             }
             return false;
         }
@@ -432,12 +436,16 @@ namespace mentat {
         const int32_t over = me.command_points_used - me.command_points;
         const bool scrap = over > 0 && !Warships_Near_Colonies(player);
         if (best >= 0 && (!scrap || True_Income(player) + gain >= 0)) {
-            return {"bankrupt_trade", "colony", {{"star", Colony_Name_(MOX::colony[best])}, {"gain", Num_(best_gain)}}};
+            return {"bankrupt_trade", "colony", {{"star", Colony_Name_(MOX::colony[best])}, {"gain", Num_(best_gain)}},
+                {{.kind = ORDER_BUILD_FIRST, .colony = best, .product = COLONY_PRODUCTION_TRADE_GOODS}}};
         }
         if (scrap) {
-            return {"bankrupt_fleet", "fleet", {{"used", Num_(me.command_points_used)}, {"points", Num_(me.command_points)}, {"price", Num_(COMMAND_POINT_BC)}}};
+            return {"bankrupt_fleet", "fleet", {{"used", Num_(me.command_points_used)}, {"points", Num_(me.command_points)}, {"price", Num_(COMMAND_POINT_BC)}}, {}};
         }
-        if (me.tax_rate < TAX_MAX) return {"bankrupt_tax", "colony", {{"rate", Num_(me.tax_rate)}}};
+        if (me.tax_rate < TAX_MAX) {
+            return {"bankrupt_tax", "colony", {{"rate", Num_(me.tax_rate)}},
+                {{.kind = ORDER_TAX, .count = std::min(TAX_MAX, me.tax_rate + TAX_STEP)}}};
+        }
         return {};
     }
 
@@ -579,8 +587,12 @@ namespace mentat {
         const s_colony& hungry = MOX::colony[colony];
         s_food_fix fix;
         fix.args = {{"star", Colony_Name_(hungry)}, {"deficit", Num_(deficit)}};
-        if (COLCALC::Colony_Food2_Per_Farmer(&hungry, player, nullptr) > 0) {  // its own farms can feed it
-            fix.args.emplace_back("hands", Num_(std::max(1, Hands_To_Move_(hungry, deficit, true))));
+        // Its own farms can feed it. A colony where everyone farms already is fed as barren land is (the first automatic games,
+        // 24.12.2026: a colony of one farmer was told turn after turn to put one more colonist on the farms).
+        if (Can_Grow_More_(hungry, player)) {
+            const int32_t hands = std::max(1, Hands_To_Move_(hungry, deficit, true));
+            fix.args.emplace_back("hands", Num_(hands));
+            fix.orders = {{.kind = ORDER_FARMERS, .colony = colony, .count = hands}};
             return fix;
         }
         const s_player& me = MOX::player[player];
@@ -676,8 +688,12 @@ namespace mentat {
                                   : yard >= 0 ? (yard_after ? "food_elsewhere_freighters_after" : "food_elsewhere_freighters_at")
                                   : (freighters ? "food_elsewhere_freighters" : "food_elsewhere");
             fix.args.emplace_back("farm", Colony_Name_(MOX::colony[farm]));
+            fix.args.emplace_back("cause", texts::Get(COLCALC::Colony_Food2_Per_Farmer(&hungry, player, nullptr) > 0
+                ? "mentat.advice.economy.cause_hands" : "mentat.advice.economy.cause_barren"));
             const int32_t grow = std::min<int32_t>(carry, -me.surplus_food);
-            fix.args.emplace_back("hands", Num_(std::max(1, Hands_To_Move_(MOX::colony[farm], grow, true))));
+            const int32_t hands = std::max(1, Hands_To_Move_(MOX::colony[farm], grow, true));
+            fix.args.emplace_back("hands", Num_(hands));
+            fix.orders.push_back({.kind = ORDER_FARMERS, .colony = farm, .count = hands});
         } else if (order >= 0) {
             fix.name = order_bought ? "food_bought" : "food_ordered";
         } else if (freighters) {
@@ -696,6 +712,7 @@ namespace mentat {
                 fix.args.emplace_back("builder", Colony_Name_(MOX::colony[yard]));
                 fix.args.emplace_back("turns", Num_(yard_turns));
                 if (yard_after) fix.args.emplace_back("item", Item_Name_(MOX::colony[yard].producing[0]));
+                fix.orders.push_back({.kind = yard_after ? ORDER_BUILD_AFTER : ORDER_BUILD_FIRST, .colony = yard, .product = COLONY_PRODUCTION_FREIGHTERS});
             }
         }
         return fix;
@@ -727,7 +744,8 @@ namespace mentat {
         int32_t best_rank = -1;
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
             s_colony& colony = MOX::colony[i];
-            if (!Settled_(colony, player) || colony.bought_outright != 0) continue;
+            // Under a blockade nothing can be bought (BUILD_QUEUE Buy, COLONY::Colony_Can_Buy_Product_0).
+            if (!Settled_(colony, player) || colony.bought_outright != 0 || COLCALC::Colony_Is_Blockaded(&colony)) continue;
             const int16_t item = colony.producing[0];
             const s_ship_data* ship = Queued_Warship(item);
             const bool warship = war && ship != nullptr && Fleet_Affordable(player, ship->d.size, true);
@@ -872,7 +890,8 @@ namespace mentat {
             Add_(out, ADVICE_ECON_FOOD_SURPLUS, 2, "colony", "food_surplus",
                 {{"star", Colony_Name_(colony)}, {"surplus", Num_(surplus_food)}, {"hands", Num_(movable)}},
                 {{"star", Colony_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
-                    {"empire", Num_(me.surplus_food)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
+                    {"empire", Num_(me.surplus_food)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}},
+                nullptr, {{.kind = ORDER_WORKERS, .colony = surplus, .count = movable}});
         }
         if (builder >= 0) {
             s_colony& colony = MOX::colony[builder];
@@ -892,7 +911,7 @@ namespace mentat {
             Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Colony_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
                 {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"left", Num_(me.bc - buy_price)}, {"reserve", Num_(reserve)},
                     {"turns", Num_(turns)}},
-                net > 0 ? "buy" : "buy_stalled");
+                net > 0 ? "buy" : "buy_stalled", {{.kind = ORDER_BUY, .colony = buy, .product = item, .count = buy_price}});
         }
 
         // Research: the field that opens the building the empire needs first (Building_Needs), or the field the science

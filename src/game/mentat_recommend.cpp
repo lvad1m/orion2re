@@ -220,10 +220,16 @@ namespace mentat {
                     break;
                 }
                 if (behind == COLONY_PRODUCTION_NONE) continue;
+                // Trade goods at the head on the mentat's own word (Treasury_Fix): they stay while the treasury needs them (the first
+                // automatic games: "trade goods to the head" and "take them out" in one list, turn after turn).
+                const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+                const int32_t turns = net > 0 ? (COLCALC::Colony_Product_Cost(&MOX::colony[i], behind) + net - 1) / net : SHIP_TURNS;
+                if (head == COLONY_PRODUCTION_TRADE_GOODS && !Can_Spare_Trade(colony, std::min(turns, SHIP_TURNS))) continue;
                 const std::string blocker = Product_Name_(player, head);
                 lines.push_back(Line_(AREA_BUILD, "mentat.recommend.build.blocked",
                     {{"screen", screen}, {"star", Colony_Star_(i)}, {"blocker", blocker}, {"item", Product_Name_(player, behind)}},
                     "mentat.recommend_why.build.blocked", {{"blocker", blocker}}));
+                lines.back().orders = {{.kind = ORDER_UNBLOCK, .colony = i}};
             }
             // A colony told to build freighters for a hungry one is not idle (the Darlok game on turn 240: "put freighters at the
             // head of the queue at Nazin III", and under it "Nazin III: the queue is empty and nothing is lacking there").
@@ -249,6 +255,7 @@ namespace mentat {
                     if (fix.shared && carried) {
                         fix.name = "food_same";
                         fix.args = {{"star", star}, {"deficit", Num_(deficit)}};
+                        fix.orders.clear();
                     }
                     carried = carried || fix.shared;
                     fix.args.insert(fix.args.begin(), {"screen", screen});
@@ -256,10 +263,12 @@ namespace mentat {
                         "mentat.advice_why.economy.food",
                         {{"star", star}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
                             {"deficit", Num_(deficit)}});
+                    line.orders = std::move(fix.orders);
                 } else if (plan.need == NEED_IDLE) {
                     line = Line_(AREA_BUILD, plan.poor ? "mentat.recommend.build.idle_poor" : "mentat.recommend.build.idle",
                         {{"screen", screen}, {"star", star}},
                         "mentat.advice_why.economy.idle", {{"star", star}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
+                    line.orders = {{.kind = ORDER_BUILD, .colony = plan.colony, .product = COLONY_PRODUCTION_TRADE_GOODS}};
                 } else {
                     const std::string item = Product_Name_(player, plan.product);
                     // Where a purchase is advised, right after it: at the head the item would push out what is bought (a new game of
@@ -324,6 +333,8 @@ namespace mentat {
                             break;
                     }
                     line = Line_(AREA_BUILD, key, std::move(args), why_key, std::move(why));
+                    line.orders = {{.kind = static_cast<uint8_t>(after ? ORDER_BUILD_AFTER : plan.first ? ORDER_BUILD_FIRST : ORDER_BUILD),
+                        .colony = plan.colony, .product = plan.product}};
                 }
                 line.urgent = (plan.need == NEED_FOOD && !plan.reserve) || plan.need == NEED_IDLE;
                 lines.push_back(std::move(line));
@@ -375,6 +386,10 @@ namespace mentat {
             return COLCALC::Colony_Can_Build_Product(colony, product) == 1;
         }
 
+        bool Queued_(const s_colony& colony, int16_t product) {
+            return std::find(std::begin(colony.producing), std::end(colony.producing), product) != std::end(colony.producing);
+        }
+
         // The settled colony that can build `product` now and brings it out first: the fewest turns at its industry after
         // upkeep with its queue ahead counted (Queue_Ahead), more industry on a tie (the author's game on turn 58: Nazin I,
         // the most industry, had a Colony Base ahead and would give an outpost ship in 48 turns, while the queue of Nazin
@@ -390,6 +405,7 @@ namespace mentat {
                 if (star >= 0 && MOX::planet[colony.planet].star_index != star) continue;
                 const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
                 if (net <= 0 || !Can_Build_(&colony, product)) continue;
+                if (COLBLDG::Colony_Production_Is_Building(product) && product != BUILDING_COLONY_BASE && Queued_(colony, product)) continue;
                 const int64_t turns =
                     (static_cast<int64_t>(Queue_Ahead(colony)) + std::max(0, COLCALC::Colony_Product_Cost(&colony, product)) + net - 1) / net;
                 if (best >= 0 && (turns > best_turns || (turns == best_turns && net <= best_net))) continue;
@@ -414,7 +430,11 @@ namespace mentat {
             const int32_t ahead = Queue_Ahead(colony);
             const int32_t turns = net > 0 ? (cost + net - 1) / net : INT32_MAX;
             const int32_t ready = net > 0 ? (ahead + cost + net - 1) / net : INT32_MAX;
-            if (ready <= SHIP_TURNS) return Line_(AREA_SHIPS, key, std::move(args), why_key, std::move(why));
+            if (ready <= SHIP_TURNS) {
+                s_recommendation line = Line_(AREA_SHIPS, key, std::move(args), why_key, std::move(why));
+                line.orders = {{.kind = ORDER_BUILD, .colony = builder, .product = product}};
+                return line;
+            }
             if (turns <= SHIP_TURNS) {
                 return Line_(AREA_SHIPS, "mentat.recommend.ships.slow_queue",
                     {{"screen", Screen_("colony")}, {"item", Product_Name_(player, product)}, {"star", Colony_Star_(builder)},
@@ -490,13 +510,18 @@ namespace mentat {
             const std::string base = Table_Name_(TECHDATA::buildings[BUILDING_STAR_BASE].name);
             const t_args args = {{"used", Num_(me.command_points_used)}, {"points", Num_(me.command_points)}, {"price", Num_(COMMAND_POINT_BC)},
                 {"over", Num_(std::max(0, over) * COMMAND_POINT_BC)}, {"income", Num_(True_Income(player))}, {"building", base}};
+            // Star Bases on their way that cover it: nothing more to do (the first automatic games named a colony that builds one
+            // already, turn after turn).
+            if (!blocked && Queued_Count_(player, BUILDING_STAR_BASE) * COLCALC::command_points.star_base >= over) return {};
             const int32_t builder = over > 0 ? Builder_(player, BUILDING_STAR_BASE) : -1;
             if (builder >= 0 && Build_Turns_(MOX::colony[builder], BUILDING_STAR_BASE, true) <= SHIP_TURNS) {
-                return {Line_(AREA_SHIPS, "mentat.recommend.ships.command_base",
+                s_recommendation line = Line_(AREA_SHIPS, "mentat.recommend.ships.command_base",
                     {{"screen", Screen_("colony")}, {"star", Colony_Star_(builder)}, {"building", base},
                         {"cost", Num_(COLCALC::Colony_Product_Cost(&MOX::colony[builder], BUILDING_STAR_BASE))},
                         {"bonus", Num_(COLCALC::command_points.star_base)}},
-                    "mentat.recommend_why.ships.command_base", args)};
+                    "mentat.recommend_why.ships.command_base", args);
+                line.orders = {{.kind = ORDER_BUILD, .colony = builder, .product = BUILDING_STAR_BASE}};
+                return {line};
             }
             // The income would carry the ship but for the trade goods its builder makes now: say so.
             const int32_t trade = Builder_Trade(player);
@@ -615,6 +640,8 @@ namespace mentat {
                 s_recommendation line = Line_(AREA_SHIPS, here ? "mentat.recommend.ships.harvesters_here" : "mentat.recommend.ships.harvesters",
                     {{"screen", Screen_("colony")}, {"design", name}, {"star", Colony_Star_(builder)}, {"target", target}},
                     "mentat.recommend_why.ships.harvesters", {{"design", name}, {"points", Num_(d.size + 1)}, {"cost", Num_(d.cost)}});
+                line.orders = {{.kind = ORDER_BUILD, .colony = builder,
+                    .product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(best))}};
                 line.urgent = true;
                 lines.push_back(std::move(line));
             }
@@ -893,7 +920,7 @@ namespace mentat {
                 }
             }
             std::stable_sort(ships.begin(), ships.end(), [](int16_t a, int16_t b) { return MOX::ship[a].d.cost > MOX::ship[b].d.cost; });
-            const auto line = [&](int16_t i, const char* name, t_args extra, t_args why, const s_text& where) {
+            const auto line = [&](int16_t i, const char* name, t_args extra, t_args why, const s_text& where, uint8_t order, int32_t target) {
                 const s_leader_data& leader = MOX::leaders[i];
                 const bool ship = leader.type == LEADER_TYPE_SHIP;
                 t_args args = {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
@@ -907,6 +934,7 @@ namespace mentat {
                     reason = {"mentat.recommend_why.leaders.with_gain", {{"reason", Game(reason)}, {"gain", Game(where)}}, {}};
                 }
                 lines.push_back(Line_(AREA_LEADERS, std::string("mentat.recommend.leaders.") + name, args, reason.key, reason.args));
+                lines.back().orders = {{.kind = order, .leader = i, .target = target}};
             };
             std::vector<int16_t> governors, captains;
             for (int16_t i = 0; i < MAX_LEADERS; ++i) {
@@ -929,13 +957,14 @@ namespace mentat {
                 taken.push_back(post.star);
                 t_args extra = {{"star", Star_Name(post.star)}};
                 if (post.other >= 0) extra.emplace_back("other", Leader_Name_(MOX::leaders[post.other]));
-                line(governors[first], post.other >= 0 ? "post_swap" : "post_colony", std::move(extra), {}, Post_Why_(post));
+                line(governors[first], post.other >= 0 ? "post_swap" : "post_colony", std::move(extra), {}, Post_Why_(post),
+                    ORDER_GOVERN, post.star);
                 governors.erase(governors.begin() + static_cast<std::ptrdiff_t>(first));
             }
             for (size_t k = 0; k < captains.size() && k < ships.size(); ++k) {
                 const s_ship_design& design = MOX::ship[ships[k]].d;
                 line(captains[k], "post_ship", {{"ship", std::string(design.name, strnlen(design.name, sizeof(design.name)))}},
-                    {{"ships", Num_(static_cast<int32_t>(ships.size() - k))}}, {});
+                    {{"ships", Num_(static_cast<int32_t>(ships.size() - k))}}, {}, ORDER_CAPTAIN, ships[k]);
             }
             return lines;
         }
@@ -1025,19 +1054,22 @@ namespace mentat {
                 const t_args args = {{"name", Leader_Name_(leader)},
                     {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                     {"cost", Num_(cost)}, {"upkeep", Num_(upkeep)}, {"pool", Num_(LEADER_POOL_TURNS)}};  // turned down: eta 0
-                if (ship && view.self.combat_ships <= 0) {
-                    return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args, "mentat.recommend_why.leaders.offer_no_ships", {})};
-                }
+                const auto answer = [&](uint8_t order, const char* name, const std::string& why_key, t_args why_args) -> std::vector<s_recommendation> {
+                    s_recommendation line = Line_(AREA_LEADERS, std::string("mentat.recommend.leaders.") + name, args, why_key, std::move(why_args));
+                    line.orders = {{.kind = order, .count = order == ORDER_HIRE ? cost : 0, .leader = offered}};
+                    return {line};
+                };
+                if (ship && view.self.combat_ships <= 0) return answer(ORDER_REJECT, "offer_reject", "mentat.recommend_why.leaders.offer_no_ships", {});
                 if (bc - cost < reserve || true_income - net < 0) {
-                    return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_reject", args,
+                    return answer(ORDER_REJECT, "offer_reject",
                         buying > 0 ? "mentat.recommend_why.leaders.offer_dear_buy" : "mentat.recommend_why.leaders.offer_dear",
                         {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income)},
-                            {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, net, LEADER_POOL_TURNS))}})};
+                            {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, net, LEADER_POOL_TURNS))}});
                 }
                 const s_text why = Leader_Why_(player, offered, ship ? "hire_ship" : "hire_colony",
                     {{"left", Num_(bc - cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - net)},
                         {"ships", Num_(view.self.combat_ships)}});
-                return {Line_(AREA_LEADERS, "mentat.recommend.leaders.offer_hire", args, why.key, why.args)};
+                return answer(ORDER_HIRE, "offer_hire", why.key, why.args);
             }
             // Hired leaders idle in the HQ first: posting costs nothing. The pool's line follows, unless it only says
             // there is nothing to hire.
@@ -1100,13 +1132,15 @@ namespace mentat {
                     const s_text why = Leader_Why_(player, leaving, buying > 0 ? "hire_leaving_buy" : "hire_leaving",
                         {{"left", Num_(left)}, {"reserve", Num_(reserve)}, {"income", Num_(income)},
                             {"refill", Num_((reserve - left + income - 1) / income)}});
-                    return {Line_(AREA_LEADERS, "mentat.recommend.leaders.hire_leaving",
+                    s_recommendation line = Line_(AREA_LEADERS, "mentat.recommend.leaders.hire_leaving",
                         {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                             {"kind", texts::Get(leader.type == LEADER_TYPE_SHIP ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                             {"cost", Num_(leaving_cost)}, {"upkeep", Num_(leaving_upkeep)},
                             {"turns", Num_(std::max<int32_t>(1, LEADER_POOL_TURNS - leader.eta))},
                             {"path", Leader_Path_(leader)}},
-                        why.key, why.args)};
+                        why.key, why.args);
+                    line.orders = {{.kind = ORDER_HIRE, .count = leaving_cost, .leader = leaving}};
+                    return {line};
                 }
                 if (best < 0) {
                     const int32_t upkeep = OFFICER::Officer_Maintenance(player, cheapest);
@@ -1125,11 +1159,13 @@ namespace mentat {
                 const s_text why = Leader_Why_(player, best, ship ? "hire_ship" : "hire_colony",
                     {{"left", Num_(bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - Leader_Net_Upkeep_(player, best))},
                         {"ships", Num_(view.self.combat_ships)}});
-                return {Line_(AREA_LEADERS, "mentat.recommend.leaders.hire",
+                s_recommendation line = Line_(AREA_LEADERS, "mentat.recommend.leaders.hire",
                     {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                         {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                         {"cost", Num_(best_cost)}, {"upkeep", Num_(best_upkeep)}, {"path", Leader_Path_(leader)}},
-                    why.key, why.args)};
+                    why.key, why.args);
+                line.orders = {{.kind = ORDER_HIRE, .count = best_cost, .leader = best}};
+                return {line};
             }();
             if (lines.empty() || !pool.front().none) lines.insert(lines.end(), pool.begin(), pool.end());
             return lines;
@@ -1410,6 +1446,7 @@ namespace mentat {
                         {"tech", Table_Name_(TECHDATA::technology_applications[to.app].name)}},
                     "mentat.recommend_why.research.change",
                     {{"current", current_name}, {"more", Num_(turns - to_turns)}, {"reason", texts::Expand(to.why_key.c_str(), to.why_args, false)}}));
+                lines.back().orders = {{.kind = ORDER_RESEARCH, .product = to.app, .target = to.field}};
                 std::erase_if(picks, [&to](const s_research_pick& pick) { return pick.field == to.field; });
             } else if (picks.empty()) {
                 if (turns > 0) {
@@ -1445,6 +1482,7 @@ namespace mentat {
                 if (why_key == "mentat.recommend_why.research.cheapest" && !lines.empty()) why_key += "_rest";
                 s_recommendation line = Line_(AREA_RESEARCH, std::string("mentat.recommend.") + name, std::move(args), why_key, pick.why_args);
                 line.urgent = urgent;
+                if (i == 0 && !change && turns == 0) line.orders = {{.kind = ORDER_RESEARCH, .product = pick.app, .target = pick.field}};
                 lines.push_back(std::move(line));
             }
             return lines;
@@ -1619,6 +1657,7 @@ namespace mentat {
             line.estimate = a.estimate;
             line.text = a.text;
             line.why = a.why;
+            line.orders = a.orders;
             areas[area].push_back(std::move(line));
         }
         Counter_Spy_Line_(player, view, &areas[AREA_SPIES]);

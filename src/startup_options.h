@@ -24,6 +24,8 @@ namespace startup {
         int32_t oracle_players = -1;     // 2..8 empires for oracle-record; -1 keeps the configured number
         std::string oracle_human_save;   // oracle-record: after the last turn, empire 0 becomes the human and the
                                          // game is written to this save file (a mid-game save for UI checks)
+        int32_t oracle_mentat = -1;      // oracle-record: the empires (bits) whose economy follows the mentat's advice, with a
+                                         // record of every turn in <history>.pilot.jsonl (mentat_pilot.h); 0: the record only
         std::string ui_script;           // a script of key presses, clicks and screenshots run in an offscreen
                                          // window without sound (ui_script.h), for checking screens unattended
     };
