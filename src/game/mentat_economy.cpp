@@ -810,8 +810,14 @@ namespace mentat {
                 : settler == SHIP_TYPE_OUTPOST ? texts::Get("mentat.item.outpost_ship")
                 : item == COLONY_PRODUCTION_FREIGHTERS ? texts::Get("mentat.item.freighters")
                 : warship != nullptr ? std::string(warship->d.name, strnlen(warship->d.name, sizeof(warship->d.name))) : Building_Name_(item);
+            // What the purchase gains: the turns the colony's own industry would take, or that it would never finish.
+            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+            const int32_t rest = COLCALC::Colony_Product_Cost(&MOX::colony[buy], item) - colony.production_spent;
+            const int32_t turns = net > 0 ? (std::max(0, rest) + net - 1) / net : 0;
             Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Colony_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
-                {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"left", Num_(me.bc - buy_price)}, {"reserve", Num_(reserve)}});
+                {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"left", Num_(me.bc - buy_price)}, {"reserve", Num_(reserve)},
+                    {"turns", Num_(turns)}},
+                net > 0 ? "buy" : "buy_stalled");
         }
 
         // Research: the field that opens the building the empire needs first (Building_Needs), or the field the science

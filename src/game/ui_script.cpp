@@ -182,8 +182,8 @@ namespace ui_script {
             }
             mentat::s_summary summary;
             mentat::Build_Summary(player, mentat::detail, &summary);
-            for (const mentat::s_alert& alert : summary.alerts) file << "   ! " << mentat::Utf8(alert.text) << "\n";
-            for (const mentat::s_advice& advice : summary.advice) file << "   > " << mentat::Utf8(advice.text) << "\n";
+            for (const mentat::s_alert& alert : summary.alerts) file << "   ! " << mentat::Utf8(alert.text) << " (" << mentat::Utf8(alert.why) << ")\n";
+            for (const mentat::s_advice& advice : summary.advice) file << "   > " << mentat::Utf8(advice.text) << " (" << mentat::Utf8(advice.why) << ")\n";
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
                 if (colony.owner != player || colony.planet < 0) continue;

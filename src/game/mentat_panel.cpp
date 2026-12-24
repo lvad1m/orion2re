@@ -778,6 +778,11 @@ namespace mentat {
                 }
                 for (const s_alert& alert : summary.alerts) {
                     Bullet_Line_(alert.text, &k_threat_color);
+                    if (!alert.why.key.empty()) {
+                        ImGui::Indent();
+                        Grey_Wrapped_(Utf8(alert.why));
+                        ImGui::Unindent();
+                    }
                 }
             }
         }
@@ -855,7 +860,7 @@ namespace mentat {
             Draw_Summary_(*summary);
             Draw_Threats_(*summary);
             if (mode == MODE_ADVICE) Draw_Advice_(*summary);
-            if (summary->detail >= DETAIL_DETAILED && ImGui::CollapsingHeader(Label_("mentat.section.why", "mentat_h_why").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (!summary->why.empty() && ImGui::CollapsingHeader(Label_("mentat.section.why", "mentat_h_why").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
                 for (const s_text& line : summary->why) {
                     Bullet_(Utf8(line));
                 }

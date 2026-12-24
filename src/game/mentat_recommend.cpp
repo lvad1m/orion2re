@@ -93,8 +93,10 @@ namespace mentat {
             return line;
         }
 
-        s_recommendation None_(uint8_t area, const char* name, t_args args = {}) {
-            s_recommendation line = Line_(area, std::string("mentat.recommend.none.") + name, std::move(args), std::string(), {});
+        // No step to take. A line that does not say why itself gets the reason too (the author's word of 24.12.2026: the mentat
+        // explains everything it says to do or not to do).
+        s_recommendation None_(uint8_t area, const char* name, t_args args = {}, const std::string& why_key = std::string(), t_args why_args = {}) {
+            s_recommendation line = Line_(area, std::string("mentat.recommend.none.") + name, std::move(args), why_key, std::move(why_args));
             line.none = true;
             return line;
         }
@@ -709,6 +711,18 @@ namespace mentat {
             return lines;
         }
 
+        // No ship to build: at war no colony can build an armed design (Combat_Lines_ has a line for all else); at peace the
+        // numbers behind "not needed".
+        s_recommendation Ships_None_(int16_t player, const advisor::s_empire_view& view, bool war) {
+            if (war) return None_(AREA_SHIPS, "ships_unarmed");
+            const advisor::s_view_self& self = view.self;
+            const int32_t settlers = Settler_Ships(player, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY) +
+                                     Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST);
+            return None_(AREA_SHIPS, "ships", {}, "mentat.recommend_why.ships.none",
+                {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}, {"ships", Num_(settlers)},
+                    {"explored", Num_(self.stars_explored)}, {"total", Num_(self.stars_total)}});
+        }
+
         // ---- leaders (R3) ----
 
         constexpr int8_t LEADER_FOR_HIRE = 4;        // s_leader_data::status: waits in its player's pool for hire
@@ -1312,6 +1326,22 @@ namespace mentat {
             return MOX::player[player].spies[target] & 0x3F;
         }
 
+        // Nothing to do with the spies, and why: nobody met, no enemy or rival, or the empire is guarded already.
+        s_recommendation Spies_None_(int16_t player, const advisor::s_empire_view& view) {
+            if (view.contact_count <= 0) return None_(AREA_SPIES, "spies_nobody");
+            int32_t abroad = 0;
+            for (int16_t t = 0; t < Players_(); ++t) {
+                if (t != player) abroad += Spies_At_(player, t);
+            }
+            const int32_t home = Spies_At_(player, player);
+            bool enemy = false;
+            for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
+                enemy = enemy || At_War_(view.contacts[i]) || view.contacts[i].our_rival != 0;
+            }
+            return None_(AREA_SPIES, "spies", {{"abroad", Num_(abroad)}, {"home", Num_(home)}},
+                !enemy ? "mentat.recommend_why.spies.none_peace" : home > 0 ? "mentat.recommend_why.spies.none_guarded" : "");
+        }
+
         // No counter-spy at home while at war or with a declared rival: build a spy in the colony with the most industry
         // (a new spy stays at home and guards the empire).
         void Counter_Spy_Line_(int16_t player, const advisor::s_empire_view& view, std::vector<s_recommendation>* lines) {
@@ -1394,15 +1424,9 @@ namespace mentat {
 
         if (areas[AREA_THREATS].empty()) areas[AREA_THREATS].push_back(Threat_None_(view));
         if (areas[AREA_BUILD].empty()) areas[AREA_BUILD].push_back(None_(AREA_BUILD, "build"));
-        if (areas[AREA_SHIPS].empty()) areas[AREA_SHIPS].push_back(None_(AREA_SHIPS, "ships"));
+        if (areas[AREA_SHIPS].empty()) areas[AREA_SHIPS].push_back(Ships_None_(player, view, war));
         if (areas[AREA_TREATIES].empty()) areas[AREA_TREATIES].push_back(Treaty_None_(player, view));
-        if (areas[AREA_SPIES].empty()) {
-            int32_t abroad = 0;
-            for (int16_t t = 0; t < Players_(); ++t) {
-                if (t != player) abroad += Spies_At_(player, t);
-            }
-            areas[AREA_SPIES].push_back(None_(AREA_SPIES, "spies", {{"abroad", Num_(abroad)}, {"home", Num_(Spies_At_(player, player))}}));
-        }
+        if (areas[AREA_SPIES].empty()) areas[AREA_SPIES].push_back(Spies_None_(player, view));
 
         const bool detailed = detail_level >= DETAIL_DETAILED;
         for (uint8_t area = 0; area < AREA_COUNT; ++area) {

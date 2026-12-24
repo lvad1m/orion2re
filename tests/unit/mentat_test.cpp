@@ -232,7 +232,7 @@ namespace {
         for (const mentat::s_section& section : summary.sections) {
             for (const mentat::s_text& line : section.lines) all += mentat::Utf8(line) + "\n";
         }
-        for (const mentat::s_alert& alert : summary.alerts) all += mentat::Utf8(alert.text) + "\n";
+        for (const mentat::s_alert& alert : summary.alerts) all += mentat::Utf8(alert.text) + "\n" + mentat::Utf8(alert.why) + "\n";
         for (const mentat::s_text& line : summary.why) all += mentat::Utf8(line) + "\n";
         return all;
     }
@@ -758,10 +758,19 @@ DOCTEST_TEST_CASE("texts: the alert line in the game's bytes (CP866 in Russian),
 // ---- M2: the advice ----
 
 namespace {
+    // Whatever the mentat tells the human to do comes with its reason (the author's word of 24.12.2026). Every scenario of
+    // this file goes through it; without the texts loaded only the keys are looked at.
+    void Explained_(const mentat::s_text& text, const mentat::s_text& why) {
+        DOCTEST_INFO(text.key);
+        DOCTEST_CHECK_FALSE(why.key.empty());
+        if (mentat::Utf8(text) != text.key) DOCTEST_CHECK(mentat::Utf8(why) != why.key);
+    }
+
     // The advice of player 0 at `detail`, no cut (detailed) unless asked.
     std::vector<mentat::s_advice> Advice_(uint8_t detail = mentat::DETAIL_DETAILED) {
         std::vector<mentat::s_advice> advice;
         mentat::Build_Advice(0, detail, &advice);
+        for (const mentat::s_advice& line : advice) Explained_(line.text, line.why);
         return advice;
     }
 
@@ -843,7 +852,8 @@ DOCTEST_TEST_CASE("advice: threats first, a lost war means peace, the reasons in
     DOCTEST_REQUIRE(peace != nullptr);
     DOCTEST_REQUIRE(unrest != nullptr);
     DOCTEST_CHECK(mentat::Utf8(defend->text) == "Fleet: send ships to Sol.");
-    DOCTEST_CHECK(mentat::Utf8(defend->why) == "Near Sol: their strength 2 against your 1 there.");
+    DOCTEST_CHECK(mentat::Utf8(defend->why) ==
+                  "Near Sol: their strength 2 against your 1 there. Left alone, the colony can be bombarded or invaded.");
     DOCTEST_CHECK(mentat::Utf8(peace->text) == "Diplomacy: propose peace to Bbbb.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "ships lost: yours 4, theirs 0"));
     DOCTEST_CHECK(mentat::Utf8(unrest->text) == "Colony: calm the colony at Sol I.");
@@ -2996,6 +3006,16 @@ DOCTEST_TEST_CASE("economy: buy a cheap key item, never into debt") {
     DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_BUY) ==
         "Colony: buy Robotic Factory in the colony Sol I for 40 BC: it is finished this turn.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_BUY)->why), "You have 500 BC: 460 BC stay in the treasury, no less than the reserve of 100 BC."));
+    // The reason says what the purchase gains: the turns of the colony's own industry, or that it would never finish.
+    const auto industry = colony.production[ECON_INDUSTRY];
+    const auto upkeep = colony.maintenance[ECON_INDUSTRY];
+    colony.production[ECON_INDUSTRY] = 7;
+    colony.maintenance[ECON_INDUSTRY] = 2;  // 20 production left at 5 a turn
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_ECON_BUY)->why), "the colony would need 4 turns. The price is 40 BC."));
+    colony.maintenance[ECON_INDUSTRY] = 7;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_ECON_BUY)->why), "would never finish it. The price is 40 BC."));
+    colony.production[ECON_INDUSTRY] = industry;
+    colony.maintenance[ECON_INDUSTRY] = upkeep;
     // The treasury must stay above the reserve after the purchase: 130 - 40 < 100, 140 - 40 = 100.
     state.players[0].bc = 130;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_BUY));
@@ -3404,6 +3424,9 @@ namespace {
     mentat::s_recommendations Recommend_(uint8_t detail = mentat::DETAIL_DETAILED) {
         mentat::s_recommendations out;
         mentat::Build_Recommendations(0, detail, &out);
+        for (const mentat::s_recommendation& line : out.lines) {
+            if (!line.none) Explained_(line.text, line.why);
+        }
         return out;
     }
 
@@ -3782,7 +3805,18 @@ DOCTEST_TEST_CASE("recommend: spies - a counter-spy at home when at war or with 
         counts = counts || (line->none && mentat::Utf8(line->text) == "Nothing urgent: spies abroad 3, counter-spies at home 2.");
         DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->text), "train a spy"));
     }
-    if (calm.size() == 1 && calm[0]->none) DOCTEST_CHECK(counts);
+    if (calm.size() == 1 && calm[0]->none) {
+        DOCTEST_CHECK(counts);
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(calm[0]->why), "You are at war with no one and have no declared rival"));
+    }
+    // Nobody met: nobody to spy on.
+    const auto met_1 = state.players[0].contact[1];
+    const auto met_3 = state.players[0].contact[3];
+    state.players[0].contact[1] = 0;
+    state.players[0].contact[3] = 0;
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SPIES) == "You have met no other empire yet: there is no one to spy on.");
+    state.players[0].contact[1] = met_1;
+    state.players[0].contact[3] = met_3;
     // At war with nobody at home: train one in the colony with the most industry.
     state.players[0].spies[0] = 0;
     War_(&state, 0, 1);
@@ -4274,7 +4308,7 @@ DOCTEST_TEST_CASE("recommend build: a colony's first need, judged against the he
     // Production, paid in 6 turns; housing at the head is the least urgent.
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) ==
         "Colony: Sol I: move Automated Factory to the head of the queue (now Housing); about 6 turns.");
-    DOCTEST_CHECK(First_Why_(Recommend_(), mentat::AREA_BUILD) == "Automated Factory costs 60 production; the colony makes 10 industry a turn after upkeep.");
+    DOCTEST_CHECK(First_Why_(Recommend_(), mentat::AREA_BUILD) == "Automated Factory costs 60 production; the colony makes 10 industry a turn after upkeep. Once it stands, everything else there is built faster.");
     sol.producing[0] = COLONY_PRODUCTION_NONE;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_BUILD) == "Colony: Sol I: add Automated Factory to the queue; about 6 turns.");
     // In the queue already, or a ship at its head: in order.
@@ -4478,7 +4512,7 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     sol.buildings[BUILDING_STAR_BASE] = 0;
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: the colony Sol I: build Star Base (100 production), it adds 1 command point.");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "The fleet uses 6 of 5 command points; each one over costs 10 BC a turn, 10 BC now.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "The fleet uses 6 of 5 command points; each one over costs 10 BC a turn, 10 BC now. The new points cut that payment.");
     // Not in place of the trade the treasury lives on (turn 146).
     const int16_t head_before = sol.producing[0];
     sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
@@ -4538,7 +4572,7 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     r = Recommend_();
     DOCTEST_REQUIRE(Area_(r, mentat::AREA_SHIPS).size() == 2);
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build a colony ship in the colony Sol I (" + colony_cost + " production).");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0.");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_SHIPS) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0. Every colony adds production and votes.");
     DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text) == "Colony: build an outpost ship in the colony Sol I (" + outpost_cost + " production).");
     // A builder that needs more than 40 turns (the author's game on turn 10: 500 production at 1 a turn): how long, and
     // industry first; the reason stays. The cheap outpost ship is still a step.
@@ -4555,7 +4589,7 @@ DOCTEST_TEST_CASE("recommend ships: the best design for its price at war, settli
     DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->text) == "Colony: building a colony ship in the colony Sol I would take " +
                                                                           std::to_string(slow_turns) + " turns (" + colony_cost +
                                                                           " production): raise the colonies' industry first.");
-    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->why) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0.");
+    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_SHIPS)[1]->why) == "Free planets in reach: 1; colony ships of yours out or in a queue: 0. Every colony adds production and votes.");
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(mentat::DETAIL_BRIEF), mentat::AREA_SHIPS), "build an outpost ship"));
     // The builder's queue counts: behind a Spaceport of its own cost the outpost ship comes out after about twice the turns
     // (the author's game on turn 13: a second outpost ship advised at a colony 33 turns into the first).
@@ -5022,6 +5056,7 @@ DOCTEST_TEST_CASE("recommend ships: a ship in the colony the harvesters strip, f
     for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_HOUSING;
     Design_(&state, 0, "Frigate", 0, 1, 40);
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_SHIPS), "You are at war with no one. Free planets in reach: "));
     Put_Beast_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, 6, MOX::stardate, 0);
     mentat::s_recommendations r = Recommend_();
     // Built at the raided star itself: the ship appears among the harvesters (mentat.md 11.2).
@@ -5047,6 +5082,12 @@ DOCTEST_TEST_CASE("recommend ships: a ship in the colony the harvesters strip, f
     state.ships[1].owner = 2;
     me.ship_designs[0].name[0] = 0;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
+    // At war that would be false: the line says what is missing.
+    War_(&state, 0, 1);
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) ==
+                  "You are at war, but none of your colonies can build an armed ship of your designs now.");
+    state.players[0].treaty[1] = 3;
+    state.players[1].treaty[0] = 3;
     me.ship_designs[0].name[0] = 'F';
     sol.production[ECON_INDUSTRY] = 0;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");

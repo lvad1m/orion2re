@@ -952,7 +952,6 @@ namespace mentat {
         Fill_Military_(player, &military);
         out->sections.push_back(std::move(military));
         if (detail_level >= DETAIL_DETAILED) {
-            for (const s_alert& alert : out->alerts) out->why.push_back(alert.why);
             Opinion_Lines_(player, &out->why);
         }
     }

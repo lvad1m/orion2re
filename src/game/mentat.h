@@ -135,7 +135,7 @@ namespace mentat {
     struct s_alert {
         uint8_t kind = ALERT_COUNT;
         s_text text;  // the situation, a line
-        s_text why;   // the numbers behind it, for the detailed level
+        s_text why;   // the numbers behind it; the panel shows them under the line at every level
     };
 
     // Whether `kind` stands for `player` now; fills `out` when it does. Pure over the game state.
