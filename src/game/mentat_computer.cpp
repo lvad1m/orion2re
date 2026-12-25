@@ -3,6 +3,7 @@
 #include "game/mentat_computer.h"
 
 #include "game/advisor.h"
+#include "game/advisor_apply.h"
 #include "game/aibuild.h"
 #include "game/aidata.h"
 #include "game/aidudes.h"
@@ -15,17 +16,22 @@
 #include "game/mentat.h"
 #include "game/mentat_economy.h"
 #include "game/mox.h"
+#include "game/newtech.h"
 #include "game/pop.h"
 #include "game/random.h"
 
 #include <array>
+#include <limits>
 #include <memory>
 
 namespace mentat {
     namespace {
-        constexpr int32_t RESEARCH_DONE = 3;  // s_player::tech_fields
+        constexpr int32_t RESEARCH_OFFERED = 2;  // s_player::tech_fields: on the science screen now
+        constexpr int32_t RESEARCH_DONE = 3;
         constexpr int32_t SHIP_IN_REFIT = 4;  // s_ship_data::status, ai_empire_production.cpp
         constexpr int32_t JOBS_PERCENT = 10;  // of the empire's colonists: a smaller change of work is not worth the clicks,
+        constexpr int32_t RANGE_TURNS = 80;      // range research that takes longer than this does not go before the rest
+        constexpr size_t RESEARCH_MEASURED = 3;  // the fields whose building is measured: each costs two counts of the empire
         constexpr int32_t JOBS_COLONY = 3;    // unless it moves this many in one colony, or the empire is short of food
 
         template <typename T>
@@ -81,6 +87,8 @@ namespace mentat {
             s_kept_value<bool> read_only{&AIPOWER::read_only_strength};
             s_kept_value<bool> best_play{&AIBUILD::best_play};
             s_kept_value<bool> no_warships{&AIBUILD::no_warships};
+            s_kept_value<bool> met_only{&newtech::met_rivals_only};
+            s_kept_value<bool> own_output{&newtech::research_uses_own_output};
             s_kept_value<bool> expansion{&AIBUILD::rules.strategic.expansion.enabled};
         };
 
@@ -198,13 +206,8 @@ namespace mentat {
     } // namespace
 
     namespace {
-    // `settlers`: a free planet waits for a colony ship or a base.
-    s_computer_turn Play_(int16_t player, const advisor::s_directive* directive, bool settlers) {
-        s_computer_turn turn;
-        if (player < 0 || player >= MAX_PLAYERS || player >= MOX::NUM_PLAYERS || MOX::player == nullptr || MOX::NUM_COLONIES <= 0) return turn;
-        const bool threat = Warships_Near_Colonies(player);
-        const bool costly = !Fleet_Affordable(player, 0, false);
-        const s_kept_game kept(player);
+    // The computer sits down in the player's place, on a game that is kept: its dice, the leaning of the race, the strategy.
+    game::s_view Sit_Down_(int16_t player, const advisor::s_directive* directive, bool settlers) {
         s_player& me = MOX::player[player];
         // The dice of the rules, thrown as the computer throws them: a weight is a share of the industry over many turns, and the
         // heaviest alone would build nothing but spies. The seed is the turn's own: the advice stays the same through the turn, and says
@@ -212,7 +215,8 @@ namespace mentat {
         game_random::Set_Random_Seed((static_cast<uint32_t>(MOX::stardate) * 8u + static_cast<uint32_t>(player) + 1u) * 2654435761u);
         AIPOWER::read_only_strength = true;
         AIBUILD::best_play = true;
-        AIBUILD::no_warships = costly;
+        newtech::met_rivals_only = true;
+        newtech::research_uses_own_output = true;
         if (!settlers) AIBUILD::rules.strategic.expansion.enabled = false;
         if (me.objectives == PLAYER_OBJECTIVE_HUMAN) {
             COLCALC::no_bonus_player = player;
@@ -227,8 +231,20 @@ namespace mentat {
             advisor::Set_Directive(static_cast<uint8_t>(player), &now);
             if (advisor::rules_objectives && now.objective <= PLAYER_OBJECTIVE_ECOLOGIST) me.objectives = now.objective;
         }
-        const game::s_view world = legacy_world::World();
-        game::current = world;
+        game::current = legacy_world::World();
+        return game::current;
+    }
+
+    // `settlers`: a free planet waits for a colony ship or a base.
+    s_computer_turn Play_(int16_t player, const advisor::s_directive* directive, bool settlers) {
+        s_computer_turn turn;
+        if (player < 0 || player >= MAX_PLAYERS || player >= MOX::NUM_PLAYERS || MOX::player == nullptr || MOX::NUM_COLONIES <= 0) return turn;
+        const bool threat = Warships_Near_Colonies(player);
+        const bool costly = !Fleet_Affordable(player, 0, false);
+        const s_kept_game kept(player);
+        s_player& me = MOX::player[player];
+        const game::s_view world = Sit_Down_(player, directive, settlers);
+        AIBUILD::no_warships = costly;
         const auto ai = std::make_unique<AIDATA::s_state>();
         if (!AIDATA::Compute_AI_Data(ai.get(), &world)) return turn;
         Hide_Unseen_(ai.get(), player, threat);
@@ -283,13 +299,6 @@ namespace mentat {
             turn.jobs.push_back(jobs);
         }
 
-        const int32_t field = static_cast<uint8_t>(me.current_research_field);
-        if (field <= 0 || field >= TECH_FIELD_COUNT || me.tech_fields[field] == RESEARCH_DONE) {
-            aitech::Compute_AI_Tech_Info(ai.get(), &world);
-            aitech::AI_Tech_Select(&world, &me);
-            turn.field = static_cast<uint8_t>(me.current_research_field);
-            turn.application = static_cast<uint8_t>(me.current_research_application);
-        }
         for (s_queue_plan& plan : turn.queues) {
             if (COLBLDG::Colony_Production_Is_Building(plan.product) && plan.product != BUILDING_COLONY_BASE) Measure_(player, &plan);
         }
@@ -342,9 +351,94 @@ namespace mentat {
         }
         Keep_Worth_While_(player, &turn->jobs);
     }
-    } // namespace
 
-    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites) {
+    // The turns to the end of the field in work, as the science screen counts them.
+    int32_t Research_Turns_(s_player& me) {
+        const int32_t field = static_cast<uint8_t>(me.current_research_field);
+        if (field <= 0 || field >= TECH_FIELD_COUNT || me.tech_fields[field] == RESEARCH_DONE) return 0;
+        if (me.research_produced <= 0 || me.research_produced == 0x7FFF) return -1;
+        if (COLCALC::Player_Research_Cost(&me, static_cast<int16_t>(field)) <= 0) return -1;
+        return COLCALC::Player_N_Turns_Until_Research_Complete(&me);
+    }
+
+    // The building of `plan`, measured in the colony with the most people that lacks it.
+    void Measure_Building_(int16_t player, s_research_plan* plan) {
+        for (int16_t building = 1; building < BUILDING_COUNT; ++building) {
+            if (TECHDATA::buildings[building].tech_app != static_cast<uint16_t>(plan->application)) continue;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (!Settled_(colony, player) || colony.buildings[building] != 0) continue;
+                if (plan->building.colony >= 0 && colony.n_pops <= MOX::colony[plan->building.colony].n_pops) continue;
+                plan->building.colony = i;
+            }
+            if (plan->building.colony < 0) return;
+            plan->building.product = building;
+            plan->building.cost = COLCALC::Colony_Product_Cost(&MOX::colony[plan->building.colony], building);
+            Measure_(player, &plan->building);
+            return;
+        }
+    }
+
+    // The fields the computer would take: once the one in work is done, or (`now`) were none in work.
+    std::vector<s_research_plan> Research_(int16_t player, const advisor::s_directive* directive, bool now, bool explore) {
+        std::vector<s_research_plan> plans;
+        const bool boxed = explore && Boxed_In(player);
+        const bool hungry = MOX::player[player].surplus_food < 0 && !Food_Building_Known(player);
+        const s_kept_game kept(player);
+        s_player& me = MOX::player[player];
+        Sit_Down_(player, directive, true);
+        const int32_t current = static_cast<uint8_t>(me.current_research_field);
+        if (!now && current > 0 && current < TECH_FIELD_COUNT && me.tech_fields[current] != RESEARCH_DONE) {
+            for (const int16_t app : TECHDATA::technology_fields[current].tech) {
+                if (app <= 0 || app >= TECH_APP_COUNT || me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
+                const bool learned = me.traits[TRAIT_CREATIVE] == 1 || app == static_cast<uint8_t>(me.current_research_application);
+                me.tech_applications[app] = learned ? TECH_RESEARCH_STATUS_RESEARCHED : 0;
+            }
+            COLCALC::Advance_Player_Field(&me, current, false);
+            me.research_accumulated = 0;
+        }
+        for (const newtech::s_tech_choice& choice : newtech::Tech_Choices(player)) {
+            if (std::any_of(plans.begin(), plans.end(), [&choice](const s_research_plan& plan) { return plan.field == choice.field; })) continue;
+            plans.push_back({.field = choice.field, .application = choice.application});
+        }
+        // The author's two decisions look past the weights, which leave out a field that takes too long: the cheapest field offered now
+        // with an application that `fits`.
+        const auto first = [&plans, &me](e_research_rule rule, int32_t most, const auto& fits) {
+            s_research_plan best{.rule = rule};
+            int32_t cost = 0;
+            for (int16_t app = 1; app < TECH_APP_COUNT; ++app) {
+                const s_tech_app_data& data = TECHDATA::technology_applications[app];
+                const int16_t field = data.tech_field_id;
+                if (me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE || field <= 0 || field >= TECH_FIELD_COUNT) continue;
+                if (me.tech_fields[field] != RESEARCH_OFFERED || !fits(app)) continue;
+                if (MOX::settings.strategic_combat_flag != 0 && data.in_strategic == 0) continue;
+                const int32_t price = static_cast<int32_t>(TECHDATA::technology_fields[field].cost);
+                if (price > most || (best.field != 0 && price >= cost)) continue;
+                best.field = field;
+                best.application = app;
+                cost = price;
+            }
+            if (best.field == 0) return;
+            std::erase_if(plans, [&best](const s_research_plan& plan) { return plan.field == best.field; });
+            plans.insert(plans.begin(), best);
+        };
+        if (boxed) first(RESEARCH_BOXED, RANGE_TURNS * std::max<int32_t>(me.research_produced, 1), advisor::Is_Range_Application);
+        if (hungry) first(RESEARCH_FOOD, std::numeric_limits<int32_t>::max(), Food_Application);
+        if (plans.empty()) {
+            const int16_t app = static_cast<int16_t>(newtech::Choose_Hyper_Advanced_Tech());
+            if (app > 0 && app < TECH_APP_COUNT && me.tech_fields[TECHDATA::technology_applications[app].tech_field_id] == RESEARCH_OFFERED) {
+                plans.push_back({.field = TECHDATA::technology_applications[app].tech_field_id, .application = app, .rule = RESEARCH_HYPER});
+            }
+        }
+        for (s_research_plan& plan : plans) {
+            me.current_research_field = static_cast<decltype(me.current_research_field)>(plan.field);
+            plan.turns = Research_Turns_(me);
+        }
+        for (size_t i = 0; i < plans.size() && i < RESEARCH_MEASURED; ++i) Measure_Building_(player, &plans[i]);
+        return plans;
+    }
+
+    s_computer_turn Economy_Turn_(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites) {
         s_computer_turn turn = Play_(player, directive, Planets_Covered(player, free_sites) < free_planets);
         const auto slow = std::find_if(turn.queues.begin(), turn.queues.end(),
             [](const s_queue_plan& plan) { return plan.product == COLONY_PRODUCTION_COLONY_SHIP && (plan.turns <= 0 || plan.turns > SHIP_TURNS); });
@@ -361,6 +455,20 @@ namespace mentat {
             turn.queues.insert(turn.queues.begin(), sooner);
         }
         Settle_Turn_(player, &turn);
+        return turn;
+    }
+    } // namespace
+
+    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites, bool explore) {
+        s_computer_turn turn = Economy_Turn_(player, directive, free_planets, free_sites);
+        if (!turn.valid) return turn;
+        turn.research_turns = Research_Turns_(MOX::player[player]);
+        turn.research = Research_(player, directive, false, explore);
+        if (turn.research_turns == 0) {
+            turn.research_now = turn.research;
+        } else if (turn.research_turns > SHIP_TURNS) {
+            turn.research_now = Research_(player, directive, true, explore);
+        }
         return turn;
     }
 } // namespace mentat

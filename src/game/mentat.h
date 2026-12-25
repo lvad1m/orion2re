@@ -165,7 +165,7 @@ namespace mentat {
         ADVICE_ALLIANCE = 14,      // propose an alliance
         ADVICE_OPINION = 15,       // a neighbour holds a grudge: mend it (estimate)
         ADVICE_WAR = 16,           // a war worth starting (estimate)
-        ADVICE_FOCUS = 17,         // set research to a field
+        ADVICE_FOCUS = 17,         // unused since 25.12.2026: the research is the computer's choice (mentat_turn.h)
         ADVICE_COLONIZE = 18,      // build a colony ship, a Colony Base or an outpost ship
         // M2b: the actions of the human's tabs (events human_actions); each only when the act is available now.
         ADVICE_NET_SABOTAGE = 19,  // spend network points near their cap: sabotage an empire at war with you
@@ -194,8 +194,8 @@ namespace mentat {
         ADVICE_ECON_BLOCKED = 40,      // trade goods at the head of a queue keep what is behind them from being built
         ADVICE_ECON_BUY = 41,          // buy the head of a queue (the treasury reserve is kept)
         ADVICE_ECON_NO_RESEARCH = 42,  // no research field set
-        ADVICE_ECON_RESEARCH = 43,     // a field that opens a building the empire needs now
-        ADVICE_ECON_FOCUS = 44,        // the advisor's research focus, in words
+        ADVICE_ECON_RESEARCH = 43,     // change a research that takes far too long
+        ADVICE_ECON_FOCUS = 44,        // unused since 25.12.2026
         ADVICE_ECON_EXPAND = 45,       // settling ships idle in orbit with a place to go
         // M2d: the acts the first tabs' advice left out (events human_actions); each only when the act is available now.
         ADVICE_CLAUSE = 46,          // a secret clause with a friend against a strong common threat (detailed: estimate)

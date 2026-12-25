@@ -12,6 +12,18 @@ namespace mentat {
     // these lines. Appends to `out`, which holds the alerts already: a colony told to earn for an empty treasury gets no other queue.
     void Turn_Advice(int16_t player, const s_advice_input& in, std::vector<s_advice>* out);
 
+    // The research in words: the summary's line above and "Recommend" (mentat_recommend.cpp) say the same.
+    std::vector<std::pair<std::string, std::string>> Research_Args(const s_research_plan& plan);  // screen, field, tech
+    // `first`: the field the computer takes first; the others say what they give and how long they take.
+    s_text Research_Why(int16_t player, const s_advice_input& in, const s_research_plan& plan, bool first);
+    // A field to change to now: the one in work takes more than SHIP_TURNS turns, and the one the computer would choose today is done in
+    // half of them or fewer; nullptr when there is none. The points gathered are one sum for all fields (research_accumulated), so a
+    // change loses none. The author's save of turn 0: Ion Fission, 325 turns at 3 points; their word of 24.12.2026 is that the mentat
+    // advises the change and says why and how many turns more the present field takes.
+    const s_research_plan* Research_Change(int16_t player, const s_computer_turn& turn);
+    s_text Research_Change_Text(int16_t player, const s_computer_turn& turn, const s_research_plan& to);
+    s_text Research_Change_Why(int16_t player, const s_advice_input& in, const s_research_plan& to);
+
     // The human's armed design with the most fighting power (attack times hits) for its price, among those the settled colony `colony`
     // (-1: any) can build now. A design out within SHIP_TURNS comes before a stronger one that is not.
     struct s_warship_pick {

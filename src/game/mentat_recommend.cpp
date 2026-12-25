@@ -54,9 +54,6 @@ namespace mentat {
         constexpr int32_t TREATY_WAR_FIRST = 4;
         constexpr int32_t TREATY_WAR_LAST = 6;
         constexpr uint8_t AREA_LEFT_OUT = AREA_COUNT;  // advice the areas rank themselves
-        constexpr int32_t SCIENCE_GROUPS = 8;          // the science screen's groups: MOX::first_field_in_group[1..8]
-        constexpr int32_t RESEARCH_DONE = 3;           // a field researched (s_player::tech_fields)
-        constexpr int32_t RESEARCH_FRONTIER = 2;       // the field of its group being worked on, offered on the science screen
 
         int16_t Players_() {
             return static_cast<int16_t>(std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS));
@@ -849,316 +846,49 @@ namespace mentat {
 
         // ---- research ----
 
-        enum e_app_kind : uint8_t { KIND_OTHER, KIND_WEAPON, KIND_ARMOR, KIND_SHIELD, KIND_RANGE };
-
-        // A ship weapon (beams, missiles, torpedoes, fighters; not bombs, which hit planets, nor the special devices), armour,
-        // shields or range (fuel cells, the advisor's range applications). A drive is none of them: SHIPMOVE takes the range
-        // from the fuel cells only (shipmove.cpp:332).
-        e_app_kind App_Kind_(int16_t app) {
-            for (const s_tech_weapon_data& w : TECHDATA::weapons) {
-                if (w.tech_app_id != app) continue;
-                if (w.type == WEAPON_TYPE_BEAM || w.type == WEAPON_TYPE_MISSILE || w.type == WEAPON_TYPE_TORPEDO || w.type == WEAPON_TYPE_FIGHTER) {
-                    return KIND_WEAPON;
-                }
-            }
-            for (const s_tech_armor_data& a : TECHDATA::armor) {
-                if (a.tech_app_id == app) return KIND_ARMOR;
-            }
-            for (const s_tech_shield_data& s : TECHDATA::shields) {
-                if (s.tech_app_id == app) return KIND_SHIELD;
-            }
-            for (const s_tech_fuel_data& f : TECHDATA::fuel) {
-                if (f.tech_app_id == app) return KIND_RANGE;
-            }
-            return advisor::Is_Range_Application(app) ? KIND_RANGE : KIND_OTHER;
-        }
-
-        struct s_research_pick {
-            int16_t field = 0;
-            int16_t app = 0;
-            int32_t rank = 0;  // lower first: RANK_* (a needed building by need, war, range, the cheapest)
-            bool direct = false;  // the needed building's own application (else an application on the way to its field)
-            bool food = false;    // makes food while the empire has none to spare: first among the fields of one cost
-            int32_t cost = 0;
-            std::string why_key;
-            t_args why_args;
-        };
-
-        // The research ranks, lower first. A needed building ranks by its need's place in Building_Needs, ten apart (food,
-        // first when the empire starves, on its own). While the empire's ships reach no unexplored star (Boxed_In), at
-        // peace and under half the galaxy explored, range is the need right after food: the author's decision of
-        // 09.12.2026 (their game on turn 13: the scout at Galos reached no star, and the line chose the long way to a
-        // morale building). War ranks as the fourth need did before (weapons tie with it).
-        constexpr int32_t RANK_FOOD = 10;
-        constexpr int32_t RANK_RANGE_BOXED = 15;
-        constexpr int32_t RANK_NEED = 20;      // + 10 a need's place
-        constexpr int32_t RANK_WAR = 50;       // weapons; armour + 10, shields + 20
-        constexpr int32_t RANK_RANGE = 80;
-        constexpr int32_t RANK_CHEAPEST = 90;
-
-        // A way to the range that takes longer than this at the present research is no way yet: the cheap fields first (a new
-        // game of 24.12.2026: 200 turns of two fields "for range" at 9 points a turn).
-        constexpr int32_t RANGE_PATH_TURNS = 2 * SHIP_TURNS;
-
-        // The field the science screen offers once the current one is done: `field` itself, or the next of its group when it
-        // is the current one; 0 when none.
-        int32_t After_Current_(const s_player& me, int32_t field) {
-            if (field <= 0 || field != static_cast<uint8_t>(me.current_research_field)) return std::max(0, field);
-            const int32_t next = TECHDATA::technology_fields[field].next_field_id;
-            return next > 0 && next < TECH_FIELD_COUNT && next != field && me.tech_fields[next] != RESEARCH_DONE ? next : 0;
-        }
-
-        // The field of `group` the science screen offers now (After_Current_); 0 when none.
-        int16_t Frontier_Field_(const s_player& me, int32_t group) {
-            int32_t field = MOX::first_field_in_group[group];
-            for (int32_t steps = 0; field > 0 && field < TECH_FIELD_COUNT && steps < TECH_FIELD_COUNT; ++steps) {
-                if (me.tech_fields[field] == RESEARCH_FRONTIER) return static_cast<int16_t>(After_Current_(me, field));
-                field = TECHDATA::technology_fields[field].next_field_id;
-            }
-            return 0;
-        }
-
-        // The research under way opens a building of the need (the author's game on turn 115: with the Hydroponic Farm under
-        // way the next field still answered the food).
-        bool Need_Under_Way_(const s_player& me, const s_building_need& need) {
-            const int32_t current = static_cast<uint8_t>(me.current_research_field);
-            if (current == 0 || current >= TECH_FIELD_COUNT || me.tech_fields[current] == RESEARCH_DONE) return false;
-            for (const int16_t building : need.buildings) {
-                const uint16_t app = TECHDATA::buildings[building].tech_app;
-                if (app == 0 || app >= TECH_APP_COUNT || me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
-                if (TECHDATA::technology_applications[app].tech_field_id != current) continue;
-                if (me.traits[TRAIT_CREATIVE] == 1 || app == static_cast<uint8_t>(me.current_research_application)) return true;
-            }
-            return false;
-        }
-
-        // The first range application the player can still learn in the fields after `field` in its group; 0 when none.
-        int16_t Range_Further_On_(const s_player& me, int32_t field) {
-            int32_t f = TECHDATA::technology_fields[field].next_field_id;
-            for (int32_t steps = 0; f > 0 && f < TECH_FIELD_COUNT && steps < TECH_FIELD_COUNT; ++steps) {
-                for (const int16_t app : TECHDATA::technology_fields[f].tech) {
-                    if (app > 0 && app < TECH_APP_COUNT && App_Kind_(app) == KIND_RANGE &&
-                        me.tech_applications[app] == TECH_RESEARCH_STATUS_AVAILABLE) return app;
-                }
-                const int32_t next = TECHDATA::technology_fields[f].next_field_id;
-                if (next == f) break;
-                f = next;
-            }
-            return 0;
-        }
-
-        // What the fields from `field` to the one of `app`, further on in its group, cost together.
-        int64_t Path_Cost_(s_player& me, int32_t field, int16_t app) {
-            int64_t cost = 0;
-            for (int32_t f = field, steps = 0; f > 0 && f < TECH_FIELD_COUNT && steps < TECH_FIELD_COUNT; ++steps) {
-                cost += COLCALC::Player_Research_Cost(&me, static_cast<int16_t>(f));
-                if (f == TECHDATA::technology_applications[app].tech_field_id) break;
-                f = TECHDATA::technology_fields[f].next_field_id;
-            }
-            return cost;
-        }
-
-        // The fields to take, the best first; `me` is the player's own record, or a copy of it with another field in work.
-        std::vector<s_research_pick> Research_Picks_(int16_t player, s_player& me, const advisor::s_empire_view& view,
-            const advisor::s_directive& d, bool has_directive) {
-            const std::vector<s_building_need> needs = Building_Needs(player);
-            std::string enemy;
-            for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS && enemy.empty(); ++i) {
-                if (At_War_(view.contacts[i])) enemy = Name_(view.contacts[i].player);
-            }
-            const bool explore = 2 * view.self.stars_explored < view.self.stars_total ||
-                (has_directive && d.research_focus == advisor::RESEARCH_PROPULSION);
-            const bool boxed = enemy.empty() && 2 * view.self.stars_explored < view.self.stars_total && Boxed_In(player);
-
-            std::vector<s_research_pick> picks;
-            for (int32_t group = 1; group <= SCIENCE_GROUPS; ++group) {
-                const int16_t field = Frontier_Field_(me, group);
-                if (field <= 0) continue;
-                const s_tech_field_data& data = TECHDATA::technology_fields[field];
-                const int32_t cost = COLCALC::Player_Research_Cost(&me, field);
-                int16_t range_further = explore ? Range_Further_On_(me, field) : 0;
-                const int32_t rp = me.research_produced == 0x7FFF ? 0 : me.research_produced;
-                if (range_further > 0 && rp > 0 && Path_Cost_(me, field, range_further) > static_cast<int64_t>(RANGE_PATH_TURNS) * rp) range_further = 0;
-                for (const int16_t app : data.tech) {
-                    if (app <= 0 || app >= TECH_APP_COUNT || me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
-                    s_research_pick pick;
-                    pick.field = field;
-                    pick.app = app;
-                    pick.cost = cost;
-                    pick.rank = -1;
-                    pick.food = me.surplus_food <= 0 && Food_Application(app);
-                    // A building the empire needs: its own application when its field is offered, any application of the
-                    // field offered on the way to it otherwise.
-                    for (size_t n = 0; n < needs.size() && pick.rank < 0; ++n) {
-                        if (Need_Under_Way_(me, needs[n])) continue;
-                        for (const int16_t building : needs[n].buildings) {
-                            const uint16_t building_app = TECHDATA::buildings[building].tech_app;
-                            if (building_app == 0 || building_app >= TECH_APP_COUNT ||
-                                me.tech_applications[building_app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
-                            const int32_t target = TECHDATA::technology_applications[building_app].tech_field_id;
-                            // Another building of the current field is not on the way anywhere: the field is done with one.
-                            if (target == static_cast<uint8_t>(me.current_research_field)) continue;
-                            if (After_Current_(me, Research_Path_Field(me, target)) != field) continue;
-                            if (target == field && building_app != static_cast<uint16_t>(app)) continue;
-                            pick.rank = std::strcmp(needs[n].why, "research_need_food") == 0 ? RANK_FOOD
-                                                                                             : RANK_NEED + 10 * static_cast<int32_t>(n);
-                            pick.direct = target == field;
-                            const std::string building_name = Table_Name_(TECHDATA::buildings[building].name);
-                            const std::string target_name = Table_Name_(TECHDATA::technology_fields[target].name);
-                            if (target == field) {
-                                pick.why_key = std::string("mentat.advice_why.economy.") + needs[n].why;
-                                pick.why_args = {{"field", target_name}, {"building", building_name}};
-                            } else {
-                                // research_need_food -> mentat.recommend_why.research.path_food
-                                pick.why_key = std::string("mentat.recommend_why.research.path_") + (needs[n].why + std::strlen("research_need_"));
-                                pick.why_args = {{"target", target_name}, {"building", building_name}, {"field", Table_Name_(data.name)}};
-                            }
-                            if (needs[n].colony >= 0) pick.why_args.emplace_back("star", Colony_Star_(needs[n].colony));
-                            break;
-                        }
-                    }
-                    const e_app_kind kind = App_Kind_(app);
-                    if (pick.rank < 0 && !enemy.empty() && (kind == KIND_WEAPON || kind == KIND_ARMOR || kind == KIND_SHIELD)) {
-                        pick.rank = RANK_WAR + (kind == KIND_WEAPON ? 0 : kind == KIND_ARMOR ? 10 : 20);
-                        const char* what = kind == KIND_WEAPON ? "weapon" : kind == KIND_ARMOR ? "armor" : "shield";
-                        pick.why_key = std::string("mentat.recommend_why.research.war_") + what;
-                        pick.why_args = {{"name", enemy}};
-                    }
-                    // Range is the fuel cells, not a drive (the author's game on turn 156 was told to take Ion Drive, 900
-                    // points, "for range"); a field on the way to them comes after them and after the needs, boxed in or not.
-                    if (pick.rank < 0 && explore && (kind == KIND_RANGE || range_further > 0)) {
-                        const bool offered = kind == KIND_RANGE;
-                        pick.rank = offered && boxed ? RANK_RANGE_BOXED : RANK_RANGE;
-                        pick.direct = offered;
-                        pick.why_key = !offered ? "mentat.recommend_why.research.path_range"
-                                     : boxed    ? "mentat.recommend_why.research.boxed"
-                                                : "mentat.advice_why.focus";
-                        pick.why_args = {{"explored", Num_(view.self.stars_explored)}, {"total", Num_(view.self.stars_total)}};
-                        if (offered) {
-                            pick.why_args.emplace_back("tech", Table_Name_(TECHDATA::technology_applications[app].name));
-                        } else {
-                            const auto& further = TECHDATA::technology_applications[range_further];
-                            pick.why_args.emplace_back("target", Table_Name_(TECHDATA::technology_fields[further.tech_field_id].name));
-                            pick.why_args.emplace_back("tech", Table_Name_(further.name));
-                            pick.why_args.emplace_back("field", Table_Name_(data.name));
-                        }
-                    }
-                    if (pick.rank < 0) {
-                        pick.rank = RANK_CHEAPEST;
-                        pick.why_key = pick.food ? "mentat.recommend_why.research.cheapest_food" : "mentat.recommend_why.research.cheapest";
-                        pick.why_args = {{"cost", Num_(cost)}, {"tech", Table_Name_(TECHDATA::technology_applications[app].name)}};
-                    }
-                    picks.push_back(std::move(pick));
-                }
-            }
-            // A field that opens the needed building itself is answered by that building's application: another one of the
-            // same field, ranked by a building further on (the author's game: Biospheres "on the way to" Subterranean
-            // Farms in the field of the Hydroponic Farm), comes after it, and the line a field keeps is the first.
-            std::stable_sort(picks.begin(), picks.end(), [](const s_research_pick& a, const s_research_pick& b) {
-                if (a.rank != b.rank) return a.rank < b.rank;
-                if (a.direct != b.direct) return a.direct;
-                if (a.cost != b.cost) return a.cost < b.cost;
-                if (a.food != b.food) return a.food;
-                // Within a field a player without the creative trait keeps one application: a building of the economy.
-                return Economy_Application(a.app) && !Economy_Application(b.app);
-            });
-            // One line a field: the player picks one application in it.
-            std::vector<s_research_pick> distinct;
-            for (s_research_pick& pick : picks) {
-                bool seen = false;
-                for (const s_research_pick& kept : distinct) seen = seen || kept.field == pick.field;
-                if (!seen) distinct.push_back(std::move(pick));
-            }
-            return distinct;
-        }
-
-        // Turns until the current field is done (the science screen's estimate); 0 when no field is in progress, -1 when it
-        // gets no research points.
-        int32_t Turns_Left_(s_player& me) {
-            const int32_t field = static_cast<uint8_t>(me.current_research_field);
-            if (field <= 0 || field >= TECH_FIELD_COUNT || me.tech_fields[field] == RESEARCH_DONE) return 0;
-            if (me.research_produced <= 0 || me.research_produced == 0x7FFF) return -1;
-            if (COLCALC::Player_Research_Cost(&me, static_cast<int16_t>(field)) <= 0) return -1;
-            return COLCALC::Player_N_Turns_Until_Research_Complete(&me);
-        }
-
-        // A field to change to now: the one in work takes more than SHIP_TURNS turns, and the field you would choose today, were
-        // none in work, is done in half of them or fewer. False when the field in work is that choice itself. The points gathered
-        // are one sum for all fields (research_accumulated), so a change loses none; `turns` counts them. The author's save of
-        // turn 0: Ion Fission, 325 turns at 3 points, and Neobiology at less than half its cost; their word of 24.12.2026 is
-        // that the mentat advises the change and says why and how many turns more the present field takes.
-        bool Research_Switch_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive,
-            int32_t turns_left, s_research_pick* to, int32_t* turns) {
-            const s_player& me = MOX::player[player];
-            if (turns_left <= SHIP_TURNS) return false;
-            s_player other = me;
-            other.current_research_field = 0;
-            other.current_research_application = 0;
-            std::vector<s_research_pick> picks = Research_Picks_(player, other, view, d, has_directive);
-            if (picks.empty() || picks[0].field == static_cast<uint8_t>(me.current_research_field)) return false;
-            other.current_research_field = static_cast<decltype(other.current_research_field)>(picks[0].field);
-            *turns = Turns_Left_(other);
-            if (*turns <= 0 || 2 * *turns > turns_left) return false;
-            *to = std::move(picks[0]);
-            return true;
-        }
-
-        std::vector<s_recommendation> Research_Lines_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d,
-            bool has_directive) {
-            s_player& me = MOX::player[player];
-            std::vector<s_research_pick> picks = Research_Picks_(player, me, view, d, has_directive);
-            const int32_t turns = Turns_Left_(me);
-            const int32_t current = static_cast<uint8_t>(me.current_research_field);
+        // The present field and its turns, then the fields the computer would take after it (mentat_turn.h Research_*).
+        std::vector<s_recommendation> Research_Lines_(int16_t player, const s_advice_input& in) {
+            const s_computer_turn& turn = in.turn;
+            const int32_t turns = turn.research_turns;
+            const int32_t current = static_cast<uint8_t>(MOX::player[player].current_research_field);
             const std::string current_name = current > 0 && current < TECH_FIELD_COUNT ? Table_Name_(TECHDATA::technology_fields[current].name) : "";
             const std::string screen = Screen_("science");
             std::vector<s_recommendation> lines;
-            s_research_pick to;
-            int32_t to_turns = 0;
-            const bool change = Research_Switch_(player, view, d, has_directive, turns, &to, &to_turns);
-            if (change) {
-                lines.push_back(Line_(AREA_RESEARCH, "mentat.recommend.research.change",
-                    {{"screen", screen}, {"current", current_name}, {"turns", Num_(turns)},
-                        {"field", Table_Name_(TECHDATA::technology_fields[to.field].name)}, {"other", Num_(to_turns)},
-                        {"tech", Table_Name_(TECHDATA::technology_applications[to.app].name)}},
-                    "mentat.recommend_why.research.change",
-                    {{"current", current_name}, {"more", Num_(turns - to_turns)}, {"reason", texts::Expand(to.why_key.c_str(), to.why_args, false)}}));
-                lines.back().orders = {{.kind = ORDER_RESEARCH, .product = to.app, .target = to.field}};
-                std::erase_if(picks, [&to](const s_research_pick& pick) { return pick.field == to.field; });
-            } else if (picks.empty()) {
+            const s_research_plan* change = Research_Change(player, turn);
+            if (change != nullptr) {
+                const s_text line = Research_Change_Text(player, turn, *change);
+                const s_text why = Research_Change_Why(player, in, *change);
+                lines.push_back(Line_(AREA_RESEARCH, line.key, line.args, why.key, why.args));
+                lines.back().orders = {{.kind = ORDER_RESEARCH, .product = change->application, .target = change->field}};
+            } else if (turn.research.empty()) {
                 if (turns > 0) {
-                    lines.push_back(None_(AREA_RESEARCH, "research_running", {{"screen", screen}, {"field", current_name}, {"turns", Num_(turns)}}));
-                } else {
-                    lines.push_back(None_(AREA_RESEARCH, "research", {{"screen", screen}}));
+                    return {None_(AREA_RESEARCH, "research_running", {{"screen", screen}, {"field", current_name}, {"turns", Num_(turns)}})};
                 }
-                return lines;
+                return {None_(AREA_RESEARCH, "research", {{"screen", screen}})};
             }
-            for (size_t i = 0; i < picks.size(); ++i) {
-                const s_research_pick& pick = picks[i];
-                t_args args = {{"screen", screen}, {"field", Table_Name_(TECHDATA::technology_fields[pick.field].name)},
-                    {"tech", Table_Name_(TECHDATA::technology_applications[pick.app].name)}};
+            for (const s_research_plan& plan : turn.research) {
+                if (lines.size() >= RECOMMEND_LINES) break;
+                if (change != nullptr && plan.field == change->field) continue;
+                const bool first = lines.empty();
+                t_args args = Research_Args(plan);
                 const char* name = "research.also";
                 bool urgent = false;
-                if (i == 0 && !change) {
-                    if (turns == 0) {
-                        name = "research.choose";
-                        urgent = true;
-                    } else if (turns < 0) {
-                        name = "research.next_stalled";
-                        args.emplace_back("current", current_name);
-                    } else {
-                        name = "research.next";
-                        urgent = turns <= RESEARCH_SOON_TURNS;
-                        args.emplace_back("current", current_name);
-                        args.emplace_back("turns", Num_(turns));
-                    }
+                if (first && turns == 0) {
+                    name = "research.choose";
+                    urgent = true;
+                } else if (first && turns < 0) {
+                    name = "research.next_stalled";
+                    args.emplace_back("current", current_name);
+                } else if (first) {
+                    name = "research.next";
+                    urgent = turns <= RESEARCH_SOON_TURNS;
+                    args.emplace_back("current", current_name);
+                    args.emplace_back("turns", Num_(turns));
                 }
-                // Only the first line can be "the cheapest field": the picks come by cost, so a later one is the cheapest of the
-                // rest (the new game on turn 71 called both 400 and 650 points the cheapest).
-                std::string why_key = pick.why_key;
-                if (why_key == "mentat.recommend_why.research.cheapest" && !lines.empty()) why_key += "_rest";
-                s_recommendation line = Line_(AREA_RESEARCH, std::string("mentat.recommend.") + name, std::move(args), why_key, pick.why_args);
+                const s_text why = Research_Why(player, in, plan, first);
+                s_recommendation line = Line_(AREA_RESEARCH, std::string("mentat.recommend.") + name, std::move(args), why.key, why.args);
                 line.urgent = urgent;
-                if (i == 0 && !change && turns == 0) line.orders = {{.kind = ORDER_RESEARCH, .product = pick.app, .target = pick.field}};
+                if (first && turns == 0) line.orders = {{.kind = ORDER_RESEARCH, .product = plan.application, .target = plan.field}};
                 lines.push_back(std::move(line));
             }
             return lines;
@@ -1318,7 +1048,7 @@ namespace mentat {
         std::vector<s_recommendation> areas[AREA_COUNT];
         areas[AREA_SHIPS] = Harvester_Ship_Lines_(player);
         areas[AREA_TREATIES] = Treaty_Lines_(player, view, in.directive, in.has_directive);
-        areas[AREA_RESEARCH] = Research_Lines_(player, view, in.directive, in.has_directive);
+        areas[AREA_RESEARCH] = Research_Lines_(player, in);
         int32_t buying = 0;
         for (const s_purchase_plan& plan : in.turn.purchases) buying += plan.price;
         areas[AREA_LEADERS] = Leader_Lines_(player, view, buying);

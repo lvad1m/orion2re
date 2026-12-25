@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <vector>
 
 struct s_player;
 
@@ -19,6 +20,18 @@ namespace newtech {
     // false (classic): AI research-time estimates read player 1's research output, as the original
     // game does; true: each computer player uses its own.
     extern bool research_uses_own_output;
+    // A player's side: the levels of empires not met do not count (while the mentat works out a turn, mentat_computer.cpp).
+    extern bool met_rivals_only;
+
+    // An application the player can take up now, with the weight the computer's choice gives it: its worth to this empire (group, race,
+    // level, what the others know) for each turn of research.
+    struct s_tech_choice {
+        int16_t application = 0;
+        int16_t field = 0;
+        uint32_t weight = 0;
+    };
+    // The best first; the draw of Choose_Tech_Application without its dice. The hyper-advanced fields are not among them.
+    std::vector<s_tech_choice> Tech_Choices(int16_t player_idx);
 
     /**
      * Returns the highest field AI group any other player has fully researched for the specified application AI group.

@@ -4,6 +4,7 @@
 
 namespace newtech {
     int16_t best_category[12];
+    bool met_rivals_only = false;
 
     int32_t tech_research_level_values[30] = {
         0,
@@ -46,6 +47,7 @@ namespace newtech {
                 if (player_idx == (int)exclude_player_idx) {
                     continue;
                 }
+                if (met_rivals_only && MOX::player[exclude_player_idx].contact[player_idx] == 0) continue;
 
                 s_player* player = &MOX::player[player_idx];
 
@@ -436,9 +438,9 @@ namespace newtech {
         }
     }
 
-    int16_t __cdecl Choose_Tech_Application(int16_t player_idx) {
+    // The weight of every application the player can take up now; returns the greatest. Draws nothing.
+    static uint32_t Tech_Weights_(int16_t player_idx, uint32_t (&weighted_choices)[TECH_APP_COUNT]) {
         uint32_t tech_values[TECH_APP_COUNT] = {0};
-        uint32_t weighted_choices[TECH_APP_COUNT] = {0};
         const int32_t tech_choice_count = (int32_t)(sizeof(tech_values) / sizeof(tech_values[0]));
         uint32_t max_weighted_choice = 0;
         bool has_candidate_tech = false;
@@ -482,7 +484,9 @@ namespace newtech {
                         value = (value == 0 ? 1 : value) * 5;
                     }
 
-                    has_candidate_tech = true;
+                    // Only a value counts: with a basic field unknown and none on offer all values are 0, and the search below
+                    // would not end (the original's would not either; its tables never come to this).
+                    has_candidate_tech = has_candidate_tech || value != 0;
                     tech_values[i] = value;
                 }
             }
@@ -528,6 +532,25 @@ namespace newtech {
                 research_threshold = (research_threshold * 3) / 2;
             }
         }
+        return max_weighted_choice;
+    }
+
+    std::vector<s_tech_choice> Tech_Choices(int16_t player_idx) {
+        uint32_t weights[TECH_APP_COUNT] = {0};
+        std::vector<s_tech_choice> choices;
+        if (Tech_Weights_(player_idx, weights) == 0) return choices;
+        for (int16_t i = 1; i < TECH_APP_COUNT; ++i) {
+            if (weights[i] != 0) choices.push_back({i, TECHDATA::technology_applications[i].tech_field_id, weights[i]});
+        }
+        std::stable_sort(choices.begin(), choices.end(), [](const s_tech_choice& a, const s_tech_choice& b) { return a.weight > b.weight; });
+        return choices;
+    }
+
+    int16_t __cdecl Choose_Tech_Application(int16_t player_idx) {
+        uint32_t weighted_choices[TECH_APP_COUNT] = {0};
+        const int32_t tech_choice_count = TECH_APP_COUNT;
+        const s_player* player = &MOX::player[player_idx];
+        const uint32_t max_weighted_choice = Tech_Weights_(player_idx, weighted_choices);
 
         if (MOX::settings.game_difficulty > GAME_DIFFICULTY_TUTOR) {
             if (max_weighted_choice == 0) {

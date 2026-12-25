@@ -36,6 +36,7 @@
 #include "game/news.h"
 #include "game/opinion.h"
 #include "game/legacy_world.h"
+#include "game/newtech.h"
 #include "game/random.h"
 #include "game/spy_ranks.h"
 #include "game/stability.h"
@@ -1030,7 +1031,7 @@ DOCTEST_TEST_CASE("advice: the diplomacy screen's chances, one proposal per neig
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PACT) == nullptr);
 }
 
-DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, range research") {
+DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices") {
     s_scope scope;
     test::s_game_state state;
     Setup_(&state);
@@ -1053,42 +1054,10 @@ DOCTEST_TEST_CASE("advice: famine, the treasury, waiting choices, range research
     MOX::NUM_STARS = 3;
     state.players[0].ship_range = 3;
     MOX::stardate = 35050;
-    // Range is a fuel cell the science screen offers (field 5 being worked on); nothing offered, no range advice.
-    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_FOCUS) == nullptr);
-    test::s_saved_value<char*> fuel_name{TECHDATA::technology_applications[TECH_APP_STANDARD_FUEL_CELLS].name};
-    test::s_saved_value<int16_t> fuel_field{TECHDATA::technology_applications[TECH_APP_STANDARD_FUEL_CELLS].tech_field_id};
-    TECHDATA::technology_applications[TECH_APP_STANDARD_FUEL_CELLS].name = const_cast<char*>("Fuel Cells");
-    TECHDATA::technology_applications[TECH_APP_STANDARD_FUEL_CELLS].tech_field_id = 5;
-    state.players[0].tech_fields[5] = 2;
-    state.players[0].tech_applications[TECH_APP_STANDARD_FUEL_CELLS] = TECH_RESEARCH_STATUS_AVAILABLE;
     const std::vector<mentat::s_advice> advice = Advice_();
     DOCTEST_CHECK(Find_(advice, mentat::ADVICE_FAMINE) != nullptr);
     DOCTEST_CHECK(Find_(advice, mentat::ADVICE_BANKRUPT) != nullptr);
     DOCTEST_CHECK(Find_(advice, mentat::ADVICE_CHOICES) != nullptr);
-    const mentat::s_advice* focus = Find_(advice, mentat::ADVICE_FOCUS);
-    DOCTEST_REQUIRE(focus != nullptr);
-    DOCTEST_CHECK(mentat::Utf8(focus->text) == "Science: research Fuel Cells for more range.");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(focus->why), "1 of 3 stars explored"));
-    // No unexplored star within the ships' range (no colony star marked here), at peace: range before the research for a
-    // building, as Recommend ranks it (the author's decision of 09.12.2026); a star in reach: its usual place.
-    DOCTEST_CHECK(focus->urgency == 2);
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(focus->why), "no unexplored star lies within your ships' range"));
-    state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
-    for (const int star : {1, 2}) state.stars[star].wormhole_star_id = -1;
-    state.players[0].ship_range = 12;  // star 1, 10 parsecs away
-    const std::vector<mentat::s_advice> in_reach = Advice_();
-    DOCTEST_REQUIRE(Find_(in_reach, mentat::ADVICE_FOCUS) != nullptr);
-    DOCTEST_CHECK(Find_(in_reach, mentat::ADVICE_FOCUS)->urgency == 4);
-    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(Find_(in_reach, mentat::ADVICE_FOCUS)->why), "no unexplored star"));
-    state.stars[0].has_colony = 0;
-    for (const int star : {1, 2}) state.stars[star].wormhole_star_id = 0;
-    state.players[0].ship_range = 3;
-    // A drive is not range; once the research is on the fuel cells the advice goes.
-    state.players[0].current_research_field = 5;
-    state.players[0].current_research_application = TECH_APP_STANDARD_FUEL_CELLS;
-    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_FOCUS) == nullptr);
-    state.players[0].current_research_field = 0;
-    state.players[0].current_research_application = 0;
     // The Russian lines have no key or placeholder showing.
     text_language::language = text_language::LANGUAGE_RU;
     const std::string ru = Advice_Texts_(Advice_());
@@ -2661,7 +2630,7 @@ namespace {
     void Offered_(test::s_game_state* state, int field) {
         state->players[0].tech_fields[field] = 2;
         TECHDATA::technology_fields[22].next_field_id = static_cast<int16_t>(field);
-        TECHDATA::technology_fields[field].next_field_id = 0;
+        TECHDATA::technology_fields[field].next_field_id = TECH_FIELD_COMPUTERS;
     }
 
     // Food: the colony makes `made`, eats `eats`, is fed `imports` from outside.
@@ -2691,9 +2660,9 @@ namespace {
         return line == nullptr ? std::string() : mentat::Utf8(line->text);
     }
 
-    std::vector<mentat::s_advice> Economy_(int32_t planets = 0, int32_t sites = 0, int32_t focus = -1) {
+    std::vector<mentat::s_advice> Economy_(int32_t planets = 0, int32_t sites = 0) {
         std::vector<mentat::s_advice> advice;
-        mentat::Economy_Advice(0, planets, sites, focus, &advice);
+        mentat::Economy_Advice(0, planets, sites, &advice);
         return advice;
     }
 } // namespace
@@ -2728,70 +2697,12 @@ DOCTEST_TEST_CASE("bankruptcy: the measure that is enough") {
     DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "cut expenses or raise income"));
 }
 
-DOCTEST_TEST_CASE("economy: research not set, and a field that opens a building the empire needs") {
+DOCTEST_TEST_CASE("economy: settling ships idle in orbit") {
     s_scope scope;
     s_economy_scope tables;
     test::s_game_state state;
     Setup_(&state);
-    s_player& me = state.players[0];
-    me.research_produced = 12;
-    me.current_research_field = 0;
-    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_NO_RESEARCH) == "Science: no research field is set: choose one.");
-    me.research_produced = 0;  // nothing to spend
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_NO_RESEARCH));
-    me.research_produced = 12;
-    me.current_research_field = 3;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_NO_RESEARCH));
-    // The empire starves and knows no food building: the field that opens one.
-    Food_(&state, 2, 7);
-    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 9);
-    Offered_(&state, 9);
-    TECHDATA::technology_fields[9].name = const_cast<char*>("Advanced Metallurgy");
-    std::vector<mentat::s_advice> advice = Advice_();
-    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_RESEARCH));
-    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_RESEARCH) == "Science: set research to Advanced Metallurgy: it opens Hydroponic Farm.");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_ECON_RESEARCH)->why), "short of food"));
-    me.current_research_field = 9;  // already heading for it
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
-    me.current_research_field = 3;
-    state.players[0].tech_applications[100 + BUILDING_HYDROPONIC_FARM] = TECH_RESEARCH_STATUS_UNAVAILABLE;  // not reachable yet
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
-    state.players[0].tech_applications[100 + BUILDING_HYDROPONIC_FARM] = TECH_RESEARCH_STATUS_AVAILABLE;
-    Food_(&state, 7, 7);  // fed: no need
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
-    // Low morale: the same for the morale buildings.
-    state.colonies[0].morale = -4;
-    Building_(&state, BUILDING_PLEASURE_DOME, 150, "Pleasure Dome", false, 9);
-    advice = Advice_();
-    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_RESEARCH));
-    DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_RESEARCH), "Pleasure Dome"));
-    // Under a dictatorship a colony without barracks loses 20%: known barracks answer it, no research (the author's game).
-    state.players[0].traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_DICTATORSHIP;
-    Building_(&state, BUILDING_MARINE_BARRACKS, 60, "Marine Barracks", true, 9);
-    advice = Advice_();
-    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_ECON_RESEARCH));
-    state.colonies[0].buildings[BUILDING_MARINE_BARRACKS] = 1;  // built, and still low: the Pleasure Dome again
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH), "Pleasure Dome"));
-    state.colonies[0].buildings[BUILDING_MARINE_BARRACKS] = 0;
-    state.players[0].traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_DEMOCRACY;  // no such loss: barracks do not help
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH), "Pleasure Dome"));
-    // A morale building the empire already knows: nothing to research.
-    state.players[0].tech_applications[100 + BUILDING_PLEASURE_DOME] = TECH_RESEARCH_STATUS_RESEARCHED;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
-}
-
-DOCTEST_TEST_CASE("economy: the advisor's focus in words, settling ships idle in orbit") {
-    s_scope scope;
-    s_economy_scope tables;
-    test::s_game_state state;
-    Setup_(&state);
-    std::vector<mentat::s_advice> advice = Economy_(0, 0, advisor::RESEARCH_ECONOMY);
-    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_ECON_FOCUS));
-    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_FOCUS) == "Science: the advisor's research focus: economy.");
-    for (const int32_t focus : {-1, static_cast<int32_t>(advisor::RESEARCH_KEEP), static_cast<int32_t>(advisor::RESEARCH_BALANCED),
-             static_cast<int32_t>(advisor::RESEARCH_PROPULSION)}) {
-        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0, focus), mentat::ADVICE_ECON_FOCUS));  // propulsion has its own advice (M2)
-    }
+    std::vector<mentat::s_advice> advice;
     // A colony ship in orbit and a planet to settle; an outpost ship needs an outpost site; one on its way is not idle.
     Ship_(&state, 0, 0, 0, 100, 100);
     state.ships[0].d.ship_type = SHIP_TYPE_COLONY;
@@ -2846,7 +2757,7 @@ DOCTEST_TEST_CASE("economy: ranking - threats first, then the economy, then the 
     state.colonies[0].production[ECON_INDUSTRY] = 4;
     state.players[0].relations[1] = 70;  // diplomacy comes after the economy
     const std::vector<mentat::s_advice> advice = Advice_();
-    DOCTEST_REQUIRE(advice.size() >= 5);
+    DOCTEST_REQUIRE(advice.size() >= 4);
     DOCTEST_CHECK(advice[0].kind == mentat::ADVICE_UNREST);
     for (size_t i = 1; i < advice.size(); ++i) DOCTEST_CHECK(advice[i - 1].urgency <= advice[i].urgency);
     size_t first_economy = advice.size(), first_diplomacy = advice.size();
@@ -2884,17 +2795,12 @@ DOCTEST_TEST_CASE("economy: the Russian lines have no key, placeholder or forbid
     Building_(&state, BUILDING_HOLO_SIMULATOR, 120, "Holo Simulator", true);
     Ship_(&state, 0, 0, 0, 100, 100);
     state.ships[0].d.ship_type = SHIP_TYPE_OUTPOST;
-    std::vector<mentat::s_advice> all = Economy_(1, 1, advisor::RESEARCH_BIOLOGY);
+    std::vector<mentat::s_advice> all = Economy_(1, 1);
     Food_(&state, 2, 7);
     colony.producing[0] = COLONY_PRODUCTION_NONE;
-    const std::vector<mentat::s_advice> more = Economy_(1, 1, advisor::RESEARCH_WEAPONS);
+    const std::vector<mentat::s_advice> more = Economy_(1, 1);
     all.insert(all.end(), more.begin(), more.end());
-    state.players[0].current_research_field = 3;
-    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 9);
-    Offered_(&state, 9);
-    const std::vector<mentat::s_advice> research = Economy_(1, 1);
-    all.insert(all.end(), research.begin(), research.end());
-    DOCTEST_CHECK(all.size() >= 5);  // the builds are in the suite of the computer's turn
+    DOCTEST_CHECK(all.size() >= 2);  // the builds and the research are in the suites of the computer's turn
     const std::string ru = Advice_Texts_(all);
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "{"));
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "mentat."));
@@ -2903,7 +2809,6 @@ DOCTEST_TEST_CASE("economy: the Russian lines have no key, placeholder or forbid
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xC2\xAB"));      // no guillemets
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xC2\xBB"));
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xE2\x80\x94"));  // no em dash
-    DOCTEST_CHECK(Has_Text_(ru, "Наука: "));
     DOCTEST_CHECK(Has_Text_(ru, "Флот: "));
     // The plural forms: one, two to four, five and more.
     for (const int32_t count : {1, 2, 5}) {
@@ -2964,9 +2869,15 @@ DOCTEST_TEST_CASE("economy advice reads only: colonies, queues, research, bought
     state.players[0].surplus_food = 9;
     MOX::planet_count = 3;
     MOX::NUM_COLONIES = 2;
+    // The six basic fields known, none in work: the computer's choice runs.
+    for (const int field : {TECH_FIELD_NUCLEAR_FISSION, TECH_FIELD_COLD_FUSION, TECH_FIELD_PHYSICS, TECH_FIELD_ENGINEERING, TECH_FIELD_CHEMISTRY,
+             TECH_FIELD_ELECTRONICS}) {
+        state.players[0].tech_fields[field] = 3;
+    }
+    state.players[0].current_research_field = 0;
 
     const std::vector<mentat::s_advice> check = Advice_();
-    for (const mentat::e_advice kind : {mentat::ADVICE_ECON_IDLE, mentat::ADVICE_ECON_RESEARCH}) {
+    for (const mentat::e_advice kind : {mentat::ADVICE_ECON_IDLE, mentat::ADVICE_ECON_NO_RESEARCH}) {
         DOCTEST_CAPTURE(static_cast<int>(kind));
         DOCTEST_CHECK(Has_Kind_(check, kind));
     }
@@ -2994,7 +2905,7 @@ DOCTEST_TEST_CASE("economy advice reads only: colonies, queues, research, bought
         mentat::Build_Summary(0, detail, &summary);
         DOCTEST_CHECK_FALSE(summary.advice.empty());
     }
-    (void)Economy_(1, 1, advisor::RESEARCH_BIOLOGY);
+    (void)Economy_(1, 1);
     DOCTEST_CHECK(game_random::Get_Random_Seed() == 4242);
     DOCTEST_CHECK(MOX::stardate == stardate);
     DOCTEST_CHECK(memcmp(players.data(), state.players.data(), players.size() * sizeof(s_player)) == 0);
@@ -3067,15 +2978,24 @@ namespace {
     }
 
     // A field the science screen offers the human (status 2), its cost and its first application, not yet known.
+    // The chain ends, as every chain of the game does, in a field researched again and again (COLCALC::Advance_Player_Field).
     void Field_(test::s_game_state* state, int field, const char* name, int cost, int app, const char* app_name) {
         TECHDATA::technology_fields[field].name = const_cast<char*>(name);
         TECHDATA::technology_fields[field].cost = static_cast<uint32_t>(cost);
         TECHDATA::technology_fields[field].tech[0] = static_cast<int16_t>(app);
-        TECHDATA::technology_fields[field].next_field_id = 0;
+        TECHDATA::technology_fields[field].next_field_id = TECH_FIELD_COMPUTERS;
         TECHDATA::technology_applications[app].name = const_cast<char*>(app_name);
         TECHDATA::technology_applications[app].tech_field_id = static_cast<int16_t>(field);
         state->players[0].tech_fields[field] = 2;
         state->players[0].tech_applications[app] = TECH_RESEARCH_STATUS_AVAILABLE;
+    }
+
+    // The six fields every empire learns first are known (newtech::All_Gray_Boxes_Researched).
+    void Basics_(test::s_game_state* state) {
+        for (const int field : {TECH_FIELD_NUCLEAR_FISSION, TECH_FIELD_COLD_FUSION, TECH_FIELD_PHYSICS, TECH_FIELD_ENGINEERING, TECH_FIELD_CHEMISTRY,
+                 TECH_FIELD_ELECTRONICS}) {
+            state->players[0].tech_fields[field] = 3;
+        }
     }
 
     // The first application of a table of the game that is not 0 (the tables of drives and weapons are filled in a test).
@@ -3147,206 +3067,218 @@ DOCTEST_TEST_CASE("recommend: every area has a line; nothing urgent says how the
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_TREATIES) == "You have met no other empire yet.");
 }
 
-DOCTEST_TEST_CASE("recommend: research - a needed building first, then war, then range, then the cheapest field; the current field's turns") {
+DOCTEST_TEST_CASE("recommend: research - the computer's weights order the fields; one line a field; food and range stand over them") {
     s_scope scope;
     s_recommend_scope tables;
     test::s_game_state state;
     Setup_(&state);
     s_player& me = state.players[0];
+    Basics_(&state);
     me.research_produced = 10;
     me.current_research_field = 0;
-    me.tech_applications[TECHDATA::buildings[BUILDING_RESEARCH_LAB].tech_app] = TECH_RESEARCH_STATUS_RESEARCHED;  // science is no need: Autolab is any application
-    // Group 1 (first field 18): the field of a food building; group 2 (55): a cheap field of something else.
-    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 18);
-    Field_(&state, 18, "Field Farm", 300, 100 + BUILDING_HYDROPONIC_FARM, "Hydroponic Farm");
-    Field_(&state, 55, "Field Cheap", 50, TECH_APP_AUTOLAB, "Autolab");
-    Food_(&state, 2, 7);
-    mentat::s_recommendations r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Hydroponic Farm (Field Farm).");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "short of food"));
-    DOCTEST_CHECK(Area_(r, mentat::AREA_RESEARCH)[0]->urgent);  // no field set: choose now
-    DOCTEST_REQUIRE(Area_(r, mentat::AREA_RESEARCH).size() == 2);
-    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[1]->text) == "Science: also fitting: Autolab (Field Cheap).");
-    DOCTEST_CHECK(Area_(Recommend_(mentat::DETAIL_BRIEF), mentat::AREA_RESEARCH).size() == 1);
-    // Fed: the cheapest field. (The farm's field is closed here: its test application number, 100 + the building, is a real
-    // weapon's in the game's tables, and the war below would rank it.)
-    Food_(&state, 7, 7);
-    me.tech_fields[18] = 3;
-    r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Autolab (Field Cheap).");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "cheapest field (50 points)"));
-    // Unexplored stars: a range application before the cheapest.
-    const int16_t range_app = TECH_APP_DEUTERIUM_FUEL_CELLS;
-    Field_(&state, 57, "Field Range", 400, range_app, "Range Drive");
+    MOX::NUM_STARS = 1;
     state.stars[0].visited = 1;
+    Building_(&state, BUILDING_RESEARCH_LAB, 60, "Research Laboratory", false, TECH_FIELD_OPTRONICS);
+    Field_(&state, TECH_FIELD_OPTRONICS, "Optronics", 10, 100 + BUILDING_RESEARCH_LAB, "Research Laboratory");
+    TECHDATA::technology_fields[TECH_FIELD_OPTRONICS].tech[1] = TECH_APP_ROBO_MINERS;
+    TECHDATA::technology_applications[TECH_APP_ROBO_MINERS].name = const_cast<char*>("Optronic Computer");
+    TECHDATA::technology_applications[TECH_APP_ROBO_MINERS].tech_field_id = TECH_FIELD_OPTRONICS;
+    me.tech_applications[TECH_APP_ROBO_MINERS] = TECH_RESEARCH_STATUS_AVAILABLE;
+    Field_(&state, TECH_FIELD_GALACTIC_NETWORKING, "Far Field", 150, TECH_APP_SPACE_ACADEMY, "Space Academy");
+    Food_(&state, 7, 7);
+    // The best first, a field once, the reason names what it gives and its turns.
+    const std::vector<newtech::s_tech_choice> choices = newtech::Tech_Choices(0);
+    DOCTEST_REQUIRE(choices.size() == 3);
+    DOCTEST_CHECK(choices[0].weight >= choices[1].weight);
+    DOCTEST_CHECK(choices[1].weight >= choices[2].weight);
+    DOCTEST_CHECK(choices[0].field != choices[2].field);
+    const mentat::s_computer_turn turn = Computed_();
+    DOCTEST_REQUIRE(turn.research.size() == 2);
+    DOCTEST_CHECK(turn.research[0].application == choices[0].application);
+    DOCTEST_CHECK(turn.research[1].field != turn.research[0].field);
+    DOCTEST_CHECK(turn.research_now.size() == 2);  // no field set
+    mentat::s_recommendations r = Recommend_();
+    const auto named = [&turn](size_t i) {
+        return std::string(TECHDATA::technology_applications[turn.research[i].application].name) + " (" +
+            TECHDATA::technology_fields[turn.research[i].field].name + ").";
+    };
+    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose " + named(0));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH),
+        ("Of the fields open now it gives the most for each turn of research: " + std::to_string(turn.research[0].turns) + " turns.").c_str()));
+    DOCTEST_CHECK(Area_(r, mentat::AREA_RESEARCH)[0]->urgent);
+    DOCTEST_REQUIRE(Area_(r, mentat::AREA_RESEARCH).size() == 2);
+    DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[1]->text) == "Science: also fitting: " + named(1));
+    DOCTEST_CHECK(Area_(Recommend_(mentat::DETAIL_BRIEF), mentat::AREA_RESEARCH).size() == 1);
+    // The panel says the same, and an order goes with it.
+    const std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* line = Find_(advice, mentat::ADVICE_ECON_NO_RESEARCH);
+    DOCTEST_REQUIRE(line != nullptr);
+    DOCTEST_CHECK(mentat::Utf8(line->text) == First_(r, mentat::AREA_RESEARCH));
+    DOCTEST_CHECK(mentat::Utf8(line->why) == First_Why_(r, mentat::AREA_RESEARCH));
+    DOCTEST_REQUIRE(line->orders.size() == 1);
+    DOCTEST_CHECK(line->orders[0].target == choices[0].field);
+    me.research_produced = 0;  // nothing to spend: no hurry
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_NO_RESEARCH));
+    me.research_produced = 10;
+    // The empire starves and knows no building for food: the field that opens one, whatever its weight.
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, TECH_FIELD_ASTRO_BIOLOGY);
+    Field_(&state, TECH_FIELD_ASTRO_BIOLOGY, "Astrobiology", 2000, 100 + BUILDING_HYDROPONIC_FARM, "Hydroponic Farm");
+    me.surplus_food = -5;
+    Food_(&state, 2, 7);
+    r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Hydroponic Farm (Astrobiology).");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_RESEARCH) ==
+                  "The colonies are short of food (5), and you know no building for it yet: Hydroponic Farm makes some.");
+    me.tech_applications[100 + BUILDING_HYDROPONIC_FARM] = TECH_RESEARCH_STATUS_RESEARCHED;  // known: build it, no research
+    DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "short of food"));
+    me.tech_fields[TECH_FIELD_ASTRO_BIOLOGY] = 3;
+    me.surplus_food = 0;
+    Food_(&state, 7, 7);
+    // At peace, under half the stars explored, none unexplored within range: the fuel cells first (the author, 09.12.2026).
+    const int16_t range_app = TECH_APP_DEUTERIUM_FUEL_CELLS;
+    Field_(&state, TECH_FIELD_ADVANCED_FUSION, "Field Range", 700, range_app, "Deuterium Cells");
+    state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
+    for (const int star : {1, 2}) state.stars[star].wormhole_star_id = -1;
     state.stars[1].x = 400;
     state.stars[2].x = 800;
     MOX::NUM_STARS = 3;
+    me.ship_range = 4;  // 120 map units, star 1 is 300 away
     r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Range Drive (Field Range).");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "1 of 3 stars explored"));
-    // A cheapest field below another line is the cheapest of the rest, not of all.
-    DOCTEST_REQUIRE(Area_(r, mentat::AREA_RESEARCH).size() >= 2);
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[1]->why), "of the remaining fields this one is the cheapest (50 points)"));
-    {
-        // Range further on in the group (field 58): the way there, unless it takes more than 80 turns at this research.
-        const s_tech_field_data field = TECHDATA::technology_fields[57];
-        const s_tech_field_data next = TECHDATA::technology_fields[58];
-        const auto apps = me.tech_applications[range_app];
-        Field_(&state, 57, "Field Way", 400, TECH_APP_SPACE_ACADEMY, "Way");
-        TECHDATA::technology_fields[57].next_field_id = 58;
-        TECHDATA::technology_fields[58] = {};
-        TECHDATA::technology_fields[58].name = const_cast<char*>("Field Far");
-        TECHDATA::technology_fields[58].cost = 350;
-        TECHDATA::technology_fields[58].tech[0] = range_app;
-        TECHDATA::technology_applications[range_app].tech_field_id = 58;
-        me.tech_applications[range_app] = TECH_RESEARCH_STATUS_AVAILABLE;
-        DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "(Field Way)"));
-        me.research_produced = 9;  // 750 points: 84 turns
-        r = Recommend_();
-        DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Autolab (Field Cheap).");
-        me.research_produced = 10;
-        me.tech_applications[TECH_APP_SPACE_ACADEMY] = 0;
-        me.tech_applications[range_app] = apps;
-        TECHDATA::technology_applications[range_app].tech_field_id = 57;
-        TECHDATA::technology_fields[57] = field;
-        TECHDATA::technology_fields[58] = next;
-        // Fields of one cost: the one that makes food first while there is none to spare.
-        me.tech_fields[57] = 3;
-        Building_(&state, BUILDING_SOIL_ENRICHMENT, 120, "Soil Enrichment", false, 29);
-        Field_(&state, 29, "Field Soil", 50, 100 + BUILDING_SOIL_ENRICHMENT, "Soil Enrichment");
-        me.surplus_food = 0;
-        r = Recommend_();
-        DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Soil Enrichment (Field Soil).");
-        DOCTEST_CHECK(First_Why_(r, mentat::AREA_RESEARCH) == "The empire has no food to spare: Soil Enrichment adds some, and the field is a cheap one (50 points).");
-        me.surplus_food = 5;
-        DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "no food to spare"));
-        me.surplus_food = 0;
-        me.tech_applications[100 + BUILDING_SOIL_ENRICHMENT] = 0;
-        me.tech_fields[57] = 2;
+    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Deuterium Cells (Field Range).");
+    DOCTEST_CHECK(First_Why_(r, mentat::AREA_RESEARCH) ==
+                  "1 of 3 stars explored, and no unexplored star lies within your ships' range: until the range grows they can "
+                  "explore nothing more. More range comes with Deuterium Cells.");
+    // The Russian line has no key or placeholder showing.
+    text_language::language = text_language::LANGUAGE_RU;
+    r = Recommend_();
+    for (const mentat::s_recommendation* shown : Area_(r, mentat::AREA_RESEARCH)) {
+        const std::string ru = mentat::Utf8(shown->text) + mentat::Utf8(shown->why);
+        DOCTEST_CHECK_FALSE(Has_Text_(ru, "mentat."));
+        DOCTEST_CHECK_FALSE(Has_Text_(ru, "{"));
+        DOCTEST_CHECK(Has_Text_(ru, "Наука: "));
     }
-    // A war: a weapon before range.
-    const int16_t weapon_app = First_App_(TECHDATA::weapons);
-    DOCTEST_REQUIRE(weapon_app > 0);
-    Field_(&state, 29, "Field Guns", 500, weapon_app, "Big Gun");
-    War_(&state, 0, 1);
-    r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Big Gun (Field Guns).");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_RESEARCH) == "You are at war with Bbbb: better weapons decide the battles.");
-    // A field in progress: its turns (the science screen's estimate), and the next one to take.
-    Field_(&state, 22, "Field Now", 100, TECH_APP_AUTOMATED_FACTORIES, "Factories");
-    me.current_research_field = 22;
-    me.current_research_application = TECH_APP_AUTOMATED_FACTORIES;
+    text_language::language = text_language::LANGUAGE_EN;
+    TECHDATA::technology_fields[TECH_FIELD_ADVANCED_FUSION].cost = 900;  // more than 80 turns: the rest first
+    DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "no unexplored star"));
+    TECHDATA::technology_fields[TECH_FIELD_ADVANCED_FUSION].cost = 700;
+    me.ship_range = 12;  // star 1 in reach
+    DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "no unexplored star"));
+    me.ship_range = 4;
+    War_(&state, 0, 1);  // at war: the weights alone
+    DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "no unexplored star"));
+}
+
+DOCTEST_TEST_CASE("recommend: research - the field in work, what comes after it, and a change of one that takes far too long") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+    Basics_(&state);
+    MOX::NUM_STARS = 1;
+    state.stars[0].visited = 1;
+    Food_(&state, 7, 7);
+    me.research_produced = 10;
     me.research_accumulated = 0;
-    r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: Field Now is in progress, 14 turns left; next take Big Gun (Field Guns).");
+    // Field Now opens Factories; the field after it in the chain (Later) is offered only once Now is done.
+    Field_(&state, TECH_FIELD_OPTRONICS, "Field Now", 100, TECH_APP_AUTOMATED_FACTORIES, "Factories");
+    TECHDATA::technology_fields[TECH_FIELD_OPTRONICS].next_field_id = TECH_FIELD_POSITRONICS;
+    Field_(&state, TECH_FIELD_POSITRONICS, "Field Later", 60, TECH_APP_ROBO_MINERS, "Robo Mining Plant");
+    me.tech_fields[TECH_FIELD_POSITRONICS] = 1;
+    me.current_research_field = TECH_FIELD_OPTRONICS;
+    me.current_research_application = TECH_APP_AUTOMATED_FACTORIES;
+    mentat::s_recommendations r = Recommend_();
+    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) ==
+                  "Science: Field Now is in progress, 14 turns left; next take Robo Mining Plant (Field Later).");
     DOCTEST_CHECK_FALSE(Area_(r, mentat::AREA_RESEARCH)[0]->urgent);
     for (const mentat::s_recommendation* line : Area_(r, mentat::AREA_RESEARCH)) {
         DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->text), "Factories"));  // the current field is not offered again
     }
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_NO_RESEARCH));
+    DOCTEST_CHECK(Computed_().research_now.empty());
+    DOCTEST_CHECK(me.tech_fields[TECH_FIELD_POSITRONICS] == 1);  // read only
+    DOCTEST_CHECK(me.tech_applications[TECH_APP_AUTOMATED_FACTORIES] == TECH_RESEARCH_STATUS_AVAILABLE);
     me.research_accumulated = 190;  // done next turn
     r = Recommend_();
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_RESEARCH), "1 turn left"));
     DOCTEST_CHECK(Area_(r, mentat::AREA_RESEARCH)[0]->urgent);
     me.research_produced = 0;  // no points: no estimate
     me.research_accumulated = 0;
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: Field Now gets no research points; next take Big Gun (Field Guns).");
-    // The field in work takes far longer than the one you would choose now (the author's save of turn 0: 325 turns of Ion
-    // Fission at 3 points): the change, with the reason and the turns of both.
+    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "Field Now gets no research points; next take"));
+    // Far longer than the field the computer would take today (the author's save of turn 0: 325 turns of Ion Fission at 3
+    // points): the change, with the reason and the turns of both; the points gathered are kept.
     me.research_produced = 10;
-    me.research_accumulated = 40;  // kept by the change: both estimates count them
+    me.research_accumulated = 40;
+    Field_(&state, TECH_FIELD_GALACTIC_NETWORKING, "Field Quick", 200, TECH_APP_RESEARCH_LABORATORY, "Research Laboratory");
     const auto turns_of = [&me](int field, int cost) {
         TECHDATA::technology_fields[field].cost = static_cast<uint16_t>(cost);
         me.current_research_field = static_cast<decltype(me.current_research_field)>(field);
         const int32_t turns = COLCALC::Player_N_Turns_Until_Research_Complete(&me);
-        me.current_research_field = 22;
+        me.current_research_field = TECH_FIELD_OPTRONICS;
         return turns;
     };
-    const int32_t guns = turns_of(29, 500);
-    const int32_t now = turns_of(22, 2000);
-    DOCTEST_REQUIRE(now >= 2 * guns);
+    const int32_t quick = turns_of(TECH_FIELD_GALACTIC_NETWORKING, 200);
+    const int32_t now = turns_of(TECH_FIELD_OPTRONICS, 4000);
+    DOCTEST_REQUIRE(now >= 2 * quick);
     r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) ==
-                  "Science: change the research: Big Gun (Field Guns, " + std::to_string(guns) + " turns) in place of Field Now (" +
+                  "Science: change the research: Research Laboratory (Field Quick, " + std::to_string(quick) + " turns) in place of Field Now (" +
                       std::to_string(now) + " turns); click the microscope on the right of the main screen.");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_RESEARCH) ==
-                  "Field Now takes " + std::to_string(now - guns) +
-                      " turns more. You are at war with Bbbb: better weapons decide the battles. The research points gathered so far are "
-                      "kept, and you can come back to Field Now once your science has grown.");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), ("Field Now takes " + std::to_string(now - quick) + " turns more. ").c_str()));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "kept, and you can come back to Field Now once your science has grown."));
     for (size_t i = 1; i < Area_(r, mentat::AREA_RESEARCH).size(); ++i) {
-        DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[i]->text), "also fitting"));
-        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[i]->text), "Field Guns"));
+        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[i]->text), "Field Quick"));
     }
-    DOCTEST_CHECK(static_cast<uint8_t>(me.current_research_field) == 22);  // read only
+    const std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* change = Find_(advice, mentat::ADVICE_ECON_RESEARCH);
+    DOCTEST_REQUIRE(change != nullptr);
+    DOCTEST_CHECK(mentat::Utf8(change->text) == First_(r, mentat::AREA_RESEARCH));
+    DOCTEST_CHECK(static_cast<uint8_t>(me.current_research_field) == TECH_FIELD_OPTRONICS);  // read only
     DOCTEST_CHECK(me.research_accumulated == 40);
-    // Not twice as long, or no more than 40 turns: on with it.
-    DOCTEST_REQUIRE(turns_of(22, 900) < 2 * guns);
+    // No more than 40 turns left: on with it.
+    DOCTEST_REQUIRE(turns_of(TECH_FIELD_OPTRONICS, 300) <= 40);
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "Field Now is in progress"));
-    turns_of(29, 50);
-    DOCTEST_REQUIRE(turns_of(22, 300) <= 40);
-    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "Field Now is in progress"));
-    // The long field is the one you would choose (it opens the farm a hungry empire needs): on with it.
-    turns_of(22, 2000);
-    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "change the research"));
-    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 22);
-    TECHDATA::technology_fields[22].tech[0] = 100 + BUILDING_HYDROPONIC_FARM;
-    me.current_research_application = static_cast<decltype(me.current_research_application)>(100 + BUILDING_HYDROPONIC_FARM);
-    me.surplus_food = -5;
-    Food_(&state, 2, 7);
-    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "Field Now is in progress"));
-    Food_(&state, 7, 7);
-    me.surplus_food = 0;
-    Field_(&state, 22, "Field Now", 100, TECH_APP_AUTOMATED_FACTORIES, "Factories");
-    me.current_research_field = 22;
-    me.current_research_application = TECH_APP_AUTOMATED_FACTORIES;
-    me.research_accumulated = 0;
-    // Nothing else on the screen: the current field alone.
-    for (const int field : {55, 57, 29}) me.tech_fields[field] = 3;
+    // Nothing else on the screen, now or after it: the current field alone.
+    me.tech_fields[TECH_FIELD_GALACTIC_NETWORKING] = 3;
+    TECHDATA::technology_fields[TECH_FIELD_OPTRONICS].next_field_id = TECH_FIELD_COMPUTERS;
+    me.tech_applications[TECH_APP_ROBO_MINERS] = 0;
     r = Recommend_();
-    DOCTEST_CHECK(Area_(r, mentat::AREA_RESEARCH)[0]->none);
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: Field Now is in progress, 14 turns left; there is nothing else to choose from yet.");
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_RESEARCH), "Field Now is in progress"));
 }
 
-DOCTEST_TEST_CASE("recommend: research - a field that opens a needed building itself offers that building, not another on the way") {
+DOCTEST_TEST_CASE("research: the levels of empires not met do not count for the player; no draw, nothing left behind") {
     s_scope scope;
     s_recommend_scope tables;
     test::s_game_state state;
     Setup_(&state);
     s_player& me = state.players[0];
-    me.research_produced = 9;
-    me.current_research_field = 0;
-    // The author's game on turn 6: Astrobiology (group 1, first field 18) offers Biospheres before the Hydroponic Farm,
-    // and the Subterranean Farms come after it (field 19). Short of food, no food building known.
-    Building_(&state, BUILDING_HYDROPONIC_FARM, 60, "Hydroponic Farm", false, 18);
-    Building_(&state, BUILDING_SUBTERRANEAN_FARMS, 150, "Subterranean Farms", false, 19);
-    Field_(&state, 18, "Astrobiology", 35, 100 + BUILDING_BIOSPHERES, "Biospheres");
-    TECHDATA::technology_fields[18].tech[1] = static_cast<int16_t>(100 + BUILDING_HYDROPONIC_FARM);
-    TECHDATA::technology_applications[100 + BUILDING_HYDROPONIC_FARM].name = const_cast<char*>("Hydroponic Farm");
-    TECHDATA::technology_fields[18].next_field_id = 19;
-    TECHDATA::technology_fields[19].name = const_cast<char*>("Macrogenetics");
-    TECHDATA::technology_fields[19].next_field_id = 0;
-    DOCTEST_REQUIRE(mentat::Research_Path_Field(me, 19) == 18);
-    Food_(&state, 0, 1);
-    const mentat::s_recommendations r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Hydroponic Farm (Astrobiology).");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "Astrobiology opens Hydroponic Farm"));
-    for (const mentat::s_recommendation* line : Area_(r, mentat::AREA_RESEARCH)) {
-        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->text), "Biospheres"));  // one line a field
+    Basics_(&state);
+    me.research_produced = 10;
+    Field_(&state, TECH_FIELD_OPTRONICS, "Optronics", 150, TECH_APP_RESEARCH_LABORATORY, "Research Laboratory");
+    Field_(&state, TECH_FIELD_GALACTIC_NETWORKING, "Field Guns", 150, TECH_APP_SPACE_ACADEMY, "Space Academy");
+    const auto weights = [] {
+        std::vector<uint32_t> out;
+        for (const newtech::s_tech_choice& choice : newtech::Tech_Choices(0)) out.push_back(choice.weight);
+        return out;
+    };
+    // A basic field unknown and none of them on offer: no choice, and an end to the search (the original's loop has none).
+    me.tech_fields[TECH_FIELD_CHEMISTRY] = 1;
+    DOCTEST_CHECK(newtech::Tech_Choices(0).empty());
+    me.tech_fields[TECH_FIELD_CHEMISTRY] = 3;
+    const uint32_t seed = game_random::Get_Random_Seed();
+    newtech::met_rivals_only = true;
+    for (int other = 1; other < MAX_PLAYERS; ++other) me.contact[other] = 0;
+    const std::vector<uint32_t> before = weights();
+    for (int other = 1; other < MAX_PLAYERS; ++other) {
+        for (int app = 1; app < TECH_APP_COUNT; ++app) state.players[other].tech_applications[app] = TECH_RESEARCH_STATUS_RESEARCHED;
     }
-    // Under research, the Hydroponic Farm answers the food: the next field of the group is no longer taken for it (the
-    // author's game on turn 115). With the Biospheres chosen in that field the food still waits for the Subterranean Farms;
-    // a creative race gets the whole field.
-    TECHDATA::technology_fields[19].tech[0] = static_cast<int16_t>(100 + BUILDING_SUBTERRANEAN_FARMS);
-    TECHDATA::technology_applications[100 + BUILDING_SUBTERRANEAN_FARMS].name = const_cast<char*>("Subterranean Farms");
-    me.current_research_field = 18;
-    me.current_research_application = static_cast<uint8_t>(100 + BUILDING_HYDROPONIC_FARM);
-    const mentat::s_recommendations farm = Recommend_();
-    DOCTEST_CHECK(Has_Text_(First_(farm, mentat::AREA_RESEARCH), "next take Subterranean Farms (Macrogenetics)"));
-    DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(farm, mentat::AREA_RESEARCH), "short of food"));
-    me.current_research_application = static_cast<uint8_t>(100 + BUILDING_BIOSPHERES);
-    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "Macrogenetics opens Subterranean Farms"));
-    me.traits[TRAIT_CREATIVE] = 1;
-    DOCTEST_CHECK_FALSE(Has_Text_(First_Why_(Recommend_(), mentat::AREA_RESEARCH), "short of food"));
+    DOCTEST_CHECK(weights() == before);
+    newtech::met_rivals_only = false;
+    (void)Advice_();
+    (void)Recommend_();
+    DOCTEST_CHECK_FALSE(newtech::met_rivals_only);
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == seed);
 }
 
 DOCTEST_TEST_CASE("recommend: treaties - a repulsive race makes none, and the area says so") {
@@ -3574,175 +3506,6 @@ DOCTEST_TEST_CASE("recommend reads only: no draw, no game state, no ship design,
     s_directive_table_ directives_after;
     directives_after.Take();
     DOCTEST_CHECK(directives_before.Same(directives_after));
-}
-
-}
-
-DOCTEST_TEST_SUITE("mentat research path") {
-
-DOCTEST_TEST_CASE("research path: a needed building's field not offered yet - the advice and Recommend name the field on the way") {
-    s_scope scope;
-    s_recommend_scope tables;
-    test::s_game_state state;
-    Setup_(&state);
-    s_player& me = state.players[0];
-    me.research_produced = 10;
-    me.current_research_field = 3;  // the advice speaks of research only with a field set
-    me.tech_applications[TECHDATA::buildings[BUILDING_RESEARCH_LAB].tech_app] = TECH_RESEARCH_STATUS_RESEARCHED;  // science is no need: Autolab is any application
-    state.colonies[0].morale = -4;  // low morale, and no morale building known
-    // Group 6: field 22 is offered now, field 9 after it opens the Pleasure Dome (the game's own chain: 22, 9, ...).
-    Building_(&state, BUILDING_PLEASURE_DOME, 150, "Pleasure Dome", false, 9);
-    TECHDATA::technology_fields[9].name = const_cast<char*>("Positronics");
-    Field_(&state, 22, "Chemistry", 80, TECH_APP_AUTOLAB, "Autolab");
-    TECHDATA::technology_fields[22].next_field_id = 9;
-    TECHDATA::technology_fields[9].next_field_id = 0;
-    DOCTEST_CHECK(mentat::Research_Path_Field(me, 9) == 22);
-    DOCTEST_CHECK(mentat::Research_Path_Field(me, 22) == 22);
-    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH) ==
-        "Science: set research to Chemistry: the way to Positronics, which opens Pleasure Dome.");
-    // Recommend: the field on the way first, the reason names the way.
-    me.current_research_field = 0;
-    const mentat::s_recommendations r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "Positronics opens Pleasure Dome, and the way there goes through Chemistry"));
-    // The reason names the gloomiest colony (the author's game on turn 10: "a colony's morale is low", which one?).
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "The morale of the colony Sol I is low"));
-    // No unexplored star within the ships' range, at peace (the author's game on turn 13: the scout at Galos reached none):
-    // range is the need right after food, before the way to the morale building (the author's decision of 09.12.2026).
-    // Range comes from the fuel cells (SHIPMOVE); a drive is speed, checked below.
-    const int16_t range_app = TECH_APP_DEUTERIUM_FUEL_CELLS;
-    Field_(&state, 57, "Field Range", 400, range_app, "Range Drive");
-    state.stars[0].visited = 1;
-    state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
-    for (const int star : {1, 2}) state.stars[star].wormhole_star_id = -1;
-    state.stars[1].x = 400;  // 300 map units from Sol
-    state.stars[2].x = 800;
-    MOX::NUM_STARS = 3;
-    me.ship_range = 4;  // 4 parsecs = 120 map units (SHIPMOVE: 30 a parsec): neither star
-    mentat::s_recommendations boxed = Recommend_();
-    DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Range Drive (Field Range).");
-    DOCTEST_CHECK(First_Why_(boxed, mentat::AREA_RESEARCH) ==
-                  "1 of 3 stars explored, and no unexplored star lies within your ships' range: until the range grows they can "
-                  "explore nothing more. More range comes with Range Drive.");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(boxed, mentat::AREA_RESEARCH)[1]->text), "Autolab (Chemistry)"));
-    // A star within range: the way to the building first again (range, with stars unexplored, after the needs).
-    me.ship_range = 12;  // 360 map units: star 1
-    boxed = Recommend_();
-    DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(boxed, mentat::AREA_RESEARCH)[1]->why), "1 of 3 stars explored. Range Drive gives your ships more range"));
-    // Every star visited: nothing to reach, no boxed rank.
-    me.ship_range = 4;
-    state.stars[1].visited = state.stars[2].visited = 1;
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
-    state.stars[1].visited = state.stars[2].visited = 0;
-    // Boxed in, the advice list puts range before the way to the building; with the range research under way, the way
-    // waits for it (the author's game on turns 59-61: Deuterium Fuel Cells under way, the list said to set research to
-    // Optronics).
-    me.current_research_field = 3;
-    me.current_research_application = 0;
-    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
-    me.current_research_field = 57;
-    me.current_research_application = static_cast<decltype(me.current_research_application)>(range_app);
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
-    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), "Autolab (Chemistry)"));
-    me.current_research_field = 0;
-    me.current_research_application = 0;
-    // A drive is speed, not range (the author's game on turns 59-61 and 156 was told to take Ion Drive next): no word of
-    // range for it.
-    const int16_t drive_app = First_App_(TECHDATA::drives);
-    DOCTEST_REQUIRE(drive_app > 0);
-    Field_(&state, 57, "Field Range", 400, drive_app, "Range Drive");
-    boxed = Recommend_();
-    DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
-    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(boxed), "until the range grows"));
-    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(boxed), "Range Drive (Field Range)"));
-    for (const mentat::s_recommendation* line : Area_(boxed, mentat::AREA_RESEARCH)) {
-        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->why), "range"));
-    }
-    // The fuel cells further on in its group: the field is the way to them.
-    TECHDATA::technology_fields[57].next_field_id = 58;
-    TECHDATA::technology_fields[58] = {};
-    TECHDATA::technology_fields[58].name = const_cast<char*>("Field Cells");
-    TECHDATA::technology_fields[58].tech[0] = range_app;
-    TECHDATA::technology_applications[range_app].name = const_cast<char*>("Deuterium Cells");
-    TECHDATA::technology_applications[range_app].tech_field_id = 58;
-    me.tech_applications[range_app] = TECH_RESEARCH_STATUS_AVAILABLE;
-    boxed = Recommend_();
-    DOCTEST_CHECK(First_(boxed, mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
-    DOCTEST_CHECK(mentat::Utf8(Area_(boxed, mentat::AREA_RESEARCH)[1]->why) ==
-                  "1 of 3 stars explored. More range comes from Deuterium Cells in the field Field Cells, and the way there goes "
-                  "through Field Range.");
-    TECHDATA::technology_fields[57].next_field_id = 0;
-    // At war: the needs first, as before.
-    War_(&state, 0, 1);
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: choose Autolab (Chemistry).");
-    // No way on the screen (22 researched, 9 not yet offered): neither names a field.
-    me.current_research_field = 3;
-    me.tech_fields[22] = 3;
-    DOCTEST_CHECK(mentat::Research_Path_Field(me, 9) == -1);
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
-    // The field itself offered: the plain line.
-    me.tech_fields[9] = 2;
-    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH) == "Science: set research to Positronics: it opens Pleasure Dome.");
-}
-
-DOCTEST_TEST_CASE("research needs: a research building is one, the nearest need first, and a field's building before its other application") {
-    s_scope scope;
-    s_recommend_scope tables;
-    test::s_game_state state;
-    Setup_(&state);
-    s_player& me = state.players[0];
-    me.research_produced = 6;
-    me.current_research_field = 3;
-    state.colonies[0].morale = -4;
-    state.colonies[0].production[ECON_INDUSTRY] = 6;
-    state.colonies[0].maintenance[ECON_INDUSTRY] = 0;
-    Food_(&state, 7, 7);
-    // The author's game on turn 76: Optronics offers Optronic Computer or Research Laboratory, and Positronics after it
-    // the Holo Simulator; the Automated Factory is 230 points away. The mentat named the computer.
-    Building_(&state, BUILDING_RESEARCH_LAB, 60, "Research Laboratory", false, 22);
-    Building_(&state, BUILDING_HOLO_SIMULATOR, 120, "Holo Simulator", false, 9);
-    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", false, 18);
-    Field_(&state, 22, "Optronics", 150, TECH_APP_OPTRONIC_COMPUTER, "Optronic Computer");
-    TECHDATA::technology_fields[22].tech[1] = 100 + BUILDING_RESEARCH_LAB;
-    TECHDATA::technology_applications[100 + BUILDING_RESEARCH_LAB].name = const_cast<char*>("Research Laboratory");
-    TECHDATA::technology_fields[22].next_field_id = 9;
-    TECHDATA::technology_fields[9].name = const_cast<char*>("Positronics");
-    TECHDATA::technology_fields[9].cost = 900;
-    TECHDATA::technology_fields[9].next_field_id = 0;
-    Field_(&state, 18, "Construction", 230, 100 + BUILDING_AUTOMATED_FACTORY, "Automated Factory");
-    const std::vector<mentat::s_building_need> needs = mentat::Building_Needs(0);
-    DOCTEST_REQUIRE(needs.size() == 3);
-    DOCTEST_CHECK(std::string(needs[0].why) == "research_need_science");
-    DOCTEST_CHECK(needs[0].cost == 150);
-    DOCTEST_CHECK(std::string(needs[1].why) == "research_need_production");
-    DOCTEST_CHECK(needs[1].cost == 230);
-    DOCTEST_CHECK(std::string(needs[2].why) == "research_need_morale");
-    DOCTEST_CHECK(needs[2].cost == 1050);
-    DOCTEST_CHECK(Line_Of_(Advice_(), mentat::ADVICE_ECON_RESEARCH) == "Science: set research to Optronics: it opens Research Laboratory.");
-    // Another building of the economy under research is finished first (the author's game on turns 116-120).
-    me.current_research_application = static_cast<int8_t>(100 + BUILDING_AUTOMATED_FACTORY);
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_ECON_RESEARCH));
-    me.current_research_application = 0;
-    me.current_research_field = 0;
-    mentat::s_recommendations r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Research Laboratory (Optronics).");
-    DOCTEST_CHECK(First_Why_(r, mentat::AREA_RESEARCH) ==
-        "Research is slow without a building for it, and you know none yet: Optronics opens Research Laboratory.");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[1]->text), "Automated Factory (Construction)"));
-    // Short of food, the food building comes first however far it is.
-    Food_(&state, 2, 7);
-    Building_(&state, BUILDING_HYDROPONIC_FARM, 80, "Hydroponic Farm", false, 55);
-    Field_(&state, 55, "Astrobiology", 2000, 100 + BUILDING_HYDROPONIC_FARM, "Hydroponic Farm");
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_RESEARCH) == "Science: choose Hydroponic Farm (Astrobiology).");
-    Food_(&state, 7, 7);
-    me.tech_fields[55] = 3;
-    // The laboratory and the factory known: the way to the morale building.
-    me.tech_applications[100 + BUILDING_RESEARCH_LAB] = TECH_RESEARCH_STATUS_RESEARCHED;
-    me.tech_applications[100 + BUILDING_AUTOMATED_FACTORY] = TECH_RESEARCH_STATUS_RESEARCHED;
-    r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose Optronic Computer (Optronics).");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH), "Positronics opens Holo Simulator, and the way there goes through Optronics"));
 }
 
 }

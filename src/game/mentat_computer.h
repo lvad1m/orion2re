@@ -42,13 +42,24 @@ namespace mentat {
         int32_t price = 0;
         int32_t turns = 0;  // to the end without the purchase
     };
+    // A field to research, and the application to take in it. The computer's weights order them (newtech::Tech_Choices); over them stand
+    // two decisions of the author's: food for an empire that starves, then range for one whose ships reach no unexplored star.
+    enum e_research_rule : uint8_t { RESEARCH_WEIGHT, RESEARCH_FOOD, RESEARCH_BOXED, RESEARCH_HYPER };
+    struct s_research_plan {
+        int16_t field = 0;
+        int16_t application = 0;
+        int32_t turns = -1;     // the science screen's estimate; -1: no research points
+        e_research_rule rule = RESEARCH_WEIGHT;
+        s_queue_plan building;  // the building it opens, measured in the colony with the most people that lacks it; product -1: none
+    };
     struct s_computer_turn {
         bool valid = false;
         std::vector<s_purchase_plan> purchases;
         std::vector<s_queue_plan> queues;
         std::vector<s_job_plan> jobs;
-        int32_t field = 0;        // the research it takes up, 0: the present one goes on
-        int32_t application = 0;
+        std::vector<s_research_plan> research;      // the fields to take once the present one is done, the best first
+        std::vector<s_research_plan> research_now;  // the same, were none in work: with no field set, or one that takes over SHIP_TURNS
+        int32_t research_turns = 0;                 // to the end of the present field; 0: none in work, -1: no research points
         // What it counts as missing (AIDATA::s_build_needs), behind the ships, spies and freighters it queues.
         int32_t fleet = 0;
         int32_t fleet_wanted = 0;
@@ -59,5 +70,6 @@ namespace mentat {
     // `directive`: the strategy the advisor's rules give this empire (advisor::Rules_Directive), or nullptr. `free_planets`, `free_sites`:
     // the free planets and outpost sites in reach (advisor::s_view_self). The author's decision of 17.12.2026 holds: where a colony
     // ship takes more than SHIP_TURNS, a Colony Base in the system of a colony, else an outpost ship, takes the planet.
-    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites);
+    // `explore`: at peace, with less than half the galaxy explored.
+    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites, bool explore);
 } // namespace mentat

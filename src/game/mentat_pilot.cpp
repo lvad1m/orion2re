@@ -151,7 +151,9 @@ namespace mentat_pilot {
                     }
                 }
             }
-            if (turn.field > 0) orders.push_back({.kind = mentat::ORDER_RESEARCH, .product = turn.application, .target = turn.field});
+            if (turn.research_turns == 0 && !turn.research.empty()) {
+                orders.push_back({.kind = mentat::ORDER_RESEARCH, .product = turn.research[0].application, .target = turn.research[0].field});
+            }
             return orders;
         }
 

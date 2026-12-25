@@ -60,6 +60,71 @@ namespace mentat {
             return std::max(unmet, -static_cast<int32_t>(MOX::player[player].surplus_food));
         }
 
+        // What the empire has more or less of with the building of `plan`, in words; *good: something grows.
+        std::string Gains_(const s_queue_plan& plan, bool* good) {
+            const struct {
+                const char* name;
+                int32_t value;
+            } gains[] = {{"gain_food", plan.food}, {"gain_industry", plan.industry}, {"gain_research", plan.research},
+                {"gain_morale", plan.morale * MORALE_STEP}, {"gain_population", plan.population}, {"gain_growth", plan.growth}, {"gain_command", plan.command},
+                {"gain_bc", plan.bc}};
+            std::string list;
+            for (const auto& gain : gains) {
+                if (gain.value == 0) continue;
+                *good = *good || gain.value > 0;
+                list += (list.empty() ? "" : ", ") + Text_(std::string("mentat.recommend_why.build.") + gain.name, {{"value", Signed_(gain.value)}});
+            }
+            return list;
+        }
+
+        // What an application gives, by the computer's group of it (s_tech_app_data::ai_group, newtech::Calc_Tech_Value).
+        const char* Gives_(int16_t application) {
+            switch (TECHDATA::technology_applications[application].ai_group) {
+                case 0: return "food";
+                case 1: return "industry";
+                case 2: return "science";
+                case 3: return "money";
+                case 4: return "pollution";
+                case 6:
+                case 7: return "growth";
+                case 8:
+                case 15:
+                case 16: return "troops";
+                case 9:
+                case 10: return "bases";
+                case 12: return "spies";
+                case 13: return "government";
+                case 14: return "command";
+                case 18:
+                case 23: return "drive";
+                case 19:
+                case 20: return "bomb";
+                case 21:
+                case 29: return "missile";
+                case 22: return "hull";
+                case 24: return "scanner";
+                case 25:
+                case 27: return "aim";
+                case 26:
+                case 38: return "beam";
+                case 28: return "screen";
+                case 30: return "fighter";
+                case 31:
+                case 32: return "armor";
+                case 33:
+                case 34: return "shield";
+                case 35: return "boarding";
+                case 37: return "stealth";
+                case 39: return "range";
+                case 40: return "morale";
+                default: return "special";
+            }
+        }
+
+        std::string Name_Of_(const char* name) {
+            return name != nullptr && name[0] != '\0' ? name : "?";
+        }
+
         struct s_lines {
             int16_t player;
             std::vector<s_advice>* out;
@@ -68,7 +133,7 @@ namespace mentat {
                 s_advice line;
                 line.kind = kind;
                 line.urgency = urgency;
-                args.emplace_back("screen", texts::Get("mentat.screen.colony"));
+                if (args.empty() || args[0].first != "screen") args.emplace_back("screen", texts::Get("mentat.screen.colony"));
                 line.text = {key, std::move(args), {}};
                 line.why = {why, std::move(why_args), {}};
                 line.orders = std::move(orders);
@@ -118,19 +183,8 @@ namespace mentat {
             void Building(const s_queue_plan& plan, int32_t food_short) {
                 const std::string base = "mentat.recommend_why.build.";
                 const std::string cost = Num_(plan.cost);
-                const struct {
-                    const char* name;
-                    int32_t value;
-                } gains[] = {{"gain_food", plan.food}, {"gain_industry", plan.industry}, {"gain_research", plan.research},
-                    {"gain_morale", plan.morale * MORALE_STEP}, {"gain_population", plan.population}, {"gain_growth", plan.growth}, {"gain_command", plan.command},
-                    {"gain_bc", plan.bc}};
-                std::string list;
                 bool good = false;
-                for (const auto& gain : gains) {
-                    if (gain.value == 0) continue;
-                    good = good || gain.value > 0;
-                    list += (list.empty() ? "" : ", ") + Text_(base + gain.name, {{"value", Signed_(gain.value)}});
-                }
+                const std::string list = Gains_(plan, &good);
                 const e_advice kind = MOX::colony[plan.colony].producing[0] == COLONY_PRODUCTION_NONE ? ADVICE_ECON_IDLE : ADVICE_ECON_BUILD;
                 t_args why = {{"cost", cost}, {"star", Star_(plan.colony)}, {"building", Product_Name(player, plan.product)}};
                 const char* name = "computer";
@@ -365,5 +419,60 @@ namespace mentat {
             if (!lines.Blocked(plan)) lines.Product(plan, in, food_short);
         }
         for (const s_job_plan& plan : in.turn.jobs) lines.Jobs(plan, food_short);
+        const s_research_plan* change = Research_Change(player, in.turn);
+        const int32_t points = MOX::player[player].research_produced;
+        if (change != nullptr) {
+            const s_text line = Research_Change_Text(player, in.turn, *change);
+            lines.Add(ADVICE_ECON_RESEARCH, USUAL, line.key, line.args, "mentat.recommend_why.research.change", Research_Change_Why(player, in, *change).args,
+                {{.kind = ORDER_RESEARCH, .product = change->application, .target = change->field}});
+        } else if (in.turn.research_turns == 0 && points > 0 && points != 0x7FFF && !in.turn.research.empty()) {
+            const s_research_plan& plan = in.turn.research[0];
+            s_text why = Research_Why(player, in, plan, true);
+            lines.Add(ADVICE_ECON_NO_RESEARCH, URGENT, "mentat.recommend.research.choose", Research_Args(plan), why.key, std::move(why.args),
+                {{.kind = ORDER_RESEARCH, .product = plan.application, .target = plan.field}});
+        }
+    }
+
+    std::vector<std::pair<std::string, std::string>> Research_Args(const s_research_plan& plan) {
+        return {{"screen", texts::Get("mentat.screen.science")}, {"field", Name_Of_(TECHDATA::technology_fields[plan.field].name)},
+            {"tech", Name_Of_(TECHDATA::technology_applications[plan.application].name)}};
+    }
+
+    s_text Research_Why(int16_t player, const s_advice_input& in, const s_research_plan& plan, bool first) {
+        const std::string base = "mentat.recommend_why.research.";
+        const std::string tech = Name_Of_(TECHDATA::technology_applications[plan.application].name);
+        if (plan.rule == RESEARCH_HYPER) return {base + "hyper", {}, {}};
+        if (plan.rule == RESEARCH_FOOD) return {base + "food", {{"tech", tech}, {"deficit", Num_(Food_Short_(player))}}, {}};
+        if (plan.rule == RESEARCH_BOXED) {
+            return {base + "boxed", {{"tech", tech}, {"explored", Num_(in.view->self.stars_explored)}, {"total", Num_(in.view->self.stars_total)}}, {}};
+        }
+        bool good = false;
+        const std::string gains = plan.building.measured ? Gains_(plan.building, &good) : std::string();
+        const std::string gives = good ? Text_(base + "gives_building", {{"star", Star_(plan.building.colony)}, {"gains", gains}})
+                                       : std::string(texts::Get((base + "gives_" + Gives_(plan.application)).c_str()));
+        if (plan.turns <= 0) return {base + "plain", {{"gives", gives}}, {}};
+        return {base + (first ? "first" : "also"), {{"gives", gives}, {"turns", Num_(plan.turns)}}, {}};
+    }
+
+    const s_research_plan* Research_Change(int16_t player, const s_computer_turn& turn) {
+        if (turn.research_turns <= SHIP_TURNS || turn.research_now.empty()) return nullptr;
+        const s_research_plan& best = turn.research_now[0];
+        if (best.field == static_cast<uint8_t>(MOX::player[player].current_research_field)) return nullptr;
+        return best.turns > 0 && 2 * best.turns <= turn.research_turns ? &best : nullptr;
+    }
+
+    s_text Research_Change_Text(int16_t player, const s_computer_turn& turn, const s_research_plan& to) {
+        t_args args = Research_Args(to);
+        args.emplace_back("current", Name_Of_(TECHDATA::technology_fields[static_cast<uint8_t>(MOX::player[player].current_research_field)].name));
+        args.emplace_back("turns", Num_(turn.research_turns));
+        args.emplace_back("other", Num_(to.turns));
+        return {"mentat.recommend.research.change", std::move(args), {}};
+    }
+
+    s_text Research_Change_Why(int16_t player, const s_advice_input& in, const s_research_plan& to) {
+        const s_text reason = Research_Why(player, in, to, true);
+        return {"mentat.recommend_why.research.change",
+            {{"current", Name_Of_(TECHDATA::technology_fields[static_cast<uint8_t>(MOX::player[player].current_research_field)].name)},
+                {"more", Num_(in.turn.research_turns - to.turns)}, {"reason", Text_(reason.key, reason.args)}}, {}};
     }
 } // namespace mentat
