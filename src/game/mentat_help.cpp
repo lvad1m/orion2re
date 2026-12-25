@@ -142,6 +142,7 @@ namespace mentat {
             {"net_data", "spy.network"},
             {"counter_agent", "spy.counter_agents"},
             {"resident", "spy.ranks"},
+            {"saboteur", "spy.ranks"},
             {"counter_heighten", "spy.counterintelligence"},
             {"counter_normal", "spy.counterintelligence"},
             {"smear", "spy.smear"},

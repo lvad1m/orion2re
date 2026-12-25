@@ -980,7 +980,9 @@ DOCTEST_TEST_CASE("advice: spies, from no spies to theft, and the new colony pro
     DOCTEST_REQUIRE(Find_(home, mentat::ADVICE_SPY_SEND) != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(home, mentat::ADVICE_SPY_SEND)->text), "send the spies who sit at home ("));
     state.players[0].spies[0] = 0;
-    state.players[0].spies[1] = 2;
+    state.players[0].spies[1] = 2;  // stealing already
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_SPY_STEAL) == nullptr);
+    state.players[0].spies[1] = 2 | (2 << 6);  // hiding
     const std::vector<mentat::s_advice> some = Advice_();
     const mentat::s_advice* steal = Find_(some, mentat::ADVICE_SPY_STEAL);
     DOCTEST_REQUIRE(steal != nullptr);
@@ -992,23 +994,47 @@ DOCTEST_TEST_CASE("advice: spies, from no spies to theft, and the new colony pro
     War_(&state, 0, 1);
     state.players[0].treaty[1] = 3;
     state.players[1].treaty[0] = 3;
-    // A caught spy and a counter-agent; a resident for the empire the spies work in (the products need the flags and the tech).
+    // The agents a computer empire would buy (spy_ranks::Turn) and a player can build: the products need the flags and the tech, and
+    // the treasury what they cost the computer.
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COUNTER_AGENT) == nullptr);
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_RESIDENT) == nullptr);
     spy_ranks::counter_agents = true;
     spy_ranks::ranks = true;
     state.players[0].tech_applications[TECH_APP_SPY_NETWORK] = TECH_RESEARCH_STATUS_RESEARCHED;
-    s_MSG msg = {};
-    msg.msg_type = MSG_TYPE_LOST_ATTACKING_SPY;
-    msg.u.lost_attacking_spy.player_idx = 1;
-    Add_Msg_(0, msg);
+    s_colony& home_colony = state.colonies[0];
+    home_colony.production[ECON_INDUSTRY] = 20;
+    home_colony.maintenance[ECON_INDUSTRY] = 0;
+    state.players[0].surplus_bc = 100;
+    state.players[0].bc = spy_ranks::Price(spy_ranks::PRODUCT_COUNTER_AGENT) + spy_ranks::Price(spy_ranks::PRODUCT_RESIDENT) - 1;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COUNTER_AGENT) != nullptr);
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_RESIDENT) == nullptr);  // one BC short after the counter-agent
+    state.players[0].bc += 1;
     const std::vector<mentat::s_advice> products = Advice_();
     const mentat::s_advice* counter = Find_(products, mentat::ADVICE_COUNTER_AGENT);
     const mentat::s_advice* resident = Find_(products, mentat::ADVICE_RESIDENT);
     DOCTEST_REQUIRE(counter != nullptr);
     DOCTEST_REQUIRE(resident != nullptr);
-    DOCTEST_CHECK(mentat::Utf8(counter->text) == "Colony: build a counter-agent at Sol I.");
-    DOCTEST_CHECK(mentat::Utf8(resident->text) == "Colony: build a resident at Sol I for Bbbb.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(counter->text), "Colony: queue a counter-agent at Sol I: about 2 turns."));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(counter->why), "Sol I is your most populous colony."));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(resident->text), "Colony: queue a resident at Sol I for the empire of Bbbb: about "));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(resident->why), "Most of your spies abroad work in the empire of Bbbb (2)."));
+    DOCTEST_CHECK(Find_(products, mentat::ADVICE_SABOTEUR) == nullptr);  // no war
+    // On its way in a queue: enough. Upkeep over 5 % of the income: no counter-agent.
+    const int16_t second = home_colony.producing[1];
+    home_colony.producing[1] = spy_ranks::PRODUCT_RESIDENT;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_RESIDENT) == nullptr);
+    home_colony.producing[1] = second;
+    state.players[0].surplus_bc = 5;
+    spy_ranks::State()->counter_agents[0] = 1;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COUNTER_AGENT) == nullptr);
+    // At war: a saboteur, and no resident at the enemy.
+    War_(&state, 0, 1);
+    state.players[0].bc = 3000;
+    const std::vector<mentat::s_advice> war = Advice_();
+    DOCTEST_REQUIRE(Find_(war, mentat::ADVICE_SABOTEUR) != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(war, mentat::ADVICE_SABOTEUR)->text), "Colony: queue a saboteur at Sol I: about "));
+    DOCTEST_CHECK(Find_(war, mentat::ADVICE_RESIDENT) == nullptr);
+    spy_ranks::Clear();
 }
 
 DOCTEST_TEST_CASE("advice: the diplomacy screen's chances, one proposal per neighbour") {
@@ -1168,6 +1194,7 @@ DOCTEST_TEST_CASE("advice: the line count by level, and none outside the advice 
     state.players[0].bc = 50;
     state.players[0].surplus_bc = -20;
     state.colonies[0].pop[0] = 0x400 | 1;
+    state.players[0].spies[0] = 2;  // at home, to be sent out
     choices::enabled = true;
     choices::s_choice pending;
     pending.module = choices::MODULE_INCIDENTS;
@@ -2665,7 +2692,7 @@ DOCTEST_TEST_CASE("the \"?\" keys of lines resolve to mechanics that have texts;
         "mentat.pending", "mentat.espionage.network", "mentat.espionage.caught", "mentat.ranking_line", "mentat.event.war",
         "mentat.event.peace", "mentat.event.alliance", "mentat.event.pact", "mentat.event.peace_ended", "mentat.event.eliminated"};
     std::vector<std::string> names = {"unrest", "choices", "spy_send", "spy_steal", "spy_sabotage", "net_sabotage", "net_unrest",
-        "net_data", "counter_agent", "resident", "counter_heighten", "counter_normal", "smear", "secret_public", "secret_blackmail",
+        "net_data", "counter_agent", "resident", "saboteur", "counter_heighten", "counter_normal", "smear", "secret_public", "secret_blackmail",
         "secret_stale", "opinion", "rival", "defence_pact", "guarantee", "protection", "protection_threat", "embargo_join", "pirates", "marry",
         "clause", "pact_end", "pact_end_war", "pact_end_enemy", "guarantee_end", "guarantee_end_war", "guarantee_end_enemy", "embargo",
         "embargo_war", "embargo_leave", "vassal_free", "divorce", "divorce_war", "divorce_betrayed", "rival_drop", "rival_drop_weak",
@@ -3489,7 +3516,7 @@ DOCTEST_TEST_CASE("recommend: treaties - the best partner for trade and for rese
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_TREATIES), "Dddd"));
 }
 
-DOCTEST_TEST_CASE("recommend: spies - a counter-spy at home when at war or with a rival, the counts otherwise") {
+DOCTEST_TEST_CASE("recommend: spies - with nothing to do the counts, and why the computer trains no more") {
     s_scope scope;
     s_recommend_scope tables;
     test::s_game_state state;
@@ -3506,7 +3533,7 @@ DOCTEST_TEST_CASE("recommend: spies - a counter-spy at home when at war or with 
     }
     if (calm.size() == 1 && calm[0]->none) {
         DOCTEST_CHECK(counts);
-        DOCTEST_CHECK(Has_Text_(mentat::Utf8(calm[0]->why), "You are at war with no one and have no declared rival"));
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(calm[0]->why), "a computer in your place would train no more now"));
     }
     // Nobody met: nobody to spy on.
     const auto met_1 = state.players[0].contact[1];
@@ -3516,23 +3543,6 @@ DOCTEST_TEST_CASE("recommend: spies - a counter-spy at home when at war or with 
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SPIES) == "You have met no other empire yet: there is no one to spy on.");
     state.players[0].contact[1] = met_1;
     state.players[0].contact[3] = met_3;
-    // At war with nobody at home: train one in the colony with the most industry.
-    state.players[0].spies[0] = 0;
-    War_(&state, 0, 1);
-    r = Recommend_();
-    const mentat::s_recommendation* counter = nullptr;
-    for (const mentat::s_recommendation* line : Area_(r, mentat::AREA_SPIES)) {
-        if (Has_Text_(mentat::Utf8(line->text), "train a spy")) counter = line;
-    }
-    DOCTEST_REQUIRE(counter != nullptr);
-    DOCTEST_CHECK(mentat::Utf8(counter->text) == "Colony: train a spy in the colony Sol I: at home it catches the spies of others.");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(counter->why), "Bbbb"));
-    // One at home already: no such line.
-    state.players[0].spies[0] = 1;
-    r = Recommend_();
-    for (const mentat::s_recommendation* line : Area_(r, mentat::AREA_SPIES)) {
-        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->text), "train a spy"));
-    }
 }
 
 DOCTEST_TEST_CASE("recommend: the Russian lines have no key, placeholder or forbidden character") {
@@ -3566,7 +3576,6 @@ DOCTEST_TEST_CASE("recommend: the Russian lines have no key, placeholder or forb
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xE2\x80\x94"));  // no em dash
     DOCTEST_CHECK(Has_Text_(ru, "Наука: в работе Field Now, еще 14 ходов"));
     DOCTEST_CHECK(Has_Text_(ru, "Наука: выберите область Field Cheap, в ней: Autolab."));
-    DOCTEST_CHECK(Has_Text_(ru, "Колония: обучите шпиона в колонии Sol"));
     DOCTEST_CHECK(Has_Text_(ru, "Дипломатия: предложите торговый договор: Dddd, научный: Bbbb."));
 }
 

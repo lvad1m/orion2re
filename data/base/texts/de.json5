@@ -729,8 +729,9 @@
       spy_move: "{screen}: Schicken Sie die Spione, die zu Hause sitzen ({home}), zu {name}.",
       spy_steal: "{screen}: Setzen Sie Ihre Spione bei {name} ({count} derzeit) auf den Diebstahl von Technologie an.",
       spy_sabotage: "{screen}: Setzen Sie Ihre Spione bei {name} ({count} derzeit) auf Sabotage an.",
-      counter_agent: "{screen}: Bauen Sie einen Gegenagenten bei {star}.",
-      resident: "{screen}: Bauen Sie bei {star} einen Residenten für {name}.",
+      counter_agent: "{screen}: Bauen Sie einen Gegenagenten bei {star}: etwa {turns|Spielzug|Spielzüge}.",
+      resident: "{screen}: Bauen Sie bei {star} einen Residenten für das Imperium der {name}: etwa {turns|Spielzug|Spielzüge}.",
+      saboteur: "{screen}: Bauen Sie einen Saboteur bei {star}: etwa {turns|Spielzug|Spielzüge}.",
       pact: "{screen}: Bieten Sie {name} einen Nichtangriffspakt an.",
       trade: "{screen}: Bieten Sie {name} einen Handelsvertrag an.",
       research_treaty: "{screen}: Bieten Sie {name} einen Forschungsvertrag an.",
@@ -803,8 +804,11 @@
       spy_steal: "Die Beziehungen zu {name} sind {relations}; eine gestohlene Technologie spart Ihre Forschung.",
       spy_steal_war: "Sie befinden sich mit {name} im Krieg: Nehmen Sie sich seine Technologie, bevor es Ihnen die Kolonien nimmt.",
       spy_sabotage: "Sie befinden sich mit {name} im Krieg: Sabotage bremst seine Industrie und seine Flotte.",
-      counter_agent: "Ihr Spion wurde im Imperium der {name} gefasst: Gegenagenten schützen eine Kolonie vor Diebstahl und Sabotage.",
-      resident: "Ihre {count|Spion|Spione} im Imperium der {name} arbeiten besser, wenn dort ein Resident sitzt.",
+      counter_agent: "{star} ist Ihre bevölkerungsreichste Kolonie. Ein Gegenagent vereitelt dort eine Sabotage mit {percent}% Wahrscheinlichkeit, in der Hauptstadt behindert er auch den Diebstahl von Technologien. Zwei kosten 1 MC pro Spielzug, und Ihr Einkommen von {income} MC trägt das.",
+      counter_agent_hit: "Der letzte Sabotageakt traf {star}: Ein Gegenagent vereitelt dort den nächsten mit {percent}% Wahrscheinlichkeit. Zwei kosten 1 MC pro Spielzug, und Ihr Einkommen von {income} MC trägt das.",
+      resident: "Im Imperium der {name} arbeiten die meisten Ihrer Spione ({count}). Ein Resident bleibt dort und stärkt jede ihrer Operationen. Er kostet 2 MC pro Spielzug, und Ihre Schatzkammer von {bc} MC erlaubt einen solchen Agenten.",
+      resident_rival: "Das Imperium der {name} ist Ihr Rivale. Ein Resident bleibt dort und stärkt jede Operation Ihrer Spione. Er kostet 2 MC pro Spielzug, und Ihre Schatzkammer von {bc} MC erlaubt einen solchen Agenten.",
+      saboteur: "Sie sind im Krieg. Ein Saboteur geht von selbst zum Feind mit den meisten Kolonien und zerstört dort mit etwa {percent}% Wahrscheinlichkeit ein Gebäude: je besser dessen Spionageabwehr, desto seltener. Er hat einen Versuch, und Ihre Schatzkammer von {bc} MC erlaubt es.",
       pact: "Die Beziehungen zu {name} sind {relations}, und Sie haben noch keinen Vertrag. Ein Pakt macht einen Angriff weniger wahrscheinlich. Die Chance auf ein Ja liegt bei etwa {chance}%.",
       trade: "Die Beziehungen zu {name} sind {relations}: Handel bringt Einkommen. Die Chance auf ein Ja liegt bei etwa {chance}%.",
       research_treaty: "Die Beziehungen zu {name} sind {relations}: Der Austausch von Wissen beschleunigt die Forschung. Die Chance auf ein Ja liegt bei etwa {chance}%.",
@@ -918,9 +922,6 @@
       treaties: {
         both: "{screen}: Bieten Sie {trade} einen Handelsvertrag und {research} einen Forschungsvertrag an.",
       },
-      spies: {
-        counter: "{screen}: Bilden Sie in der Kolonie {star} einen Spion aus: Zu Hause fängt er die Spione anderer.",
-      },
       build: {
         add: "{screen}: {star}: Setzen Sie {item} in die Warteschlange; etwa {turns|Spielzug|Spielzüge}.",
         add_plain: "{screen}: {star}: Setzen Sie {item} in die Warteschlange.",
@@ -1024,9 +1025,9 @@
         both: "Handel bringt Einkommen, ein Forschungsvertrag beschleunigt die Forschung. Die Chance auf ein Ja: beim Handel etwa {trade_chance}% ({trade}), bei der Forschung etwa {research_chance}% ({research}).",
       },
       spies: {
-        counter: "Sie haben zu Hause keinen Gegenspion, und {name} befindet sich im Krieg mit Ihnen oder ist Ihr Rivale. Ohne ihn stehlen und sabotieren fremde Spione ungehindert.",
-        none_guarded: "Sie sind im Krieg oder haben einen erklärten Rivalen, und Gegenspione bewachen das Imperium zu Hause bereits.",
-        none_peace: "Sie sind mit niemandem im Krieg und haben keinen erklärten Rivalen: Mehr Spione braucht es derzeit nicht.",
+        none_build: "Dem Imperium fehlen noch Spione ({count}). Die Kolonie für die Ausbildung steht bei den Bauten.",
+        none_later: "Dem Imperium fehlen noch Spione ({count}), aber anderes zu bauen geht jetzt vor.",
+        none_enough: "Sie haben so viele Spione, wie Ihre Nachbarn erfordern und Ihr Einkommen trägt: Ein Computer an Ihrer Stelle würde jetzt keine weiteren ausbilden.",
       },
       build: {
         computer: "Von allem, was diese Kolonie jetzt bauen kann, würde ein Computerspieler Ihrer Rasse dies zuerst wählen: {building}, {cost} Produktion.",

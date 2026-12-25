@@ -729,8 +729,9 @@
       spy_move: "{screen}: send the spies who sit at home ({home}) to {name}.",
       spy_steal: "{screen}: set your spies at {name} ({count} now) to steal technology.",
       spy_sabotage: "{screen}: set your spies at {name} ({count} now) to sabotage.",
-      counter_agent: "{screen}: build a counter-agent at {star}.",
-      resident: "{screen}: build a resident at {star} for {name}.",
+      counter_agent: "{screen}: queue a counter-agent at {star}: about {turns|turn|turns}.",
+      resident: "{screen}: queue a resident at {star} for the empire of {name}: about {turns|turn|turns}.",
+      saboteur: "{screen}: queue a saboteur at {star}: about {turns|turn|turns}.",
       pact: "{screen}: propose a non-aggression pact to {name}.",
       trade: "{screen}: propose a trade treaty to {name}.",
       research_treaty: "{screen}: propose a research treaty to {name}.",
@@ -803,8 +804,11 @@
       spy_steal: "Relations with {name} are {relations}; a stolen technology saves your research.",
       spy_steal_war: "You are at war with {name}: take its technology before it takes your colonies.",
       spy_sabotage: "You are at war with {name}: sabotage slows its industry and its fleet.",
-      counter_agent: "Your spy was caught in the empire of {name}: counter-agents guard a colony against theft and sabotage.",
-      resident: "Your {count|spy|spies} in the empire of {name} work better with a resident there.",
+      counter_agent: "{star} is your most populous colony. A counter-agent foils a sabotage there {percent}% of the time, and in the capital it hinders thieves of technology too. Two of them cost 1 BC a turn, and your income of {income} BC carries it.",
+      counter_agent_hit: "Saboteurs struck {star} last: a counter-agent foils the next sabotage there {percent}% of the time. Two of them cost 1 BC a turn, and your income of {income} BC carries it.",
+      resident: "Most of your spies abroad work in the empire of {name} ({count}). A resident stays there and strengthens each of their operations. It costs 2 BC a turn, and your treasury of {bc} BC allows such an agent.",
+      resident_rival: "The empire of {name} is your rival. A resident stays there and strengthens each operation of your spies. It costs 2 BC a turn, and your treasury of {bc} BC allows such an agent.",
+      saboteur: "You are at war. A saboteur goes by itself to the enemy with the most colonies and destroys a building there about {percent}% of the time: the better its counter-intelligence, the less often. He makes one attempt, and your treasury of {bc} BC can afford it.",
       pact: "Relations with {name} are {relations} and you have no treaty yet. A pact makes an attack less likely. The chance of a yes is about {chance}%.",
       trade: "Relations with {name} are {relations}: trade brings income. The chance of a yes is about {chance}%.",
       research_treaty: "Relations with {name} are {relations}: sharing knowledge speeds up research. The chance of a yes is about {chance}%.",
@@ -918,9 +922,6 @@
       treaties: {
         both: "{screen}: propose a trade treaty to {trade} and a research treaty to {research}.",
       },
-      spies: {
-        counter: "{screen}: train a spy in the colony {star}: at home it catches the spies of others.",
-      },
       build: {
         add: "{screen}: {star}: add {item} to the queue; about {turns|turn|turns}.",
         add_plain: "{screen}: {star}: add {item} to the queue.",
@@ -1024,9 +1025,9 @@
         both: "Trade brings income, a research treaty speeds up research. The chance of a yes: about {trade_chance}% to trade ({trade}), about {research_chance}% to research ({research}).",
       },
       spies: {
-        counter: "You have no counter-spy at home, and {name} is at war with you or is your rival. Without one, the spies of others steal and sabotage unhindered.",
-        none_guarded: "You are at war or have a declared rival, and counter-spies guard the empire at home already.",
-        none_peace: "You are at war with no one and have no declared rival: no empire calls for more spies now.",
+        none_build: "The empire is short of spies ({count}). The colony to train one in is named under the buildings.",
+        none_later: "The empire is short of spies ({count}), but other things to build come first now.",
+        none_enough: "You have as many spies as your neighbours call for and your income can carry: a computer in your place would train no more now.",
       },
       build: {
         computer: "Of all this colony can build now, a computer player of your race would choose it first: {building}, {cost} production.",

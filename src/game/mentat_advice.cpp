@@ -64,13 +64,15 @@ namespace mentat {
             "", "", "", "economy.expand",
             "clause", "pact_end", "guarantee_end", "embargo", "embargo_leave", "vassal_free", "divorce", "rival_drop", "pirates_arm",
             "secret_sell", "harvesters", "rescue", "swarm_back", "economy.explore",
+            "saboteur",
         };
         // The urgency of each kind: threats first, then decisions and the economy, spies, diplomacy, growth.
         const uint8_t URGENCY[ADVICE_COUNT] = {0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4,
             2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3,
             1, 2, 1, 2, 1, 1, 2, 1, 2, 4, 2,
             3, 3, 3, 3, 3, 3, 3, 3, 3, 2,
-            0, 0, 0, 2};
+            0, 0, 0, 2,
+            2};
 
         int16_t Players_() {
             return static_cast<int16_t>(std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS));
@@ -137,14 +139,45 @@ namespace mentat {
             }
         };
 
-        // The first populated colony of `player` where `product` can be built; -1 when none.
-        int32_t Colony_For_(int16_t player, int16_t product) {
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                const s_colony& colony = MOX::colony[i];
-                if (colony.owner != player || colony.outpost_flag != 0) continue;
-                if (spy_ranks::Can_Build(&colony, product)) return i;
+        // The agents the computer would buy in the player's place, on the game's own state: the empire a resident goes to is settled there
+        // once it is built (spy_ranks::On_Built). A player builds them, so the colony is the quickest one, but for a counter-agent, who guards
+        // the colony that trains it. One on its way is enough.
+        void Agents_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view) {
+            const s_player& me = MOX::player[player];
+            int32_t bc = me.bc;
+            const auto advise = [&](e_advice kind, int16_t product, int32_t guarded, texts::t_args args, texts::t_args why_args, const char* why) {
+                bc -= spy_ranks::Price(product);
+                int32_t best = -1, turns = 0;
+                for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                    const s_colony& colony = MOX::colony[i];
+                    if (colony.owner != player || colony.outpost_flag != 0) continue;
+                    if (std::find(std::begin(colony.producing), std::end(colony.producing), product) != std::end(colony.producing)) return;
+                    const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+                    if ((guarded >= 0 && i != guarded) || net <= 0 || !spy_ranks::Can_Build(&colony, product)) continue;
+                    const int32_t needs = (spy_ranks::Cost(product) + net - 1) / net;
+                    if (best >= 0 && needs >= turns) continue;
+                    best = i;
+                    turns = needs;
+                }
+                if (best < 0) return;
+                args.insert(args.end(), {{"star", Colony_Star_Name_(best)}, {"turns", Num_(turns)}});
+                why_args.insert(why_args.end(), {{"star", Colony_Star_Name_(best)}, {"bc", Num_(me.bc)}, {"income", Num_(me.surplus_bc)}});
+                b->Add(kind, "colony", std::move(args), std::move(why_args), why);
+            };
+            const int16_t guarded = spy_ranks::Counter_Agent_Wanted(player, bc);
+            if (guarded >= 0) {
+                advise(ADVICE_COUNTER_AGENT, spy_ranks::PRODUCT_COUNTER_AGENT, guarded, {}, {{"percent", Num_(spy_ranks::FOIL_PERCENT)}},
+                    spy_ranks::State()->last_sabotaged[player] == guarded ? "counter_agent_hit" : "counter_agent");
             }
-            return -1;
+            if (spy_ranks::Saboteur_Wanted(player, bc)) {
+                advise(ADVICE_SABOTEUR, spy_ranks::PRODUCT_SABOTEUR, -1, {}, {{"percent", Num_(spy_ranks::SABOTEUR_PERCENT)}}, "saboteur");
+            }
+            const int16_t host = spy_ranks::Resident_Wanted(player, bc);
+            const advisor::s_view_contact* contact = host >= 0 ? Find_Contact_(view, host) : nullptr;
+            if (contact != nullptr && !Defends_Us_(*contact)) {
+                advise(ADVICE_RESIDENT, spy_ranks::PRODUCT_RESIDENT, -1, {{"name", Name_(host)}},
+                    {{"name", Name_(host)}, {"count", Num_(contact->our_spies)}}, contact->our_rival != 0 ? "resident_rival" : "resident");
+            }
         }
 
         void Alert_Advice_(s_builder* b, int16_t player, uint8_t detail_level, const advisor::s_empire_view& view, const s_computer_turn& turn) {
@@ -172,13 +205,6 @@ namespace mentat {
                         fix.args.insert(fix.args.end(), alert.why.args.begin(), alert.why.args.end());
                         b->Add(ADVICE_BANKRUPT, fix.screen, std::move(fix.args), alert.why.args, nullptr, false, fix.name);
                         b->list->back().orders = std::move(fix.orders);
-                        break;
-                    }
-                    case ALERT_SPY: {
-                        const int32_t colony = Colony_For_(player, spy_ranks::PRODUCT_COUNTER_AGENT);
-                        if (colony >= 0) {
-                            b->Add(ADVICE_COUNTER_AGENT, "colony", {{"star", Colony_Star_Name_(colony)}}, alert.text.args);
-                        }
                         break;
                     }
                     default: break;
@@ -322,7 +348,7 @@ namespace mentat {
             }
         }
 
-        void Spy_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
+        void Spy_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive, int32_t wanted) {
             if (!has_directive || d.spy_target == advisor::NO_PLAYER) return;
             const advisor::s_view_contact* target = Find_Contact_(view, d.spy_target);
             if (target == nullptr) return;
@@ -330,28 +356,24 @@ namespace mentat {
             const bool war = At_War_(*target);
             if (Defends_Us_(*target)) return;
             if (target->our_spies == 0) {
-                // Spies at home go first; at war or with a rival one of them stays to guard the empire (Recommend asks for it).
+                // Spies at home go first; at war or with a rival one of them stays to guard the empire. New ones only when the computer
+                // would train more (`wanted`, the same count its build queues go by).
                 bool guard = false;
                 for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                     guard = guard || At_War_(view.contacts[i]) || view.contacts[i].our_rival != 0;
                 }
                 const int32_t home = (MOX::player[player].spies[player] & 0x3F) - (guard ? 1 : 0);
+                if (home <= 0 && wanted <= 0) return;
                 b->Add(ADVICE_SPY_SEND, "spies", {{"name", name}, {"home", Num_(home)}}, {{"name", name}}, war ? "spy_send_war" : "spy_send", false,
                     home > 0 ? "spy_move" : nullptr);
                 return;
             }
-            if (d.spy_mission == advisor::SPY_STEAL_TECH) {
+            const int32_t mission = static_cast<uint8_t>(MOX::player[player].spies[target->player]) >> 6;  // 0: theft, 1: sabotage, 2: hiding
+            if (d.spy_mission == advisor::SPY_STEAL_TECH && mission != 0) {
                 b->Add(ADVICE_SPY_STEAL, "spies", {{"name", name}, {"count", Num_(target->our_spies)}},
                     {{"name", name}, {"relations", Num_(target->relations.value)}}, war ? "spy_steal_war" : "spy_steal");
-            } else if (d.spy_mission == advisor::SPY_SABOTAGE) {
+            } else if (d.spy_mission == advisor::SPY_SABOTAGE && mission != 1) {
                 b->Add(ADVICE_SPY_SABOTAGE, "spies", {{"name", name}, {"count", Num_(target->our_spies)}}, {{"name", name}});
-            }
-            if (spy_ranks::Residents(player, target->player) == 0) {
-                const int32_t colony = Colony_For_(player, spy_ranks::PRODUCT_RESIDENT);
-                if (colony >= 0) {
-                    b->Add(ADVICE_RESIDENT, "colony", {{"name", name}, {"star", Colony_Star_Name_(colony)}},
-                        {{"name", name}, {"count", Num_(target->our_spies)}});
-                }
             }
         }
 
@@ -975,7 +997,8 @@ namespace mentat {
         Alert_Advice_(&builder, player, detail_level, view, in.turn);
         Beasts_Advice_(&builder, player, detail_level);
         Peace_Advice_(&builder, view, directive, has_directive, in.turn.diplomacy);
-        Spy_Advice_(&builder, player, view, directive, has_directive);
+        Spy_Advice_(&builder, player, view, directive, has_directive, in.turn.spies_wanted);
+        Agents_Advice_(&builder, player, view);
         Treaty_Advice_(&builder, player, view, in.turn.diplomacy);
         Economy_Advice_(&builder, player, view);
         Turn_Advice(player, in, out);

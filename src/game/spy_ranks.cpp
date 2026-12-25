@@ -41,6 +41,14 @@ namespace spy_ranks {
             return c.owner == owner && c.outpost_flag == 0;
         }
 
+        // Spies come from empires in contact only.
+        bool Met_Anyone_(int16_t player) {
+            for (int16_t k = 0; k < Players_(); ++k) {
+                if (k != player && Alive_(k) && MOX::player[player].contact[k] != 0) return true;
+            }
+            return false;
+        }
+
         int32_t Spy_Defense_(int16_t player) {
             int16_t offense = 0;
             int16_t defense = 0;
@@ -125,41 +133,20 @@ namespace spy_ranks {
             for (int16_t p = 0; p < Players_(); ++p) {
                 if (!Computer_(p)) continue;
                 s_player& player = MOX::player[p];
-                if (counter_agents) {
-                    int32_t total = 0;
-                    for (int16_t c = 0; c < MOX::NUM_COLONIES && c < MAX_COLONIES; ++c) {
-                        if (MOX::colony[c].owner == p) total += s->counter_agents[c];
-                    }
-                    const int32_t price = 2 * counter_agent_cost;
-                    if ((total + 1) / 2 <= std::max<int32_t>(0, player.surplus_bc) * 5 / 100 && player.bc >= price) {
-                        int16_t colony = Settled_Of_(s->last_sabotaged[p], p) && s->counter_agents[s->last_sabotaged[p]] < MAX_PER_COLONY
-                            ? s->last_sabotaged[p] : -1;
-                        if (colony < 0) {  // no sabotage to answer: the most populous colony with room
-                            for (int16_t c = 0; c < MOX::NUM_COLONIES && c < MAX_COLONIES; ++c) {
-                                if (!Settled_Of_(c, p) || s->counter_agents[c] >= MAX_PER_COLONY) continue;
-                                if (colony < 0 || MOX::colony[c].n_pops > MOX::colony[colony].n_pops) colony = c;
-                            }
-                        }
-                        if (colony >= 0) {
-                            player.bc -= price;
-                            ++s->counter_agents[colony];
-                            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ranks: stardate %d, player %d posts a counter-agent at colony %d",
-                                (int)MOX::stardate, (int)p, (int)colony);
-                        }
-                    }
+                const int16_t colony = Counter_Agent_Wanted(p, player.bc);
+                if (colony >= 0) {
+                    player.bc -= Price(PRODUCT_COUNTER_AGENT);
+                    ++s->counter_agents[colony];
+                    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ranks: stardate %d, player %d posts a counter-agent at colony %d",
+                        (int)MOX::stardate, (int)p, (int)colony);
                 }
-                if (!ranks) continue;
-                const int32_t saboteur_price = 2 * saboteur_cost;
-                if (Saboteur_Target_(p) >= 0 && player.bc >= 4 * saboteur_price && s->saboteurs[p] < 255) {
-                    player.bc -= saboteur_price;
+                if (Saboteur_Wanted(p, player.bc)) {
+                    player.bc -= Price(PRODUCT_SABOTEUR);
                     ++s->saboteurs[p];
                 }
-                const int32_t resident_price = 2 * resident_cost;
-                const int16_t target = Resident_Target_(p);
-                // Computer treasuries rarely exceed a few hundred BC: the price itself is the bar.
-                if (target >= 0 && player.treaty[target] < TREATY_FIRST_WAR && s->residents[p][target] == 0 &&
-                    player.bc >= resident_price) {
-                    player.bc -= resident_price;
+                const int16_t target = Resident_Wanted(p, player.bc);
+                if (target >= 0) {
+                    player.bc -= Price(PRODUCT_RESIDENT);
                     s->residents[p][target] = 1;
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ranks: stardate %d, player %d places a resident at player %d",
                         (int)MOX::stardate, (int)p, (int)target);
@@ -167,6 +154,39 @@ namespace spy_ranks {
             }
         }
     } // namespace
+
+    int32_t Price(int16_t product) {
+        return 2 * Cost(product);
+    }
+
+    int16_t Counter_Agent_Wanted(int16_t player, int32_t bc) {
+        if (!counter_agents || !Alive_(player) || bc < Price(PRODUCT_COUNTER_AGENT) || !Met_Anyone_(player)) return -1;
+        const s_state* s = State();
+        int32_t total = 0;
+        for (int16_t c = 0; c < MOX::NUM_COLONIES && c < MAX_COLONIES; ++c) {
+            if (MOX::colony[c].owner == player) total += s->counter_agents[c];
+        }
+        if ((total + 1) / 2 > std::max<int32_t>(0, MOX::player[player].surplus_bc) * 5 / 100) return -1;
+        const int16_t hit = s->last_sabotaged[player];
+        if (Settled_Of_(hit, player) && s->counter_agents[hit] < MAX_PER_COLONY) return hit;
+        int16_t best = -1;  // no sabotage to answer: the most populous colony with room
+        for (int16_t c = 0; c < MOX::NUM_COLONIES && c < MAX_COLONIES; ++c) {
+            if (!Settled_Of_(c, player) || s->counter_agents[c] >= MAX_PER_COLONY) continue;
+            if (best < 0 || MOX::colony[c].n_pops > MOX::colony[best].n_pops) best = c;
+        }
+        return best;
+    }
+
+    bool Saboteur_Wanted(int16_t player, int32_t bc) {
+        return ranks && Alive_(player) && bc >= 4 * Price(PRODUCT_SABOTEUR) && State()->saboteurs[player] < 255 && Saboteur_Target_(player) >= 0;
+    }
+
+    int16_t Resident_Wanted(int16_t player, int32_t bc) {
+        // Computer treasuries rarely exceed a few hundred BC: the price itself is the bar.
+        if (!ranks || !Alive_(player) || bc < Price(PRODUCT_RESIDENT)) return -1;
+        const int16_t target = Resident_Target_(player);
+        return target >= 0 && MOX::player[player].treaty[target] < TREATY_FIRST_WAR && State()->residents[player][target] == 0 ? target : -1;
+    }
 
     bool Can_Build(const s_colony* colony, int16_t product) {
         if (colony == nullptr || !Alive_(colony->owner)) return false;

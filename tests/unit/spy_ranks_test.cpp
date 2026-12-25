@@ -164,6 +164,16 @@ DOCTEST_TEST_CASE("computer empires buy counter-agents, saboteurs at war and res
     DOCTEST_CHECK(spy_ranks::State()->saboteurs[1] == 1);
 }
 
+DOCTEST_TEST_CASE("nobody met: no counter-agent, for there is no spy to guard against") {
+    s_spy_ranks_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    state.players[1].surplus_bc = 100;
+    DOCTEST_CHECK(spy_ranks::Counter_Agent_Wanted(1, 3000) == 1);
+    for (int16_t k = 0; k < MAX_PLAYERS; ++k) state.players[1].contact[k] = 0;
+    DOCTEST_CHECK(spy_ranks::Counter_Agent_Wanted(1, 3000) == -1);
+}
+
 DOCTEST_TEST_CASE("off: nothing is built or bought") {
     s_spy_ranks_scope scope;
     test::s_game_state state;

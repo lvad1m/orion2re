@@ -131,6 +131,7 @@ namespace mentat {
                 case ADVICE_SPY_SABOTAGE:
                 case ADVICE_COUNTER_AGENT:
                 case ADVICE_RESIDENT:
+                case ADVICE_SABOTEUR:
                 case ADVICE_NET_SABOTAGE:
                 case ADVICE_NET_UNREST:
                 case ADVICE_NET_DATA:
@@ -824,46 +825,19 @@ namespace mentat {
             return MOX::player[player].spies[target] & 0x3F;
         }
 
-        // Nothing to do with the spies, and why: nobody met, no enemy or rival, or the empire is guarded already.
-        s_recommendation Spies_None_(int16_t player, const advisor::s_empire_view& view) {
+        // Nothing to do with the spies, and why: nobody met, or how many more the computer would train.
+        s_recommendation Spies_None_(int16_t player, const advisor::s_empire_view& view, const s_computer_turn& turn) {
             if (view.contact_count <= 0) return None_(AREA_SPIES, "spies_nobody");
             int32_t abroad = 0;
             for (int16_t t = 0; t < Players_(); ++t) {
                 if (t != player) abroad += Spies_At_(player, t);
             }
             const int32_t home = Spies_At_(player, player);
-            bool enemy = false;
-            for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
-                enemy = enemy || At_War_(view.contacts[i]) || view.contacts[i].our_rival != 0;
-            }
+            const bool queued = std::any_of(turn.queues.begin(), turn.queues.end(), [](const s_queue_plan& plan) { return plan.product == COLONY_PRODUCTION_SPY; });
             return None_(AREA_SPIES, "spies", {{"abroad", Num_(abroad)}, {"home", Num_(home)}},
-                !enemy ? "mentat.recommend_why.spies.none_peace" : home > 0 ? "mentat.recommend_why.spies.none_guarded" : "");
-        }
-
-        // No counter-spy at home while at war or with a declared rival: build a spy in the colony with the most industry
-        // (a new spy stays at home and guards the empire).
-        void Counter_Spy_Line_(int16_t player, const advisor::s_empire_view& view, std::vector<s_recommendation>* lines) {
-            if (Spies_At_(player, player) > 0) return;
-            std::string threat;
-            for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS && threat.empty(); ++i) {
-                const advisor::s_view_contact& c = view.contacts[i];
-                if (At_War_(c) || c.our_rival != 0) threat = Name_(c.player);
-            }
-            if (threat.empty()) return;
-            int32_t best = -1;
-            int32_t best_net = 0;
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                const s_colony& colony = MOX::colony[i];
-                if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops <= 0) continue;
-                const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-                if (best < 0 || net > best_net) {
-                    best = i;
-                    best_net = net;
-                }
-            }
-            if (best < 0) return;
-            lines->push_back(Line_(AREA_SPIES, "mentat.recommend.spies.counter", {{"screen", Screen_("colony")}, {"star", Colony_Star_(best)}},
-                "mentat.recommend_why.spies.counter", {{"name", threat}}));
+                turn.spies_wanted <= 0 ? "mentat.recommend_why.spies.none_enough"
+                                       : queued ? "mentat.recommend_why.spies.none_build" : "mentat.recommend_why.spies.none_later",
+                {{"count", Num_(turn.spies_wanted)}});
         }
     } // namespace
 
@@ -904,7 +878,6 @@ namespace mentat {
             line.urgent = a.kind == ADVICE_ECON_FOOD || a.kind == ADVICE_ECON_IDLE;
             areas[area].push_back(std::move(line));
         }
-        Counter_Spy_Line_(player, view, &areas[AREA_SPIES]);
         for (s_recommendation& line : Scout_Lines_(player, view)) areas[AREA_SHIPS].push_back(std::move(line));
         for (s_recommendation& line : Command_Lines_(player)) areas[AREA_SHIPS].push_back(std::move(line));
         // Before a warship is built its design; in quiet times after the other steps.
@@ -924,7 +897,7 @@ namespace mentat {
         if (areas[AREA_BUILD].empty()) areas[AREA_BUILD].push_back(None_(AREA_BUILD, "build"));
         if (areas[AREA_SHIPS].empty()) areas[AREA_SHIPS].push_back(Ships_None_(player, view));
         if (areas[AREA_TREATIES].empty()) areas[AREA_TREATIES].push_back(Treaty_None_(player, view, in.turn.diplomacy));
-        if (areas[AREA_SPIES].empty()) areas[AREA_SPIES].push_back(Spies_None_(player, view));
+        if (areas[AREA_SPIES].empty()) areas[AREA_SPIES].push_back(Spies_None_(player, view, in.turn));
 
         const bool detailed = detail_level >= DETAIL_DETAILED;
         for (uint8_t area = 0; area < AREA_COUNT; ++area) {

@@ -68,6 +68,13 @@ namespace spy_ranks {
     // A building at `colony` was destroyed by sabotage (for the computers' placement).
     void Note_Sabotage(int16_t colony);
 
+    // What the computers buy (Turn, every AI_PERIOD turns) with `bc` in the treasury, for a computer empire or, in the mentat's words,
+    // for a human one. Nothing is drawn or changed.
+    int32_t Price(int16_t product);                               // in BC: twice the production cost
+    int16_t Counter_Agent_Wanted(int16_t player, int32_t bc);     // the colony to guard, -1: none
+    bool Saboteur_Wanted(int16_t player, int32_t bc);
+    int16_t Resident_Wanted(int16_t player, int32_t bc);          // the empire it goes to, -1: none
+
     // Once a turn (spy.cpp, after the operations): saboteurs make their attempts, and every
     // AI_PERIOD turns the computers buy counter-agents, saboteurs and residents with BC.
     void Turn();

@@ -163,8 +163,9 @@ namespace mentat {
         ADVICE_SPY_SEND = 6,       // no spies in the empire the advisor would watch
         ADVICE_SPY_STEAL = 7,      // set your spies there to steal technology
         ADVICE_SPY_SABOTAGE = 8,   // ... to sabotage
-        ADVICE_COUNTER_AGENT = 9,  // a spy was caught: guard a colony
-        ADVICE_RESIDENT = 10,      // settle a resident at the empire your spies work in
+        // 9, 10, 60: the agents the computers would buy (spy_ranks::Turn).
+        ADVICE_COUNTER_AGENT = 9,  // guard a colony
+        ADVICE_RESIDENT = 10,      // settle a resident in another empire
         ADVICE_PACT = 11,          // propose a non-aggression pact
         ADVICE_TRADE = 12,         // propose a trade treaty
         ADVICE_RESEARCH_TREATY = 13,  // propose a research treaty
@@ -219,7 +220,8 @@ namespace mentat {
         ADVICE_RESCUE = 57,        // a ship of yours is swallowed: move it away or bring a second one
         ADVICE_SWARM_BACK = 58,    // the base's counter-strike is due at a colony star of yours
         ADVICE_ECON_EXPLORE = 59,  // in peace, ships idle in orbit while an unexplored star lies in reach
-        ADVICE_COUNT = 60,
+        ADVICE_SABOTEUR = 60,      // at war: a strike at the enemy's buildings
+        ADVICE_COUNT = 61,
     };
     // What a line tells the player to do, besides its words (docs/LocalLLM/mentat.md 12, F3): the bench's follower carries
     // it out (mentat_pilot.h), the panel does not show it. A line with no order is a word of caution or a step the follower

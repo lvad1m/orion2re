@@ -729,8 +729,9 @@
       spy_move: "{screen}: envoyez chez {name} les espions restés au pays ({home}).",
       spy_steal: "{screen}: chargez vos espions chez {name} ({count} actuellement) de voler de la technologie.",
       spy_sabotage: "{screen}: chargez vos espions chez {name} ({count} actuellement) de saboter.",
-      counter_agent: "{screen}: construisez un contre-agent à {star}.",
-      resident: "{screen}: construisez à {star} un résident pour {name}.",
+      counter_agent: "{screen}: construisez un contre-agent à {star}: environ {turns|tour|tours}.",
+      resident: "{screen}: construisez à {star} un résident pour l'empire des {name}: environ {turns|tour|tours}.",
+      saboteur: "{screen}: construisez un saboteur à {star}: environ {turns|tour|tours}.",
       pact: "{screen}: proposez un pacte de non-agression à {name}.",
       trade: "{screen}: proposez un traité commercial à {name}.",
       research_treaty: "{screen}: proposez un traité scientifique à {name}.",
@@ -803,8 +804,11 @@
       spy_steal: "Les relations avec {name} sont {relations}; une technologie volée économise votre recherche.",
       spy_steal_war: "Vous êtes en guerre avec {name}: prenez ses technologies avant qu'il ne prenne vos colonies.",
       spy_sabotage: "Vous êtes en guerre avec {name}: le sabotage ralentit son industrie et sa flotte.",
-      counter_agent: "Votre espion a été pris dans l'empire des {name}: les contre-agents protègent une colonie du vol et du sabotage.",
-      resident: "Vos {count|espion|espions} dans l'empire des {name} travaillent mieux avec un résident sur place.",
+      counter_agent: "{star} est votre colonie la plus peuplée. Un contre-agent y déjoue un sabotage dans {percent}% des cas, et dans la capitale il gêne aussi les voleurs de technologies. Deux coûtent 1 BC par tour, et votre revenu de {income} BC le permet.",
+      counter_agent_hit: "Le dernier sabotage a frappé {star}: un contre-agent y déjoue le prochain dans {percent}% des cas. Deux coûtent 1 BC par tour, et votre revenu de {income} BC le permet.",
+      resident: "C'est dans l'empire des {name} que travaillent le plus de vos espions ({count}). Un résident y reste et renforce chacune de leurs opérations. Il coûte 2 BC par tour, et votre trésor de {bc} BC permet un tel agent.",
+      resident_rival: "L'empire des {name} est votre rival. Un résident y reste et renforce chaque opération de vos espions. Il coûte 2 BC par tour, et votre trésor de {bc} BC permet un tel agent.",
+      saboteur: "Vous êtes en guerre. Un saboteur se rend de lui-même chez l'ennemi qui a le plus de colonies et y détruit un bâtiment dans environ {percent}% des cas: moins souvent si son contre-espionnage est bon. Il n'a qu'une tentative, et votre trésor de {bc} BC le permet.",
       pact: "Les relations avec {name} sont {relations} et vous n'avez pas encore de traité. Un pacte rend une attaque moins probable. La chance d'un oui est d'environ {chance}%.",
       trade: "Les relations avec {name} sont {relations}: le commerce rapporte des revenus. La chance d'un oui est d'environ {chance}%.",
       research_treaty: "Les relations avec {name} sont {relations}: partager le savoir accélère la recherche. La chance d'un oui est d'environ {chance}%.",
@@ -918,9 +922,6 @@
       treaties: {
         both: "{screen}: proposez un traité commercial à {trade} et un traité scientifique à {research}.",
       },
-      spies: {
-        counter: "{screen}: formez un espion dans la colonie {star}: au pays, il attrape les espions des autres.",
-      },
       build: {
         add: "{screen}: {star}: ajoutez {item} à la file; environ {turns|tour|tours}.",
         add_plain: "{screen}: {star}: ajoutez {item} à la file.",
@@ -1024,9 +1025,9 @@
         both: "Le commerce rapporte un revenu, un traité scientifique accélère la recherche. La chance d'un oui: environ {trade_chance}% pour le commerce ({trade}), environ {research_chance}% pour la recherche ({research}).",
       },
       spies: {
-        counter: "Vous n'avez aucun contre-espion au pays, et {name} est en guerre avec vous ou est votre rival. Sans lui, les espions étrangers volent et sabotent sans obstacle.",
-        none_guarded: "Vous êtes en guerre ou avez un rival déclaré, et des contre-espions gardent déjà l'empire.",
-        none_peace: "Vous n'êtes en guerre avec personne et n'avez aucun rival déclaré: il ne faut pas plus d'espions pour le moment.",
+        none_build: "L'empire manque encore d'espions ({count}). La colonie où en former est indiquée avec les constructions.",
+        none_later: "L'empire manque encore d'espions ({count}), mais d'autres constructions passent d'abord.",
+        none_enough: "Vous avez autant d'espions que vos voisins en demandent et que votre revenu en permet: un ordinateur à votre place n'en formerait pas d'autres maintenant.",
       },
       build: {
         computer: "De tout ce que cette colonie peut construire, un joueur informatique de votre race choisirait ceci en premier: {building}, {cost} de production.",
