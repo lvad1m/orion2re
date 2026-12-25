@@ -166,7 +166,7 @@ namespace mentat {
         ADVICE_OPINION = 15,       // a neighbour holds a grudge: mend it (estimate)
         ADVICE_WAR = 16,           // a war worth starting (estimate)
         ADVICE_FOCUS = 17,         // set research to a field
-        ADVICE_COLONIZE = 18,      // build colony ships
+        ADVICE_COLONIZE = 18,      // build a colony ship, a Colony Base or an outpost ship
         // M2b: the actions of the human's tabs (events human_actions); each only when the act is available now.
         ADVICE_NET_SABOTAGE = 19,  // spend network points near their cap: sabotage an empire at war with you
         ADVICE_NET_UNREST = 20,    // ... unrest in your rival
@@ -185,13 +185,14 @@ namespace mentat {
         ADVICE_PIRATES = 33,       // hire pirates against an enemy at war with you (detailed: estimate it has something to take)
         ADVICE_MARRY = 34,         // propose a marriage to a friendly empire at peace (detailed: estimate)
         // M4: the economy of the human's colonies and research (mentat_economy.cpp).
-        ADVICE_ECON_FOOD = 35,         // a colony starves: a food building or more farmers
-        ADVICE_ECON_FOOD_SURPLUS = 36, // a colony with spare food and little industry: move farmers
-        ADVICE_ECON_IDLE = 37,         // a colony with an empty build queue
-        ADVICE_ECON_BUILD = 38,        // a production building the colony can build and pay in a few turns
-        ADVICE_ECON_POLLUTION = 39,    // pollution: the building that cleans it
-        ADVICE_ECON_MORALE = 40,       // low morale: the building that lifts it
-        ADVICE_ECON_BUY = 41,          // buy a cheap key item from the treasury (never into debt)
+        // 35-41 are the computer's turn in words (mentat_turn.cpp).
+        ADVICE_ECON_FOOD = 35,         // the empire starves: more farmers, or freighters
+        ADVICE_ECON_JOBS = 36,         // colonists to other work
+        ADVICE_ECON_IDLE = 37,         // an empty build queue, or a colony with nothing worth building
+        ADVICE_ECON_BUILD = 38,        // what a colony should build next
+        ADVICE_ECON_WARSHIP = 39,      // a warship or a transport
+        ADVICE_ECON_BLOCKED = 40,      // trade goods at the head of a queue keep what is behind them from being built
+        ADVICE_ECON_BUY = 41,          // buy the head of a queue (the treasury reserve is kept)
         ADVICE_ECON_NO_RESEARCH = 42,  // no research field set
         ADVICE_ECON_RESEARCH = 43,     // a field that opens a building the empire needs now
         ADVICE_ECON_FOCUS = 44,        // the advisor's research focus, in words

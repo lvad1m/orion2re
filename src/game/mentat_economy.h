@@ -41,10 +41,6 @@ namespace mentat {
     // A ship its best builder makes in more turns than this is no next step (the author's game on turn 10: a colony ship
     // of 500 production at 3 a turn): Recommend says how long instead, the colonize advice leaves it out.
     constexpr int32_t SHIP_TURNS = 40;
-    // The turns the settled colony with the most industry after upkeep needs for `product` after its queue (Queue_Ahead);
-    // INT32_MAX with no industry.
-    int32_t Best_Build_Turns(int16_t player, int16_t product);
-
     // The name of what a queue holds or a build list offers, as the colony screen shows it (the game's own Option_String is not called:
     // it reads the colony screen's handle and waits for a key on an unknown product).
     std::string Product_Name(int16_t player, int16_t product);
@@ -118,19 +114,9 @@ namespace mentat {
     bool In_Peace(int16_t player);
     // At war with an empire that still lives.
     bool At_War(int16_t player);
+    bool At_War_With(int16_t player, int32_t other);
     // The armed combat ship made for the queue item `item` (Queued_Ship); nullptr when the item is no such ship.
     const s_ship_data* Queued_Warship(int16_t item);
-
-    // The purchase the economy advice names: the cheapest key item (a food, production, morale or pollution building, a
-    // Colony Base, a colony or outpost ship; at war a warship, before all of these: the author's game on turn 107 was to buy
-    // barracks for a colony of one) at the head of a settled colony's queue, not bought this turn, at most 150 BC, paid with the
-    // treasury reserve kept. colony -1: none. Recommend's leader line counts it as spent (the author's game on turn 21 was
-    // advised the outpost ship for 98 BC and a leader for 100 BC out of 154).
-    struct s_buy {
-        int32_t colony = -1;
-        int32_t price = 0;
-    };
-    s_buy Best_Buy(int16_t player);
 
     // BC a turn the empire pays besides the income the game shows (surplus_bc), each charged by its own module at the turn's
     // end: propaganda against war weariness, the leaders' guards, the counterintelligence mode, the pirates' protection.
@@ -153,57 +139,6 @@ namespace mentat {
     // one of its group when the way goes through it; -1 when the way has no such field (researched, or out of the chains).
     // The current field counts (the caller compares it with s_player::current_research_field). Reads the tables only.
     int32_t Research_Path_Field(const s_player& me, int32_t field);
-
-    // "Recommend" R2 (docs/LocalLLM/mentat.md 10.2): the next thing a settled colony should build, by its first need in
-    // this order: food (it starves), morale (low), pollution, production (a building paid within 10 turns), research (a
-    // research building where the colony's research is at or above the colonies' average, paid within 15 turns), growth
-    // (biospheres in a full colony, a cloning center where there is room, paid within 15 turns), income (a spaceport or a stock
-    // exchange that adds at least 3 BC a turn after its upkeep, paid within 15 turns); an empty queue with
-    // nothing short is NEED_IDLE. One plan a colony at most: none when its need is in its queue already, when the head of
-    // the queue is as urgent, or when it makes no industry after upkeep (a starving colony then gets the farmers, also while
-    // its food building waits in the queue: the plan has no product). Read-only, over the same stored fields and pure functions as Economy_Advice. Sorted by need, then
-    // by turns.
-    enum e_colony_need : uint8_t {
-        NEED_FOOD = 0,
-        NEED_MORALE = 1,
-        NEED_POLLUTION = 2,
-        NEED_PRODUCTION = 3,
-        NEED_RESEARCH = 4,
-        NEED_GROWTH = 5,
-        NEED_INCOME = 6,
-        NEED_IDLE = 7,
-        NEED_COUNT = 8,
-    };
-    struct s_colony_plan {
-        int32_t colony = -1;
-        uint8_t need = NEED_COUNT;
-        int16_t product = -1;   // the building; -1 for the farmers; COLONY_PRODUCTION_TRADE_GOODS for NEED_IDLE
-        int32_t cost = 0;
-        int32_t turns = 0;      // at the colony's industry after upkeep
-        int32_t net = 0;        // the colony's industry after upkeep
-        int32_t average = 0;    // the settled colonies' average research (the reason of NEED_RESEARCH)
-        int32_t points = 0;     // NEED_RESEARCH at a colony that only trades: the building's own research, 0 where scientists work
-        int32_t gain = 0;       // NEED_INCOME: the BC a turn the building adds after its upkeep
-        bool first = false;     // the head of the queue is less urgent: move the product there (else the queue is empty, or its
-                                // head is bought or nearly done: the product goes behind it)
-        bool reserve = false;   // NEED_FOOD with nobody hungry yet: the empire has no food to spare and colonies that grow
-        bool poor = false;      // NEED_IDLE: a building was needed, but the treasury cannot do without the colony's trade
-    };
-    std::vector<s_colony_plan> Colony_Plans(int16_t player);
-
-    // The answer to colony `colony` of `player` being `deficit` food short when no food building helps: farmers there;
-    // when its farmers grow nothing (a barren world), farmers at the colony that grows the most per farmer while the
-    // empire is short of food, and freighters when too few are free to carry it: the colony that brings them out first (or,
-    // when some are at the head of a queue, when they come and their price now). Its text is
-    // mentat.advice.economy.<name>, with these args besides {screen}.
-    struct s_food_fix {
-        const char* name = "food_farmers";
-        bool shared = false;  // it feeds every hungry colony on barren land, not this one alone
-        std::vector<std::pair<std::string, std::string>> args;
-        int32_t yard = -1;  // the colony told to build freighters, or -1
-        std::vector<s_order> orders;
-    };
-    s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit);
 
     // The BC a turn the colony's industry after upkeep trades for: at trade goods, and with an empty queue too (COLCALC).
     int32_t Trade_Income(const s_colony& colony);

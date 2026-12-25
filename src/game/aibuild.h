@@ -137,6 +137,11 @@ namespace AIBUILD {
     /** Chooses a new production target for a colony.
      * @param colony Colony whose production is being assigned.
      */
+    // The choice of a building leaves out the weak ones as on the highest difficulty, whatever the game's: while the mentat works
+    // out a turn (mentat_computer.cpp).
+    extern bool best_play;
+    // No warship is ordered: the empire cannot pay its command points (mentat_computer.cpp; a player pays 10 BC a point over).
+    extern bool no_warships;
     void __cdecl Assign_Colony_New_Building(AIDATA::s_state* ai, const game::s_view* world, game::id_colony colony_id, struct s_colony* colony);
 
     /** Returns whether a colony contains foreign population from a treaty partner.

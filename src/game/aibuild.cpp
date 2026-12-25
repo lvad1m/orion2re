@@ -1093,6 +1093,9 @@ namespace AIBUILD {
         return false;
     }
 
+    bool best_play = false;
+    bool no_warships = false;
+
     void __cdecl Assign_Colony_New_Building(AIDATA::s_state* ai, const game::s_view* world, game::id_colony colony_idx, s_colony* colony) {
         const auto legacy_colony = legacy_world::Index(colony_idx);
         if (!legacy_colony) return;
@@ -1136,7 +1139,7 @@ namespace AIBUILD {
         }
 
         int32_t difficulty = world->settings->game_difficulty;
-        if (world->players[(int32_t)colony->owner].objectives == PLAYER_OBJECTIVE_HUMAN) {
+        if (best_play || world->players[(int32_t)colony->owner].objectives == PLAYER_OBJECTIVE_HUMAN) {
             difficulty = 5;
         }
 

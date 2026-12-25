@@ -30,6 +30,12 @@ namespace mentat {
         int16_t product = -1;
         int32_t cost = 0;
         int32_t turns = 0;    // at the colony's industry after upkeep, as the computer places the colonists
+        int32_t planet = -1;  // COLONY_BASE, OUTPOST_SHIP in a colony ship's place: the planet it is for
+        int32_t ship_turns = 0;  // ... and the turns of that colony ship, 0 when it was no choice
+        int32_t opens = 0;       // ... and the unexplored stars an outpost there brings within range
+        // A building: what the turn after it differs by, worked out by the game's own formulas with it built.
+        bool measured = false;
+        int32_t food = 0, industry = 0, research = 0, bc = 0, morale = 0, population = 0, growth = 0, command = 0;
     };
     struct s_purchase_plan {
         int32_t colony = -1;
@@ -50,6 +56,8 @@ namespace mentat {
         int32_t spies_wanted = 0;
         int32_t transports_wanted = 0;
     };
-    // `directive`: the strategy the advisor's rules give this empire (advisor::Rules_Directive), or nullptr.
-    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive);
+    // `directive`: the strategy the advisor's rules give this empire (advisor::Rules_Directive), or nullptr. `free_planets`, `free_sites`:
+    // the free planets and outpost sites in reach (advisor::s_view_self). The author's decision of 17.12.2026 holds: where a colony
+    // ship takes more than SHIP_TURNS, a Colony Base in the system of a colony, else an outpost ship, takes the planet.
+    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites);
 } // namespace mentat

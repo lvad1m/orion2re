@@ -3,6 +3,7 @@
 #include "game/mentat.h"
 #include "game/mentat_advice.h"
 #include "game/mentat_economy.h"
+#include "game/mentat_turn.h"
 #include "game/texts.h"
 
 #include "game/advisor_apply.h"
@@ -38,8 +39,8 @@
 //   embargo, espionage::Points, reputation::Titles, vassals, hostages, covenants, beliefs::Percent and Distortion_Percent,
 //   opinion::Modifier, spy_ranks::Residents, stability::Of, loyalty::Of, the intel memory's Seen_Ships, Military_Report
 //   (empty for a human), news::Recent_For);
-// - none of the evaluators of advisor_apply.h is called: they read the directive stored for an advised computer empire
-//   and are meant for the AI's decisions, not for a human's view.
+// - the builds, the purchases and the colonists are the computer's own turn in the player's place (mentat_computer.h), played on the
+//   game's state and taken back; mentat_turn.cpp puts it into words.
 // The advisor's rule flags decide only which rules of the plain set run (doctrine and phase parts are off by default);
 // `advisor enabled` is not consulted: the human gets the same advice with the advisor off.
 namespace mentat {
@@ -59,8 +60,8 @@ namespace mentat {
             "counter_agent", "resident", "pact", "trade", "research_treaty", "alliance", "opinion", "war", "focus", "colonize",
             "net_sabotage", "net_unrest", "net_data", "counter_heighten", "counter_normal", "smear", "secret_public", "secret_blackmail",
             "secret_stale", "rival", "defence_pact", "guarantee", "embargo_join", "protection", "pirates", "marry",
-            "economy.food", "economy.food_surplus", "economy.idle", "economy.build_production", "economy.pollution",
-            "economy.morale", "economy.buy", "economy.no_research", "economy.research_need", "economy.focus", "economy.expand",
+            "", "", "", "", "", "", "",  // mentat_turn.cpp names its texts itself
+            "economy.no_research", "economy.research_need", "economy.focus", "economy.expand",
             "clause", "pact_end", "guarantee_end", "embargo", "embargo_leave", "vassal_free", "divorce", "rival_drop", "pirates_arm",
             "secret_sell", "harvesters", "rescue", "swarm_back", "economy.explore",
         };
@@ -430,31 +431,6 @@ namespace mentat {
                     b->Add(ADVICE_FOCUS, "science", {{"tech", range}},
                         {{"explored", Num_(self.stars_explored)}, {"total", Num_(self.stars_total)}, {"tech", range}});
                 }
-            }
-            if (d.weights[advisor::WEIGHT_COLONIZATION] >= advisor::LEVEL_HIGH &&
-                (self.free_planets_in_reach > 0 || self.free_outpost_sites_in_reach > 0)) {
-                // Only what there is: no outpost ships for 0 sites, no colony ships for 0 free planets, none while the ships
-                // of the kind out and queued cover the free worlds (as Recommend; the author's game on turn 15 was told to
-                // build outposts for 3 sites with 2 outpost ships queued); and only ships the best builder makes within
-                // SHIP_TURNS after its queue (Recommend says how long the others take). A Colony Base or an outpost ship on a
-                // planet takes a planet too (Planets_Covered).
-                const bool planets = self.free_planets_in_reach > Planets_Covered(player, self.free_outpost_sites_in_reach) &&
-                    Best_Build_Turns(player, COLONY_PRODUCTION_COLONY_SHIP) <= SHIP_TURNS;
-                const bool sites = self.free_outpost_sites_in_reach > Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST) &&
-                    Best_Build_Turns(player, COLONY_PRODUCTION_OUTPOST_SHIP) <= SHIP_TURNS;
-                // A free planet of a settled system by a Colony Base when it comes out before a colony ship, as Recommend.
-                const s_base_site base = Colony_Base_Site(player);
-                if (self.free_planets_in_reach > Planets_Covered(player, self.free_outpost_sites_in_reach) && base.colony >= 0 &&
-                    base.turns <= SHIP_TURNS && base.turns < Best_Build_Turns(player, COLONY_PRODUCTION_COLONY_SHIP)) {
-                    b->Add(ADVICE_COLONIZE, "colony",
-                        {{"item", TECHDATA::buildings[BUILDING_COLONY_BASE].name}, {"star", Planet_Name(MOX::colony[base.colony].planet)},
-                            {"world", Planet_Name(base.planet)}},
-                        {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}}, nullptr, false,
-                        "colonize_base");
-                } else if (planets || sites) b->Add(ADVICE_COLONIZE, "colony",
-                    {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}},
-                    {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)}}, nullptr, false,
-                    planets && sites ? nullptr : (planets ? "colonize_planets" : "colonize_sites"));
             }
         }
         // ---- M2b: advice on the actions of the human's Espionage and Diplomacy tabs (events human_actions) ----
@@ -1010,6 +986,8 @@ namespace mentat {
         }
         std::string note;
         out->has_directive = advisor::Rules_Directive(out->view.get(), &out->directive, &note);
+        out->turn = Computer_Turn(player, out->has_directive ? &out->directive : nullptr, out->view->self.free_planets_in_reach,
+            out->view->self.free_outpost_sites_in_reach);
         return true;
     }
 
@@ -1063,6 +1041,7 @@ namespace mentat {
         Spy_Advice_(&builder, player, view, directive, has_directive);
         Treaty_Advice_(&builder, player, view, directive, has_directive);
         Economy_Advice_(&builder, player, view, directive, has_directive);
+        Turn_Advice(player, in, out);
         Economy_Advice(player, view.self.free_planets_in_reach, view.self.free_outpost_sites_in_reach,
             has_directive ? static_cast<int32_t>(directive.research_focus) : -1, out);
         Boxed_Range_First_(player, view, out);

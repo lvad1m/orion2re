@@ -3,6 +3,7 @@
 #include "game/advisor_directive.h"
 #include "game/advisor_view.h"
 #include "game/mentat.h"
+#include "game/mentat_computer.h"
 
 #include <cstdint>
 #include <memory>
@@ -26,6 +27,7 @@ namespace mentat {
         std::unique_ptr<advisor::s_empire_view> view;
         advisor::s_directive directive;
         bool has_directive = false;
+        s_computer_turn turn;  // the computer's turn in the player's place
     };
 
     // Builds the human's view and the advisor's directive on it (advisor::Rules_Directive: no stored directive, no draw);

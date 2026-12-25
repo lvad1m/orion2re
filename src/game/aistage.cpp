@@ -123,7 +123,8 @@ namespace AISTAGE {
             }
 
             world->players[player_idx].offensive_stagepoint = candidate_star;
-            world->stars[candidate_star].is_stagepoint |= (1 << (player_idx & 0x1F));
+            // An empire alive without a colony has no such star (the original marked star -1, outside the table).
+            if (candidate_star >= 0) world->stars[candidate_star].is_stagepoint |= (1 << (player_idx & 0x1F));
         }
     }
 

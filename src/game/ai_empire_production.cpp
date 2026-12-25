@@ -129,6 +129,9 @@ namespace aidudes {
             if (push_colony >= 0 && push_worth >= advisor::COLONIZATION_PUSH_MIN_INDUSTRY_WORTH &&
                 world->colonies[push_colony].producing[6] == COLONY_PRODUCTION_NONE &&
                 !COLBLDG::Colony_Production_Is_Queued_Ship(world->colonies[push_colony].producing[0]) &&
+                // In a player's place the colony ship does not push out what feeds or settles as well: every push would be taken back.
+                !(AIBUILD::best_play && (world->colonies[push_colony].producing[0] == COLONY_PRODUCTION_FREIGHTERS ||
+                                            world->colonies[push_colony].producing[0] == BUILDING_COLONY_BASE)) &&
                 AIMOVE::Best_Uncolonized_Undestined_Planet(ai, world, player_id)) {
                 s_ship_design push_design = {};
                 INITSHIP::Load_Colony_Ship_Design(*legacy_player, &push_design);
@@ -372,7 +375,7 @@ namespace aidudes {
             if (!legacy_colony) return;
 
             int ship_build_weight = 0;
-            if (vs_ships_2 > 0 && p->ship_range != 0 && p->ship_speed != 0 && !no_range_or_speed) {
+            if (vs_ships_2 > 0 && !AIBUILD::no_warships && p->ship_range != 0 && p->ship_speed != 0 && !no_range_or_speed) {
                 int strength_0 = needs.combat_strength.total;
                 ship_build_weight = (vs_ships_2 * 1000) / (strength_0 + vs_ships_2);
                 if (war_level > 0) {

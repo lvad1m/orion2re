@@ -69,6 +69,15 @@ namespace mentat_pilot {
             const uint8_t clear[] = {BUILD_QUEUE::INSTRUCTION_CLEAR_CONTINUOUS, BUILD_QUEUE::INSTRUCTION_END};
             if (!BUILD_QUEUE::Apply_List(static_cast<int16_t>(index), clear)) return false;
             const int32_t before = length();
+            if (order.kind == mentat::ORDER_BUILD_FIRST) {  // in the queue already, behind the head: moved up
+                int32_t slot = 0;
+                while (slot < before && colony.producing[slot] != order.product) ++slot;
+                if (slot > 0 && slot < before) {
+                    for (; slot > 0; --slot) colony.producing[slot] = colony.producing[slot - 1];
+                    colony.producing[0] = order.product;
+                    return true;
+                }
+            }
             const uint8_t place = order.kind == mentat::ORDER_BUILD_FIRST ? BUILD_QUEUE::INSTRUCTION_PREPEND : BUILD_QUEUE::INSTRUCTION_APPEND;
             const uint8_t list[] = {place, item, BUILD_QUEUE::INSTRUCTION_END};
             if (!BUILD_QUEUE::Apply_List(static_cast<int16_t>(index), list) || length() <= before) return false;
@@ -121,7 +130,7 @@ namespace mentat_pilot {
             const mentat::s_read_only_scope scope;
             mentat::s_advice_input in;
             if (!mentat::Advice_Input(player, &in)) return {};
-            const mentat::s_computer_turn turn = mentat::Computer_Turn(player, in.has_directive ? &in.directive : nullptr);
+            const mentat::s_computer_turn& turn = in.turn;
             std::vector<mentat::s_order> orders;
             for (const auto& buy : turn.purchases) orders.push_back({.kind = mentat::ORDER_BUY, .colony = buy.colony, .count = buy.price});
             for (const auto& queue : turn.queues) {
@@ -274,7 +283,9 @@ namespace mentat_pilot {
             mentat::s_recommendations list;
             mentat::Build_Recommendations(player, mentat::DETAIL_DETAILED, &list);
             if (direct) {
-                std::erase_if(list.lines, [](const mentat::s_recommendation& line) { return line.area != mentat::AREA_LEADERS; });
+                std::erase_if(list.lines, [](const mentat::s_recommendation& line) {
+                    return line.area != mentat::AREA_LEADERS;
+                });
                 mentat::s_recommendation turn;
                 turn.text.key = "computer";
                 turn.orders = Computer_Orders_(player);

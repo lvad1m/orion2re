@@ -16,6 +16,8 @@ namespace MOX {
 }
 
 namespace AIBUILD {
+    bool best_play = false;
+    bool no_warships = false;
 
     int16_t Player_War_Level(const game::s_view*, game::id_player) {
         return 1;

@@ -1,0 +1,369 @@
+#include "pch.h"
+
+#include "game/mentat_turn.h"
+
+#include "game/colbldg.h"
+#include "game/colcalc.h"
+#include "game/mentat_computer.h"
+#include "game/mentat_economy.h"
+#include "game/mox.h"
+#include "game/pop.h"
+#include "game/techdata.h"
+#include "game/texts.h"
+
+#include <array>
+
+namespace mentat {
+    namespace {
+        using t_args = std::vector<std::pair<std::string, std::string>>;
+
+        constexpr int32_t MORALE_STEP = 5;  // percent a step of s_colony::morale, as the colony screen shows it
+        constexpr uint8_t URGENT = 1;       // s_advice::urgency: hunger, a colony that builds nothing
+        constexpr uint8_t USUAL = 2;
+
+        std::string Num_(int64_t value) {
+            return std::to_string(value);
+        }
+
+        std::string Signed_(int32_t value) {
+            return (value > 0 ? "+" : "") + std::to_string(value);
+        }
+
+        std::string Star_(int32_t colony) {
+            return Planet_Name(MOX::colony[colony].planet);
+        }
+
+        // A part of a line, in the game's bytes as every value of a line (Utf8 converts the values).
+        std::string Text_(const std::string& key, const t_args& args) {
+            return texts::Expand(key.c_str(), args, false);
+        }
+
+        std::string Design_Name_(const s_ship_design& design) {
+            return std::string(design.name, strnlen(design.name, sizeof(design.name)));
+        }
+
+        bool Goods_(int16_t item) {
+            return item == COLONY_PRODUCTION_TRADE_GOODS || item == COLONY_PRODUCTION_HOUSING;
+        }
+
+        bool Settled_(const s_colony& colony, int16_t player) {
+            return colony.owner == player && colony.outpost_flag == 0 && colony.n_pops > 0 && colony.planet >= 0 && colony.planet < MAX_PLANETS;
+        }
+
+        // The food the empire's colonies lack now: the most of the empire's own shortage and what is not carried where it is needed.
+        int32_t Food_Short_(int16_t player) {
+            int32_t unmet = 0;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (Settled_(colony, player)) unmet += std::max(0, colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD]);
+            }
+            return std::max(unmet, -static_cast<int32_t>(MOX::player[player].surplus_food));
+        }
+
+        struct s_lines {
+            int16_t player;
+            std::vector<s_advice>* out;
+
+            void Add(e_advice kind, uint8_t urgency, const std::string& key, t_args args, const std::string& why, t_args why_args, std::vector<s_order> orders) {
+                s_advice line;
+                line.kind = kind;
+                line.urgency = urgency;
+                args.emplace_back("screen", texts::Get("mentat.screen.colony"));
+                line.text = {key, std::move(args), {}};
+                line.why = {why, std::move(why_args), {}};
+                line.orders = std::move(orders);
+                out->push_back(std::move(line));
+            }
+
+            void Purchase(const s_purchase_plan& plan) {
+                const int16_t item = MOX::colony[plan.colony].producing[0];
+                const int32_t bc = MOX::player[player].bc;
+                const bool stalled = plan.turns <= 0 || plan.turns > 500;  // Colony_N_Turns_To_Produce of a colony that makes nothing
+                Add(ADVICE_ECON_BUY, USUAL, "mentat.advice.economy.buy",
+                    {{"star", Star_(plan.colony)}, {"item", Product_Name(player, item)}, {"price", Num_(plan.price)}},
+                    stalled ? "mentat.advice_why.economy.buy_stalled" : "mentat.advice_why.economy.buy",
+                    {{"price", Num_(plan.price)}, {"bc", Num_(bc)}, {"left", Num_(bc - plan.price)}, {"reserve", Num_(Treasury_Reserve(player))},
+                        {"turns", Num_(plan.turns)}},
+                    {{.kind = ORDER_BUY, .colony = plan.colony, .product = item, .count = plan.price}});
+            }
+
+            // Trade goods or housing at the head and something behind them, in a colony the computer would have build: nothing to queue, only to
+            // take the head out (the author's game on turn 57: the Colony Base went in behind trade goods). False when that is not so.
+            bool Blocked(const s_queue_plan& plan) {
+                const s_colony& colony = MOX::colony[plan.colony];
+                if (!Goods_(colony.producing[0]) || Goods_(plan.product)) return false;
+                for (const int16_t item : colony.producing) {
+                    if (item == COLONY_PRODUCTION_NONE || Goods_(item) || item == COLONY_PRODUCTION_REPEAT) continue;
+                    const std::string blocker = Product_Name(player, colony.producing[0]);
+                    Add(ADVICE_ECON_BLOCKED, URGENT, "mentat.recommend.build.blocked",
+                        {{"star", Star_(plan.colony)}, {"blocker", blocker}, {"item", Product_Name(player, item)}},
+                        "mentat.recommend_why.build.blocked", {{"blocker", blocker}}, {{.kind = ORDER_UNBLOCK, .colony = plan.colony}});
+                    return true;
+                }
+                return false;
+            }
+
+            // The line of a queue with the reason `why`: the item goes to the head, or into a queue that holds nothing.
+            void Queue(const s_queue_plan& plan, e_advice kind, int16_t product, int32_t turns, const std::string& why, t_args why_args) {
+                const int16_t head = MOX::colony[plan.colony].producing[0];
+                const bool empty = head == COLONY_PRODUCTION_NONE || Goods_(head);
+                const std::string key = std::string("mentat.recommend.build.") + (empty ? "add" : "first") + (turns > 0 ? "" : "_plain");
+                t_args args = {{"star", Star_(plan.colony)}, {"item", Product_Name(player, product)}, {"turns", Num_(turns)}};
+                if (!empty) args.emplace_back("head", Product_Name(player, head));
+                Add(kind, head == COLONY_PRODUCTION_NONE ? URGENT : USUAL, key, std::move(args), why, std::move(why_args),
+                    {{.kind = static_cast<uint8_t>(empty ? ORDER_BUILD : ORDER_BUILD_FIRST), .colony = plan.colony, .product = product}});
+            }
+
+            // What a building brings, from the empire worked out with it and without it; what cannot be counted so, by its purpose.
+            void Building(const s_queue_plan& plan, int32_t food_short) {
+                const std::string base = "mentat.recommend_why.build.";
+                const std::string cost = Num_(plan.cost);
+                const struct {
+                    const char* name;
+                    int32_t value;
+                } gains[] = {{"gain_food", plan.food}, {"gain_industry", plan.industry}, {"gain_research", plan.research},
+                    {"gain_morale", plan.morale * MORALE_STEP}, {"gain_population", plan.population}, {"gain_growth", plan.growth}, {"gain_command", plan.command},
+                    {"gain_bc", plan.bc}};
+                std::string list;
+                bool good = false;
+                for (const auto& gain : gains) {
+                    if (gain.value == 0) continue;
+                    good = good || gain.value > 0;
+                    list += (list.empty() ? "" : ", ") + Text_(base + gain.name, {{"value", Signed_(gain.value)}});
+                }
+                const e_advice kind = MOX::colony[plan.colony].producing[0] == COLONY_PRODUCTION_NONE ? ADVICE_ECON_IDLE : ADVICE_ECON_BUILD;
+                t_args why = {{"cost", cost}, {"star", Star_(plan.colony)}, {"building", Product_Name(player, plan.product)}};
+                const char* name = "computer";
+                bool guards = false;
+                {
+                    switch (plan.product) {
+                        case BUILDING_MARINE_BARRACKS:
+                        case BUILDING_ARMOR_BARRACKS:
+                        case BUILDING_STAR_BASE:
+                        case BUILDING_BATTLESTATION:
+                        case BUILDING_STAR_FORTRESS:
+                        case BUILDING_MISSILE_BASE:
+                        case BUILDING_GROUND_BATTERIES:
+                        case BUILDING_FIGHTER_GARRISON:
+                        case BUILDING_RADIATION_SHIELD:
+                        case BUILDING_FLUX_SHIELD:
+                        case BUILDING_BARRIER_SHIELD:
+                        case BUILDING_ARTEMIS_SYSTEM_NET:
+                        case BUILDING_STELLAR_CONVERTER:
+                        case BUILDING_WARP_INTERDICTOR: name = "defence"; guards = true; break;
+                        case BUILDING_TERRAFORMING:
+                        case BUILDING_GAIA_TRANSFORMATION:
+                        case BUILDING_SOIL_ENRICHMENT: name = "planet"; break;
+                        case BUILDING_SPACE_ACADEMY: name = "academy"; break;
+                        case BUILDING_ALIEN_CONTROL_CENTER: name = "aliens"; break;
+                        case BUILDING_ARTIFICIAL_PLANET: name = "new_planet"; break;
+                        case BUILDING_DIMENSIONAL_PORTAL: name = "portal"; break;
+                        default: break;
+                    }
+                }
+                if (good) {
+                    name = guards ? "gains_defence" : plan.food > 0 && food_short > 0 ? "gains_food" : "gains";
+                    why.emplace_back("gains", list);
+                    why.emplace_back("deficit", Num_(food_short));
+                }
+                why.emplace_back("upkeep", Num_(std::max(0, -plan.bc)));
+                Queue(plan, kind, plan.product, plan.turns, base + name, std::move(why));
+            }
+
+            void Warship(const s_queue_plan& plan) {
+                const s_warship_pick pick = Best_Warship(player, plan.colony);
+                if (pick.design < 0) return;  // no armed design of the player's can be built there
+                const s_ship_design& design = MOX::player[player].ship_designs[pick.design];
+                t_args why = {{"design", Design_Name_(design)}, {"attack", Num_(pick.attack)}, {"hits", Num_(pick.hits)}, {"cost", Num_(design.cost)},
+                    {"limit", Num_(SHIP_TURNS)}};
+                std::string reason = Warships_Near_Colonies(player) ? "combat_threat" : "combat_peace";
+                for (int32_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+                    if (other == player || !At_War_With(player, other)) continue;
+                    reason = "combat_war";
+                    why.emplace_back("name", std::string(MOX::player[other].race_name, strnlen(MOX::player[other].race_name, sizeof(MOX::player[other].race_name))));
+                    break;
+                }
+                if (pick.stronger_late && reason != "combat_peace") reason += "_ready";
+                Queue(plan, ADVICE_ECON_WARSHIP, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(pick.design)), pick.turns,
+                    "mentat.recommend_why.ships." + reason, std::move(why));
+            }
+
+            // A colony ship, or what takes a planet sooner: a Colony Base for a planet of its own system, an outpost ship.
+            void Settlers(const s_queue_plan& plan, const advisor::s_view_self& self) {
+                const std::string text = "mentat.recommend.ships.", why = "mentat.recommend_why.ships.";
+                const std::string star = Star_(plan.colony), item = Product_Name(player, plan.product);
+                const std::vector<s_order> orders = {{.kind = ORDER_BUILD_FIRST, .colony = plan.colony, .product = plan.product}};
+                if (plan.product == BUILDING_COLONY_BASE && plan.planet >= 0) {
+                    Add(ADVICE_COLONIZE, USUAL, text + "base", {{"item", item}, {"star", star}, {"cost", Num_(plan.cost)}, {"world", Planet_Name(plan.planet)}},
+                        why + (plan.ship_turns > 0 ? "base" : "base_own"), {{"ship_turns", Num_(plan.ship_turns)}, {"item", item}, {"turns", Num_(plan.turns)}}, orders);
+                } else if (plan.product == COLONY_PRODUCTION_OUTPOST_SHIP && plan.planet >= 0) {
+                    t_args args = {{"star", star}, {"cost", Num_(plan.cost)}, {"world", Planet_Name(plan.planet)}, {"stars", Num_(plan.opens)}};
+                    Add(ADVICE_COLONIZE, USUAL, text + (plan.opens > 0 ? "outpost_planet_opens" : "outpost_planet"), std::move(args),
+                        why + "outpost_planet", {{"ship_turns", Num_(plan.ship_turns)}, {"turns", Num_(plan.turns)}}, orders);
+                } else {
+                    const bool colony = plan.product != COLONY_PRODUCTION_OUTPOST_SHIP;
+                    Queue(plan, ADVICE_COLONIZE, plan.product, plan.turns, why + (colony ? "colony" : "outpost"),
+                        {{"planets", Num_(self.free_planets_in_reach)}, {"sites", Num_(self.free_outpost_sites_in_reach)},
+                            {"ships", Num_(colony ? Settler_Ships(player, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY)
+                                                  : Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST))}});
+                }
+            }
+
+            void Product(const s_queue_plan& plan, const s_advice_input& in, int32_t food_short) {
+                const std::string why = "mentat.recommend_why.build.";
+                const s_colony& colony = MOX::colony[plan.colony];
+                const s_player& me = MOX::player[player];
+                switch (plan.product) {
+                    case COLONY_PRODUCTION_REFIT: return;  // a ship's own button, and the ship is the player's to choose
+                    case BUILDING_COLONY_BASE:
+                    case COLONY_PRODUCTION_COLONY_SHIP:
+                    case COLONY_PRODUCTION_OUTPOST_SHIP: Settlers(plan, in.view->self); return;
+                    case COLONY_PRODUCTION_SPY: Queue(plan, ADVICE_ECON_BUILD, plan.product, plan.turns, why + "spy", {}); return;
+                    case COLONY_PRODUCTION_TRANSPORT_SHIP: Queue(plan, ADVICE_ECON_WARSHIP, plan.product, plan.turns, why + "transport", {}); return;
+                    case COLONY_PRODUCTION_FREIGHTERS:
+                        Queue(plan, food_short > 0 ? ADVICE_ECON_FOOD : ADVICE_ECON_BUILD, plan.product, plan.turns,
+                            why + (food_short > 0 ? "freighters_short" : "freighters"),
+                            {{"deficit", Num_(food_short)}, {"free", Num_(std::max<int32_t>(0, me.surplus_freighters))}});
+                        return;
+                    case COLONY_PRODUCTION_HOUSING:
+                        Queue(plan, ADVICE_ECON_IDLE, plan.product, 0, why + "housing",
+                            {{"star", Star_(plan.colony)}, {"pops", Num_(colony.n_pops)}, {"max", Num_(Colony_Max_Population(colony))}});
+                        return;
+                    case COLONY_PRODUCTION_TRADE_GOODS: {
+                        const int32_t income = True_Income(player);
+                        Queue(plan, ADVICE_ECON_IDLE, plan.product, 0, why + (income < 0 ? "goods_poor" : "goods"),
+                            {{"star", Star_(plan.colony)}, {"trade", Num_(Trade_Income(colony))}, {"income", Num_(income)}});
+                        return;
+                    }
+                    default: break;
+                }
+                if (COLBLDG::Colony_Production_Is_Building(plan.product)) {
+                    Building(plan, food_short);
+                } else {
+                    Warship(plan);
+                }
+            }
+
+            void Jobs(const s_job_plan& plan, int32_t food_short) {
+                static constexpr const char* WORK[] = {"farmers", "workers", "scientists"};
+                std::vector<s_order> orders;
+                std::string moves;
+                int32_t change[3];
+                for (int32_t i = 0; i < 3; ++i) change[i] = plan.wanted[i] - plan.hands[i];
+                for (int32_t from = 0; from < 3; ++from) {
+                    for (int32_t to = 0; to < 3; ++to) {
+                        const int32_t count = std::min(-change[from], change[to]);
+                        if (count <= 0) continue;
+                        change[from] += count;
+                        change[to] -= count;
+                        if (!moves.empty()) moves += texts::Get("mentat.recommend.build.move_and");
+                        moves += Text_(std::string("mentat.recommend.build.move_") + WORK[from] + "_" + WORK[to], {{"count", Num_(count)}});
+                        orders.push_back({.kind = ORDER_JOBS, .colony = plan.colony, .product = from, .count = count, .target = to});
+                    }
+                }
+                if (orders.empty()) return;
+                const struct {
+                    const char* name;
+                    const int32_t (&value)[2];
+                } figures[] = {{"figure_food", plan.food}, {"figure_industry", plan.industry}, {"figure_research", plan.research}};
+                std::string list;
+                for (const auto& figure : figures) {
+                    if (figure.value[0] == figure.value[1]) continue;
+                    list += (list.empty() ? "" : ", ") +
+                            Text_(std::string("mentat.recommend_why.build.") + figure.name, {{"before", Num_(figure.value[0])}, {"after", Num_(figure.value[1])}});
+                }
+                const bool feeds = food_short > 0 && plan.wanted[POP::PROF_FARMER] > plan.hands[POP::PROF_FARMER];
+                const int32_t spare = MOX::player[player].surplus_food;
+                const char* why = "jobs";
+                if (list.empty()) {
+                    why = "jobs_same";
+                } else if (feeds) {
+                    why = "jobs_food";
+                } else if (spare > 0 && plan.wanted[POP::PROF_FARMER] < plan.hands[POP::PROF_FARMER]) {
+                    why = "jobs_spare";
+                } else if (plan.wanted[POP::PROF_SCIENTIST] > plan.hands[POP::PROF_SCIENTIST] && Goods_(MOX::colony[plan.colony].producing[0])) {
+                    why = "jobs_trade";
+                }
+                Add(feeds ? ADVICE_ECON_FOOD : ADVICE_ECON_JOBS, feeds ? URGENT : USUAL, "mentat.recommend.build.jobs",
+                    {{"star", Star_(plan.colony)}, {"moves", moves}}, std::string("mentat.recommend_why.build.") + why,
+                    {{"figures", list}, {"deficit", Num_(food_short)}, {"surplus", Num_(spare)}}, std::move(orders));
+            }
+        };
+    } // namespace
+
+    s_design_power Design_Power(const s_ship_design& design) {
+        s_design_power power;
+        for (const s_ship_weapons& mount : design.ship_weapon) {
+            if (mount.type <= 0 || mount.type >= WEAPON_COUNT || mount.count <= 0) continue;
+            const s_tech_weapon_data& w = TECHDATA::weapons[mount.type];
+            if (w.type == WEAPON_TYPE_BEAM || w.type == WEAPON_TYPE_MISSILE || w.type == WEAPON_TYPE_TORPEDO || w.type == WEAPON_TYPE_FIGHTER) {
+                power.attack += mount.count * w.max_damage;
+            }
+        }
+        if (design.size >= 0 && design.size < HULL_CLASS_COUNT) {
+            const int32_t base = TECHDATA::hull_data[design.size].strat_hits;
+            const int32_t bonus = design.armor_type >= 0 && design.armor_type < ARMOR_COUNT ? TECHDATA::armor[design.armor_type].ships_bonus : 0;
+            power.hits = base + base * bonus / 100;
+        }
+        return power;
+    }
+
+    s_warship_pick Best_Warship(int16_t player, int32_t colony) {
+        const s_player& me = MOX::player[player];
+        s_warship_pick best;
+        int64_t best_score = 0;
+        bool best_ready = false;
+        for (int32_t c = 0; c < MOX::NUM_COLONIES; ++c) {
+            s_colony& yard = MOX::colony[c];
+            if ((colony >= 0 && c != colony) || !Settled_(yard, player)) continue;
+            const int32_t net = yard.production[ECON_INDUSTRY] - yard.maintenance[ECON_INDUSTRY];
+            if (net <= 0) continue;
+            for (int32_t i = 0; i < static_cast<int32_t>(std::size(me.ship_designs)); ++i) {
+                const s_ship_design& design = me.ship_designs[i];
+                if (design.name[0] == 0 || design.cost <= 0 || design.ship_type != SHIP_TYPE_COMBAT) continue;
+                const s_design_power power = Design_Power(design);
+                const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
+                if (power.attack <= 0 || power.hits <= 0 || COLCALC::Colony_Can_Build_Product(&yard, product) != 1) continue;
+                const int64_t score = static_cast<int64_t>(power.attack) * power.hits * 100 / design.cost;
+                const int32_t turns = (COLCALC::Colony_Product_Cost(&yard, product) + net - 1) / net;
+                const bool ready = turns <= SHIP_TURNS;
+                const bool late = best.design >= 0 && ready != best_ready && (ready ? best_score > score : score > best_score);
+                const bool stronger_late = best.stronger_late || late;
+                best.stronger_late = stronger_late;
+                if (best.design >= 0 && (ready != best_ready ? !ready : score < best_score || (score == best_score && turns >= best.turns))) continue;
+                best = {.design = i, .colony = c, .attack = power.attack, .hits = power.hits, .turns = turns, .stronger_late = stronger_late};
+                best_ready = ready;
+                best_score = score;
+            }
+        }
+        best.stronger_late = best.stronger_late && best_ready;
+        return best;
+    }
+
+    void Turn_Advice(int16_t player, const s_advice_input& in, std::vector<s_advice>* out) {
+        if (out == nullptr || !in.turn.valid || in.view == nullptr) return;
+        std::vector<int32_t> earning;
+        for (const s_advice& alert : *out) {
+            for (const s_order& order : alert.orders) {
+                if (alert.kind == ADVICE_BANKRUPT && order.colony >= 0) earning.push_back(order.colony);
+            }
+        }
+        // Trade goods stay while the treasury cannot do without them, and a project under way is not given up for them: the treasury has its
+        // own line among the threats (bench list1, 24.12.2026: "trade goods to the head", and the next turn "take them out").
+        const auto earns = [&earning](const s_queue_plan& plan) {
+            const s_colony& colony = MOX::colony[plan.colony];
+            const int16_t head = colony.producing[0];
+            if (std::find(earning.begin(), earning.end(), plan.colony) != earning.end()) return true;
+            if (Goods_(plan.product)) return head != COLONY_PRODUCTION_NONE;
+            return head == COLONY_PRODUCTION_TRADE_GOODS && !Can_Spare_Trade(colony, std::clamp(plan.turns, 1, SHIP_TURNS));
+        };
+        s_lines lines{player, out};
+        const int32_t food_short = Food_Short_(player);
+        for (const s_purchase_plan& plan : in.turn.purchases) lines.Purchase(plan);
+        for (const s_queue_plan& plan : in.turn.queues) {
+            if (earns(plan)) continue;
+            if (!lines.Blocked(plan)) lines.Product(plan, in, food_short);
+        }
+        for (const s_job_plan& plan : in.turn.jobs) lines.Jobs(plan, food_short);
+    }
+} // namespace mentat

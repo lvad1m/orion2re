@@ -37,16 +37,10 @@ namespace mentat {
 
     namespace {
         // Programmer's choices, tuned by the author's play.
-        constexpr int32_t HEAD_DONE_TURNS = 2;       // the head of a queue this near its end is left there
-        constexpr int32_t FOOD_KEEP = 2;             // food the empire keeps to spare when farmers move to the factories
-        constexpr int32_t FOOD_SURPLUS_MIN = 5;      // a colony and the empire this far above their food need: farmers could work
-        constexpr int32_t POLLUTION_MIN = 5;         // a colony polluted above this (the computer's own threshold, aibuild.cpp)
         constexpr int32_t MORALE_LOW = -2;           // the colony's morale from this down is low (the screen shows five percent a step)
-        constexpr int32_t PRODUCTION_TURNS = 10;     // a production building worth advising is paid within this many turns
         constexpr int32_t TAX_MAX = 50;              // the highest tax rate of the game's popup, percent
         constexpr int32_t TAX_STEP = 10;             // ... and its step
         constexpr int32_t PRODUCTION_NEED = 5;       // a colony with this net industry needs a production building
-        constexpr int32_t BUY_CHEAP_BC = 150;        // a "cheap" item to finish
         constexpr int32_t RESERVE_BC = 100;          // the treasury kept after a purchase or a hire
         constexpr int32_t RESERVE_PEACE_BC = 50;     // ... in peace (Treasury_Reserve)
         constexpr int32_t RESERVE_DEFICIT_TURNS = 5; // ... plus this many turns of a deficit, if the income is negative
@@ -61,9 +55,6 @@ namespace mentat {
         constexpr int16_t GROWTH_FULL_BUILDINGS[] = {BUILDING_BIOSPHERES};     // a full colony: room for more colonists
         constexpr int16_t GROWTH_ROOM_BUILDINGS[] = {BUILDING_CLONING_CENTER};  // a colony with room: faster growth
         constexpr int16_t INCOME_BUILDINGS[] = {BUILDING_SPACEPORT, BUILDING_STOCK_EXCHANGE};
-        constexpr int32_t INCOME_GAIN_BC = 3;  // an income building worth advising adds this much a turn after its upkeep
-        constexpr int32_t PLAN_TURNS = 15;   // a research or growth building worth advising is paid within this many turns
-        constexpr int32_t GROWTH_ROOM = 3;   // a colony with room for this many more colonists grows faster with a cloning center
         constexpr int32_t SCIENCE_GROUPS = 8;     // the science screen's groups: MOX::first_field_in_group[1..8]
         constexpr uint8_t RESEARCH_FRONTIER = 2;   // s_player::tech_fields: the field of its group being worked on, offered
 
@@ -114,22 +105,6 @@ namespace mentat {
                 colony.planet < MAX_PLANETS;
         }
 
-        bool Queued_(const s_colony& colony, int16_t product) {
-            for (const int16_t item : colony.producing) {
-                if (item == product) return true;
-            }
-            return false;
-        }
-
-        // The first building of `list` the colony can build now (the game's own rule: only what shows in its build list) and
-        // does not already have in its queue; -1 when none.
-        int16_t First_Buildable_(s_colony* colony, std::span<const int16_t> list) {
-            for (const int16_t building : list) {
-                if (COLCALC::Colony_Can_Build_Product(colony, building) == 1 && !Queued_(*colony, building)) return building;
-            }
-            return -1;
-        }
-
         bool Is_In_(std::span<const int16_t> list, int16_t product) {
             for (const int16_t item : list) {
                 if (item == product) return true;
@@ -163,154 +138,15 @@ namespace mentat {
             return false;
         }
 
-        // The first building of `list` the colony can build now (the game's rule), queued or not; -1 when none. *queued: a
-        // building of the list is in the colony's queue already, so the need is being met.
-        int16_t Candidate_(s_colony* colony, std::span<const int16_t> list, bool* queued) {
-            int16_t found = -1;
-            for (const int16_t building : list) {
-                if (Queued_(*colony, building)) *queued = true;
-                if (found < 0 && COLCALC::Colony_Can_Build_Product(colony, building) == 1) found = building;
-            }
-            return found;
-        }
-
         // The colony trades now: trade goods at the head of the queue, or an empty queue (COLCALC counts both alike).
         bool Trades_(const s_colony& colony) {
             const int16_t head = colony.producing[0];
             return head == COLONY_PRODUCTION_NONE || head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_AI_TRADE_GOODS;
         }
 
-        // The research a building of RESEARCH_BUILDINGS makes in any colony, scientists or not (Colony_Research_Production).
-        int32_t Own_Research_(int16_t building) {
-            switch (building) {
-                case BUILDING_RESEARCH_LAB: return COLCALC::research_colony_bonus.research_lab;
-                case BUILDING_SUPERCOMPUTER: return COLCALC::research_colony_bonus.supercomputer;
-                case BUILDING_AUTOLAB: return COLCALC::research_colony_bonus.autolab;
-                case BUILDING_GALACTIC_CYBERNET: return COLCALC::research_colony_bonus.galactic_cybernet;
-                default: return 0;
-            }
-        }
-
-        // What a building of INCOME_BUILDINGS adds to the colony's BC a turn, its upkeep taken off: its share of the taxes and
-        // of the planet's gold or gems (Colony_BC_Production, which writes the colony and so is not called here).
-        int32_t Income_Gain_(const s_colony& colony, int16_t building) {
-            const int32_t percent = building == BUILDING_SPACEPORT        ? COLCALC::bc_bonus.spaceport
-                                    : building == BUILDING_STOCK_EXCHANGE ? COLCALC::bc_bonus.planetary_stock_exchange
-                                                                          : 0;
-            int32_t payers = 0;
-            for (int32_t i = 0; i < colony.n_pops; ++i) payers += POP::Get_Race(colony.pop[i]) < MAX_PLAYERS ? 1 : 0;
-            int32_t base = ((MOX::player[colony.owner].traits[TRAIT_TAX_BONUS] * 2 + 4) * payers + 2) / 4;
-            const int8_t special = MOX::planet[colony.planet].planet_special;
-            if (special == SYSTEM_SPECIAL_GOLD_DEPOSITS) base += COLCALC::planet_bc_bonus.gold_deposits;
-            if (special == SYSTEM_SPECIAL_GEM_DEPOSITS) base += COLCALC::planet_bc_bonus.gem_deposits;
-            return base * percent / 100 - TECHDATA::buildings[building].maintenance;
-        }
-
-        // Colonists who could take up farming: not on the farms yet, and no androids (built for one work).
-        int32_t Could_Farm_(const s_colony& colony) {
-            int32_t count = 0;
-            for (int32_t i = 0; i < colony.n_pops; ++i) {
-                count += !POP::Is_Farmer(colony.pop[i]) && POP::Get_Race(colony.pop[i]) != POP::RACE_ANDROID ? 1 : 0;
-            }
-            return count;
-        }
-
-        // The colony's own farms can grow more: its land bears food and someone there does not farm yet.
-        bool Can_Grow_More_(const s_colony& colony, int16_t player) {
-            return COLCALC::Colony_Food2_Per_Farmer(&colony, player, nullptr) > 0 && Could_Farm_(colony) > 0;
-        }
-
-        // Turns until the item at the head of the queue is done, the turn it was bought for included; INT32_MAX when nothing
-        // there gets done (an empty queue, trade goods, housing, no industry).
-        int32_t Head_Turns_(s_colony& colony) {
-            const int16_t head = colony.producing[0];
-            if (head == COLONY_PRODUCTION_NONE || head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_HOUSING) return INT32_MAX;
-            if (colony.bought_outright != 0) return 1;
-            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-            if (net <= 0) return INT32_MAX;
-            const int32_t left = std::max(0, COLCALC::Colony_Product_Cost(&colony, head) - colony.production_spent);
-            return std::max(1, (left + net - 1) / net);
-        }
-
-        // How many colonists to move so that the colony grows `food` more (to_farms), or how many farmers can go to the factories
-        // while it loses no more than `food`: counted on a copy, a colonist at a time, by the game's own sum (race, morale,
-        // leader). Natives only farm and androids do one work: they stay.
-        int32_t Hands_To_Move_(const s_colony& colony, int32_t food, bool to_farms) {
-            s_colony copy = colony;
-            const int32_t before = COLCALC::Colony_Job_Production(&copy, ECON_FOOD, nullptr);
-            int32_t moved = 0;
-            for (int32_t i = 0; i < copy.n_pops; ++i) {
-                const auto pop = copy.pop[i];
-                if (!POP::Is_Assigned(pop) || POP::Is_Android_Or_Native(pop) || POP::Is_Farmer(pop) == to_farms) continue;
-                POP::Set_Prof(&copy.pop[i], to_farms ? POP::PROF_FARMER : POP::PROF_WORKER);
-                const int32_t change = std::abs(COLCALC::Colony_Job_Production(&copy, ECON_FOOD, nullptr) - before);
-                if (!to_farms && change > food) return moved;
-                ++moved;
-                if (to_farms && change >= food) return moved;
-            }
-            return moved;
-        }
-
-        // Food goes by freighter, one unit each (colcalc_main.cpp Pass_Out_Imports): those not carrying settlers or food.
-        int32_t Free_Freighters_(const s_player& me) {
-            return me.n_freighters - me.settlers_freighted * 5 - me.food_freighted;
-        }
-
-        // The food that freighters still have to bring: what the colonies that cannot grow more lack, all of them together.
-        int32_t Food_To_Carry_(int16_t player) {
-            int32_t carry = 0;
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                const s_colony& colony = MOX::colony[i];
-                if (!Settled_(colony, player) || Can_Grow_More_(colony, player)) continue;
-                carry += std::max(0, colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD]);
-            }
-            return carry;
-        }
-
-        // The colonists feed `colony` from the next turn on: it has land and hands for its own farms, or another colony has and
-        // free freighters carry the food. Then no one starves while a farm is built (a new game of 24.12.2026: a new colony on
-        // barren land, five idle freighters, and the advice was a farm of 15 turns).
-        bool Farmers_Feed_Now_(int16_t player, int32_t colony, int32_t deficit) {
-            const s_colony& hungry = MOX::colony[colony];
-            if (Can_Grow_More_(hungry, player)) return true;
-            const s_player& me = MOX::player[player];
-            if (me.surplus_food >= 0 || Free_Freighters_(me) < deficit) return false;
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                const s_colony& other = MOX::colony[i];
-                if (i != colony && Settled_(other, player) && Can_Grow_More_(other, player)) return true;
-            }
-            return false;
-        }
-
         // `turns` of building at an income of `income` leave the treasury more than BANKRUPTCY_TURNS from empty.
         bool Treasury_Lasts_(int16_t player, int32_t income, int32_t turns) {
             return income >= 0 || MOX::player[player].bc + (turns + BANKRUPTCY_TURNS) * income >= 0;
-        }
-
-        // How urgent the item at the head of a queue is, on the needs' scale (e_colony_need): a building of a need's list
-        // ranks as that need; another building as research (one the player chose: food to production go first); a ship, a
-        // spy or another unit as morale (only food goes first: the Ships line judges ships); housing and trade goods last.
-        uint8_t Head_Rank_(const s_colony& colony) {
-            const int16_t head = colony.producing[0];
-            if (COLBLDG::Colony_Production_Is_Building(head)) {
-                if (Is_In_(FOOD_BUILDINGS, head)) return NEED_FOOD;
-                if (Is_In_(Morale_Buildings_(colony), head)) return NEED_MORALE;
-                if (Is_In_(POLLUTION_BUILDINGS, head)) return NEED_POLLUTION;
-                if (Is_In_(PRODUCTION_BUILDINGS, head)) return NEED_PRODUCTION;
-                if (Is_In_(GROWTH_FULL_BUILDINGS, head) || Is_In_(GROWTH_ROOM_BUILDINGS, head)) return NEED_GROWTH;
-                return NEED_RESEARCH;
-            }
-            if (head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_HOUSING) return NEED_COUNT;
-            return NEED_MORALE;
-        }
-
-        // The settling ship a queue item builds: SHIP_TYPE_COLONY, SHIP_TYPE_OUTPOST, or -1.
-        int32_t Settler_Type_(int16_t item) {
-            if (item == COLONY_PRODUCTION_COLONY_SHIP) return SHIP_TYPE_COLONY;
-            if (item == COLONY_PRODUCTION_OUTPOST_SHIP) return SHIP_TYPE_OUTPOST;
-            const s_ship_data* ship = Queued_Ship(item);
-            if (ship != nullptr && (ship->d.ship_type == SHIP_TYPE_COLONY || ship->d.ship_type == SHIP_TYPE_OUTPOST)) return ship->d.ship_type;
-            return -1;
         }
 
         // The field that opens one of `list`: the first researchable building whose field the science screen offers now or
@@ -374,11 +210,14 @@ namespace mentat {
         return !Warships_Near_Colonies(player);
     }
 
-    bool At_War(int16_t player) {
+    bool At_War_With(int16_t player, int32_t other) {
         const s_player& me = MOX::player[player];
+        return other != player && me.contact[other] != 0 && MOX::player[other].eliminated == 0 && me.treaty[other] >= 4 && me.treaty[other] <= 6;
+    }
+
+    bool At_War(int16_t player) {
         for (int32_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
-            const int32_t treaty = me.treaty[i];
-            if (i != player && me.contact[i] != 0 && MOX::player[i].eliminated == 0 && treaty >= 4 && treaty <= 6) return true;  // war
+            if (At_War_With(player, i)) return true;
         }
         return false;
     }
@@ -597,335 +436,14 @@ namespace mentat {
         }
     }
 
-    s_food_fix Food_Fix(int16_t player, int32_t colony, int32_t deficit) {
-        const s_colony& hungry = MOX::colony[colony];
-        s_food_fix fix;
-        fix.args = {{"star", Colony_Name_(hungry)}, {"deficit", Num_(deficit)}};
-        // Its own farms can feed it. A colony where everyone farms already is fed as barren land is (the first automatic games,
-        // 24.12.2026: a colony of one farmer was told turn after turn to put one more colonist on the farms).
-        if (Can_Grow_More_(hungry, player)) {
-            const int32_t hands = std::max(1, Hands_To_Move_(hungry, deficit, true));
-            fix.args.emplace_back("hands", Num_(hands));
-            fix.orders = {{.kind = ORDER_FARMERS, .colony = colony, .count = hands}};
-            return fix;
-        }
-        const s_player& me = MOX::player[player];
-        // The richest land where someone does not farm yet; with none, the richest land.
-        int32_t farm = -1, farm_food = 0;
-        bool farm_hands = false;
-        if (me.surplus_food < 0) {
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                if (i == colony || !Settled_(MOX::colony[i], player)) continue;
-                const int32_t food = COLCALC::Colony_Food2_Per_Farmer(&MOX::colony[i], player, nullptr);
-                const bool hands = Could_Farm_(MOX::colony[i]) > 0;
-                if (food > 0 && (hands != farm_hands ? hands : food > farm_food)) {
-                    farm = i;
-                    farm_food = food;
-                    farm_hands = hands;
-                }
-            }
-        }
-        // For all the hungry colonies at once, not this one alone (the Darlok game on turn 241: two colonies a unit short each, one
-        // free freighter; the farmer was moved as told, and a turn later a freighter was missing).
-        const int32_t carry = std::max(deficit, Food_To_Carry_(player));
-        const int32_t spare = Free_Freighters_(me);
-        const bool freighters = spare < carry;
-        fix.shared = true;
-        // Freighters already at the head of a queue that builds: when they come and their price now, not a second order.
-        // Bought this turn (bought_outright), they come at the turn's end and cost nothing more (the author's game on
-        // turn 9: bought, and the advice still offered them for 100 BC in 12 turns).
-        int32_t order = -1, order_turns = 0, order_price = 0;
-        bool order_bought = false;
-        for (int32_t i = 0; freighters && i < MOX::NUM_COLONIES && order < 0; ++i) {
-            s_colony& builder = MOX::colony[i];
-            if (!Settled_(builder, player) || builder.producing[0] != COLONY_PRODUCTION_FREIGHTERS) continue;
-            if (builder.bought_outright != 0) {
-                order = i;
-                order_bought = true;
-                break;
-            }
-            const int32_t net = builder.production[ECON_INDUSTRY] - builder.maintenance[ECON_INDUSTRY];
-            if (net <= 0) continue;
-            const int32_t left = std::max(0, COLCALC::Colony_Product_Cost(&builder, COLONY_PRODUCTION_FREIGHTERS) - builder.production_spent);
-            order = i;
-            order_turns = std::max(1, (left + net - 1) / net);
-            order_price = COLCALC::Colony_Cost_To_Buy_Given_Product(&builder, COLONY_PRODUCTION_FREIGHTERS, builder.production_spent);
-        }
-        // None at the head of a queue: the colony that brings them out first from the head of its queue (hunger does not wait
-        // behind the queue; the author's game on turn 190: "build freighters", and not where).
-        // Where a purchase is advised (Best_Buy), they go right after it, a turn later: at the head they would push out what is
-        // bought (the Darlok game on turn 237: freighters first at Nazin III, and buy the factory there).
-        const int32_t buying = freighters && order < 0 ? Best_Buy(player).colony : -1;
-        int32_t yard = -1, yard_turns = 0;
-        bool yard_after = false;  // behind what is bought there, or what the mentat advises to buy
-        for (int32_t i = 0; freighters && order < 0 && i < MOX::NUM_COLONIES; ++i) {
-            s_colony& builder = MOX::colony[i];
-            const int32_t net = builder.production[ECON_INDUSTRY] - builder.maintenance[ECON_INDUSTRY];
-            if (!Settled_(builder, player) || net <= 0 || COLCALC::Colony_Can_Build_Product(&builder, COLONY_PRODUCTION_FREIGHTERS) != 1) continue;
-            const bool after = i == buying || builder.bought_outright != 0;
-            const int32_t turns = std::max(1, (COLCALC::Colony_Product_Cost(&builder, COLONY_PRODUCTION_FREIGHTERS) + net - 1) / net) + (after ? 1 : 0);
-            if (yard >= 0 && turns >= yard_turns) continue;
-            yard = i;
-            yard_turns = turns;
-            yard_after = after;
-        }
-        // Its own food building at the head of its queue covers the shortage, and freighters are not there far sooner: that
-        // building, its turns and price (a new game of 24.12.2026: the farm queued as told, 10 turns, and the next line asked
-        // for freighters in the other colony, 9 turns, in place of its own farm).
-        s_colony& mine = MOX::colony[colony];
-        const int16_t own = mine.producing[0];
-        const int32_t makes = own == BUILDING_HYDROPONIC_FARM      ? COLCALC::food_colony_bonus.hydroponic_farms
-                              : own == BUILDING_SUBTERRANEAN_FARMS ? COLCALC::food_colony_bonus.subterranean_farms
-                                                                   : 0;
-        if (freighters && !order_bought && makes >= deficit) {
-            if (mine.bought_outright != 0) {
-                fix.name = "food_own_bought";
-                fix.shared = false;
-                fix.args.emplace_back("building", Building_Name_(own));
-                return fix;
-            }
-            const int32_t net = mine.production[ECON_INDUSTRY] - mine.maintenance[ECON_INDUSTRY];
-            const int32_t left = std::max(0, COLCALC::Colony_Product_Cost(&mine, own) - mine.production_spent);
-            const int32_t own_turns = net > 0 ? std::max(1, (left + net - 1) / net) : INT32_MAX;
-            const int32_t fleet_turns = order >= 0 ? order_turns : yard >= 0 ? yard_turns : INT32_MAX / 2;
-            if (net > 0 && own_turns <= 2 * fleet_turns) {
-                fix.name = "food_own_ordered";
-                fix.shared = false;
-                fix.args.emplace_back("building", Building_Name_(own));
-                fix.args.emplace_back("turns", Num_(own_turns));
-                fix.args.emplace_back("price", Num_(COLCALC::Colony_Cost_To_Buy_Given_Product(&mine, own, mine.production_spent)));
-                return fix;
-            }
-        }
-        if (farm >= 0) {
-            fix.name = order >= 0 ? (order_bought ? "food_elsewhere_bought" : "food_elsewhere_ordered")
-                                  : yard >= 0 ? (yard_after ? "food_elsewhere_freighters_after" : "food_elsewhere_freighters_at")
-                                  : (freighters ? "food_elsewhere_freighters" : "food_elsewhere");
-            fix.args.emplace_back("farm", Colony_Name_(MOX::colony[farm]));
-            fix.args.emplace_back("cause", texts::Get(COLCALC::Colony_Food2_Per_Farmer(&hungry, player, nullptr) > 0
-                ? "mentat.advice.economy.cause_hands" : "mentat.advice.economy.cause_barren"));
-            const int32_t grow = std::min<int32_t>(carry, -me.surplus_food);
-            const int32_t hands = std::max(1, Hands_To_Move_(MOX::colony[farm], grow, true));
-            fix.args.emplace_back("hands", Num_(hands));
-            fix.orders.push_back({.kind = ORDER_FARMERS, .colony = farm, .count = hands});
-        } else if (order >= 0) {
-            fix.name = order_bought ? "food_bought" : "food_ordered";
-        } else if (freighters) {
-            fix.name = yard < 0 ? "food_freighters" : yard_after ? "food_freighters_after" : "food_freighters_at";
-        }
-        if (order >= 0) {
-            fix.args.emplace_back("builder", Colony_Name_(MOX::colony[order]));
-            if (!order_bought) {
-                fix.args.emplace_back("turns", Num_(order_turns));
-                fix.args.emplace_back("price", Num_(order_price));
-            }
-        } else if (freighters) {
-            fix.args.emplace_back("free", Num_(std::max(0, spare)));
-            fix.yard = yard;
-            if (yard >= 0) {
-                fix.args.emplace_back("builder", Colony_Name_(MOX::colony[yard]));
-                fix.args.emplace_back("turns", Num_(yard_turns));
-                if (yard_after) fix.args.emplace_back("item", Product_Name(player, MOX::colony[yard].producing[0]));
-                fix.orders.push_back({.kind = yard_after ? ORDER_BUILD_AFTER : ORDER_BUILD_FIRST, .colony = yard, .product = COLONY_PRODUCTION_FREIGHTERS});
-            }
-        }
-        return fix;
-    }
-
-    namespace {
-        // Freighters are wanted now: none is free while they carry food, or a colony goes short of more than the free ones
-        // could bring.
-        bool Freighters_Short_(int16_t player) {
-            const s_player& me = MOX::player[player];
-            const int32_t spare = Free_Freighters_(me);
-            if (me.food_freighted > 0 && spare <= 0) return true;
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                const s_colony& colony = MOX::colony[i];
-                if (!Settled_(colony, player)) continue;
-                const int32_t unmet = colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD];
-                if (unmet > 0 && spare < unmet) return true;
-            }
-            return false;
-        }
-    } // namespace
-
-    s_buy Best_Buy(int16_t player) {
-        s_buy best;
-        if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return best;
-        const s_player& me = MOX::player[player];
-        const int32_t reserve = Treasury_Reserve(player);
-        const bool war = At_War(player);
-        int32_t best_rank = -1;
-        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-            s_colony& colony = MOX::colony[i];
-            // Under a blockade nothing can be bought (BUILD_QUEUE Buy, COLONY::Colony_Can_Buy_Product_0).
-            if (!Settled_(colony, player) || colony.bought_outright != 0 || COLCALC::Colony_Is_Blockaded(&colony)) continue;
-            const int16_t item = colony.producing[0];
-            const s_ship_data* ship = Queued_Warship(item);
-            const bool warship = war && ship != nullptr && Fleet_Affordable(player, ship->d.size, true);
-            const bool key = COLBLDG::Colony_Production_Is_Building(item)
-                ? (Is_In_(FOOD_BUILDINGS, item) || Is_In_(PRODUCTION_BUILDINGS, item) || Is_In_(Morale_Buildings_(colony), item) ||
-                      Is_In_(POLLUTION_BUILDINGS, item) || Is_In_(RESEARCH_BUILDINGS, item) || Is_In_(GROWTH_FULL_BUILDINGS, item) ||
-                      Is_In_(GROWTH_ROOM_BUILDINGS, item) || item == BUILDING_COLONY_BASE ||
-                      (item == BUILDING_STAR_BASE && me.command_points_used > me.command_points))
-                : warship || Settler_Type_(item) >= 0 || (item == COLONY_PRODUCTION_FREIGHTERS && Freighters_Short_(player));
-            if (!key) continue;
-            // Finished at the turn's end by the colony's own industry: nothing to buy (the author's game on turn 121: freighters
-            // with 2 production left, offered for 4 BC).
-            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-            if (net > 0 && colony.production_spent + net >= COLCALC::Colony_Product_Cost(&colony, item)) continue;
-            const int32_t price = COLCALC::Colony_Cost_To_Buy_Given_Product(&colony, item, colony.production_spent);
-            if (price <= 0 || price > BUY_CHEAP_BC || me.bc - price < reserve) continue;
-            // A warship at war, then the food of a colony that starves now, then the lowest price (a new game of 24.12.2026:
-            // farms at one price in two colonies, and the fed one was named; without freighters its food stays there).
-            const bool feeds = Is_In_(FOOD_BUILDINGS, item) && COLBLDG::Colony_Production_Is_Building(item) &&
-                               colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD] > 0;
-            const int32_t rank = warship ? 2 : feeds ? 1 : 0;
-            if (best.colony < 0 || (rank != best_rank ? rank > best_rank : price < best.price)) {
-                best_rank = rank;
-                best.colony = i;
-                best.price = price;
-            }
-        }
-        return best;
-    }
-
     void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, int32_t research_focus, std::vector<s_advice>* out) {
         if (out == nullptr || player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return;
         const s_player& me = MOX::player[player];
-        const int32_t reserve = Treasury_Reserve(player);
 
-        int32_t starving = -1, starving_deficit = 0;       // the colony with the deepest food shortage
-        int32_t surplus = -1, surplus_food = 0;            // the colony with the biggest spare food and little industry
-        int32_t idle = -1, idle_count = 0;                 // colonies with an empty build queue
-        int32_t builder = -1, builder_net = 0, builder_turns = 0;  // the best colony for a production building
-        int32_t polluted = -1, polluted_value = 0;
-        int32_t gloomy = -1, gloomy_morale = 0;
-
-        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-            s_colony& colony = MOX::colony[i];
-            if (!Settled_(colony, player)) continue;
-            const int32_t made = colony.production[ECON_FOOD];
-            const int32_t eats = colony.maintenance[ECON_FOOD];
-            // Imports are positive for a colony fed from outside and negative for one that feeds others: what stays unmet is
-            // the shortage the colony will starve on.
-            const int32_t unmet = eats - made - colony.imports[ECON_FOOD];
-            if (unmet > starving_deficit) {
-                starving = i;
-                starving_deficit = unmet;
-            }
-            const int32_t spare = made - eats;
-            const int32_t industry = colony.production[ECON_INDUSTRY];
-            if (spare >= FOOD_SURPLUS_MIN && industry < spare && me.surplus_food >= FOOD_SURPLUS_MIN && spare > surplus_food) {
-                surplus = i;
-                surplus_food = spare;
-            }
-            if (colony.producing[0] == COLONY_PRODUCTION_NONE && industry > 0) {
-                if (idle < 0) idle = i;
-                ++idle_count;
-            }
-            const int32_t net = industry - colony.maintenance[ECON_INDUSTRY];
-            if (net > 0 && net > builder_net) {
-                const int16_t building = First_Buildable_(&colony, PRODUCTION_BUILDINGS);
-                if (building >= 0) {
-                    const int32_t cost = COLCALC::Colony_Product_Cost(&colony, building);
-                    const int32_t turns = (cost + net - 1) / net;
-                    if (cost > 0 && turns <= PRODUCTION_TURNS && Can_Spare_Trade(colony, turns)) {
-                        builder = i;
-                        builder_net = net;
-                        builder_turns = turns;
-                    }
-                }
-            }
-            if (colony.pollution > POLLUTION_MIN && colony.pollution > polluted_value &&
-                First_Buildable_(&colony, POLLUTION_BUILDINGS) >= 0) {
-                polluted = i;
-                polluted_value = colony.pollution;
-            }
-            if (colony.morale <= MORALE_LOW && colony.morale < gloomy_morale) {
-                bool queued = false;
-                const int16_t building = Candidate_(&colony, Morale_Buildings_(colony), &queued);
-                if (building >= 0 && !queued) {
-                    gloomy = i;
-                    gloomy_morale = colony.morale;
-                }
-            }
-        }
-        // Buying: the item at the head of a queue, a key one, cheap, paid without touching the reserve (Best_Buy).
-        const s_buy buy_pick = Best_Buy(player);
-        const int32_t buy = buy_pick.colony;
-        const int32_t buy_price = buy_pick.price;
-
-        // Food.
-        int32_t yard = -1;  // told to build freighters: not idle
-        if (starving >= 0) {
-            s_colony& colony = MOX::colony[starving];
-            const int16_t building = First_Buildable_(&colony, FOOD_BUILDINGS);
-            const t_args why = {{"star", Colony_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])},
-                {"need", Num_(colony.maintenance[ECON_FOOD])}, {"deficit", Num_(starving_deficit)}};
-            if (building >= 0 && !Farmers_Feed_Now_(player, starving, starving_deficit)) {
-                Add_(out, ADVICE_ECON_FOOD, 1, "colony", "food_build",
-                    {{"star", Colony_Name_(colony)}, {"deficit", Num_(starving_deficit)}, {"building", Building_Name_(building)}}, why, "food");
-            } else {
-                s_food_fix fix = Food_Fix(player, starving, starving_deficit);
-                yard = fix.yard;
-                Add_(out, ADVICE_ECON_FOOD, 1, "colony", fix.name, std::move(fix.args), why, "food");
-            }
-        }
         // Research that is not set.
         const int32_t rp = me.research_produced == 0x7FFF ? 0 : me.research_produced;
         if (me.current_research_field == 0 && rp > 0) {
             Add_(out, ADVICE_ECON_NO_RESEARCH, 1, "science", "no_research", {}, {{"rp", Num_(rp)}});
-        }
-        if (idle >= 0 && !(idle == yard && idle_count == 1)) {
-            const s_colony& colony = MOX::colony[idle];
-            Add_(out, ADVICE_ECON_IDLE, 1, "colony", "idle", {{"star", Colony_Name_(colony)}, {"count", Num_(idle_count)}},
-                {{"star", Colony_Name_(colony)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}});
-        }
-        if (gloomy >= 0) {
-            s_colony& colony = MOX::colony[gloomy];
-            const int16_t building = First_Buildable_(&colony, Morale_Buildings_(colony));
-            Add_(out, ADVICE_ECON_MORALE, 1, "colony", "morale",
-                {{"star", Colony_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}, {"building", Building_Name_(building)}},
-                {{"star", Colony_Name_(colony)}, {"morale", Num_(gloomy_morale * 5)}});
-        }
-        if (polluted >= 0) {
-            s_colony& colony = MOX::colony[polluted];
-            const int16_t building = First_Buildable_(&colony, POLLUTION_BUILDINGS);
-            Add_(out, ADVICE_ECON_POLLUTION, 1, "colony", "pollution",
-                {{"star", Colony_Name_(colony)}, {"pollution", Num_(polluted_value)}, {"building", Building_Name_(building)}},
-                {{"star", Colony_Name_(colony)}, {"pollution", Num_(polluted_value)}});
-        }
-        // As many farmers as leave the empire FOOD_KEEP to spare ("some of the farmers", the Darlok game on turn 240: 5 food to
-        // spare and ten farmers of 3 food each; half of them moved is a famine).
-        const int32_t movable = surplus >= 0 ? Hands_To_Move_(MOX::colony[surplus], std::min<int32_t>(surplus_food, me.surplus_food) - FOOD_KEEP, false) : 0;
-        if (movable > 0) {
-            const s_colony& colony = MOX::colony[surplus];
-            Add_(out, ADVICE_ECON_FOOD_SURPLUS, 2, "colony", "food_surplus",
-                {{"star", Colony_Name_(colony)}, {"surplus", Num_(surplus_food)}, {"hands", Num_(movable)}},
-                {{"star", Colony_Name_(colony)}, {"production", Num_(colony.production[ECON_FOOD])}, {"need", Num_(colony.maintenance[ECON_FOOD])},
-                    {"empire", Num_(me.surplus_food)}, {"industry", Num_(colony.production[ECON_INDUSTRY])}},
-                nullptr, {{.kind = ORDER_WORKERS, .colony = surplus, .count = movable}});
-        }
-        if (builder >= 0) {
-            s_colony& colony = MOX::colony[builder];
-            const int16_t building = First_Buildable_(&colony, PRODUCTION_BUILDINGS);
-            Add_(out, ADVICE_ECON_BUILD, 2, "colony", "build_production",
-                {{"star", Colony_Name_(colony)}, {"building", Building_Name_(building)}, {"turns", Num_(builder_turns)}},
-                {{"building", Building_Name_(building)}, {"cost", Num_(COLCALC::Colony_Product_Cost(&colony, building))}, {"net", Num_(builder_net)}});
-        }
-        if (buy >= 0) {
-            const s_colony& colony = MOX::colony[buy];
-            const int16_t item = colony.producing[0];
-            const std::string name = Product_Name(player, item);
-            // What the purchase gains: the turns the colony's own industry would take, or that it would never finish.
-            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-            const int32_t rest = COLCALC::Colony_Product_Cost(&MOX::colony[buy], item) - colony.production_spent;
-            const int32_t turns = net > 0 ? (std::max(0, rest) + net - 1) / net : 0;
-            Add_(out, ADVICE_ECON_BUY, 2, "colony", "buy", {{"star", Colony_Name_(colony)}, {"item", name}, {"price", Num_(buy_price)}},
-                {{"price", Num_(buy_price)}, {"bc", Num_(me.bc)}, {"left", Num_(me.bc - buy_price)}, {"reserve", Num_(reserve)},
-                    {"turns", Num_(turns)}},
-                net > 0 ? "buy" : "buy_stalled", {{.kind = ORDER_BUY, .colony = buy, .product = item, .count = buy_price}});
         }
 
         // Research: the field that opens the building the empire needs first (Building_Needs), or the field the science
@@ -1079,24 +597,6 @@ namespace mentat {
         }
     }
 
-    int32_t Best_Build_Turns(int16_t player, int16_t product) {
-        int32_t best = -1;
-        int32_t best_net = 0;
-        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-            const s_colony& colony = MOX::colony[i];
-            if (!Settled_(colony, player)) continue;
-            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-            if (net > best_net) {
-                best = i;
-                best_net = net;
-            }
-        }
-        if (best < 0) return INT32_MAX;
-        s_colony& builder = MOX::colony[best];
-        const int32_t cost = COLCALC::Colony_Product_Cost(&builder, product);
-        return (Queue_Ahead(builder) + std::max(0, cost) + best_net - 1) / best_net;
-    }
-
     s_base_site Colony_Base_Site(int16_t player) {
         s_base_site best;
         int32_t best_net = 0;
@@ -1209,187 +709,6 @@ namespace mentat {
     int32_t Colony_Max_Population(const s_colony& colony) {
         if (colony.planet < 0 || colony.planet >= MAX_PLANETS) return 0;
         return COLCALC::Planet_Max_Population_For_Player(&MOX::planet[colony.planet], colony.owner);
-    }
-
-    std::vector<s_colony_plan> Colony_Plans(int16_t player) {
-        std::vector<s_colony_plan> plans;
-        if (player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return plans;
-        int64_t research_sum = 0;
-        int32_t settled = 0;
-        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-            const s_colony& colony = MOX::colony[i];
-            if (!Settled_(colony, player)) continue;
-            research_sum += std::max<int32_t>(0, colony.production[ECON_RESEARCH]);
-            ++settled;
-        }
-        const int32_t average = settled > 0 ? static_cast<int32_t>(research_sum / settled) : 0;
-        // No food to spare, a colony that still grows, and no food building on its way: the idle colony (nothing but trade
-        // goods or housing in hand) with the most industry builds one before the hunger comes (the author's game on turn 130).
-        int32_t farm = -1;
-        if (MOX::player[player].surplus_food <= 0) {
-            int32_t farm_net = 0;
-            bool growing = false;
-            bool coming = false;
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                s_colony& colony = MOX::colony[i];
-                if (!Settled_(colony, player)) continue;
-                growing = growing || colony.n_pops < Colony_Max_Population(colony);
-                const int16_t building = Candidate_(&colony, FOOD_BUILDINGS, &coming);
-                const int16_t head = colony.producing[0];
-                const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-                if (building < 0 || net <= farm_net || (head != COLONY_PRODUCTION_NONE && head != BUILDING_NO_BUILDING &&
-                                                           head != COLONY_PRODUCTION_TRADE_GOODS && head != COLONY_PRODUCTION_HOUSING)) {
-                    continue;
-                }
-                farm = i;
-                farm_net = net;
-            }
-            if (!growing || coming) farm = -1;
-        }
-
-        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-            s_colony& colony = MOX::colony[i];
-            if (!Settled_(colony, player)) continue;
-            s_colony_plan plan;
-            plan.colony = i;
-            plan.net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-            plan.average = average;
-            const int32_t unmet = colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD];
-            const int32_t research = colony.production[ECON_RESEARCH];
-            const int32_t max_population = Colony_Max_Population(colony);
-            const bool full = colony.n_pops >= max_population;
-            const int16_t head = colony.producing[0];
-            const bool empty = head == COLONY_PRODUCTION_NONE || head == BUILDING_NO_BUILDING;
-            // Nothing but trade goods or housing to give up: a building may take as long as a ship (the author's game on turn
-            // 108: the science went for the Research Laboratory, and at 20 turns no colony was told to build it).
-            const bool idle = empty || head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_HOUSING;
-
-            // The needs in order: the first that applies and has a building to build, or is met by the queue, decides.
-            bool decided = false;
-            for (uint8_t need = NEED_FOOD; need < NEED_IDLE && !decided; ++need) {
-                bool applies = false;
-                bool queued = false;
-                int16_t building = -1;
-                int32_t max_turns = INT32_MAX;
-                switch (need) {
-                    case NEED_FOOD:
-                        applies = unmet > 0 || i == farm;
-                        if (unmet <= 0) max_turns = SHIP_TURNS;
-                        if (applies) building = Candidate_(&colony, FOOD_BUILDINGS, &queued);
-                        break;
-                    case NEED_MORALE:
-                        applies = colony.morale <= MORALE_LOW;
-                        if (applies) building = Candidate_(&colony, Morale_Buildings_(colony), &queued);
-                        break;
-                    case NEED_POLLUTION:
-                        applies = colony.pollution > POLLUTION_MIN;
-                        if (applies) building = Candidate_(&colony, POLLUTION_BUILDINGS, &queued);
-                        break;
-                    case NEED_PRODUCTION:
-                        applies = plan.net > 0;
-                        max_turns = PRODUCTION_TURNS;
-                        if (applies) building = Candidate_(&colony, PRODUCTION_BUILDINGS, &queued);
-                        break;
-                    case NEED_RESEARCH: {
-                        // Where scientists work, and in a colony that only trades (the author's game on turn 161: two of
-                        // them, and a laboratory's own 5 points against the empire's 13).
-                        const bool scientists = research > 0 && research >= average;
-                        applies = scientists || Trades_(colony);
-                        max_turns = PLAN_TURNS;
-                        if (applies) building = Candidate_(&colony, RESEARCH_BUILDINGS, &queued);
-                        if (!scientists && building >= 0) {
-                            plan.points = Own_Research_(building);
-                            if (plan.points <= 0) building = -1;
-                        }
-                        break;
-                    }
-                    case NEED_INCOME:
-                        applies = true;
-                        max_turns = PLAN_TURNS;
-                        building = Candidate_(&colony, INCOME_BUILDINGS, &queued);
-                        if (building >= 0) {
-                            plan.gain = Income_Gain_(colony, building);
-                            if (plan.gain < INCOME_GAIN_BC) building = -1;
-                        }
-                        break;
-                    default:  // NEED_GROWTH
-                        applies = full || max_population - colony.n_pops >= GROWTH_ROOM;
-                        max_turns = PLAN_TURNS;
-                        if (applies) {
-                            building = full ? Candidate_(&colony, GROWTH_FULL_BUILDINGS, &queued)
-                                            : Candidate_(&colony, GROWTH_ROOM_BUILDINGS, &queued);
-                        }
-                        break;
-                }
-                if (!applies) continue;
-                // A colony that starves now does not wait for a farm in its queue: the farmers, as in Economy_Advice (the
-                // author's save at turn 0: Hydroponic Farms second in the queue, a colonist starved on the first turn).
-                // Nor for one to be built where the farmers can feed it at once; the farm comes after, when no food is spare.
-                if (need == NEED_FOOD && unmet > 0 && (queued || Farmers_Feed_Now_(player, i, unmet))) building = -1;
-                if (queued && !(need == NEED_FOOD && unmet > 0)) {
-                    decided = true;  // the queue meets the need: in order
-                    break;
-                }
-                if (need == NEED_FOOD && (building < 0 || plan.net <= 0)) {
-                    plan.need = NEED_FOOD;  // no food building to build here: the farmers (M4's rule)
-                    plans.push_back(plan);
-                    decided = true;
-                    break;
-                }
-                if (building < 0 || plan.net <= 0) continue;
-                const int32_t cost = COLCALC::Colony_Product_Cost(&colony, building);
-                const int32_t turns = cost > 0 ? (cost + plan.net - 1) / plan.net : 0;
-                if (cost <= 0 || turns > (idle ? std::max(max_turns, SHIP_TURNS) : max_turns)) continue;
-                decided = true;
-                if (!empty && Head_Rank_(colony) <= need) break;  // the head is as urgent: the queue is in order
-                plan.need = need;
-                plan.product = building;
-                plan.cost = cost;
-                plan.turns = turns;
-                plan.first = !empty;
-                // What is bought, or done in a turn or two, is not pushed out: the building goes behind it (a new game of
-                // 24.12.2026, turn 87: the Pollution Processor at the head in place of Biospheres done next turn). Only hunger
-                // does not wait.
-                const int32_t head_turns = Head_Turns_(colony);
-                if (!empty && (colony.bought_outright != 0 || (head_turns <= HEAD_DONE_TURNS && !(need == NEED_FOOD && unmet > 0)))) {
-                    plan.first = false;
-                    plan.turns += head_turns;
-                }
-                plan.reserve = need == NEED_FOOD && unmet <= 0;
-                plans.push_back(plan);
-            }
-            if (!decided && empty && colony.production[ECON_INDUSTRY] > 0) {
-                plan.need = NEED_IDLE;
-                plan.product = COLONY_PRODUCTION_TRADE_GOODS;
-                plans.push_back(plan);
-            }
-        }
-        std::stable_sort(plans.begin(), plans.end(), [](const s_colony_plan& a, const s_colony_plan& b) {
-            return a.need != b.need ? a.need < b.need : a.turns < b.turns;
-        });
-        // A building in place of trade takes the colony's BC for as long as it is built: one after another, the plans go on
-        // while the treasury lasts (the author's game on turn 139: two factories at once, -8 BC a turn with 69 BC). Hunger
-        // and unrest do not wait.
-        std::vector<s_colony_plan> kept;
-        std::vector<s_colony_plan> poor;
-        int32_t income = True_Income(player);
-        for (s_colony_plan& plan : plans) {
-            const s_colony& colony = MOX::colony[plan.colony];
-            const int32_t trade = plan.product >= 0 && Trades_(colony) ? Trade_Income(colony) : 0;
-            const bool waits = plan.need > NEED_MORALE || plan.reserve;
-            if (trade > 0 && waits && !Treasury_Lasts_(player, income - trade, plan.turns)) {
-                if (plan.first) continue;  // it trades on
-                plan.need = NEED_IDLE;
-                plan.product = COLONY_PRODUCTION_TRADE_GOODS;
-                plan.poor = true;
-                poor.push_back(plan);
-                continue;
-            }
-            income -= trade;
-            kept.push_back(plan);
-        }
-        kept.insert(kept.end(), poor.begin(), poor.end());
-        return kept;
     }
 
 } // namespace mentat
