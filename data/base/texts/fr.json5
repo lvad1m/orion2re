@@ -1021,7 +1021,7 @@
         boxed: "{explored} sur {total} étoiles explorées, et aucune étoile inexplorée n'est à portée de vos vaisseaux: tant que la portée n'augmente pas, ils ne peuvent plus rien explorer. La portée augmente avec {tech}.",
       },
       treaties: {
-        both: "Le commerce rapporte un revenu, un traité scientifique accélère la recherche. La chance d'un oui: {trade} environ {trade_chance}%, {research} environ {research_chance}%.",
+        both: "Le commerce rapporte un revenu, un traité scientifique accélère la recherche. La chance d'un oui: environ {trade_chance}% pour le commerce ({trade}), environ {research_chance}% pour la recherche ({research}).",
       },
       spies: {
         counter: "Vous n'avez aucun contre-espion au pays, et {name} est en guerre avec vous ou est votre rival. Sans lui, les espions étrangers volent et sabotent sans obstacle.",
@@ -2215,6 +2215,20 @@
       chronicle: {
         title: "Chronique",
         body: "Au début du tour, une fenêtre montre ce qui s'est passé depuis le dernier tour: ce que d'autres empires vous ont fait, ce qui est arrivé dans vos colonies et à vos vaisseaux, et les nouvelles de la galaxie que vous connaissez. L'onglet Chronique du panneau F11 garde les derniers tours; un clic ou Esc tourne les pages de la fenêtre.",
+      },
+      auto_backup: {
+        title: "Copies de secours des sauvegardes automatiques",
+        body: "Chaque sauvegarde automatique est aussi conservée dans son propre fichier ZIP: on peut revenir à un ancien tour même quand la sauvegarde automatique a été écrasée. Le jeu n'efface pas ces copies: videz le dossier de temps en temps.",
+      },
+      auto_backup_player_names: {
+        title: "Noms des joueurs dans le dossier des copies",
+        body: "Le dossier des copies d'une partie porte les noms des joueurs humains, ce qui aide à distinguer les parties. Ne fonctionne qu'avec les copies de secours; les copies déjà faites ne sont pas déplacées.",
+      },
+    },
+    multiplayer: {
+      silent_player_drop: {
+        title: "Continuer sans le joueur parti",
+        body: "Dans une partie en réseau, l'ordinateur remplace aussitôt un joueur déconnecté, sans demander à l'hôte s'il faut continuer ou sauvegarder et quitter. Réglage de l'hôte.",
       },
     },
     ui: {

@@ -8,6 +8,9 @@
       title: "Interface and presentation",
       settings: [
         { namespace: "interface", name: "chronicle" },
+        { namespace: "interface", name: "auto_backup" },
+        { namespace: "interface", name: "auto_backup_player_names" },
+        { namespace: "multiplayer", name: "silent_player_drop" },
       ],
     },
     {

@@ -1021,7 +1021,7 @@
         boxed: "{explored} von {total} Sternen erforscht, und kein unerforschter Stern liegt in Reichweite Ihrer Schiffe: Bis die Reichweite wächst, können sie nichts mehr erkunden. Mehr Reichweite bringt {tech}.",
       },
       treaties: {
-        both: "Handel bringt Einkommen, ein Forschungsvertrag beschleunigt die Forschung. Die Chance auf ein Ja: {trade} etwa {trade_chance}%, {research} etwa {research_chance}%.",
+        both: "Handel bringt Einkommen, ein Forschungsvertrag beschleunigt die Forschung. Die Chance auf ein Ja: beim Handel etwa {trade_chance}% ({trade}), bei der Forschung etwa {research_chance}% ({research}).",
       },
       spies: {
         counter: "Sie haben zu Hause keinen Gegenspion, und {name} befindet sich im Krieg mit Ihnen oder ist Ihr Rivale. Ohne ihn stehlen und sabotieren fremde Spione ungehindert.",
@@ -2215,6 +2215,20 @@
       chronicle: {
         title: "Chronik",
         body: "Zu Beginn des Spielzugs zeigt ein Fenster, was seit dem letzten Spielzug geschehen ist: was andere Imperien Ihnen angetan haben, was in Ihren Kolonien und mit Ihren Schiffen geschah, und die Neuigkeiten der Galaxie, die Sie kennen. Die Registerkarte Chronik im F11-Panel bewahrt die letzten Spielzüge auf; ein Klick oder Esc blättert die Seiten des Fensters um.",
+      },
+      auto_backup: {
+        title: "Sicherungskopien der Autospeicherstände",
+        body: "Jeder Autospeicherstand wird zusätzlich als eigene ZIP-Datei aufbewahrt: So lässt sich ein früherer Spielzug wiederherstellen, auch wenn der Autospeicherstand schon überschrieben ist. Das Spiel löscht die Kopien nicht: Leeren Sie den Ordner ab und zu.",
+      },
+      auto_backup_player_names: {
+        title: "Spielernamen im Ordner der Kopien",
+        body: "Der Ordner mit den Kopien einer Partie trägt die Namen der menschlichen Spieler, so lassen sich Partien leicht unterscheiden. Wirkt nur zusammen mit den Sicherungskopien; frühere Kopien werden nicht verschoben.",
+      },
+    },
+    multiplayer: {
+      silent_player_drop: {
+        title: "Ohne den ausgeschiedenen Spieler weiterspielen",
+        body: "Im Netzwerkspiel übernimmt sofort der Computer den Platz eines Spielers, dessen Verbindung abbricht; der Gastgeber wird nicht gefragt, ob es weitergeht oder gespeichert und beendet wird. Gilt beim Gastgeber.",
       },
     },
     ui: {

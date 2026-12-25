@@ -3459,7 +3459,7 @@ DOCTEST_TEST_CASE("recommend: treaties - the best partner for trade and for rese
     state.players[0].trade_treaty[1] = 1;  // trade with Bbbb already
     mentat::s_recommendations r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_TREATIES) == "Diplomacy: propose a trade treaty to Dddd and a research treaty to Bbbb.");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_TREATIES), "The chance of a yes: Dddd about 86%, Bbbb about 100%."));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_TREATIES), "The chance of a yes: about 86% to trade (Dddd), about 100% to research (Bbbb)."));
     // Detailed: the alliance after the treaties; brief: the treaties' line only.
     const std::vector<const mentat::s_recommendation*> lines = Area_(r, mentat::AREA_TREATIES);
     DOCTEST_REQUIRE(lines.size() >= 2);
@@ -5104,6 +5104,41 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     for (int i = 0; i < 2; ++i) warship(i, 0, 1, 6);
     me.treaty[1] = state.players[1].treaty[0] = 3;
     DOCTEST_CHECK(Computed_().fleets.empty());
+}
+
+DOCTEST_TEST_CASE("turn: the strength of a carrier counts the bombs of its squadrons when the lessons of battles are heeded") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    test::s_saved_value<uint8_t> combat_flag{MOX::settings.strategic_combat_flag};
+    test::s_saved_value<bool> advisor_on{advisor::enabled};
+    test::s_saved_value<bool> lessons_on{advisor::rules_battle_lessons};
+    test::s_saved_value<decltype(advisor::active_players)> players{advisor::active_players};
+    MOX::settings.strategic_combat_flag = 0;
+    advisor::enabled = true;
+    advisor::active_players = 0xFF;
+    state.players[0].tech_applications[TECH_APP_NUCLEAR_BOMB] = TECH_RESEARCH_STATUS_RESEARCHED;
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    s_ship_weapons& mount = state.ships[0].d.ship_weapon[0];
+    const auto strength = [&](int16_t weapon, bool heeded) {
+        mount.type = weapon;
+        advisor::rules_battle_lessons = heeded;
+        return AIPOWER::Ship_Strength_Vs_Ships(&game::current, legacy_world::Ship_Id(0), legacy_world::Player_Id(1));
+    };
+    // As in the original: a carrier of bombers is no warship.
+    DOCTEST_CHECK(strength(WEAPON_BOMBER, false) == 0);
+    DOCTEST_CHECK(strength(WEAPON_HEAVY_FIGHTER, false) == 0);
+    DOCTEST_CHECK(strength(WEAPON_BOMBER, true) > 0);
+    DOCTEST_CHECK(strength(WEAPON_HEAVY_FIGHTER, true) > strength(WEAPON_BOMBER, true));
+    // Bombs in the ship's own bay still do nothing to ships, and the other weapons are rated as before.
+    DOCTEST_CHECK(strength(WEAPON_NUCLEAR_BOMB, true) == 0);
+    DOCTEST_CHECK(strength(2, true) == strength(2, false));
+    advisor::active_players = 0xFE;
+    DOCTEST_CHECK(strength(WEAPON_BOMBER, true) == 0);
 }
 
 DOCTEST_TEST_CASE("turn: the computer in the player's seat sends an outdated ship to the yard") {

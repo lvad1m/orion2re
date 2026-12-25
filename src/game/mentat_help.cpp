@@ -23,6 +23,9 @@ namespace mentat {
 
         const s_row TABLE[] = {
             {"interface_and_presentation", "interface.chronicle"},
+            {"interface_and_presentation", "interface.auto_backup"},
+            {"interface_and_presentation", "interface.auto_backup_player_names"},
+            {"interface_and_presentation", "multiplayer.silent_player_drop"},
             {"colonies_and_economy", "loyalty.colony_stability"},
             {"colonies_and_economy", "loyalty.leaders"},
             {"colonies_and_economy", "loyalty.leader_rivalry"},

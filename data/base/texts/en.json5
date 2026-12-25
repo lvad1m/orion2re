@@ -1021,7 +1021,7 @@
         boxed: "{explored} of {total} stars explored, and no unexplored star lies within your ships' range: until the range grows they can explore nothing more. More range comes with {tech}.",
       },
       treaties: {
-        both: "Trade brings income, a research treaty speeds up research. The chance of a yes: {trade} about {trade_chance}%, {research} about {research_chance}%.",
+        both: "Trade brings income, a research treaty speeds up research. The chance of a yes: about {trade_chance}% to trade ({trade}), about {research_chance}% to research ({research}).",
       },
       spies: {
         counter: "You have no counter-spy at home, and {name} is at war with you or is your rival. Without one, the spies of others steal and sabotage unhindered.",
@@ -2215,6 +2215,20 @@
       chronicle: {
         title: "Chronicle",
         body: "At the start of the turn a window shows what happened since the last turn: what other empires did to you, what happened in your colonies and to your ships, and the galaxy news you know. The Chronicle tab of the F11 panel keeps the last turns; a click or Esc turns the window's pages.",
+      },
+      auto_backup: {
+        title: "Backups of autosaves",
+        body: "Every autosave is also kept as a ZIP file of its own, so an old turn can be restored even after the autosave is overwritten. The copies are not deleted by the game: clear the folder now and then.",
+      },
+      auto_backup_player_names: {
+        title: "Player names in the backup folder",
+        body: "The folder with the backups of a game gets the names of its human players, so games are easy to tell apart. Works only with backups of autosaves; copies made before are not moved.",
+      },
+    },
+    multiplayer: {
+      silent_player_drop: {
+        title: "Go on without a player who left",
+        body: "In a network game a player who lost the connection is replaced by the computer at once, without asking the host whether to go on or to save and leave. Set by the host.",
       },
     },
     ui: {

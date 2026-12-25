@@ -1,4 +1,7 @@
 #include "pch.h"
+#include "game/advisor.h"
+#include "game/cmbtmis.h"
+#include "game/tactical_battles.h"
 #include "legacy_world.h"
 
 namespace AIPOWER {
@@ -52,6 +55,16 @@ namespace AIPOWER {
     }
 
 
+    namespace {
+        // The original turns the squadrons of bombers and heavy fighters into bombs, and bombs count for nothing against ships. An empire that
+        // chooses its designs by its battles builds carriers, which win the most, and this measure, by which it attacks, is feared and picks
+        // the ships to scrap, saw next to nothing in them. For such an empire the squadrons count.
+        bool Squadrons_Count_(int8_t owner) {
+            return owner >= 0 && owner < MAX_PLAYERS && MOX::settings.strategic_combat_flag == 0 && advisor::enabled &&
+                advisor::rules_battle_lessons && tacbattle::Improved(owner) && ((advisor::active_players >> owner) & 1) != 0;
+        }
+    } // namespace
+
     int16_t Ship_Strength_Vs_Shield(const game::s_view* world, game::id_ship ship_id, game::id_player target_id, int16_t shield_strength) {
         const auto legacy_ship = legacy_world::Index(ship_id);
         if (!legacy_ship) return 0;
@@ -71,10 +84,13 @@ namespace AIPOWER {
         }
 
         defense_bonus = Base_Generic_Dcv(world, target_id);
+        const bool squadrons_count = Squadrons_Count_(ship->owner);
 
         for (int32_t i = 0; i < 8; ++i) {
             int16_t weapon_type = ship->d.ship_weapon[i].type;
             if (weapon_type <= 0) continue;
+            const int32_t squadron_bombs = !squadrons_count ? 0 : weapon_type == WEAPON_BOMBER ? CMBTMIS::fighter_shots.bomber
+                : weapon_type == WEAPON_HEAVY_FIGHTER ? CMBTMIS::fighter_shots.heavy_fighter : 0;
 
             int16_t count = ship->d.ship_weapon[i].current_count;
             uint16_t slot_specials = ship->d.ship_weapon[i].specials;
@@ -132,7 +148,7 @@ namespace AIPOWER {
                         slot_strength = (slot_strength * 3) >> 2;
                         break;
                     case WEAPON_TYPE_BOMB:
-                        slot_strength = 0;
+                        slot_strength = (slot_strength * squadron_bombs * 3) >> 2;   // like the torpedoes: some are shot down
                         break;
                     default:
                         break;
