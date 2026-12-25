@@ -4,6 +4,7 @@
 #include "../fixtures/game_state.h"
 #include "../fixtures/texts_fixture.h"
 #include "game/battle_lessons.h"
+#include "game/aidata.h"
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_intel.h"
@@ -27,10 +28,12 @@
 #include "game/hostages.h"
 #include "game/mentat.h"
 #include "game/mentat_economy.h"
+#include "game/leader_rules.h"
 #include "game/mentat_turn.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
 #include "game/officer.h"
+#include "game/refit_rules.h"
 #include "game/techdata.h"
 #include "game/texts.h"
 #include "game/msg.h"
@@ -2661,6 +2664,11 @@ namespace {
         return line == nullptr ? std::string() : mentat::Utf8(line->text);
     }
 
+    std::string Why_Of_(const std::vector<mentat::s_advice>& advice, mentat::e_advice kind) {
+        const mentat::s_advice* line = Find_(advice, kind);
+        return line == nullptr ? std::string() : mentat::Utf8(line->why);
+    }
+
     std::vector<mentat::s_advice> Economy_(int32_t planets = 0, int32_t sites = 0) {
         std::vector<mentat::s_advice> advice;
         mentat::Economy_Advice(0, planets, sites, &advice);
@@ -2723,7 +2731,34 @@ DOCTEST_TEST_CASE("economy: settling ships idle in orbit") {
         mentat::Planet_Name(1) + " lies in the same system: select the fleet at Sol and press the colonize button.");
     state.ships[0].location = 1;  // elsewhere
     DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND),
-        ("to the free worlds in reach; the nearest is " + mentat::Planet_Name(1) + ".").c_str()));
+        ("send the colony ship to " + mentat::Planet_Name(1) + ", the most valuable of the free planets in reach for your race.").c_str()));
+    {
+        // Two planets: the computer's choice, the one of the higher value for the race, whichever lies nearer; none where a
+        // monster keeps the star. The reason names what the planet gives.
+        const game::s_view world = legacy_world::World();
+        state.planets[2] = state.planets[1];
+        MOX::planet_count = 3;
+        state.stars[0].planet_index[1] = 1;
+        state.stars[0].planet_index[2] = 2;
+        for (int16_t rich : {int16_t{1}, int16_t{2}}) {
+            state.planets[1].mineral_class = rich == 1 ? 4 : 0;
+            state.planets[2].mineral_class = rich == 2 ? 4 : 0;
+            state.planets[1].size = state.planets[2].size = 3;
+            DOCTEST_REQUIRE(AIDATA::Free_Planet_Value(&world, rich, 0) > AIDATA::Free_Planet_Value(&world, static_cast<int16_t>(3 - rich), 0));
+            advice = Economy_(2, 0);
+            DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND), ("send the colony ship to " + mentat::Planet_Name(rich) + ",").c_str()));
+        }
+        const std::string why = Why_Of_(advice, mentat::ADVICE_ECON_EXPAND);
+        DOCTEST_CHECK(Has_Text_(why, ("a worker makes " + std::to_string(COLCALC::minerals_per_mine[4]) + " production").c_str()));
+        DOCTEST_CHECK(Has_Text_(why, "of the 2 free planets in reach this one comes out best"));
+        DOCTEST_CHECK(Has_Text_(Why_Of_(Economy_(1, 0), mentat::ADVICE_ECON_EXPAND), "It is the only free planet in reach."));
+        Ship_(&state, 5, MAX_PLAYERS, 0, 100, 100);  // a monster at Sol
+        DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "send the colony ship to"));
+        state.ships[5].status = 5;
+        state.planets[2] = {};
+        state.stars[0].planet_index[2] = -1;
+        MOX::planet_count = 2;
+    }
     state.ships[0].location = 0;
     state.planets[1].planet_type = PLANET_TYPE_ASTEROID;  // an asteroid belt is no world for a colony ship
     DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "nearest"));
@@ -3519,8 +3554,12 @@ namespace {
         std::vector<s_tech_hull_data> hulls{TECHDATA::hull_data, TECHDATA::hull_data + HULL_CLASS_COUNT};
         s_tech_armor_data armor = TECHDATA::armor[0];
         s_hull_scope() {
-            TECHDATA::hull_data[0].strat_hits = 10;
-            TECHDATA::hull_data[2].strat_hits = 40;
+            for (const int hull : {0, 2}) {
+                const uint16_t hits = hull == 0 ? 10 : 40;
+                TECHDATA::hull_data[hull].strat_hits = hits;
+                TECHDATA::hull_data[hull].structure_hp = hits / 2;   // a tactical ship's hits: structure and armour
+                TECHDATA::hull_data[hull].armor_hp = hits / 2;
+            }
             TECHDATA::armor[0].ships_bonus = 0;
         }
         ~s_hull_scope() {
@@ -4005,6 +4044,7 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
         l.skill_value = skill;
         l.status = 4;  // waits in its player's pool
         l.player_index = owner;
+        l.general_skills = LEADER_GENERAL_SKILL_ASSASSIN;  // the computer always pays for one (aileader::Wants_Leader)
     };
     leader(3, "Ottar", LEADER_TYPE_COLONY, 20, 0);
     leader(4, "Sirius", LEADER_TYPE_SHIP, 30, 0);
@@ -4029,7 +4069,7 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     state.leaders[3].general_skills = LEADER_GENERAL_SKILL_RESEARCHER;
     DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS),
         ("The leader also adds " + std::to_string(5 * ottar_level + 5) + " research points a turn, wherever they serve.").c_str()));
-    state.leaders[3].general_skills = 0;
+    state.leaders[3].general_skills = LEADER_GENERAL_SKILL_ASSASSIN;
     // A warship to command: the more skilled ship leader.
     Armed_Ship_(&state, 0, 0, 0, 100, 100);
     r = Recommend_();
@@ -4114,6 +4154,22 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     me.bc = 1000;
     me.surplus_bc = 0;
     DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    // Rich, but the computer would not pay: none of the skills it wants, and nothing at the post either.
+    me.surplus_bc = 20;
+    state.leaders[4].status = LEADER_POSTED_;
+    state.leaders[3].general_skills = 0;
+    r = Recommend_();
+    DOCTEST_CHECK(Area_(r, mentat::AREA_LEADERS)[0]->none);
+    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), ("Ottar waits for hire for " + std::to_string(OFFICER::Officer_Cost(0, 3)) +
+        " BC, but the hire would not pay now.").c_str()));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "the price would never pay for itself."));
+    // Megawealth brings money wherever they serve: hired, with the turns to the price.
+    state.leaders[3].general_skills = LEADER_GENERAL_SKILL_MEGAWEALTH;
+    const int32_t repays = leader_rules::Payback(0, 3);
+    DOCTEST_REQUIRE(repays > 1);
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS), ("The price pays for itself in about " + std::to_string(repays) + " turns.").c_str()));
+    state.leaders[3].general_skills = LEADER_GENERAL_SKILL_ASSASSIN;
+    state.leaders[4].status = 4;
     // Only a ship leader waits, and there is no warship.
     me.surplus_bc = 20;
     state.leaders[3].status = LEADER_POSTED_;  // hired and posted
@@ -4238,6 +4294,108 @@ DOCTEST_TEST_CASE("recommend leaders: a colony leader goes where their skills ad
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "governs. In the system Sol they bring about this much a turn: food +"));
 }
 
+DOCTEST_TEST_CASE("leader rules: the computer hires and posts by the choice the mentat puts into words") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    struct s_flags {
+        bool enabled = advisor::enabled, rule = advisor::rules_leaders;
+        ~s_flags() { advisor::enabled = enabled; advisor::rules_leaders = rule; }
+    } flags;
+    s_player& me = state.players[0];
+    me.bc = 1000;
+    me.surplus_bc = 20;
+    me.traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_UNIFICATION;  // no morale
+    const auto leader = [&state](int index, uint32_t skills, int8_t status) {
+        s_leader_data& l = state.leaders[index];
+        l.type = LEADER_TYPE_COLONY;
+        l.player_index = 0;
+        l.status = status;
+        l.special_skills = skills;
+        l.location = -1;
+        l.eta = 0;
+        l.skill_value = 10;
+    };
+    Hands_(&state, 0, 6, 0, 4);
+    state.stars[0].officer_index[0] = -1;
+    // A farming leader, none of whose skills the original computer hires for, offers service.
+    leader(3, LEADER_COLONY_SKILL_FARMING_LEADER2, -1);
+    state.leaders[3].player_index = -1;
+    me.officer_for_hire = 3;
+    const int32_t cost = OFFICER::Officer_Cost(0, 3);
+    DOCTEST_REQUIRE(cost > 0);
+
+    // The human decides for themselves, and so does a computer without the rule.
+    advisor::enabled = true;
+    advisor::rules_leaders = true;
+    me.objectives = PLAYER_OBJECTIVE_HUMAN;
+    DOCTEST_CHECK_FALSE(leader_rules::Enabled(0));
+    me.objectives = PLAYER_OBJECTIVE_HUMAN - 1;
+    DOCTEST_CHECK(leader_rules::Enabled(0));
+    advisor::rules_leaders = false;
+    DOCTEST_CHECK_FALSE(leader_rules::Enabled(0));
+    advisor::rules_leaders = true;
+
+    // The original computer wants none of the leader's skills: hired only if what they add at Sol repays the price in time.
+    test::s_saved_value<int32_t> saved_payback{advisor::leader_payback_turns};
+    const int32_t worth = leader_rules::Worth(0, 3);
+    DOCTEST_REQUIRE(worth > 0);
+    DOCTEST_CHECK(worth == leader_rules::Best_Post(0, 3, {}).value - 100 * leader_rules::Net_Upkeep(0, 3));
+    const int32_t payback = leader_rules::Payback(0, 3);
+    DOCTEST_CHECK(payback == (cost * 100 + worth - 1) / worth);
+    {
+        // The same leader idle in the headquarters goes to Sol the same turn: another one like that adds nothing there, and the check
+        // leaves the post as it was.
+        test::s_saved_value<s_leader_data> idle{state.leaders[4]};
+        state.leaders[4] = state.leaders[3];
+        state.leaders[4].status = leader_rules::IN_HQ;
+        state.leaders[4].player_index = 0;
+        const int8_t governor = state.stars[0].officer_index[0];
+        DOCTEST_CHECK(leader_rules::Post_If_Hired(0, 3).value == 0);
+        DOCTEST_CHECK(leader_rules::Worth(0, 3) == worth - leader_rules::Best_Post(0, 3, {}).value);
+        DOCTEST_CHECK(state.stars[0].officer_index[0] == governor);
+    }
+    const leader_rules::s_purse rich = {.bc = 10000, .reserve = 50, .income = 100};
+    advisor::leader_payback_turns = payback - 1;
+    DOCTEST_CHECK((leader_rules::Answer(0, 3, rich) == leader_rules::ANSWER_NO_USE));
+    state.leaders[3].general_skills = LEADER_GENERAL_SKILL_ASSASSIN;
+    DOCTEST_CHECK((leader_rules::Answer(0, 3, rich) == leader_rules::ANSWER_HIRE));
+    state.leaders[3].general_skills = 0;
+    advisor::leader_payback_turns = payback;
+    DOCTEST_CHECK((leader_rules::Answer(0, 3, rich) == leader_rules::ANSWER_HIRE));
+
+    // Too dear: into the pool. The money there: hired from it, and posted to Sol.
+    me.bc = cost + 49;
+    leader_rules::Play(0);
+    DOCTEST_CHECK(me.officer_for_hire == -1);
+    DOCTEST_CHECK(me.bc == cost + 49);
+    DOCTEST_CHECK(state.leaders[3].status == leader_rules::FOR_HIRE);
+    DOCTEST_CHECK(state.leaders[3].player_index == 0);
+    me.bc = cost + 50;
+    leader_rules::Play(0);
+    DOCTEST_CHECK(me.bc == 50);
+    DOCTEST_CHECK(state.stars[0].officer_index[0] == 3);
+    // A better one, offered with the money there, takes the place at once.
+    advisor::leader_payback_turns = 200;
+    leader(4, LEADER_COLONY_SKILL_FARMING_LEADER2, -1);
+    state.leaders[4].player_index = -1;
+    state.leaders[4].xp = 500;
+    me.officer_for_hire = 4;
+    me.bc = 1000;
+    leader_rules::Play(0);
+    DOCTEST_CHECK(state.stars[0].officer_index[0] == 4);
+    DOCTEST_CHECK(state.leaders[3].player_index == 0);
+    // Never into a deficit, unless the leader brings more than they cost.
+    leader(5, 0, leader_rules::FOR_HIRE);
+    state.leaders[5].general_skills = LEADER_GENERAL_SKILL_ASSASSIN;
+    me.surplus_bc = -30;
+    const leader_rules::s_purse purse = {.bc = 1000, .reserve = 50, .income = -30};
+    DOCTEST_CHECK((leader_rules::Answer(0, 5, purse) == leader_rules::ANSWER_TOO_DEAR));
+    state.leaders[5].type = LEADER_TYPE_SHIP;
+    DOCTEST_CHECK((leader_rules::Answer(0, 5, purse) == leader_rules::ANSWER_NO_SHIPS));
+}
+
 DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is told where to go") {
     // The author's game: Gelis, hired on turn 35, sat in the HQ to turn 52 (no bonus: COLCALC::Colony_Officer reads the
     // star's officer_index) while the line spoke only of the pool.
@@ -4277,6 +4435,7 @@ DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is 
     ottar.type = LEADER_TYPE_COLONY;
     ottar.player_index = 0;
     ottar.status = 4;  // in the pool
+    ottar.general_skills = LEADER_GENERAL_SKILL_ASSASSIN;
     r = Recommend_();
     DOCTEST_REQUIRE(Area_(r, mentat::AREA_LEADERS).size() == 2);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Area_(r, mentat::AREA_LEADERS)[1]->text), "hire Ottar, a colony leader"));
@@ -4534,7 +4693,7 @@ DOCTEST_TEST_CASE("turn: a purchase with what stays in the treasury; spies, tran
     DOCTEST_CHECK(Has_Text_(One_(lines), "The colonies are short of food (4), free freighters: 0."));
     DOCTEST_CHECK(lines[0].kind == mentat::ADVICE_ECON_FOOD);
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_HOUSING}))), "Sol I has room for people (1 of "));
-    // The refit of a ship is the player's own to choose, and has no line; a turn that could not be worked out has none.
+    // A refit without its ship, or a turn that could not be worked out, has no line.
     DOCTEST_CHECK(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_REFIT})).empty());
     std::vector<mentat::s_advice> none;
     mentat::Turn_Advice(0, mentat::s_advice_input{}, &none);
@@ -4609,6 +4768,133 @@ DOCTEST_TEST_CASE("turn: a warship is the player's best design for its price, wi
     DOCTEST_CHECK(mentat::Best_Warship(0, -1).colony == 0);
 }
 
+DOCTEST_TEST_CASE("turn: an old ship is rebuilt to the player's best design of its hull, in tactical games") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    test::s_saved_value<uint8_t> combat_flag{MOX::settings.strategic_combat_flag};
+    MOX::settings.strategic_combat_flag = 0;
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    s_player& me = state.players[0];
+    // The player keeps the designs in any order: the cruisers stand in the slots 0 and 3.
+    Design_(&state, 0, "Old Cruiser", 2, 2, 100);
+    Design_(&state, 1, "Frigate", 0, 1, 40);
+    Design_(&state, 3, "New Cruiser", 2, 4, 200);
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    state.ships[0].d = me.ship_designs[0];
+    state.ships[0].d.previous_owner = 0;
+    std::vector<mentat::s_advice> lines = Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_REFIT, .cost = 200, .turns = 10, .ship = 0, .design = 3}));
+    DOCTEST_CHECK(One_(lines) == "Colony: Sol I: refit the ship Old Cruiser: the REFIT button of the build screen, the ship, then the design New Cruiser; "
+        "200 production, about 10 turns. | Old Cruiser is behind your technology. After the refit its attack is 40 instead of 20, its hits 40 instead of 40; "
+        "100 production spent on it add as much fighting power as 29 spent on a new ship, and it takes no more command points.");
+    DOCTEST_CHECK(lines[0].orders[0].kind == mentat::ORDER_REFIT);
+}
+
+DOCTEST_TEST_CASE("turn: the computer in the player's seat sends an outdated ship to the yard") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    test::s_saved_value<uint8_t> combat_flag{MOX::settings.strategic_combat_flag};
+    test::s_saved_value<decltype(TECHDATA::shields[0].tech_app_id)> shield_app{TECHDATA::shields[SHIELD_CLASS_I_SHIELD].tech_app_id};
+    MOX::settings.strategic_combat_flag = 0;
+    s_player& me = state.players[0];
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Hands_(&state, 0, 6, 12, 4);
+    state.planets[0].mineral_class = 4;
+    sol.industry_per_worker = COLCALC::minerals_per_mine[4];
+    sol.buildings[BUILDING_STAR_BASE] = 1;  // large hulls
+    TECHDATA::shields[SHIELD_CLASS_I_SHIELD].tech_app_id = TECH_APP_CLASS_I_SHIELD;
+    me.tech_applications[TECH_APP_CLASS_I_SHIELD] = TECH_RESEARCH_STATUS_RESEARCHED;
+    Design_(&state, 3, "New Cruiser", 2, 4, 200);  // not in the slot the computer keeps for the hull
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    s_ship_design& ship = state.ships[0].d;
+    ship.size = 2;
+    ship.ship_type = SHIP_TYPE_COMBAT;
+    ship.cost = 180;  // as dear as the new design, but with half the beams: the refit costs 40
+    ship.previous_owner = 0;
+    ship.ship_weapon[0].count = 2;
+    // A neighbour with a stronger fleet, far from Sol: the computer wants more power of its own.
+    me.contact[1] = state.players[1].contact[0] = 1;
+    me.ship_range = 3;
+    me.ship_speed = 1;
+    strcpy(state.stars[1].name, "Vega");
+    state.stars[1].x = 200;
+    MOX::NUM_STARS = 2;
+    for (int i = 1; i < 5; ++i) {
+        Armed_Ship_(&state, i, 1, 1, 200, 100);
+        state.ships[i].d.size = 2;
+        state.ships[i].d.previous_owner = 1;
+    }
+    // What the computer orders on twenty turns in a row (it throws dice by the weights): the refits, the last of them, the new ships.
+    struct s_orders {
+        int32_t refits = 0;
+        int32_t ships = 0;
+        mentat::s_queue_plan refit;
+    };
+    const auto orders = []() {
+        s_orders sum;
+        test::s_saved_value<decltype(MOX::stardate)> date{MOX::stardate};
+        for (int turn = 0; turn < 20; ++turn) {
+            ++MOX::stardate;
+            for (const mentat::s_queue_plan& plan : Computed_().queues) {
+                if (plan.product == COLONY_PRODUCTION_REFIT) {
+                    ++sum.refits;
+                    sum.refit = plan;
+                } else if (COLBLDG::Colony_Production_Is_Ship_Design(plan.product)) {
+                    ++sum.ships;
+                }
+            }
+        }
+        return sum;
+    };
+    const std::vector<s_ship_design> designs(std::begin(me.ship_designs), std::end(me.ship_designs));
+    test::s_saved_value<bool> rule{advisor::rules_refits};
+    advisor::rules_refits = false;
+    s_orders seen = orders();
+    DOCTEST_CHECK(seen.refits == 0);  // the original computer pays for none
+    DOCTEST_CHECK(seen.ships > 0);
+    advisor::rules_refits = true;
+    seen = orders();
+    DOCTEST_CHECK(seen.refits > 0);
+    DOCTEST_CHECK(seen.ships == 0);  // the refit gives more power for the production
+    DOCTEST_CHECK(seen.refit.colony == 0);
+    DOCTEST_CHECK(seen.refit.ship == 0);
+    DOCTEST_CHECK(seen.refit.design == 3);
+    DOCTEST_CHECK(seen.refit.cost == AIBUILD::Refit_Cost(&me, &ship, &me.ship_designs[3]));
+    // The game itself is as it was: the ship in orbit, the designs in their slots.
+    DOCTEST_CHECK(state.ships[0].status == 0);
+    DOCTEST_CHECK(ship.ship_weapon[0].count == 2);
+    DOCTEST_CHECK(std::memcmp(designs.data(), me.ship_designs, sizeof(me.ship_designs)) == 0);
+    // A dear refit: the new ship. Out of command points no new ship is wanted, and the refit, which takes none, is made after all.
+    ship.cost = 100;
+    seen = orders();
+    DOCTEST_CHECK(seen.refits == 0);
+    DOCTEST_CHECK(seen.ships > 0);
+    ship.cost = 180;
+    me.command_points_used = me.command_points;
+    me.bc = 10;
+    seen = orders();
+    DOCTEST_CHECK(seen.refits > 0);
+    DOCTEST_CHECK(seen.ships == 0);
+    // No better design of the hull: no refit.
+    me.ship_designs[3].ship_weapon[0].count = 2;
+    DOCTEST_CHECK(orders().refits == 0);
+    test::s_saved_value<bool> advised{advisor::enabled};
+    advisor::enabled = true;
+    DOCTEST_CHECK(refit_rules::Weighed(0));
+    MOX::settings.strategic_combat_flag = 1;  // the strategic game keeps every ship up to date by itself
+    DOCTEST_CHECK_FALSE(refit_rules::Weighed(0));
+}
+
 DOCTEST_TEST_CASE("turn: a carrier is an armed ship") {
     s_scope scope;
     test::s_game_state state;
@@ -4618,6 +4904,25 @@ DOCTEST_TEST_CASE("turn: a carrier is an armed ship") {
     design.ship_weapon[0].type = WEAPON_INTERCEPTOR;
     design.ship_weapon[0].count = 1;
     DOCTEST_CHECK(mentat::Design_Power(0, design).attack > 0);
+}
+
+DOCTEST_TEST_CASE("turn: a reinforced hull and heavy armour make a ship tougher in tactical battles") {
+    s_scope scope;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    const auto strategic = MOX::settings.strategic_combat_flag;
+    s_ship_design design = {};
+    design.size = 2;
+    MOX::settings.strategic_combat_flag = 0;
+    DOCTEST_CHECK(mentat::Design_Power(0, design).hits == 40);
+    struct_::Set_Bit_Field(design.special_device_flags, SPECIAL_REINFORCED_HULL);
+    DOCTEST_CHECK(mentat::Design_Power(0, design).hits == 80);
+    struct_::Set_Bit_Field(design.special_device_flags, SPECIAL_HEAVY_ARMOR);
+    DOCTEST_CHECK(mentat::Design_Power(0, design).hits == 120);
+    MOX::settings.strategic_combat_flag = 1;
+    DOCTEST_CHECK(mentat::Design_Power(0, design).hits == 40);
+    MOX::settings.strategic_combat_flag = strategic;
 }
 
 DOCTEST_TEST_CASE("turn: a new ship design, its parts and what the battles say for it, in the four languages") {
@@ -4633,6 +4938,8 @@ DOCTEST_TEST_CASE("turn: a new ship design, its parts and what the battles say f
     plan.design = state.players[0].ship_designs[1];
     plan.damage[0] = 30;
     plan.damage[1] = 80;
+    plan.hits[0] = 90;
+    plan.hits[1] = 240;
     plan.weapon_class[0] = lessons::BEAM;
     plan.weapon_class[1] = lessons::MISSILE;
     plan.yield[0] = 15;
@@ -4643,6 +4950,11 @@ DOCTEST_TEST_CASE("turn: a new ship design, its parts and what the battles say f
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(mentat::Design_Text(0, plan)), "hold Alt and type AD, and the computer redoes them all. Instead of Cruiser you get a ship with: 4 "));
     DOCTEST_CHECK(Has_Text_(why, "In your battles so far (7) beams did 15% of the damage they could, missiles 38%."));
     DOCTEST_CHECK(Has_Text_(why, "it should do 80 damage in a battle, your present design 30."));
+    DOCTEST_CHECK(Has_Text_(why, "Its armour and hull for the same price: 240 points, now 90."));
+    plan.devices = {SPECIAL_REINFORCED_HULL, SPECIAL_HEAVY_ARMOR};
+    why = mentat::Utf8(mentat::Design_Why(plan));
+    DOCTEST_CHECK(Has_Text_(why, "First of all "));
+    DOCTEST_CHECK(Has_Text_(why, "in a battle, your present design 30."));
     for (const uint8_t language : {text_language::LANGUAGE_EN, text_language::LANGUAGE_RU, text_language::LANGUAGE_DE, text_language::LANGUAGE_FR}) {
         DOCTEST_CAPTURE(static_cast<int>(language));
         text_language::language = language;

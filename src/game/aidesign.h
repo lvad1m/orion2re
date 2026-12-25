@@ -234,11 +234,21 @@ namespace aidesign {
     // the money, by the yields of past battles (battle_lessons.h); `drawn`, the kind the dice gave, while the rule is off.
     int16_t Lesson_Class(const game::s_view* world, game::id_player player_idx, int16_t hull_idx, int16_t enemy, int16_t drawn);
     constexpr int16_t DESIGN_CLASS_SCOUT = 7;
+    // What goes aboard a warship before its kind's table of shares, and whether the table's defensive devices follow.
+    struct s_fit {
+        const struct s_spcl* first = nullptr;
+        int16_t first_count = 0;
+        bool defense = true;
+    };
+    // The devices that proved worth their space on the proving ground against every kind of arms (advisor rules_devices,
+    // docs/LocalLLM/tactical.md 5a): the reinforced hull, then the heavy armor. Nothing first without the rule.
+    s_fit Proven_Fit();
+    s_fit Usual_Fit(int16_t player);
     // The two halves of it: whether the player has the weapons for a kind of design (e_ship_design_allocation), and the
     // design of a given kind (7: a scout).
     bool Class_Available(const game::s_view* world, game::id_player player_idx, int16_t ship_class);
     void Design_Ship_Of_Class(const game::s_view* world, game::id_player player_idx, s_ship_design* design, int16_t hull_idx,
-        int16_t ship_class);
+        int16_t ship_class, const s_fit* fit = nullptr);
 
     /**
      * Checks whether a special can be added without violating exclusion rules on the design.

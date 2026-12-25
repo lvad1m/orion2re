@@ -763,6 +763,69 @@ namespace AIDATA {
         }
     }
 
+    namespace {
+        // The value of planet `i` for player `p` from its base value and the rest of its system; `base` gives the base value of the
+        // system's other planets.
+        template <class t_base>
+        uint16_t Contextual_Value_(const game::s_view* world, int16_t i, int p, uint16_t base_val, const t_base& base) {
+            s_planet_data* planet = &world->planets[i];
+            s_star_data* star = &world->stars[planet->star_index];
+
+            uint16_t contextual_val = base_val;
+
+            int uncolonized_system_base_sum = 0;
+            int owned_system_base_sum = 0;
+            int owned_colonies_in_system = 0;
+            int enemy_colonies_in_system = 0;
+
+            // Examine all potential planets in the system (up to 5)
+            for (int k = 0; k < 5; ++k) {
+                int16_t sys_planet_idx = star->planet_index[k];
+
+                if (sys_planet_idx == -1 || sys_planet_idx == i) {
+                    continue;
+                }
+
+                int16_t colony_idx = world->planets[sys_planet_idx].colony_index;
+
+                if (colony_idx == -1) {
+                    // Uncolonized planet in system
+                    uncolonized_system_base_sum += base(sys_planet_idx);
+                } else {
+                    if (world->colonies[colony_idx].owner == p) {
+                        // Colony owned by the current player
+                        owned_colonies_in_system++;
+                        owned_system_base_sum += base(sys_planet_idx);
+                    } else {
+                        // Colony owned by an enemy
+                        enemy_colonies_in_system++;
+                    }
+                }
+            }
+
+            if (planet->colony_index == -1) {
+                // Current planet is not yet colonized
+                if (owned_colonies_in_system > 0) {
+                    // Bonus if we already have a presence in the system
+                    contextual_val = (int16_t)((contextual_val * (planet->size + 1)) / 10);
+                } else {
+                    // Small bonus for general system potential
+                    contextual_val += (int16_t)(uncolonized_system_base_sum / 8);
+                }
+
+                // Penalize value if enemies are present
+                if (enemy_colonies_in_system > 0) {
+                    contextual_val = (int16_t)(contextual_val / (enemy_colonies_in_system + 2));
+                }
+            } else {
+                // Current planet is already colonized; add value of neighboring potential
+                contextual_val += (int16_t)(uncolonized_system_base_sum / 8);
+                contextual_val += (int16_t)(owned_system_base_sum / 4);
+            }
+            return contextual_val;
+        }
+    } // namespace
+
     /**
      * Computes the "contextual" value of planets for each player, adjusting the base
      * values based on ownership of other planets in the same star system.
@@ -783,66 +846,19 @@ namespace AIDATA {
                     continue;
                 }
 
-                s_planet_data* planet = &world->planets[i];
-                s_star_data* star = &world->stars[planet->star_index];
-
-                uint16_t& contextual_val = ai->planets[legacy_world::Planet_Id(i)].contextual_values[p];
-                contextual_val = base_val;
-
-                int uncolonized_system_base_sum = 0;
-                int owned_system_base_sum = 0;
-                int owned_colonies_in_system = 0;
-                int enemy_colonies_in_system = 0;
-
-                // Examine all potential planets in the system (up to 5)
-                for (int k = 0; k < 5; ++k) {
-                    int16_t sys_planet_idx = star->planet_index[k];
-
-                    if (sys_planet_idx == -1 || sys_planet_idx == i) {
-                        continue;
-                    }
-
-                    int16_t colony_idx = world->planets[sys_planet_idx].colony_index;
-
-                    if (colony_idx == -1) {
-                        // Uncolonized planet in system
-                        uncolonized_system_base_sum += ai->planets[legacy_world::Planet_Id(sys_planet_idx)].base_values[p];
-                    } else {
-                        if (world->colonies[colony_idx].owner == p) {
-                            // Colony owned by the current player
-                            owned_colonies_in_system++;
-                            owned_system_base_sum += ai->planets[legacy_world::Planet_Id(sys_planet_idx)].base_values[p];
-                        } else {
-                            // Colony owned by an enemy
-                            enemy_colonies_in_system++;
-                        }
-                    }
-                }
-
-                if (planet->colony_index == -1) {
-                    // Current planet is not yet colonized
-                    if (owned_colonies_in_system > 0) {
-                        // Bonus if we already have a presence in the system
-                        contextual_val = (int16_t)((contextual_val * (planet->size + 1)) / 10);
-                    } else {
-                        // Small bonus for general system potential
-                        contextual_val += (int16_t)(uncolonized_system_base_sum / 8);
-                    }
-
-                    // Penalize value if enemies are present
-                    if (enemy_colonies_in_system > 0) {
-                        contextual_val = (int16_t)(contextual_val / (enemy_colonies_in_system + 2));
-                    }
-                } else {
-                    // Current planet is already colonized; add value of neighboring potential
-                    contextual_val += (int16_t)(uncolonized_system_base_sum / 8);
-                    contextual_val += (int16_t)(owned_system_base_sum / 4);
-                }
+                ai->planets[legacy_world::Planet_Id(i)].contextual_values[p] = Contextual_Value_(world, i, p, base_val,
+                    [ai, p](int16_t other) { return ai->planets[legacy_world::Planet_Id(other)].base_values[p]; });
             }
         }
     }
 
-
-
+    uint16_t Free_Planet_Value(const game::s_view* world, int16_t planet, int16_t player) {
+        const auto base = [world, player](int16_t i) {
+            s_planet_data* p = &world->planets[i];
+            return (uint16_t)(p->colony_index == -1 ? Uncolonized_Planet_Worth_To_Player(world, p, &world->players[player]) : 0);
+        };
+        const uint16_t base_val = base(planet);
+        return base_val == 0 ? (uint16_t)0 : Contextual_Value_(world, planet, player, base_val, base);
+    }
 
 } // namespace AIDATA

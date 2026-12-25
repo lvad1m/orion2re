@@ -17,6 +17,8 @@
 #include "game/legacy_world.h"
 #include "game/mentat.h"
 #include "game/mentat_economy.h"
+#include "game/mentat_turn.h"
+#include "game/refit_rules.h"
 #include "game/mox.h"
 #include "game/newtech.h"
 #include "game/pop.h"
@@ -237,6 +239,27 @@ namespace mentat {
         return game::current;
     }
 
+    constexpr int32_t DESIGN_GAIN = 125;  // per cent: a new design is worth the player's trouble from here on
+
+    // The computer keeps its designs by hull, a player in any order: in its seat the slot of every hull holds the player's best design of
+    // it. Returns the slots they stand in, -1 for a hull with none.
+    std::array<int32_t, SHIP_SIZE_DOOM_STAR> Designs_By_Hull_(int16_t player) {
+        s_player& me = MOX::player[player];
+        const std::vector<s_ship_design> own(std::begin(me.ship_designs), std::end(me.ship_designs));
+        std::array<int32_t, SHIP_SIZE_DOOM_STAR> slots;
+        slots.fill(-1);
+        for (int32_t i = 0; i < static_cast<int32_t>(own.size()); ++i) {
+            const s_ship_design& d = own[i];
+            if (d.name[0] == 0 || d.cost <= 0 || d.ship_type != SHIP_TYPE_COMBAT || d.size < 0 || d.size >= SHIP_SIZE_DOOM_STAR) continue;
+            int32_t& slot = slots[d.size];
+            if (slot < 0 || refit_rules::Fighting_Power(player, d) > refit_rules::Fighting_Power(player, own[slot])) slot = i;
+        }
+        for (size_t hull = 0; hull < slots.size(); ++hull) {
+            if (slots[hull] >= 0) me.ship_designs[hull] = own[slots[hull]];
+        }
+        return slots;
+    }
+
     // `settlers`: a free planet waits for a colony ship or a base.
     s_computer_turn Play_(int16_t player, const advisor::s_directive* directive, bool settlers) {
         s_computer_turn turn;
@@ -247,9 +270,14 @@ namespace mentat {
         s_player& me = MOX::player[player];
         const game::s_view world = Sit_Down_(player, directive, settlers);
         AIBUILD::no_warships = costly;
+        const auto hulls = Designs_By_Hull_(player);
         const auto ai = std::make_unique<AIDATA::s_state>();
         if (!AIDATA::Compute_AI_Data(ai.get(), &world)) return turn;
         Hide_Unseen_(ai.get(), player, threat);
+        std::erase_if(ai->players[player].refits, [&hulls](const AIDATA::s_refit_candidate& candidate) {  // no design of the hull to refit to
+            const int32_t hull = MOX::ship[legacy_world::Slot(candidate.ship_id)].d.size;
+            return hull < 0 || hull >= SHIP_SIZE_DOOM_STAR || hulls[hull] < 0;
+        });
         AIBUILD::Compute_Empire_Building_Needs(ai.get(), &world);
         const AIDATA::s_build_needs needs = ai->players[player].build;
         turn.fleet = needs.combat_strength.total;
@@ -284,6 +312,10 @@ namespace mentat {
                 if (plan.product != COLONY_PRODUCTION_NONE && plan.product != Product_(was.producing[0])) {
                     plan.cost = COLCALC::Colony_Product_Cost(&is, is.producing[0]);
                     plan.turns = Turns_(plan.cost, net);
+                    if (plan.product == COLONY_PRODUCTION_REFIT) {
+                        plan.ship = COLBLDG::Colony_Production_Ship_Index(is.producing[0]);
+                        plan.design = hulls[MOX::ship[plan.ship].d.size];
+                    }
                     turn.queues.push_back(plan);
                 }
             }
@@ -460,8 +492,6 @@ namespace mentat {
         return turn;
     }
 
-    constexpr int32_t DESIGN_GAIN = 125;  // per cent: a new design is worth the player's trouble from here on
-
     std::vector<s_design_plan> Designs_(int16_t player) {
         std::vector<s_design_plan> plans;
         const s_player& me = MOX::player[player];
@@ -476,6 +506,8 @@ namespace mentat {
         game_random::Set_Random_Seed((static_cast<uint32_t>(MOX::stardate) * 8u + static_cast<uint32_t>(player) + 1u) * 2654435761u);
         game::current = legacy_world::World();
         INITSHIP::Rebuild_Automatic_Designs(player);
+        // Ships of equal price fight as well as their damage times the time they stand.
+        const auto worth = [](const s_design_plan& plan, int32_t k) { return static_cast<int64_t>(plan.damage[k]) * plan.hits[k]; };
         // The first design is the command's scout.
         for (int32_t slot = 1; slot < static_cast<int32_t>(std::size(me.ship_designs)); ++slot) {
             const s_ship_design* const both[] = {&kept.players.copy[player].ship_designs[slot], &me.ship_designs[slot]};
@@ -490,14 +522,20 @@ namespace mentat {
                 plan.weapon_class[k] = lessons::Main_Class(power, player, rival);
                 if (plan.weapon_class[k] < 0) { armed = false; break; }  // an unarmed design is not meant to fight
                 plan.damage[k] = lessons::Battle_Damage(power, player, rival) * 10 / d.cost;
+                plan.hits[k] = Design_Power(player, d).hits * 100 / d.cost;
                 plan.yield[k] = std::min((lessons::Yield(plan.weapon_class[k], player, rival) + 5) / 10, 100);
             }
-            if (!armed || plan.damage[1] * 100 < plan.damage[0] * DESIGN_GAIN || plan.damage[1] <= plan.damage[0]) continue;
+            if (!armed || worth(plan, 1) * 100 < worth(plan, 0) * DESIGN_GAIN || worth(plan, 1) <= worth(plan, 0)) continue;
+            const aidesign::s_fit fit = aidesign::Usual_Fit(player);
+            for (int16_t i = 0; i < fit.first_count; ++i) {
+                const auto aboard = [&fit, i](const s_ship_design& d) { return struct_::Read_Bit_Field(d.special_device_flags, fit.first[i].id) != 0; };
+                if (aboard(*both[1]) && !aboard(*both[0])) plan.devices.push_back(fit.first[i].id);
+            }
             plan.battles = lessons::Battles(player);
             plans.push_back(plan);
         }
-        std::stable_sort(plans.begin(), plans.end(), [](const s_design_plan& a, const s_design_plan& b) {
-            return static_cast<int64_t>(a.damage[1]) * std::max(b.damage[0], 1) > static_cast<int64_t>(b.damage[1]) * std::max(a.damage[0], 1);
+        std::stable_sort(plans.begin(), plans.end(), [&worth](const s_design_plan& a, const s_design_plan& b) {
+            return worth(a, 1) * std::max<int64_t>(worth(b, 0), 1) > worth(b, 1) * std::max<int64_t>(worth(a, 0), 1);
         });
         return plans;
     }

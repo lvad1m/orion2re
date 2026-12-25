@@ -10356,6 +10356,67 @@
       },
     },
 
+    rules_devices: {
+      title: "Advisor rules for special devices",
+      description: "Tactical combat only. Advised computer empires fit a warship with the devices that proved worth their space in duels of equal cost, whatever the enemy's arms: a reinforced hull first, then heavy armor; the rest of the design follows the original table of shares. The designs the computer makes for the player (Alt+A, D on the build screen), and the mentat's advice on them, follow the same rule.",
+      remarks: "Effective only while advisor enabled is true and for the sides chosen by the tactics scope. A scout stays as it was.",
+      examples: ["advisor rules_devices = true;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: false,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_devices",
+      },
+    },
+
+    rules_refits: {
+      title: "Advisor rules for refits",
+      description: "Tactical combat only. Advised computer empires that want a stronger fleet pay for the refit of an old warship in orbit when it adds more fighting power for the production than a new ship; the original computer never pays for one. The mentat's advice to refit a ship is this same choice, made for the player.",
+      remarks: "Effective only while advisor enabled is true and for the sides chosen by the tactics scope. The free upgrades of the original computer stay.",
+      examples: ["advisor rules_refits = true;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: false,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_refits",
+      },
+    },
+
+    rules_leaders: {
+      title: "Advisor rules for leaders",
+      description: "Advised computer empires hire any leader who repays the price in time (leader_payback_turns), not only those with a few general skills; they hire a leader they turned down once the money is there; and they post a colony leader where the skills add the most food, industry, research and money, in place of a weaker leader if need be. The mentat's advice on leaders is this same choice, made for the player.",
+      remarks: "Effective only while advisor enabled is true. The treasury keeps 50 BC and the income stays at zero or above after a leader's upkeep. A leader turned down waits 30 turns, as in the original game.",
+      examples: ["advisor rules_leaders = true;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: false,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_leaders",
+      },
+    },
+
+    leader_payback_turns: {
+      title: "Turns for a leader to repay the hire",
+      description: "Under the advisor's rules for leaders, a computer empire hires a leader whose skills the original computer does not look for only if what the leader adds in a turn (food, industry, research and money at the best post, less the upkeep) repays the price within this many turns. 0 hires only for the skills the original looks for.",
+      remarks: "Effective only while advisor enabled and advisor rules_leaders are true.",
+      examples: ["advisor leader_payback_turns = 40;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 200 },
+      default: 25,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::leader_payback_turns",
+      },
+    },
+
     rules_outposts: {
       title: "Advisor rules build outposts",
       description: "Lets the rule-based advisor make computer empires build outpost ships for free asteroids and gas giants in reach, send them to the farthest such star to extend their range, and settle them. The original AI never builds outposts.",

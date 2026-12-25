@@ -281,6 +281,27 @@ DOCTEST_TEST_CASE("beam flush precedes anti missile rockets in the real firing p
     DOCTEST_CHECK((rocket->ammo == 2));
 }
 
+DOCTEST_TEST_CASE("anti missile rockets hold their fire at a missile of their own side, and the shot ends") {
+    s_combat_state state;
+    state.Set_Target_Stack(3);
+    state.missiles[3].owner = state.combat[1].owner;   // the ship was captured with the missile on its way
+    TECHDATA::weapons[WEAPON_NUCLEAR_MISSILE].type = WEAPON_TYPE_MISSILE;
+    auto* rocket = &state.combat[1].weapons[0];
+    rocket->weapon_id = WEAPON_ANTI_MISSILE_ROCKET;
+    rocket->active = 1;
+    rocket->shots_left = rocket->count = rocket->ammo = 3;
+    rocket->arc = WEAPON_FIRING_ARC_ALL_SECTORS;
+    TECHDATA::weapons[WEAPON_ANTI_MISSILE_ROCKET].type = WEAPON_TYPE_SPECIAL;
+    const uint32_t seed = game_random::Get_Random_Seed();
+
+    CMBTFIRE::Fire_Ship(1, 200, 200, 3, 210, 210, TARGET_TYPE_MISSILE);
+
+    DOCTEST_CHECK((state.missiles[3].quantity == 3));
+    DOCTEST_CHECK((rocket->shots_left == 3));
+    DOCTEST_CHECK((rocket->ammo == 3));
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == seed);
+}
+
 DOCTEST_TEST_CASE("real beam kills retarget missiles tracking the destroyed stack") {
     s_combat_state state;
     state.Set_Target_Stack(2);

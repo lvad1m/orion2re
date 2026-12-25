@@ -339,6 +339,7 @@ namespace AIBUILD {
         if (needs.combat_strength.total < strength_target) {
             int32_t strength_shortfall = strength_target - needs.combat_strength.total;
             needs.combat_strength.additional_wanted = strength_shortfall;
+            needs.combat_strength.shortfall = strength_shortfall;
             if (info.reachable_player_count == 0) {
                 needs.combat_strength.additional_wanted = strength_shortfall / 2;
             }

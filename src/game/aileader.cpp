@@ -1,39 +1,42 @@
 #include "pch.h"
 #include "legacy_ids.h"
+#include "game/leader_rules.h"
 #include "game/mentat_pilot.h"
 
 namespace aileader {
+    bool Wants_Leader(const s_player& player, const s_leader_data& leader) {
+        const uint32_t general_skills = leader.general_skills;
+        if ((general_skills & (LEADER_GENERAL_SKILL_MEGAWEALTH | LEADER_GENERAL_SKILL_MEGAWEALTH2)) != 0) {
+            return true;
+        } else if ((general_skills & LEADER_GENERAL_SKILL_RESEARCHER2) != 0 && player.do_not_research == 0) {
+            return true;
+        } else if ((general_skills & LEADER_GENERAL_SKILL_RESEARCHER) != 0 && player.do_not_research == 0) {
+            return true;
+        } else if ((general_skills & (LEADER_GENERAL_SKILL_ASSASSIN | LEADER_GENERAL_SKILL_ASSASSIN2 | LEADER_GENERAL_SKILL_FAMOUS | LEADER_GENERAL_SKILL_FAMOUS2 | LEADER_GENERAL_SKILL_OPERATIONS | LEADER_GENERAL_SKILL_OPERATIONS2 | LEADER_GENERAL_SKILL_SPY_MASTER | LEADER_GENERAL_SKILL_SPY_MASTER2 | LEADER_GENERAL_SKILL_TELEPATH | LEADER_GENERAL_SKILL_TELEPATH2)) != 0) {
+            return true;
+        } else if ((general_skills & LEADER_GENERAL_SKILL_TRADER2) != 0 && player.traits[TRAIT_REPULSIVE] == 0) {
+            return true;
+        } else if ((general_skills & LEADER_GENERAL_SKILL_TRADER) != 0 && player.traits[TRAIT_REPULSIVE] == 0) {
+            return true;
+        } else if (leader.type == LEADER_TYPE_SHIP &&
+            (leader.special_skills & (LEADER_SHIP_SKILL_HELMSMAN | LEADER_SHIP_SKILL_HELMSMAN2 | LEADER_SHIP_SKILL_WEAPONRY | LEADER_SHIP_SKILL_WEAPONRY2)) != 0) {
+            return true;
+        }
+        return false;
+    }
+
     void __cdecl Do_AI_Leaders(AIDATA::s_state* ai, const game::s_view* world) {
         for (int16_t i = 0; i < world->Player_Count(); ++i) {
             s_player* player = &world->players[i];
 
-            if (player->objectives != PLAYER_OBJECTIVE_HUMAN && !mentat_pilot::Follows(i)) {
+            if (leader_rules::Enabled(i) && !mentat_pilot::Follows(i)) {
+                leader_rules::Play(i);
+            } else if (player->objectives != PLAYER_OBJECTIVE_HUMAN && !mentat_pilot::Follows(i)) {
                 int8_t leader_idx = player->officer_for_hire;
 
                 if (leader_idx != -1) {
-                    bool hire_criteria_met = false;
-                    s_leader_data* leader = &world->leaders[leader_idx];
-                    uint32_t general_skills = leader->general_skills;
-
-                    if ((general_skills & (LEADER_GENERAL_SKILL_MEGAWEALTH | LEADER_GENERAL_SKILL_MEGAWEALTH2)) != 0) {
-                        hire_criteria_met = true;
-                    } else if ((general_skills & LEADER_GENERAL_SKILL_RESEARCHER2) != 0 && player->do_not_research == 0) {
-                        hire_criteria_met = true;
-                    } else if ((general_skills & LEADER_GENERAL_SKILL_RESEARCHER) != 0 && player->do_not_research == 0) {
-                        hire_criteria_met = true;
-                    } else if ((general_skills & (LEADER_GENERAL_SKILL_ASSASSIN | LEADER_GENERAL_SKILL_ASSASSIN2 | LEADER_GENERAL_SKILL_FAMOUS | LEADER_GENERAL_SKILL_FAMOUS2 | LEADER_GENERAL_SKILL_OPERATIONS | LEADER_GENERAL_SKILL_OPERATIONS2 | LEADER_GENERAL_SKILL_SPY_MASTER | LEADER_GENERAL_SKILL_SPY_MASTER2 | LEADER_GENERAL_SKILL_TELEPATH | LEADER_GENERAL_SKILL_TELEPATH2)) != 0) {
-                        hire_criteria_met = true;
-                    } else if ((general_skills & LEADER_GENERAL_SKILL_TRADER2) != 0 && player->traits[TRAIT_REPULSIVE] == 0) {
-                        hire_criteria_met = true;
-                    } else if ((general_skills & LEADER_GENERAL_SKILL_TRADER) != 0 && player->traits[TRAIT_REPULSIVE] == 0) {
-                        hire_criteria_met = true;
-                    } else if (leader->type == LEADER_TYPE_SHIP &&
-                        (leader->special_skills & (LEADER_SHIP_SKILL_HELMSMAN | LEADER_SHIP_SKILL_HELMSMAN2 | LEADER_SHIP_SKILL_WEAPONRY | LEADER_SHIP_SKILL_WEAPONRY2)) != 0) {
-                        hire_criteria_met = true;
-                    }
-
                     int16_t accept_offer = 0;
-                    if (hire_criteria_met) {
+                    if (Wants_Leader(*player, world->leaders[leader_idx])) {
                         int32_t cost = OFFICER::Calculate_Officer_Cost(i, (int16_t)leader_idx);
                         if (cost + 50 < player->bc) {
                             accept_offer = 1;
@@ -171,7 +174,7 @@ namespace aileader {
             s_leader_data* leader = &world->leaders[leader_index];
 
             if (leader->player_index == (char)player_idx) {
-                if (leader->status == 0 /* Available/Unassigned */) {
+                if (leader->status == 0 /* Available/Unassigned */ && !leader_rules::Enabled(static_cast<int16_t>(player_idx))) {
                     if (leader->type == LEADER_TYPE_SHIP) {
                         Assign_Fleet_Officer(world, player_id, legacy_world::Leader_Id(leader_index));
                     } else /* Star Officer */ {

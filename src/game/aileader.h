@@ -8,6 +8,9 @@ namespace aileader {
     /** Updates AI leader hiring, marooned-hero checks, and automatic leader assignment for non-human players. */
     void __cdecl Do_AI_Leaders(AIDATA::s_state* ai, const game::s_view* world);
 
+    // The skills the original computer hires a leader for: money, research, trade, fame, and a helmsman or a gunner for its ships.
+    bool Wants_Leader(const s_player& player, const s_leader_data& leader);
+
     /**
      * Assigns an unassigned fleet officer to the best eligible ship for a player.
      * @param player_index Owning player index.

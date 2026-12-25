@@ -5,6 +5,8 @@
 
 #include "game/advisor_directive.h"
 #include "game/advisor_view.h"
+#include "game/aidata.h"
+#include "game/aimove.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
 #include "game/counterspy.h"
@@ -408,9 +410,10 @@ namespace mentat {
         if (out == nullptr || player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return;
         const s_player& me = MOX::player[player];
 
-        // Expansion: settling ships idle in orbit with a place to go (the planets the human has explored, in its reach). The
-        // line names the free world of a waiting ship's kind nearest to it (advisor::Free_World_In_Reach, the rule the
-        // counts come from; the author's game on turn 22: an outpost ship waited at Nazin and no star was named). A world in
+        // Expansion: settling ships idle in orbit with a place to go (the planets the human has explored, in its reach, with
+        // no monster there). A colony ship goes where the computer would send it: to the planet of the highest value for the
+        // race (AIDATA::Free_Planet_Value). An outpost ship goes to the nearest free site (advisor::Free_World_In_Reach, the
+        // rule the counts come from; the author's game on turn 22: an outpost ship waited at Nazin and no star was named). A world in
         // the system where the ship stands is settled from the fleet window (FLEETPOP outpost_btn_active,
         // colonize_btn_active): the turn-start dialog, once closed, is not shown again for that star
         // (star.ignore_colony_ships; the author's game on turn 47: the ship stood at Galos and the line said "send"). With no
@@ -421,7 +424,15 @@ namespace mentat {
         int32_t nearest_ship = -1;
         int32_t nearest_opens = 0;
         int64_t nearest_sq = 0;
+        int32_t best = -1;       // the colony ships' planet, and the ship nearest to it
+        int32_t best_ship = -1;
+        int32_t best_value = -1;
+        int64_t best_sq = 0;
         const game::s_view world = legacy_world::World();
+        const auto free_world = [&world, player](int32_t planet, bool sites) {
+            return advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), planet, sites) &&
+                !AIMOVE::Star_Has_Monster(&world, legacy_world::Star_Id(MOX::planet[planet].star_index));
+        };
         const auto consider = [&](int32_t planet, int32_t ship_index, int32_t opens) {  // more stars opened first, then nearer
             const s_star_data& star = MOX::star[MOX::planet[planet].star_index];
             const int64_t dx = static_cast<int64_t>(star.x) - MOX::ship[ship_index].x;
@@ -451,10 +462,34 @@ namespace mentat {
                 continue;
             }
             for (int32_t p = 0; p < world.Planet_Count(); ++p) {
-                if (advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), p, outpost)) consider(p, i, 0);
+                if (!free_world(p, outpost)) continue;
+                if (outpost) {
+                    consider(p, i, 0);
+                    continue;
+                }
+                const int32_t value = AIDATA::Free_Planet_Value(&world, static_cast<int16_t>(p), player);
+                const s_star_data& star = MOX::star[MOX::planet[p].star_index];
+                const int64_t dx = static_cast<int64_t>(star.x) - ship.x;
+                const int64_t dy = static_cast<int64_t>(star.y) - ship.y;
+                const int64_t sq = dx * dx + dy * dy;
+                if (value < best_value || (value == best_value && sq >= best_sq)) continue;
+                best = p;
+                best_ship = i;
+                best_value = value;
+                best_sq = sq;
             }
         }
-        if (waiting > 0) {
+        if (best >= 0) {  // people before outposts
+            const s_ship_data& ship = MOX::ship[best_ship];
+            s_planet_data& planet = MOX::planet[best];
+            const bool here = planet.star_index == ship.location;
+            Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", here ? "expand_here_colony" : "expand_best",
+                {{"count", Num_(waiting)}, {"world", Planet_Name(best)}, {"star", Star_Name(planet.star_index)}},
+                {{"world", Planet_Name(best)}, {"planets", Num_(free_planets)},
+                    {"pop", Num_(COLCALC::Planet_Max_Population_For_Player(&planet, player))},
+                    {"ore", Num_(COLCALC::minerals_per_mine[planet.mineral_class])}, {"food", Num_(planet.food_per_farmer)}},
+                free_planets > 1 ? "expand_best" : "expand_only");
+        } else if (waiting > 0) {
             t_args args = {{"count", Num_(waiting)}};
             if (nearest >= 0) args.emplace_back("world", Planet_Name(nearest));
             const char* key = nearest >= 0 ? (nearest_opens > 0 ? "expand_to_opens" : "expand_to") : "expand";

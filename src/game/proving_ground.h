@@ -7,7 +7,7 @@
 // game is spent afterwards: nothing is put back.
 namespace proving_ground {
 
-    // Plays the duels and writes a "duel:" line for each.
-    void Run();
+    // Plays the duels and writes a "duel:" line for each. `devices`: also every special device by itself (slow).
+    void Run(bool devices);
 
 } // namespace proving_ground

@@ -300,6 +300,7 @@ namespace AIDATA {
         int32_t total = 0;
         int32_t excluding_queued_builds = 0;
         int32_t additional_wanted = 0;
+        int32_t shortfall = 0;  // behind the neighbours, before the command points and the treasury cut the new ships wanted
     };
 
     struct s_build_needs {

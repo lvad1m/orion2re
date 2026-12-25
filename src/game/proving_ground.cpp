@@ -6,6 +6,7 @@
 #include "game/aidesign.h"
 #include "game/battle_lessons.h"
 #include "game/combinit.h"
+#include "game/random.h"
 #include "game/tactical_battles.h"
 #include "game/techdata.h"
 #include "game/timer.h"
@@ -22,6 +23,9 @@ namespace proving_ground {
         constexpr int32_t MOST_SHIPS = 20;
         constexpr int16_t OWN_CHOICE = 8;
         constexpr int16_t OWN_CHOICE_TAUGHT = 9;
+        constexpr int16_t FITS = 10;       // the kind the lessons choose: + 0 as the original fits it, + 1 the proven devices first,
+                                           // + 2 those and no other defensive device
+        constexpr int16_t DEVICES = 100;   // + the device: that kind with the device aboard; + 0: without
         constexpr int16_t HULLS[] = {HULL_DESTROYER, HULL_BATTLESHIP};
 
         struct s_fleet {
@@ -98,7 +102,7 @@ namespace proving_ground {
         }
     } // namespace
 
-    void Run() {
+    void Run(bool devices) {
         const game::s_view* world = &game::current;
         for (int16_t player = 0; player < MOX::NUM_PLAYERS && player < MAX_PLAYERS; ++player) {
             if (MOX::player[player].eliminated != 0) continue;
@@ -146,6 +150,46 @@ namespace proving_ground {
                     fight(design_class, own);
                 }
                 fight(OWN_CHOICE_TAUGHT, own_choice());
+                const int16_t kind = aidesign::Lesson_Class(world, legacy_world::Player_Id(player), hull, rival, 0);
+                const uint32_t seed = game_random::Get_Random_Seed();
+                const auto fleet_of = [&other](const s_ship_design& design) {
+                    s_fleet own;
+                    if (design.cost <= 0) return own;
+                    const int32_t count = std::clamp((other.cost + design.cost / 2) / design.cost, 1, MOST_SHIPS);
+                    for (int32_t i = 0; i < count; ++i) Join_(&own, design);
+                    return own;
+                };
+                aidesign::s_fit fits[3];
+                fits[1] = aidesign::Proven_Fit();
+                fits[2] = fits[1];
+                fits[2].defense = false;
+                for (int16_t i = 0; i < 3; ++i) {
+                    game_random::Set_Random_Seed(seed);   // the same draws for every fit
+                    s_ship_design design;
+                    aidesign::Design_Ship_Of_Class(world, legacy_world::Player_Id(player), &design, hull, kind, &fits[i]);
+                    fight(static_cast<int16_t>(FITS + i), fleet_of(design));
+                }
+                if (!devices) continue;
+                // What each device is worth to that kind of ship.
+                const aidesign::s_fit bare;
+                s_ship_design plain;
+                game_random::Set_Random_Seed(seed);
+                aidesign::Design_Ship_Of_Class(world, legacy_world::Player_Id(player), &plain, hull, kind, &bare);
+                for (int16_t device = 0; device < SPECIAL_COUNT; ++device) {
+                    const auto aboard = [device](const s_ship_design& design) {
+                        return ((design.special_device_flags[device >> 3] >> (device & 7)) & 1) != 0;
+                    };
+                    if (device != 0 && aboard(plain)) continue;
+                    game_random::Set_Random_Seed(seed);
+                    const s_spcl first = {device, AI_SPECIAL_ITEM_SPECIAL};
+                    const aidesign::s_fit fit = {.first = &first, .first_count = static_cast<int16_t>(device != 0 ? 1 : 0)};
+                    s_ship_design design;
+                    aidesign::Design_Ship_Of_Class(world, legacy_world::Player_Id(player), &design, hull, kind, &fit);
+                    if (device != 0 && !aboard(design)) continue;
+                    const s_fleet own = fleet_of(design);
+                    fight(static_cast<int16_t>(DEVICES + device), own);
+                    if (device == 0) fight(DEVICES, own);   // everything is compared with it: twice the battles
+                }
             }
         }
     }

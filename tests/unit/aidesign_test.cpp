@@ -619,6 +619,60 @@ DOCTEST_TEST_CASE("Black Hole Generator chance selects the special-weapon design
     DOCTEST_CHECK(design.ship_weapon[0].type == WEAPON_BLACK_HOLE_GENERATOR);
 }
 
+DOCTEST_TEST_CASE("the devices that proved their worth go aboard a warship first, never a scout") {
+    const bool enabled = advisor::enabled;
+    const auto active = advisor::active_players;
+    const bool rule = advisor::rules_devices;
+    advisor::enabled = true;
+    advisor::active_players = 0xFF;
+    test_aidesign::improved = true;
+    const auto aboard = [](const s_ship_design& design, int16_t device) {
+        return ((design.special_device_flags[device >> 3] >> (device & 7)) & 1) != 0;
+    };
+    const auto design_of = [](int16_t ship_class, int32_t hull_space, const aidesign::s_fit* fit) {
+        Reset_Aidesign_();
+        Add_Beam_(WEAPON_LASER_CANNON, TECH_APP_LASER_CANNON, 10, 0);
+        for (const int16_t device : {SPECIAL_REINFORCED_HULL, SPECIAL_HEAVY_ARMOR}) {
+            const int16_t application = device == SPECIAL_HEAVY_ARMOR ? TECH_APP_HEAVY_ARMOR : TECH_APP_REINFORCED_HULL;
+            TECHDATA::specials[device].tech_app_id = application;
+            std::fill(std::begin(TECHDATA::specials[device].space_per_ship_type), std::end(TECHDATA::specials[device].space_per_ship_type), (int16_t)10);
+            players[kPlayer].tech_applications[application] = TECH_RESEARCH_STATUS_RESEARCHED;
+        }
+        TECHDATA::hull_data[SHIP_SIZE_SMALL].size = hull_space;
+        memset(aidesign::rules.allocations.profiles, -1, sizeof(aidesign::rules.allocations));
+        aidesign::rules.allocations.profiles[0][SHIP_SIZE_SMALL].beams = 100;
+        aidesign::rules.allocations.profiles[aidesign::SHIP_DESIGN_ALLOCATION_STANDARD_BEAM_MISSILE_X2][SHIP_SIZE_SMALL].beams = 100;
+        s_ship_design design{};
+        aidesign::Design_Ship_Of_Class(AI_World_(), legacy_world::Player_Id(kPlayer), &design, SHIP_SIZE_SMALL, ship_class, fit);
+        return design;
+    };
+    const int16_t beams = aidesign::SHIP_DESIGN_ALLOCATION_STANDARD_BEAM_MISSILE_X2;
+    advisor::rules_devices = false;
+    DOCTEST_CHECK_FALSE(aboard(design_of(beams, 100, nullptr), SPECIAL_REINFORCED_HULL));
+    advisor::rules_devices = true;
+    const s_ship_design both = design_of(beams, 100, nullptr);
+    DOCTEST_CHECK(aboard(both, SPECIAL_REINFORCED_HULL));
+    DOCTEST_CHECK(aboard(both, SPECIAL_HEAVY_ARMOR));
+    // A device aboard takes no room a second time, though another table names it.
+    s_ship_design again = both;
+    const s_spcl armor = {SPECIAL_HEAVY_ARMOR, AI_SPECIAL_ITEM_SPECIAL};
+    int16_t slot = 0;
+    DOCTEST_CHECK(aidesign::Add_Specials_To_Design(AI_World_(), &armor, 1, legacy_world::Player_Id(kPlayer), &again, 100, &slot) == 0);
+    // Half of the hull at the most goes to them: the reinforced hull is the first.
+    const s_ship_design one = design_of(beams, 36, nullptr);
+    DOCTEST_CHECK(aboard(one, SPECIAL_REINFORCED_HULL));
+    DOCTEST_CHECK_FALSE(aboard(one, SPECIAL_HEAVY_ARMOR));
+    // A scout stays as it was; so does a design whose fit is given.
+    DOCTEST_CHECK_FALSE(aboard(design_of(aidesign::DESIGN_CLASS_SCOUT, 100, nullptr), SPECIAL_REINFORCED_HULL));
+    const aidesign::s_fit bare;
+    DOCTEST_CHECK_FALSE(aboard(design_of(beams, 100, &bare), SPECIAL_REINFORCED_HULL));
+    test_aidesign::improved = false;
+    DOCTEST_CHECK_FALSE(aboard(design_of(beams, 100, nullptr), SPECIAL_REINFORCED_HULL));
+    advisor::rules_devices = rule;
+    advisor::active_players = active;
+    advisor::enabled = enabled;
+}
+
 DOCTEST_TEST_CASE("the kind of design follows the lessons of past battles, without moving the dice") {
     Reset_Aidesign_();
     Add_Beam_(WEAPON_LASER_CANNON, TECH_APP_LASER_CANNON, 10, 0);

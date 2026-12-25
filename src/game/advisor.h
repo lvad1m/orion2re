@@ -36,6 +36,10 @@ namespace advisor {
     extern bool rules_counter_design;        // advised empires design ships against their real enemies
     extern bool rules_seen_ships;            // advised empires design against the ships they saw in battle
     extern bool rules_battle_lessons;        // advised empires design by what their weapons did in past battles
+    extern bool rules_devices;               // advised empires fit the devices that proved their worth first
+    extern bool rules_refits;                // advised empires rebuild old warships when that gives more power than a new one
+    extern bool rules_leaders;               // advised empires hire and post leaders by what they add (leader_rules.h)
+    extern int32_t leader_payback_turns;     // they hire one who repays the price within this many turns
     extern bool rules_race;                  // the race's traits lean the rules a little (advisor_race.h)
     extern bool rules_production;            // rule 120: weights for defence, economy, food, research (tier 6)
     extern bool rules_war_goals;             // the main rival's colonies are the first targets (tier 6)

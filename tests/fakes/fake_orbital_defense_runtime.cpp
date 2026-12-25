@@ -183,6 +183,16 @@ namespace INITSHIP {
     }
 } // namespace INITSHIP
 
+// The refit rule is off, as in the original game.
+namespace refit_rules {
+    bool Weighed(int16_t) {
+        return false;
+    }
+    int32_t Value(int16_t, const s_ship_design&, const s_ship_design&, int32_t) {
+        return 0;
+    }
+} // namespace refit_rules
+
 namespace OFFICER {
     void __cdecl Move_Officer_To_Pool(int16_t) {
         DOCTEST_FAIL("Unexpected officer transfer");

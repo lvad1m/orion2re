@@ -223,6 +223,7 @@ DOCTEST_TEST_CASE("oracle switches are debug-only and validate conflicting modes
     DOCTEST_CHECK_FALSE(options.oracle_duels);
     DOCTEST_REQUIRE(Parse_({"-oracle-record=a", "-oracle-duels"}, '-', &options, &error));
     DOCTEST_CHECK(options.oracle_duels);
+    DOCTEST_CHECK_FALSE(options.oracle_devices);
     DOCTEST_REQUIRE(Parse_({"-load-save=9", "-ui-script=ui/f11.txt"}, '-', &options, &error));
     DOCTEST_CHECK(options.ui_script == "ui/f11.txt");
     DOCTEST_CHECK(options.load_save == 9);

@@ -2,6 +2,7 @@
 
 #include "legacy_world.h"
 #include "game/advisor_apply.h"
+#include "game/refit_rules.h"
 
 namespace aidudes {
 
@@ -12,6 +13,32 @@ namespace aidudes {
 
         return (int)worth1 - (int)worth2;
     }
+
+    namespace {
+        // The old ship in orbit whose refit gives the most fighting power for the production (refit_rules::Value): its place in
+        // `refits` and that value; -1 when the colony can rebuild none in the time the original allows a refit.
+        struct s_best_refit {
+            int32_t entry = -1;
+            int32_t value = 0;
+        };
+        s_best_refit Best_Refit_(const std::vector<AIDATA::s_refit_candidate>& refits, const game::s_view* world, int16_t player,
+            s_colony* colony, int war_level) {
+            s_best_refit best;
+            const s_player* p = &world->players[player];
+            const int16_t star = world->planets[colony->planet].star_index;
+            for (int32_t i = 0; i < static_cast<int32_t>(refits.size()); ++i) {
+                const s_ship_data* ship = &world->ships[legacy_world::Slot(refits[i].ship_id)];
+                if (ship->d.size < 0 || ship->d.size >= SHIP_SIZE_DOOM_STAR || legacy_world::Orbit_Star(ship) != legacy_world::Star_Id(star)) continue;
+                if (ship->d.size >= SHIP_SIZE_LARGE && !COLCALC::Colony_Can_Build_Large_Ships(colony)) continue;
+                const s_ship_design& design = p->ship_designs[ship->d.size];
+                const int32_t cost = AIBUILD::Refit_Cost(p, &ship->d, &design);
+                if (cost > design.cost || cost > AIBUILD::Industry_Worth(colony) * (war_level + 10)) continue;
+                const int32_t value = refit_rules::Value(player, ship->d, design, cost);
+                if (value > best.value) best = {i, value};
+            }
+            return best;
+        }
+    } // namespace
 
     void Assign_Empire_Building(AIDATA::s_state* ai, const game::s_view* world, game::id_player player_id) {
         const uint32_t player_idx = legacy_world::Slot(player_id);
@@ -383,6 +410,23 @@ namespace aidudes {
                 }
             }
 
+            // The original never pays for a refit (weight 0) and has its ships upgraded for nothing now and then (aidudes_ship_upgrades.cpp).
+            // Under the advisor's rule the wish for a stronger fleet is spent on whichever gives more power for the production, a new ship or
+            // a refit; and with no command points left for a new one the refit still counts, as it takes none. A ship stays out of the yard
+            // while another empire's ships are on their way here.
+            s_best_refit refit;
+            int refit_weight = 0;
+            const int32_t shortfall = needs.combat_strength.shortfall;
+            if (shortfall > 0 && !ai->colonies[current_colony_idx].other_player_arrivals && refit_rules::Weighed(*legacy_player)) {
+                refit = Best_Refit_(refits, world, *legacy_player, temp_colony, war_level);
+                refit_weight = (shortfall * 1000) / (needs.combat_strength.total + shortfall) * (war_level > 0 ? 2 : 1) * std::min(refit.value, 100) / 100;
+                if (refit.value >= 100) {
+                    ship_build_weight = 0;
+                } else if (ship_build_weight > 0) {
+                    refit_weight = 0;
+                }
+            }
+
             int freighter_weight = 0;
             int spy_weight = 0;
             int transport_weight = 0;
@@ -426,7 +470,7 @@ namespace aidudes {
             int32_t allocation_weights[AIBUILD::STRATEGIC_ALLOCATION_CANDIDATE_COUNT] = {
                 ship_build_weight,
                 freighter_weight,
-                0,
+                refit_weight,
                 spy_weight,
                 transport_weight,
                 defer_weight,
@@ -627,7 +671,7 @@ namespace aidudes {
                         break;
                     case AIBUILD::ALLOCATION_REFITS: {
                         int16_t refit_planet_idx = world->planets[temp_colony->planet].star_index;
-                        int n_entries = (int)refits.size() - 1;
+                        int n_entries = refit.entry >= 0 ? refit.entry : (int)refits.size() - 1;
                         bool refitted = false;
                         for (int j = n_entries; j >= 0; j--) {
                             const uint32_t ship_idx = legacy_world::Slot(refits[j].ship_id);

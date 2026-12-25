@@ -21,6 +21,7 @@ namespace turn_oracle {
         std::filesystem::path temporary_directory;
         bool recording;
         bool duels = false;
+        bool devices = false;
         int32_t turns;
         uint32_t record_seed = 1;
         int32_t record_difficulty = -1;
@@ -229,6 +230,7 @@ namespace turn_oracle {
         }
         user_paths::Set_Session_Directory(temporary_directory.string());
         duels = options->oracle_duels;
+        devices = options->oracle_devices;
         if (options->oracle_mentat >= 0) {
             mentat_pilot::Prepare(static_cast<uint32_t>(options->oracle_mentat), std::filesystem::path(history_directory) += ".pilot.jsonl");
         }
@@ -248,7 +250,7 @@ namespace turn_oracle {
             exit_status = EXIT_SUCCESS;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "oracle: %s %d turns successfully", recording ? "recorded" : "verified", turns);
             printf("oracle: %s %d turns successfully\n", recording ? "recorded" : "verified", turns);
-            if (duels) proving_ground::Run();
+            if (duels) proving_ground::Run(devices);
         } else {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", error.c_str());
             // Sanitizer builds redirect stderr to a log; keep CLI diagnostics visible.

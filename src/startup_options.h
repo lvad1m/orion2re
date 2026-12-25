@@ -25,6 +25,7 @@ namespace startup {
         std::string oracle_human_save;   // oracle-record: after the last turn, empire 0 becomes the human and the
                                          // game is written to this save file (a mid-game save for UI checks)
         bool oracle_duels = false;       // oracle-record: after the last turn the kinds of ship designs fight duels (proving_ground.h)
+        bool oracle_devices = false;     // and so does every special device by itself
         int32_t oracle_mentat = -1;      // oracle-record: the empires (bits) whose economy follows the mentat's advice, with a
                                          // record of every turn in <history>.pilot.jsonl (mentat_pilot.h); 0: the record only
         std::string ui_script;           // a script of key presses, clicks and screenshots run in an offscreen

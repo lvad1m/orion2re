@@ -234,7 +234,8 @@ namespace mentat {
         ORDER_CAPTAIN = 12,     // leader to the ship `target`
         ORDER_TAX = 13,         // the tax to `count` percent
         ORDER_JOBS = 14,         // colony: `count` colonists from the work `product` to the work `target` (POP::PROF_*)
-        ORDER_COUNT = 15,
+        ORDER_REFIT = 15,       // colony: the ship `product` to the player's design `target`, at the head of the queue
+        ORDER_COUNT = 16,
     };
     struct s_order {
         uint8_t kind = ORDER_NONE;

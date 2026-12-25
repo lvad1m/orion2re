@@ -282,9 +282,14 @@ namespace CMBTFIRE {
                                             break;
                                         }
                                         case WEAPON_TYPE_SPECIAL: {
+                                            const uint8_t shots_before = weapon->shots_left;
                                             Fire_Special_Weapon(source_ship_idx, sx, sy, target_ship_idx, weapon_slot_idx, flag);
+                                            // A weapon that did not fire will not fire the next time round either: anti-missile
+                                            // rockets hold their fire at a missile of their own side, and the original loops here
+                                            // for ever when one comes in (a ship changed hands with the missile on its way).
                                             if (weapon->weapon_id == WEAPON_STASIS_FIELD ||
-                                                weapon->weapon_id == WEAPON_BLACK_HOLE_GENERATOR) {
+                                                weapon->weapon_id == WEAPON_BLACK_HOLE_GENERATOR ||
+                                                weapon->shots_left == shots_before) {
                                                 continue_firing = 0;
                                             }
                                             break;

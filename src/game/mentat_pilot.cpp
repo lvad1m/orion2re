@@ -6,7 +6,9 @@
 #include <fstream>
 
 #include "game/advisor_sources.h"
+#include "game/aibuild.h"
 #include "game/build_queue.h"
+#include "game/colbldg.h"
 #include "game/mentat_advice.h"
 #include "game/mentat_computer.h"
 #include "game/mentat_economy.h"
@@ -19,6 +21,7 @@ namespace mentat_pilot {
         constexpr int32_t QUEUE_SLOTS = 7;        // s_colony::producing
         constexpr uint8_t RESEARCH_DONE = 3;      // s_player::tech_fields
         constexpr int8_t LEADER_FOR_HIRE = 4;     // s_leader_data::status
+        constexpr int8_t SHIP_IN_REFIT = 4;       // s_ship_data::status: in the yard
         constexpr int8_t SHIP_STATUS_GONE = 5;    // s_ship_data::status, from this one up: not out
 
         bool enabled = false;
@@ -89,6 +92,30 @@ namespace mentat_pilot {
             return true;
         }
 
+        // As the refit popups and the computer do it: the ship's leader goes to the pool, the ship takes the design at the price of the refit
+        // and stands at the head of the queue, in the place of trade goods or housing.
+        bool Refit_(int16_t player, const mentat::s_order& order) {
+            s_player& me = MOX::player[player];
+            if (order.product < 0 || order.product >= MOX::NUM_SHIPS || order.target < 0 || order.target >= static_cast<int32_t>(std::size(me.ship_designs))) return false;
+            s_ship_data& ship = MOX::ship[order.product];
+            const s_ship_design& design = me.ship_designs[order.target];
+            s_colony& colony = MOX::colony[order.colony];
+            if (ship.owner != player || ship.status != 0 || ship.d.size != design.size || ship.location != MOX::planet[colony.planet].star_index) return false;
+            const uint8_t clear[] = {BUILD_QUEUE::INSTRUCTION_CLEAR_CONTINUOUS, BUILD_QUEUE::INSTRUCTION_END};
+            if (!BUILD_QUEUE::Apply_List(static_cast<int16_t>(order.colony), clear) || colony.producing[QUEUE_SLOTS - 1] != COLONY_PRODUCTION_NONE) return false;
+            const int16_t cost = AIBUILD::Refit_Cost(&me, &ship.d, &design);
+            if (ship.officer_index != -1) {
+                OFFICER::Move_Officer_To_Pool(ship.officer_index);
+                ship.officer_index = -1;
+            }
+            ship.d = design;
+            ship.d.cost = cost;
+            ship.status = SHIP_IN_REFIT;
+            for (int32_t slot = QUEUE_SLOTS - 1; slot > 0; --slot) colony.producing[slot] = colony.producing[slot - 1];
+            colony.producing[0] = COLBLDG::Colony_Production_From_Ship_Index(static_cast<int16_t>(order.product));
+            return true;
+        }
+
         // The colonists the advice counted (mentat_economy.cpp Hands_To_Move_), in the same order.
         bool Move_Hands_(int32_t index, int32_t count, bool to_farms) {
             s_colony& colony = MOX::colony[index];
@@ -134,7 +161,10 @@ namespace mentat_pilot {
             std::vector<mentat::s_order> orders;
             for (const auto& buy : turn.purchases) orders.push_back({.kind = mentat::ORDER_BUY, .colony = buy.colony, .count = buy.price});
             for (const auto& queue : turn.queues) {
-                if (queue.product == COLONY_PRODUCTION_REFIT) continue;  // a ship's own button
+                if (queue.product == COLONY_PRODUCTION_REFIT) {
+                    orders.push_back({.kind = mentat::ORDER_REFIT, .colony = queue.colony, .product = queue.ship, .target = queue.design});
+                    continue;
+                }
                 const bool goods = queue.product == COLONY_PRODUCTION_TRADE_GOODS || queue.product == COLONY_PRODUCTION_HOUSING;
                 orders.push_back({.kind = static_cast<uint8_t>(goods ? mentat::ORDER_BUILD : mentat::ORDER_BUILD_FIRST), .colony = queue.colony, .product = queue.product});
             }
@@ -226,6 +256,9 @@ namespace mentat_pilot {
             case mentat::ORDER_BUILD_FIRST:
             case mentat::ORDER_BUILD_AFTER:
                 done = Mine_(player, order.colony) && Build_(order.colony, order);
+                break;
+            case mentat::ORDER_REFIT:
+                done = Mine_(player, order.colony) && Refit_(player, order);
                 break;
             case mentat::ORDER_UNBLOCK: {
                 if (!Mine_(player, order.colony)) break;
@@ -324,7 +357,7 @@ namespace mentat_pilot {
         record << "{\"turn\":" << turn << ",\"date\":" << MOX::stardate << ",\"empires\":[";
         for (int16_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
             const s_player& me = MOX::player[p];
-            int32_t colonies = 0, outposts = 0, pops = 0, food = 0, industry = 0, hungry = 0, idle = 0, trade = 0, warships = 0, techs = 0, leaders = 0;
+            int32_t colonies = 0, outposts = 0, pops = 0, food = 0, industry = 0, hungry = 0, idle = 0, trade = 0, warships = 0, refits = 0, techs = 0, leaders = 0;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
                 if (colony.owner != p) continue;
@@ -343,6 +376,7 @@ namespace mentat_pilot {
             for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
                 const s_ship_data& ship = MOX::ship[i];
                 warships += ship.owner == p && ship.status >= 0 && ship.status < SHIP_STATUS_GONE && ship.d.ship_type == SHIP_TYPE_COMBAT ? 1 : 0;
+                refits += ship.owner == p && ship.status == SHIP_IN_REFIT ? 1 : 0;
             }
             for (int32_t i = 0; i < TECH_APP_COUNT; ++i) techs += me.tech_applications[i] == TECH_RESEARCH_STATUS_RESEARCHED ? 1 : 0;
             for (int32_t i = 0; i < MAX_LEADERS; ++i) {
@@ -351,7 +385,7 @@ namespace mentat_pilot {
             record << (p > 0 ? "," : "") << "{\"p\":" << p << ",\"alive\":" << (me.eliminated == 0 ? 1 : 0) << ",\"colonies\":" << colonies
                    << ",\"outposts\":" << outposts << ",\"pops\":" << pops << ",\"food\":" << food << ",\"spare\":" << me.surplus_food
                    << ",\"industry\":" << industry << ",\"research\":" << (me.research_produced == 0x7FFF ? 0 : me.research_produced)
-                   << ",\"bc\":" << me.bc << ",\"income\":" << me.surplus_bc << ",\"techs\":" << techs << ",\"warships\":" << warships
+                   << ",\"bc\":" << me.bc << ",\"income\":" << me.surplus_bc << ",\"techs\":" << techs << ",\"warships\":" << warships << ",\"refits\":" << refits
                    << ",\"hungry\":" << hungry << ",\"idle\":" << idle << ",\"trade\":" << trade << ",\"leaders\":" << leaders
                    << ",\"freighters\":" << me.n_freighters << ",\"field\":" << static_cast<int32_t>(static_cast<uint8_t>(me.current_research_field)) << "}";
         }

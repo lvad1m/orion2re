@@ -6,6 +6,7 @@
 #include "game/mentat_turn.h"
 #include "game/texts.h"
 
+#include "game/advisor.h"
 #include "game/advisor_apply.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_view.h"
@@ -13,6 +14,7 @@
 #include "game/colbldg.h"
 #include "game/colcalc.h"
 #include "game/embargo.h"
+#include "game/leader_rules.h"
 #include "game/mox.h"
 #include "game/officer.h"
 #include "game/techdata.h"
@@ -459,10 +461,7 @@ namespace mentat {
 
         // ---- leaders (R3) ----
 
-        constexpr int8_t LEADER_FOR_HIRE = 4;        // s_leader_data::status: waits in its player's pool for hire
-        constexpr int32_t LEADER_POOL_TURNS = 30;    // OFFICER::Decrement_Officer_ETA: a pool leader's eta counts up; at 30 it leaves
-        constexpr int32_t LEADER_LEAVING_TURNS = 3;  // a pool leader leaving within this many turns may be hired below the reserve,
-        constexpr int32_t LEADER_REFILL_TURNS = 10;  // in peace, if the income refills the reserve within this many turns
+        // Whom to hire and where to post is the computer's own decision (leader_rules.h); here it gets its words.
 
         std::string Leader_Name_(const s_leader_data& leader) {
             return std::string(leader.name, strnlen(leader.name, sizeof(leader.name)));
@@ -475,110 +474,15 @@ namespace mentat {
             return texts::Get(leader.type == LEADER_TYPE_SHIP ? "mentat.recommend.leader_path.ship" : "mentat.recommend.leader_path.colony");
         }
 
-        constexpr int8_t LEADER_IN_HQ = 0;   // s_leader_data::status: hired, waits in the Officers HQ until posted
-
-        // Hired leaders idle in the Officers HQ (OFFICER::Set_Officer_To_Player: status 0, no location): a colony leader's
-        // skills count only in the system it governs (COLCALC::Colony_Officer reads the star's officer_index), a ship
-        // leader's only on the ship it commands, and the HQ pays the upkeep for nothing (the author's game: Gelis, hired on
-        // turn 35, sat in the HQ to turn 52 while the line spoke only of the pool). A colony leader goes to the most
-        // populous of the systems without a leader, a ship leader to a warship without one; one line per leader.
-        constexpr int32_t POST_GAIN_MIN = 100;  // hundredths of a unit a turn: a smaller gain does not choose a post
-
-        // The player's settled colony `index` lies at `star`: the leader of the star governs it.
-        bool Governed_(int16_t player, int32_t index, int16_t star) {
-            const s_colony& colony = MOX::colony[index];
-            return colony.owner == player && colony.outpost_flag == 0 && colony.n_pops > 0 && colony.planet >= 0 && colony.planet < MAX_PLANETS
-                && MOX::planet[colony.planet].star_index == star;
-        }
-
-        // What a colony leader's skills add to the player's colonies at a star in a turn, in hundredths of a unit: the percentages
-        // of colcalc_main.cpp on what the colonies make now (money: one BC a colonist), so about right, not to the unit.
-        enum e_post_part : uint8_t { PART_FOOD, PART_INDUSTRY, PART_RESEARCH, PART_MONEY, PART_POLLUTION, PART_COUNT };
-        using t_post_gain = std::array<int32_t, PART_COUNT>;
-        t_post_gain Post_Gain_(int16_t player, int16_t index, int16_t star) {
-            const s_leader_data& leader = MOX::leaders[index];
-            const bool pooled = leader.status == LEADER_FOR_HIRE || leader.player_index != player;
-            const int32_t level = 1 + (pooled ? OFFICER::Get_Officer_Level(index) : OFFICER::Owned_Officer_Level(index));
-            const auto percent = [&leader, level](uint32_t skill, uint32_t better) {
-                return leader.special_skills & better ? 15 * level : leader.special_skills & skill ? 10 * level : 0;
-            };
-            // Morale moves food, industry, research and money by five percent a step, except under Unification.
-            int32_t morale = 0;
-            if (MOX::player[player].traits[TRAIT_CURRENT_GOVERNMENT] / 2 != GOVERNMENT_UNIFICATION / 2) {
-                if (leader.special_skills & LEADER_COLONY_SKILL_SPIRITUAL_LEADER2) {
-                    morale = (3 * (level - 1) + 4) / 2 * 5;
-                } else if (leader.special_skills & LEADER_COLONY_SKILL_SPIRITUAL_LEADER) {
-                    morale = level * 5;
-                }
-            }
-            const int32_t food = morale + percent(LEADER_COLONY_SKILL_FARMING_LEADER, LEADER_COLONY_SKILL_FARMING_LEADER2);
-            const int32_t industry = morale + percent(LEADER_COLONY_SKILL_LABOR_LEADER, LEADER_COLONY_SKILL_LABOR_LEADER2);
-            const int32_t research = morale + percent(LEADER_COLONY_SKILL_SCIENCE_LEADER, LEADER_COLONY_SKILL_SCIENCE_LEADER2);
-            const int32_t money = morale + percent(LEADER_COLONY_SKILL_FINANCIAL_LEADER, LEADER_COLONY_SKILL_FINANCIAL_LEADER2);
-            const int32_t pollution = percent(LEADER_COLONY_SKILL_ENVIRONMENTALIST, LEADER_COLONY_SKILL_ENVIRONMENTALIST2);
-            t_post_gain gain{};
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                if (!Governed_(player, i, star)) continue;
-                s_colony colony = MOX::colony[i];
-                gain[PART_FOOD] += food * COLCALC::Colony_Job_Production(&colony, ECON_FOOD, nullptr);
-                gain[PART_INDUSTRY] += industry * COLCALC::Colony_Job_Production(&colony, ECON_INDUSTRY, nullptr);
-                gain[PART_RESEARCH] += research * COLCALC::Colony_Job_Production(&colony, ECON_RESEARCH, nullptr);
-                gain[PART_MONEY] += money * colony.n_pops;
-                gain[PART_POLLUTION] += pollution * colony.pollution;
-            }
-            return gain;
-        }
-
-        // Where a colony leader does the most good: the system where their skills add the most over the leader who governs it now,
-        // else the most populous one without a leader (a new game on turn 90: Filaina, a farming leader, was told to govern
-        // Ptolemy, one colonist and no farms, while the farms were at Sol under a weaker one). star -1: nowhere.
-        struct s_post {
-            int16_t star = -1;
-            int16_t other = -1;   // the leader replaced there, or -1
-            t_post_gain gain{};   // over that leader
-            int32_t value = 0;    // the gain's sum, 0 below POST_GAIN_MIN
-        };
-        s_post Best_Post_(int16_t player, int16_t index, const std::vector<int16_t>& taken) {
-            s_post best;
-            int32_t best_pops = 0;
-            for (int32_t c = 0; c < MOX::NUM_COLONIES; ++c) {
-                const int16_t planet = MOX::colony[c].planet;
-                const int16_t at = planet >= 0 && planet < MAX_PLANETS ? MOX::planet[planet].star_index : static_cast<int16_t>(-1);
-                if (at < 0 || at >= MOX::NUM_STARS || !Governed_(player, c, at) || at == best.star) continue;
-                if (std::find(taken.begin(), taken.end(), at) != taken.end()) continue;
-                s_post post;
-                post.star = at;
-                post.other = MOX::star[at].officer_index[player];
-                if (post.other >= MAX_LEADERS) continue;
-                post.gain = Post_Gain_(player, index, at);
-                if (post.other >= 0) {
-                    const t_post_gain now = Post_Gain_(player, post.other, at);
-                    for (size_t part = 0; part < now.size(); ++part) post.gain[part] -= now[part];
-                }
-                post.value = std::accumulate(post.gain.begin(), post.gain.end(), 0);
-                if (post.value < POST_GAIN_MIN) post.value = 0;
-                if (post.other >= 0 && post.value == 0) continue;  // no better than the leader there
-                // Nor in place of a leader who feeds the empire (a new game on turn 109: Brainac for Filaina at Sol, industry +14
-                // and research +5, but food -5 with none to spare).
-                if (post.gain[PART_FOOD] < 0 && MOX::player[player].surplus_food * 100 + post.gain[PART_FOOD] < 0) continue;
-                int32_t pops = 0;
-                for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) pops += Governed_(player, i, at) ? MOX::colony[i].n_pops : 0;
-                if (best.star >= 0 && (post.value != best.value ? post.value < best.value : pops <= best_pops)) continue;
-                best = post;
-                best_pops = pops;
-            }
-            return best;
-        }
-
         // The sentence on what the leader does at that post: "food +5, pollution -3".
-        s_text Post_Why_(const s_post& post) {
+        s_text Post_Why_(const leader_rules::s_post& post) {
             const std::string prefix = "mentat.recommend_why.leaders.";
-            static constexpr std::array<const char*, PART_COUNT> NAMES = {"part_food", "part_industry", "part_research", "part_money", "part_pollution"};
+            static constexpr std::array<const char*, leader_rules::PART_COUNT> NAMES = {"part_food", "part_industry", "part_research", "part_money", "part_pollution"};
             std::string parts;
             for (size_t part = 0; part < NAMES.size(); ++part) {
                 int32_t units = (std::abs(post.gain[part]) + 50) / 100;
                 if (units == 0) continue;
-                if ((post.gain[part] < 0) != (part == PART_POLLUTION)) units = -units;
+                if ((post.gain[part] < 0) != (part == leader_rules::PART_POLLUTION)) units = -units;
                 if (!parts.empty()) parts += ", ";
                 parts += Game({prefix + NAMES[part], {{"n", (units > 0 ? "+" : "") + Num_(units)}}, {}});
             }
@@ -588,20 +492,10 @@ namespace mentat {
             return {prefix + "where_swap", {{"star", star}, {"other", Leader_Name_(MOX::leaders[post.other])}, {"parts", parts}}, {}};
         }
 
+        // Hired leaders idle in the Officers HQ, one line each: the HQ pays them for nothing (the author's game: Gelis, hired on
+        // turn 35, sat there to turn 52 while the line spoke only of the pool).
         std::vector<s_recommendation> Post_Lines_(int16_t player) {
             std::vector<s_recommendation> lines;
-            std::vector<int16_t> taken;  // systems advised to an idle leader above
-            // Armed ships without a leader, the dearest first. The line names one: the grid does not show who commands what (a
-            // new game on turn 84: "a warship in the grid", and of two frigates the one clicked already had Keirn).
-            std::vector<int16_t> ships;
-            for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
-                const s_ship_data& ship = MOX::ship[i];
-                if (ship.owner != player || ship.status < 0 || ship.status >= 5 || ship.officer_index >= 0 || ship.d.ship_type != SHIP_TYPE_COMBAT) continue;
-                if (std::any_of(std::begin(ship.d.ship_weapon), std::end(ship.d.ship_weapon), [](const s_ship_weapons& w) { return w.count > 0; })) {
-                    ships.push_back(i);
-                }
-            }
-            std::stable_sort(ships.begin(), ships.end(), [](int16_t a, int16_t b) { return MOX::ship[a].d.cost > MOX::ship[b].d.cost; });
             const auto line = [&](int16_t i, const char* name, t_args extra, t_args why, const s_text& where, uint8_t order, int32_t target) {
                 const s_leader_data& leader = MOX::leaders[i];
                 const bool ship = leader.type == LEADER_TYPE_SHIP;
@@ -618,86 +512,49 @@ namespace mentat {
                 lines.push_back(Line_(AREA_LEADERS, std::string("mentat.recommend.leaders.") + name, args, reason.key, reason.args));
                 lines.back().orders = {{.kind = order, .leader = i, .target = target}};
             };
-            std::vector<int16_t> governors, captains;
-            for (int16_t i = 0; i < MAX_LEADERS; ++i) {
-                const s_leader_data& leader = MOX::leaders[i];
-                if (leader.player_index != player || leader.status != LEADER_IN_HQ) continue;
-                (leader.type == LEADER_TYPE_SHIP ? captains : governors).push_back(i);
-            }
-            // The leader who adds the most chooses first (a new game on turn 116: Kimbazzi, of no use at Ptolemy, took it, and
-            // nothing was said of Brainac, whose industry and research skills count there).
-            while (!governors.empty()) {
-                size_t first = 0;
-                s_post post = Best_Post_(player, governors[0], taken);
-                for (size_t k = 1; k < governors.size(); ++k) {
-                    const s_post next = Best_Post_(player, governors[k], taken);
-                    if (next.star < 0 || (post.star >= 0 && next.value <= post.value)) continue;
-                    first = k;
-                    post = next;
+            // The line of a ship leader names the ship: the grid does not show who commands what (a new game on turn 84: "a warship
+            // in the grid", and of two frigates the one clicked already had Keirn).
+            for (const leader_rules::s_posting& p : leader_rules::Postings(player)) {
+                if (p.ship >= 0) {
+                    line(p.leader, "post_ship", {{"ship", Design_Name_(MOX::ship[p.ship].d)}}, {{"ships", Num_(p.ships)}}, {}, ORDER_CAPTAIN, p.ship);
+                    continue;
                 }
-                if (post.star < 0) break;
-                taken.push_back(post.star);
-                t_args extra = {{"star", Star_Name(post.star)}};
-                if (post.other >= 0) extra.emplace_back("other", Leader_Name_(MOX::leaders[post.other]));
-                line(governors[first], post.other >= 0 ? "post_swap" : "post_colony", std::move(extra), {}, Post_Why_(post),
-                    ORDER_GOVERN, post.star);
-                governors.erase(governors.begin() + static_cast<std::ptrdiff_t>(first));
-            }
-            for (size_t k = 0; k < captains.size() && k < ships.size(); ++k) {
-                const s_ship_design& design = MOX::ship[ships[k]].d;
-                line(captains[k], "post_ship", {{"ship", std::string(design.name, strnlen(design.name, sizeof(design.name)))}},
-                    {{"ships", Num_(static_cast<int32_t>(ships.size() - k))}}, {}, ORDER_CAPTAIN, ships[k]);
+                t_args extra = {{"star", Star_Name(p.post.star)}};
+                if (p.post.other >= 0) extra.emplace_back("other", Leader_Name_(MOX::leaders[p.post.other]));
+                line(p.leader, p.post.other >= 0 ? "post_swap" : "post_colony", std::move(extra), {}, Post_Why_(p.post), ORDER_GOVERN, p.post.star);
             }
             return lines;
         }
 
-        // What a leader brings the empire from the moment of the hire, even idle in the HQ: money (Megawealth) and research
-        // (Researcher), as colcalc_main.cpp counts them for every leader owned. A new game on turn 82: Slag was advised with
-        // "the income will be 30 a turn", and it became 40.
-        struct s_leader_gain {
-            int32_t money = 0;
-            int32_t research = 0;
-        };
-        s_leader_gain Leader_Gain_(int16_t player, int16_t index) {
-            const s_leader_data& leader = MOX::leaders[index];
-            const bool own = leader.player_index == player;
-            if (own && (leader.status == 0 || leader.status == 1)) return {};  // in the income already
-            s_leader_gain gain;
-            if (leader.general_skills & LEADER_GENERAL_SKILL_MEGAWEALTH2) {
-                gain.money = 15;
-            } else if (leader.general_skills & LEADER_GENERAL_SKILL_MEGAWEALTH) {
-                gain.money = 10;
-            }
-            const int32_t points = 5 * (own ? OFFICER::Owned_Officer_Level(index) : OFFICER::Get_Officer_Level(index)) + 5;
-            if (leader.general_skills & LEADER_GENERAL_SKILL_RESEARCHER2) {
-                gain.research = points * 15 / 10;
-            } else if (leader.general_skills & LEADER_GENERAL_SKILL_RESEARCHER) {
-                gain.research = points;
-            }
-            return gain;
+        // Why the computer would not pay for a leader (leader_rules::ANSWER_NO_USE).
+        s_text No_Use_(int16_t player, int16_t index) {
+            const std::string prefix = "mentat.recommend_why.leaders.payback_";
+            if (MOX::leaders[index].type == LEADER_TYPE_SHIP) return {prefix + "ship", {}, {}};
+            const int32_t turns = leader_rules::Payback(player, index);
+            if (turns == 0) return {prefix + "never", {{"upkeep", Num_(OFFICER::Officer_Maintenance(player, index))}}, {}};
+            return {prefix + "late", {{"payback", Num_(turns)}, {"limit", Num_(advisor::leader_payback_turns)}}, {}};
         }
 
-        // The upkeep less the money the leader brings: below zero, the hire raises the income.
-        int32_t Leader_Net_Upkeep_(int16_t player, int16_t index) {
-            return OFFICER::Officer_Maintenance(player, index) - Leader_Gain_(player, index).money;
-        }
-
-        // The reason to hire, with what the leader brings by themselves.
+        // The reason to hire, with what the leader brings by themselves and when that repays the price.
         s_text Leader_Why_(int16_t player, int16_t index, const std::string& key, const t_args& args) {
             const std::string prefix = "mentat.recommend_why.leaders.";
-            const s_leader_gain gain = Leader_Gain_(player, index);
+            const leader_rules::s_gain gain = leader_rules::Gain(player, index);
             s_text reason{prefix + key, args, {}};
             if (MOX::leaders[index].type != LEADER_TYPE_SHIP) {
                 // What the skills do at the best post, when they do something there now.
-                const s_post post = Best_Post_(player, index, {});
+                const leader_rules::s_post post = leader_rules::Post_If_Hired(player, index);
                 if (post.star >= 0 && post.value > 0) {
                     reason = {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game(Post_Why_(post))}}, {}};
                 }
             }
-            if (gain.money == 0 && gain.research == 0) return reason;
-            const char* name = gain.research == 0 ? "gain_money" : gain.money == 0 ? "gain_research" : "gain_both";
-            const s_text brings{prefix + name, {{"money", Num_(gain.money)}, {"research", Num_(gain.research)}}, {}};
-            return {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game(brings)}}, {}};
+            if (gain.money != 0 || gain.research != 0) {
+                const char* name = gain.research == 0 ? "gain_money" : gain.money == 0 ? "gain_research" : "gain_both";
+                const s_text brings{prefix + name, {{"money", Num_(gain.money)}, {"research", Num_(gain.research)}}, {}};
+                reason = {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game(brings)}}, {}};
+            }
+            const int32_t payback = leader_rules::Payback(player, index);
+            if (payback == 0) return reason;
+            return {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game({prefix + "payback", {{"payback", Num_(payback)}}, {}})}}, {}};
         }
 
         // A leader not to be hired now: whether waiting helps. In how many turns the present income brings the price above the
@@ -711,16 +568,15 @@ namespace mentat {
             return {prefix + (ready < turns_left ? "soon" : "late"), {{"ready", Num_(ready)}}, {}};
         }
 
-        // The most skilled leader of the pool that is of use (a ship leader only with a warship to command) and affordable:
-        // the treasury keeps its reserve after the price and the purchases advised under Buildings (`buying`: the author's
-        // game on turn 21 was advised both, 98 and 100 BC out of 154), and the income stays at zero or above after the
-        // upkeep. Else a leader about to leave the pool, below the reserve on the author's rule (Leaving_ below). Else
-        // "nothing urgent" with the reason.
+        // The leader to hire (leader_rules::Answer and Pool), paid from what the purchases advised under Buildings leave (`buying`:
+        // the author's game on turn 21 was advised both, 98 and 100 BC out of 154); else why not now.
         std::vector<s_recommendation> Leader_Lines_(int16_t player, const advisor::s_empire_view& view, int32_t buying) {
             const s_player& me = MOX::player[player];
             const int32_t reserve = Treasury_Reserve(player);  // as after a purchase
             const int32_t true_income = True_Income(player);
             const int32_t bc = me.bc - buying;
+            const leader_rules::s_purse purse = {
+                .bc = bc, .reserve = reserve, .income = true_income, .peace = In_Peace(player), .warships = view.self.combat_ships > 0};
             // A leader offers service in the window at the start of the turn (report.cpp Has_Officer_For_Hire, the same
             // price, OFFICER::Calculate_Officer_Cost = Officer_Cost): the line answers that window first, on the rules of
             // the pool below (the author's game on turn 35: Gelis offered service for 30 BC and the line spoke only of
@@ -731,21 +587,26 @@ namespace mentat {
                 const bool ship = leader.type == LEADER_TYPE_SHIP;
                 const int32_t cost = OFFICER::Officer_Cost(player, offered);
                 const int32_t upkeep = OFFICER::Officer_Maintenance(player, offered);
-                const int32_t net = Leader_Net_Upkeep_(player, offered);
+                const int32_t net = leader_rules::Net_Upkeep(player, offered);
                 const t_args args = {{"name", Leader_Name_(leader)},
                     {"kind", texts::Get(ship ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
-                    {"cost", Num_(cost)}, {"upkeep", Num_(upkeep)}, {"pool", Num_(LEADER_POOL_TURNS)}};  // turned down: eta 0
+                    {"cost", Num_(cost)}, {"upkeep", Num_(upkeep)}, {"pool", Num_(leader_rules::POOL_TURNS)}};  // turned down: eta 0
                 const auto answer = [&](uint8_t order, const char* name, const std::string& why_key, t_args why_args) -> std::vector<s_recommendation> {
                     s_recommendation line = Line_(AREA_LEADERS, std::string("mentat.recommend.leaders.") + name, args, why_key, std::move(why_args));
                     line.orders = {{.kind = order, .count = order == ORDER_HIRE ? cost : 0, .leader = offered}};
                     return {line};
                 };
-                if (ship && view.self.combat_ships <= 0) return answer(ORDER_REJECT, "offer_reject", "mentat.recommend_why.leaders.offer_no_ships", {});
-                if (bc - cost < reserve || true_income - net < 0) {
+                const leader_rules::e_answer decision = leader_rules::Answer(player, offered, purse);
+                if (decision == leader_rules::ANSWER_NO_SHIPS) return answer(ORDER_REJECT, "offer_reject", "mentat.recommend_why.leaders.offer_no_ships", {});
+                if (decision == leader_rules::ANSWER_NO_USE) {
+                    const s_text why = No_Use_(player, offered);
+                    return answer(ORDER_REJECT, "offer_reject", why.key, why.args);
+                }
+                if (decision == leader_rules::ANSWER_TOO_DEAR) {
                     return answer(ORDER_REJECT, "offer_reject",
                         buying > 0 ? "mentat.recommend_why.leaders.offer_dear_buy" : "mentat.recommend_why.leaders.offer_dear",
                         {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income)},
-                            {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, net, LEADER_POOL_TURNS))}});
+                            {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, net, leader_rules::POOL_TURNS))}});
                 }
                 const s_text why = Leader_Why_(player, offered, ship ? "hire_ship" : "hire_colony",
                     {{"left", Num_(bc - cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - net)},
@@ -756,60 +617,21 @@ namespace mentat {
             // there is nothing to hire.
             std::vector<s_recommendation> lines = Post_Lines_(player);
             const std::vector<s_recommendation> pool = [&]() -> std::vector<s_recommendation> {
-                // The author's rule (17.12.2026; the author's game: Garron left the pool on turn 38 while the line said "wait"):
-                // a leader leaving within LEADER_LEAVING_TURNS may break into the reserve, in peace only, when the price is in
-                // the treasury after the advised purchase and the income after the upkeep stays positive and refills the
-                // reserve within LEADER_REFILL_TURNS. Never into a deficit: at bc + surplus_bc < 0 the game scraps buildings
-                // and ships (maintain.cpp); research is not paid from the treasury.
-                const bool peace = In_Peace(player);
-                int16_t leaving = -1;
-                int32_t leaving_cost = 0;
-                int32_t leaving_upkeep = 0;
-                int32_t waiting = 0;
-                int16_t best = -1;
-                int32_t best_cost = 0;
-                int32_t best_upkeep = 0;
-                int16_t cheapest = -1;  // the cheapest leader of use: the reason when none is affordable
-                int32_t cheapest_cost = 0;
-                for (int16_t i = 0; i < MAX_LEADERS; ++i) {
-                    const s_leader_data& leader = MOX::leaders[i];
-                    if (leader.player_index != player || leader.status != LEADER_FOR_HIRE) continue;
-                    ++waiting;
-                    if (leader.type == LEADER_TYPE_SHIP && view.self.combat_ships <= 0) continue;
-                    const int32_t cost = OFFICER::Officer_Cost(player, i);
-                    const int32_t upkeep = OFFICER::Officer_Maintenance(player, i);
-                    const int32_t net = Leader_Net_Upkeep_(player, i);
-                    if (cheapest < 0 || cost < cheapest_cost) {
-                        cheapest = i;
-                        cheapest_cost = cost;
-                    }
-                    if (bc - cost < reserve || true_income - net < 0) {
-                        const int32_t left = bc - cost;
-                        const int32_t income = true_income - net;
-                        if (peace && LEADER_POOL_TURNS - leader.eta <= LEADER_LEAVING_TURNS && left >= 0 && income > 0
-                            && (reserve - left + income - 1) / income <= LEADER_REFILL_TURNS
-                            && (leaving < 0 || leader.skill_value > MOX::leaders[leaving].skill_value
-                                || (leader.skill_value == MOX::leaders[leaving].skill_value && cost < leaving_cost))) {
-                            leaving = i;
-                            leaving_cost = cost;
-                            leaving_upkeep = upkeep;
-                        }
-                        continue;
-                    }
-                    if (best >= 0) {
-                        const int16_t best_skill = MOX::leaders[best].skill_value;
-                        if (leader.skill_value < best_skill || (leader.skill_value == best_skill && cost >= best_cost)) continue;
-                    }
-                    best = i;
-                    best_cost = cost;
-                    best_upkeep = upkeep;
+                const leader_rules::s_pool found = leader_rules::Pool(player, purse);
+                if (found.waiting == 0) return {None_(AREA_LEADERS, "leaders")};
+                if (found.cheapest < 0 && found.unwanted >= 0) {
+                    const s_text why = No_Use_(player, found.unwanted);
+                    return {None_(AREA_LEADERS, "leaders_no_use", {{"name", Leader_Name_(MOX::leaders[found.unwanted])},
+                        {"cost", Num_(OFFICER::Officer_Cost(player, found.unwanted))}}, why.key, why.args)};
                 }
-                if (waiting == 0) return {None_(AREA_LEADERS, "leaders")};
-                if (cheapest < 0) return {None_(AREA_LEADERS, "leaders_no_ships", {{"count", Num_(waiting)}})};
-                if (best < 0 && leaving >= 0) {
+                if (found.cheapest < 0) return {None_(AREA_LEADERS, "leaders_no_ships", {{"count", Num_(found.waiting)}})};
+                if (found.leaving >= 0) {
+                    const int16_t leaving = found.leaving;
+                    const int32_t leaving_cost = OFFICER::Officer_Cost(player, leaving);
+                    const int32_t leaving_upkeep = OFFICER::Officer_Maintenance(player, leaving);
                     const s_leader_data& leader = MOX::leaders[leaving];
                     const int32_t left = bc - leaving_cost;
-                    const int32_t income = true_income - Leader_Net_Upkeep_(player, leaving);
+                    const int32_t income = true_income - leader_rules::Net_Upkeep(player, leaving);
                     const s_text why = Leader_Why_(player, leaving, buying > 0 ? "hire_leaving_buy" : "hire_leaving",
                         {{"left", Num_(left)}, {"reserve", Num_(reserve)}, {"income", Num_(income)},
                             {"refill", Num_((reserve - left + income - 1) / income)}});
@@ -817,17 +639,19 @@ namespace mentat {
                         {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},
                             {"kind", texts::Get(leader.type == LEADER_TYPE_SHIP ? "mentat.recommend.leader_kind.ship" : "mentat.recommend.leader_kind.colony")},
                             {"cost", Num_(leaving_cost)}, {"upkeep", Num_(leaving_upkeep)},
-                            {"turns", Num_(std::max<int32_t>(1, LEADER_POOL_TURNS - leader.eta))},
+                            {"turns", Num_(std::max<int32_t>(1, leader_rules::POOL_TURNS - leader.eta))},
                             {"path", Leader_Path_(leader)}},
                         why.key, why.args);
                     line.orders = {{.kind = ORDER_HIRE, .count = leaving_cost, .leader = leaving}};
                     return {line};
                 }
-                if (best < 0) {
+                if (found.best < 0) {
+                    const int16_t cheapest = found.cheapest;
+                    const int32_t cheapest_cost = OFFICER::Officer_Cost(player, cheapest);
                     const int32_t upkeep = OFFICER::Officer_Maintenance(player, cheapest);
-                    const int32_t turns_left = std::max<int32_t>(1, LEADER_POOL_TURNS - MOX::leaders[cheapest].eta);
+                    const int32_t turns_left = std::max<int32_t>(1, leader_rules::POOL_TURNS - MOX::leaders[cheapest].eta);
                     const s_text outlook = Leader_Outlook_(bc, reserve, true_income, cheapest_cost, upkeep,
-                        Leader_Net_Upkeep_(player, cheapest), turns_left);
+                        leader_rules::Net_Upkeep(player, cheapest), turns_left);
                     return {None_(AREA_LEADERS, buying > 0 ? "leaders_wait_buy" : "leaders_wait",
                         {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)}, {"upkeep", Num_(upkeep)},
                             {"turns", Num_(turns_left)},  // the author's game: Garron left on turn 38
@@ -835,10 +659,13 @@ namespace mentat {
                             {"reserve", Num_(reserve)}, {"buy", Num_(buying)}},
                         outlook.key, outlook.args)};
                 }
+                const int16_t best = found.best;
+                const int32_t best_cost = OFFICER::Officer_Cost(player, best);
+                const int32_t best_upkeep = OFFICER::Officer_Maintenance(player, best);
                 const s_leader_data& leader = MOX::leaders[best];
                 const bool ship = leader.type == LEADER_TYPE_SHIP;
                 const s_text why = Leader_Why_(player, best, ship ? "hire_ship" : "hire_colony",
-                    {{"left", Num_(bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - Leader_Net_Upkeep_(player, best))},
+                    {{"left", Num_(bc - best_cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - leader_rules::Net_Upkeep(player, best))},
                         {"ships", Num_(view.self.combat_ships)}});
                 s_recommendation line = Line_(AREA_LEADERS, "mentat.recommend.leaders.hire",
                     {{"screen", Screen_("leaders")}, {"name", Leader_Name_(leader)},

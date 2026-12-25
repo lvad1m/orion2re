@@ -490,6 +490,13 @@ namespace aidesign {
         }
     }
 
+    namespace {
+        // A rule of the advisor's on the player's designs is in force.
+        bool Steers_(bool rule, int16_t player) {
+            return advisor::enabled && rule && tacbattle::Improved(player) && ((advisor::active_players >> player) & 1) != 0;
+        }
+    } // namespace
+
     int32_t Add_Specials_To_Design(const game::s_view* world, const struct s_spcl* list, int16_t count, game::id_player player_idx, struct s_ship_design* design, int32_t space_available, int16_t* weapon_slot_idx_ptr) {
         const auto legacy_player = legacy_world::Index(player_idx);
         if (!legacy_player) return 0;
@@ -503,7 +510,9 @@ namespace aidesign {
                 int16_t tech_app_id = TECHDATA::specials[item_id].tech_app_id;
 
                 if (world->players[legacy_world::Slot(player_idx)].tech_applications[tech_app_id] == TECH_RESEARCH_STATUS_RESEARCHED) {
-                    if (Special_Legal_For_Design(TECHDATA::specials, design, item_id)) {
+                    // The original pays for a device a second time when two of its tables name it.
+                    const bool paid = Steers_(advisor::rules_devices, *legacy_player) && struct_::Read_Bit_Field(design->special_device_flags, item_id);
+                    if (!paid && Special_Legal_For_Design(TECHDATA::specials, design, item_id)) {
                         // Check if player has Stealth trait, if so skip Stealth Field device
                         if (rules.allow_stealth_field || world->players[legacy_world::Slot(player_idx)].traits[TRAIT_STEALTHY_SHIPS] == 0 || item_id != SPECIAL_STEALTH_FIELD) {
                             int8_t mini_cat = DESIGN::Miniaturization_Category(tech_app_id);
@@ -1453,7 +1462,7 @@ namespace aidesign {
     } // namespace
 
     void Design_Ship_Of_Class(const game::s_view* world, game::id_player player_idx, s_ship_design* design, int16_t hull_idx,
-        int16_t ship_class) {
+        int16_t ship_class, const s_fit* fit) {
         const auto legacy_player = legacy_world::Index(player_idx);
         if (!legacy_player) return;
         // Defensive specials answer the weapons of this empire: player 1 in the original.
@@ -1506,10 +1515,18 @@ namespace aidesign {
         // weapons (the default tables are the same); the intel memory puts the answer to what the
         // advised empire saw of that enemy first.
         s_spcl defense_table[SEEN_DEFENSE_TABLE_CAPACITY];
-        const int16_t defense_count = Seen_Defense_Table(
+        s_fit usual;
+        if (fit == nullptr && ship_class != DESIGN_CLASS_SCOUT) usual = Usual_Fit(*legacy_player);
+        if (fit == nullptr) fit = &usual;
+        int16_t defense_count = Seen_Defense_Table(
             Seen_Threat_(world, *legacy_player, defense_reference),
             Best_Weapons_Are_Beams(&world->players[defense_reference]) ? priorities.defense_priority.human_beams : priorities.defense_priority.human_non_beams,
             DEFENSE_TABLE_SIZE, defense_table);
+
+        if (!fit->defense) defense_count = 0;
+        if (fit->first_count > 0) {
+            remaining_space -= Add_Specials_To_Design(world, fit->first, fit->first_count, player_idx, design, remaining_space / 2, &weapon_slot_idx);
+        }
 
         const int16_t table_class = (ship_class == 7) ? 0 : ship_class;
         const s_allocation_profile* table =
@@ -1717,10 +1734,19 @@ namespace aidesign {
         design->date_of_design = (uint16_t)world->Stardate();
     }
 
+    s_fit Proven_Fit() {
+        static constexpr s_spcl PROVEN[] = {
+            {SPECIAL_REINFORCED_HULL, AI_SPECIAL_ITEM_SPECIAL},
+            {SPECIAL_HEAVY_ARMOR, AI_SPECIAL_ITEM_SPECIAL},
+        };
+        return {.first = PROVEN, .first_count = (int16_t)std::size(PROVEN)};
+    }
+
+    s_fit Usual_Fit(int16_t player) { return Steers_(advisor::rules_devices, player) ? Proven_Fit() : s_fit{}; }
+
     int16_t Lesson_Class(const game::s_view* world, game::id_player player_idx, int16_t hull_idx, int16_t enemy, int16_t drawn) {
         const auto legacy_player = legacy_world::Index(player_idx);
-        if (!legacy_player || !advisor::enabled || !advisor::rules_battle_lessons || !tacbattle::Improved(*legacy_player)) return drawn;
-        if (((advisor::active_players >> *legacy_player) & 1) == 0) return drawn;
+        if (!legacy_player || !Steers_(advisor::rules_battle_lessons, *legacy_player)) return drawn;
         // Before a battle with it the rival's shields are taken to be as good as one's own.
         if (world->players[*legacy_player].objectives == PLAYER_OBJECTIVE_HUMAN) enemy = static_cast<int16_t>(lessons::Rival(*legacy_player));
         const int32_t seen = lessons::Seen_Shield(*legacy_player, enemy);

@@ -10,6 +10,7 @@
 #include "game/mentat_economy.h"
 #include "game/mox.h"
 #include "game/pop.h"
+#include "game/refit_rules.h"
 #include "game/techdata.h"
 #include "game/texts.h"
 
@@ -246,6 +247,20 @@ namespace mentat {
                     "mentat.recommend_why.ships." + reason, std::move(why));
             }
 
+            // An old ship rebuilt to the player's design of its hull.
+            void Refit(const s_queue_plan& plan) {
+                if (plan.ship < 0 || plan.ship >= MOX::NUM_SHIPS || plan.design < 0 || plan.design >= static_cast<int32_t>(std::size(MOX::player[player].ship_designs))) return;
+                const s_ship_design& ship = MOX::ship[plan.ship].d;
+                const s_ship_design& design = MOX::player[player].ship_designs[plan.design];
+                const s_design_power now = Design_Power(player, ship), then = Design_Power(player, design);
+                Add(ADVICE_ECON_WARSHIP, USUAL, std::string("mentat.recommend.build.refit") + (plan.turns > 0 ? "" : "_plain"),
+                    {{"star", Star_(plan.colony)}, {"ship", Design_Name_(ship)}, {"design", Design_Name_(design)}, {"cost", Num_(plan.cost)}, {"turns", Num_(plan.turns)}},
+                    "mentat.recommend_why.ships.refit",
+                    {{"ship", Design_Name_(ship)}, {"attack", Num_(now.attack)}, {"new_attack", Num_(then.attack)}, {"hits", Num_(now.hits)},
+                        {"new_hits", Num_(then.hits)}, {"value", Num_(refit_rules::Value(player, ship, design, plan.cost))}},
+                    {{.kind = ORDER_REFIT, .colony = plan.colony, .product = plan.ship, .target = plan.design}});
+            }
+
             // A colony ship, or what takes a planet sooner: a Colony Base for a planet of its own system, an outpost ship.
             void Settlers(const s_queue_plan& plan, const advisor::s_view_self& self) {
                 const std::string text = "mentat.recommend.ships.", why = "mentat.recommend_why.ships.";
@@ -272,7 +287,7 @@ namespace mentat {
                 const s_colony& colony = MOX::colony[plan.colony];
                 const s_player& me = MOX::player[player];
                 switch (plan.product) {
-                    case COLONY_PRODUCTION_REFIT: return;  // a ship's own button, and the ship is the player's to choose
+                    case COLONY_PRODUCTION_REFIT: Refit(plan); return;
                     case BUILDING_COLONY_BASE:
                     case COLONY_PRODUCTION_COLONY_SHIP:
                     case COLONY_PRODUCTION_OUTPOST_SHIP: Settlers(plan, in.view->self); return;
@@ -362,11 +377,7 @@ namespace mentat {
                 power.attack += std::max(lessons::Volley_Damage({mount.type, mount.count, mount.specials}, 0, arms) / 10, 1);
             }
         }
-        if (design.size >= 0 && design.size < HULL_CLASS_COUNT) {
-            const int32_t base = TECHDATA::hull_data[design.size].strat_hits;
-            const int32_t bonus = design.armor_type >= 0 && design.armor_type < ARMOR_COUNT ? TECHDATA::armor[design.armor_type].ships_bonus : 0;
-            power.hits = base + base * bonus / 100;
-        }
+        power.hits = refit_rules::Design_Hits(design);
         return power;
     }
 
@@ -482,9 +493,14 @@ namespace mentat {
         const auto name = [](int32_t weapon_class) { return Text_(std::string("mentat.recommend.weapon_class.") + CLASSES[weapon_class], {}); };
         const std::string key = std::string("mentat.recommend_why.ships.design_") +
             (plan.weapon_class[0] == plan.weapon_class[1] ? "same" : plan.battles > 0 ? "battles" : "usual");
-        return {key, {{"before", Num_(plan.damage[0])}, {"after", Num_(plan.damage[1])}, {"battles", Num_(plan.battles)},
+        const t_args args = {{"before", Num_(plan.damage[0])}, {"after", Num_(plan.damage[1])}, {"battles", Num_(plan.battles)},
+            {"hits_before", Num_(plan.hits[0])}, {"hits_after", Num_(plan.hits[1])},
             {"old", name(plan.weapon_class[0])}, {"old_yield", Num_(plan.yield[0])},
-            {"new", name(plan.weapon_class[1])}, {"new_yield", Num_(plan.yield[1])}}, {}};
+            {"new", name(plan.weapon_class[1])}, {"new_yield", Num_(plan.yield[1])}};
+        if (plan.devices.empty()) return {key, args, {}};
+        std::string devices;
+        for (const int16_t device : plan.devices) devices += (devices.empty() ? "" : ", ") + Name_Of_(TECHDATA::specials[device].name);
+        return {"mentat.recommend_why.ships.design_devices", {{"devices", std::move(devices)}, {"reason", Text_(key, args)}}, {}};
     }
 
     const s_research_plan* Research_Change(int16_t player, const s_computer_turn& turn) {

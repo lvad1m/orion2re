@@ -29,6 +29,7 @@ namespace startup {
             {"ui-script", true},
             {"oracle-mentat", true},
             {"oracle-duels", false},
+            {"oracle-devices", false},
 #endif
         };
         std::vector<command_line::s_option> parsed;
@@ -132,6 +133,9 @@ namespace startup {
                 case 16:
                     options->oracle_duels = true;
                     break;
+                case 17:
+                    options->oracle_duels = options->oracle_devices = true;
+                    break;
             }
         }
         if ((!options->oracle_record.empty() && !options->oracle_replay.empty()) ||
@@ -149,9 +153,9 @@ namespace startup {
                 return false;
             }
             if ((option.definition_index == 9 || option.definition_index == 10 || option.definition_index == 11 ||
-                    option.definition_index == 12 || option.definition_index == 13 || option.definition_index == 15 || option.definition_index == 16) &&
+                    option.definition_index == 12 || option.definition_index == 13 || option.definition_index == 15 || option.definition_index == 16 || option.definition_index == 17) &&
                 options->oracle_record.empty()) {
-                *error = "oracle-seed, oracle-difficulty, oracle-tactical, oracle-players, oracle-human-save, oracle-mentat and oracle-duels require oracle-record; replay uses the recorded game";
+                *error = "oracle-seed, oracle-difficulty, oracle-tactical, oracle-players, oracle-human-save, oracle-mentat, oracle-duels and oracle-devices require oracle-record; replay uses the recorded game";
                 return false;
             }
         }

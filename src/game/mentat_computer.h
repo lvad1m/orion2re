@@ -34,6 +34,8 @@ namespace mentat {
         int32_t planet = -1;  // COLONY_BASE, OUTPOST_SHIP in a colony ship's place: the planet it is for
         int32_t ship_turns = 0;  // ... and the turns of that colony ship, 0 when it was no choice
         int32_t opens = 0;       // ... and the unexplored stars an outpost there brings within range
+        int32_t ship = -1;       // REFIT: the ship, and the player's design it is rebuilt to
+        int32_t design = -1;
         // A building: what the turn after it differs by, worked out by the game's own formulas with it built.
         bool measured = false;
         int32_t food = 0, industry = 0, research = 0, bc = 0, morale = 0, population = 0, growth = 0, command = 0;
@@ -60,13 +62,15 @@ namespace mentat {
         int32_t slot = -1;
         s_ship_design design = {};     // the computer's
         int32_t damage[2] = {};        // to expect over a battle for every 100 production points of its cost
+        int32_t hits[2] = {};          // of its armour and structure, for the same
+        std::vector<int16_t> devices;  // the proven ones (aidesign::Proven_Fit) that only the computer's design has
         int32_t weapon_class[2] = {};  // lessons::BEAM..SPECIAL: what brings the most of it
         int32_t yield[2] = {};         // what that class does of the damage it could, in per cent
         int32_t battles = 0;           // of the player, behind the yields; 0: the usual ones
     };
     struct s_computer_turn {
         bool valid = false;
-        std::vector<s_design_plan> designs;  // worth DESIGN_GAIN more damage for the money than the player's, the greatest gain first
+        std::vector<s_design_plan> designs;  // worth DESIGN_GAIN more (damage times hits for the money) than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;
         std::vector<s_queue_plan> queues;
         std::vector<s_job_plan> jobs;

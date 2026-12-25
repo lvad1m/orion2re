@@ -58,6 +58,12 @@ namespace AIDATA {
     void __cdecl Compute_Contextual_Planet_Values(s_state* ai, const game::s_view* world);
 
     /*
+     * The same value of one uncolonized planet, worked out for itself: the computer sends its colony ships to the highest
+     * (AIMOVE::Assign_New_Colony_Ship_Destinations), and the mentat names that planet to the player.
+     */
+    uint16_t Free_Planet_Value(const game::s_view* world, int16_t planet, int16_t player);
+
+    /*
      * Scores how worthwhile it is to refit a ship against current tech.
      * @param ship Ship to evaluate.
      */
