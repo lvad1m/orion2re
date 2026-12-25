@@ -679,10 +679,10 @@
     none_threats: "Срочных угроз нет.",
     advice_none: "Советов на этот ход нет.",
     item: {
-      colony_ship: "колониальный корабль",
-      outpost_ship: "аванпост",
+      colony_ship: "Колонист",
+      outpost_ship: "Аванпост",
       transport: "Транспорт",
-      spy: "Резидент",
+      spy: "Шпион",
       freighters: "Грузовой Флот",
       trade_goods: "Торговля",
       housing: "Расселение",

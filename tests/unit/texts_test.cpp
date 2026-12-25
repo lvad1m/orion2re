@@ -241,6 +241,21 @@ DOCTEST_TEST_CASE("the shipped text files: Russian keys and placeholders match E
 }
 
 
+DOCTEST_TEST_CASE("the mentat's names of what a colony builds: no two orders share one")
+{
+    // The Russian mentat called the plain spy by the name of the Resident, an agent of another kind and price.
+    for (const char* name : {"en.json5", "ru.json5", "de.json5", "fr.json5"}) {
+        std::map<std::string, std::string> seen;
+        for (const auto& [key, text] : Read_Flat_(name)) {
+            const bool agent = key.rfind("spy_units.", 0) == 0 && key.size() > 5 && key.compare(key.size() - 5, 5, ".name") == 0;
+            if (!agent && key.rfind("mentat.item.", 0) != 0) continue;
+            const auto [first, fresh] = seen.emplace(text, key);
+            DOCTEST_CHECK_MESSAGE(fresh, name << ": " << key << " and " << first->second << " are both \"" << text << "\"");
+        }
+        DOCTEST_CHECK(seen.size() >= 11);
+    }
+}
+
 DOCTEST_TEST_CASE("the action texts (actions.*): the panel's keys exist in both languages, natural Russian marks only")
 {
     s_texts_scope scope;
