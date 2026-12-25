@@ -1616,15 +1616,7 @@ namespace COLBLDG {
         }
 
         if (input_field == automatic_design_command) {
-            const int16_t player_idx = MOX::PLAYER_NUM;
-            const uint8_t saved_civilization_level =
-                MOX::settings.starting_civilization_level;
-            if (MOX::player[player_idx].tech_applications[TECH_APP_DOOM_STAR_CONSTRUCTION] ==
-                TECH_RESEARCH_STATUS_RESEARCHED) {
-                MOX::settings.starting_civilization_level = 2;
-            }
-            INITSHIP::Init_Ship_Designs(player_idx);
-            MOX::settings.starting_civilization_level = saved_civilization_level;
+            INITSHIP::Rebuild_Automatic_Designs(MOX::PLAYER_NUM);
             active_prod[0] = -1;
             field_mode = 0;
             Build_Arrays();

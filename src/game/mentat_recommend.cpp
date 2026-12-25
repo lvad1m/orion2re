@@ -163,7 +163,9 @@ namespace mentat {
         }
 
         std::string Design_Name_(const s_ship_design& d) {
-            return std::string(d.name, strnlen(d.name, sizeof(d.name)));
+            std::string name(d.name, strnlen(d.name, sizeof(d.name)));
+            name.erase(name.find_last_not_of(' ') + 1);   // the game's own names may end in a space
+            return name;
         }
 
         // ---- buildings (R2) ----
@@ -267,25 +269,31 @@ namespace mentat {
             return Queued_Count_(player, product) > 0;
         }
 
-        // An unarmed combat ship made for a queue of the player's colonies: a scout on its way.
+        // A design to explore with: unarmed, or with the fuel tanks the computer gives its scout (the command AD makes one).
+        bool Scout_Design_(int16_t player, const s_ship_design& d) {
+            return Design_Power(player, d).attack == 0 ||
+                ((d.special_device_flags[SPECIAL_EXTENDED_FUEL_TANKS >> 3] >> (SPECIAL_EXTENDED_FUEL_TANKS & 7)) & 1) != 0;
+        }
+
+        // Such a ship made for a queue of the player's colonies: a scout on its way.
         bool Scout_Queued_(int16_t player) {
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
                 if (colony.owner != player) continue;
                 for (const int16_t item : colony.producing) {
                     const s_ship_data* ship = Queued_Ship(item);
-                    if (ship != nullptr && ship->d.ship_type == SHIP_TYPE_COMBAT && Design_Power(ship->d).attack == 0) return true;
+                    if (ship != nullptr && ship->d.ship_type == SHIP_TYPE_COMBAT && Scout_Design_(player, ship->d)) return true;
                 }
             }
             return false;
         }
 
-        // A live ship of the player of `ship_type`; `unarmed`: only one without a ship weapon.
+        // A live ship of the player of `ship_type`; `unarmed`: only a scout.
         bool Ship_Out_(int16_t player, int8_t ship_type, bool unarmed) {
             for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
                 const s_ship_data& ship = MOX::ship[i];
                 if (ship.owner != player || ship.status >= SHIP_STATUS_FIRST_NOT_ALIVE || ship.d.ship_type != ship_type) continue;
-                if (!unarmed || Design_Power(ship.d).attack == 0) return true;
+                if (!unarmed || Scout_Design_(player, ship.d)) return true;
             }
             return false;
         }
@@ -399,9 +407,9 @@ namespace mentat {
             if (self.stars_total > 0 && 2 * self.stars_explored < self.stars_total && !Ship_Out_(player, SHIP_TYPE_COMBAT, true)) {
                 const s_player& me = MOX::player[player];
                 const int32_t designs = static_cast<int32_t>(std::size(me.ship_designs));
-                const auto unarmed = [&me](int32_t i) {
+                const auto unarmed = [&me, player](int32_t i) {
                     const s_ship_design& d = me.ship_designs[i];
-                    return Design_Used_(d) && d.ship_type == SHIP_TYPE_COMBAT && Design_Power(d).attack == 0;
+                    return Design_Used_(d) && d.ship_type == SHIP_TYPE_COMBAT && Scout_Design_(player, d);
                 };
                 bool queued = Scout_Queued_(player);  // a scout is on its way
                 for (int32_t i = 0; i < designs && !queued; ++i) {
@@ -844,6 +852,16 @@ namespace mentat {
             return lines;
         }
 
+        // ---- ship designs ----
+
+        // One line: the command redoes all the designs.
+        std::vector<s_recommendation> Design_Lines_(int16_t player, const s_computer_turn& turn) {
+            if (turn.designs.empty()) return {};
+            const s_text line = Design_Text(player, turn.designs[0]);
+            const s_text why = Design_Why(turn.designs[0]);
+            return {Line_(AREA_SHIPS, line.key, line.args, why.key, why.args)};
+        }
+
         // ---- research ----
 
         // The present field and its turns, then the fields the computer would take after it (mentat_turn.h Research_*).
@@ -1067,6 +1085,12 @@ namespace mentat {
         Counter_Spy_Line_(player, view, &areas[AREA_SPIES]);
         for (s_recommendation& line : Scout_Lines_(player, view)) areas[AREA_SHIPS].push_back(std::move(line));
         for (s_recommendation& line : Command_Lines_(player)) areas[AREA_SHIPS].push_back(std::move(line));
+        // Before a warship is built its design; in quiet times after the other steps.
+        const bool warship = std::any_of(in.turn.queues.begin(), in.turn.queues.end(),
+            [](const s_queue_plan& plan) { return COLBLDG::Colony_Production_Is_Ship_Design(plan.product); });
+        for (s_recommendation& line : Design_Lines_(player, in.turn)) {
+            areas[AREA_SHIPS].insert(warship ? areas[AREA_SHIPS].begin() : areas[AREA_SHIPS].end(), std::move(line));
+        }
         // A ship too slow to build is no next step: it comes after the others, so the brief list (one line an area) shows a
         // ship that can be built (the author's game on turn 11: the slow colony ship hid the outpost ship).
         std::stable_partition(areas[AREA_SHIPS].begin(), areas[AREA_SHIPS].end(),

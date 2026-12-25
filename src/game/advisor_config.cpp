@@ -15,6 +15,7 @@ namespace advisor {
     bool rules_doctrine = true;
     bool rules_counter_design = true;
     bool rules_seen_ships = true;
+    bool rules_battle_lessons = true;
     bool rules_race = true;
     bool rules_production = false;
     bool rules_war_goals = false;

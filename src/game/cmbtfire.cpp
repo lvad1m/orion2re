@@ -1,5 +1,7 @@
 #include "pch.h"
+#include "game/battle_lessons.h"
 #include "game/combat_dice.h"
+#include "game/tactical_battles.h"
 
 #include "lua/lua_game.h"
 
@@ -940,6 +942,8 @@ namespace CMBTFIRE {
             return retval;
         }
 
+        const int32_t durability_before = lessons::Counting() ? tacbattle::Current_Durability(target_ship_idx) : 0;
+
         if (COMBINIT::Does_Combat_Ship_Have_Special(target_ship_idx, SPECIAL_ENERGY_ABSORBER)) {
             int16_t reflected =
                 (int16_t)Energy_Absorber_Blocked_Damage(*dmg_out);
@@ -1081,6 +1085,7 @@ namespace CMBTFIRE {
         }
 
         *dmg_out += structural_bonus_damage;
+        lessons::Hit(target_ship_idx, *dmg_out, durability_before);
         return retval;
     }
 

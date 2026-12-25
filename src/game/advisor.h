@@ -35,6 +35,7 @@ namespace advisor {
     extern bool rules_doctrine;              // Byzantine doctrine: allies against enemies, buy peace, deterrence
     extern bool rules_counter_design;        // advised empires design ships against their real enemies
     extern bool rules_seen_ships;            // advised empires design against the ships they saw in battle
+    extern bool rules_battle_lessons;        // advised empires design by what their weapons did in past battles
     extern bool rules_race;                  // the race's traits lean the rules a little (advisor_race.h)
     extern bool rules_production;            // rule 120: weights for defence, economy, food, research (tier 6)
     extern bool rules_war_goals;             // the main rival's colonies are the first targets (tier 6)

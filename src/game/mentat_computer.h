@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "game/advisor_directive.h"
+#include "game/mox.h"
 
 // The turn a computer player would play in the player's place (docs/LocalLLM/mentat.md 12.7; the author's decision of
 // 24.12.2026: the mentat has no rules of its own, it is a layer over the computer that puts the computer's decisions into words,
@@ -52,8 +53,20 @@ namespace mentat {
         e_research_rule rule = RESEARCH_WEIGHT;
         s_queue_plan building;  // the building it opens, measured in the colony with the most people that lacks it; product -1: none
     };
+    // A design of the player's that the computer would make otherwise: the game's own command AD (build screen) rebuilds the designs with
+    // the computer's designer (aidesign::Auto_Design_Ship, by the lessons of past battles: battle_lessons.h). Index 0: the player's design,
+    // 1: the computer's.
+    struct s_design_plan {
+        int32_t slot = -1;
+        s_ship_design design = {};     // the computer's
+        int32_t damage[2] = {};        // to expect over a battle for every 100 production points of its cost
+        int32_t weapon_class[2] = {};  // lessons::BEAM..SPECIAL: what brings the most of it
+        int32_t yield[2] = {};         // what that class does of the damage it could, in per cent
+        int32_t battles = 0;           // of the player, behind the yields; 0: the usual ones
+    };
     struct s_computer_turn {
         bool valid = false;
+        std::vector<s_design_plan> designs;  // worth DESIGN_GAIN more damage for the money than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;
         std::vector<s_queue_plan> queues;
         std::vector<s_job_plan> jobs;

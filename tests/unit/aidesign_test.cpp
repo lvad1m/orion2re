@@ -1,8 +1,14 @@
 #include "pch.h"
 
 #include "doctest/doctest.h"
+#include "game/advisor.h"
 #include "game/aidesign.h"
 #include "game/desbox.h"
+
+namespace test_aidesign {
+    extern bool improved;
+    extern bool beams_do_well;
+} // namespace test_aidesign
 
 namespace {
     constexpr int16_t kPlayer = 0;
@@ -22,6 +28,8 @@ namespace {
     int16_t requested_race;
     int16_t requested_design;
     int16_t requested_variant;
+    int16_t design_cost;    // what Calculate_Design says
+    uint32_t dice_state;   // every draw moves it on
 
     struct s_beam_choices {
         int16_t normal_mods;
@@ -47,6 +55,7 @@ namespace {
         requested_race = -1;
         requested_design = -1;
         requested_variant = -1;
+        design_cost = 0;
         MOX::settings = {};
         MOX::settings.game_difficulty = GAME_DIFFICULTY_AVERAGE;
         players[kPlayer].objectives = PLAYER_OBJECTIVE_HUMAN;
@@ -118,7 +127,7 @@ namespace DESIGN {
 
     int16_t __cdecl Calculate_Design(int16_t, s_ship_design*, uint8_t* combat_speed) {
         *combat_speed = 0;
-        return 0;
+        return design_cost;
     }
 
     int16_t __cdecl Miniaturization_Level(int16_t, int16_t) {
@@ -179,6 +188,14 @@ namespace INITSHIP {
     int16_t __cdecl Best_Point_Defense_Weapon_By_Size(int16_t) {
         return 0;
     }
+
+    int16_t __cdecl Best_Point_Defense_Weapon(int16_t) {
+        return 0;
+    }
+
+    int16_t __cdecl Best_Bomb_Weapon(int16_t) {
+        return 0;
+    }
 }
 
 namespace struct_ {
@@ -211,7 +228,18 @@ namespace AIPOWER {
 
 namespace game_random {
     uint32_t __cdecl Random(uint32_t max_val) {
+        ++dice_state;
         return max_val;
+    }
+
+    uint32_t __cdecl Get_Random_Seed() {
+        return dice_state;
+    }
+
+    uint32_t __cdecl Set_Random_Seed(uint32_t seed) {
+        const uint32_t before = dice_state;
+        dice_state = seed;
+        return before;
     }
 }
 
@@ -589,6 +617,52 @@ DOCTEST_TEST_CASE("Black Hole Generator chance selects the special-weapon design
     aidesign::rules.black_hole_generator_chance = 4;
     aidesign::Auto_Design_Ship(AI_World_(), legacy_world::Player_Id(kPlayer), &design, SHIP_SIZE_TITAN);
     DOCTEST_CHECK(design.ship_weapon[0].type == WEAPON_BLACK_HOLE_GENERATOR);
+}
+
+DOCTEST_TEST_CASE("the kind of design follows the lessons of past battles, without moving the dice") {
+    Reset_Aidesign_();
+    Add_Beam_(WEAPON_LASER_CANNON, TECH_APP_LASER_CANNON, 10, 0);
+    TECHDATA::hull_data[SHIP_SIZE_SMALL].size = 100;
+    memset(aidesign::rules.allocations.profiles, -1, sizeof(aidesign::rules.allocations));
+    aidesign::rules.allocations.profiles[aidesign::SHIP_DESIGN_ALLOCATION_STANDARD_BEAM_MISSILE_X2][SHIP_SIZE_SMALL].beams = 100;
+    MOX::cur_combat_x = -1000;
+    design_cost = 50;
+    players[kPlayer].objectives = 0;
+    const bool enabled = advisor::enabled;
+    const auto active = advisor::active_players;
+    const bool lessons_on = advisor::rules_battle_lessons;
+    advisor::enabled = true;
+    advisor::active_players = 0xFF;
+    advisor::rules_battle_lessons = true;
+    test_aidesign::improved = true;
+    dice_state = 77;
+    const auto kind = [](int16_t drawn) {
+        return aidesign::Lesson_Class(AI_World_(), legacy_world::Player_Id(kPlayer), SHIP_SIZE_SMALL, -1, drawn);
+    };
+    const int16_t beams = aidesign::SHIP_DESIGN_ALLOCATION_STANDARD_BEAM_MISSILE_X2;
+    const int16_t missiles = aidesign::SHIP_DESIGN_ALLOCATION_STANDARD_MISSILE_X10;
+
+    test_aidesign::beams_do_well = true;
+    DOCTEST_CHECK(kind(missiles) == beams);
+    test_aidesign::beams_do_well = false;
+    DOCTEST_CHECK(kind(beams) != beams);
+    DOCTEST_CHECK(dice_state == 77);
+
+    // As drawn: with the rule off, for an empire the improvements are not for, and with no design that can be paid for.
+    advisor::rules_battle_lessons = false;
+    DOCTEST_CHECK(kind(beams) == beams);
+    advisor::rules_battle_lessons = true;
+    test_aidesign::improved = false;
+    DOCTEST_CHECK(kind(beams) == beams);
+    test_aidesign::improved = true;
+    design_cost = 0;
+    DOCTEST_CHECK(kind(beams) == beams);
+
+    test_aidesign::improved = false;
+    test_aidesign::beams_do_well = true;
+    advisor::enabled = enabled;
+    advisor::active_players = active;
+    advisor::rules_battle_lessons = lessons_on;
 }
 
 DOCTEST_TEST_CASE("Stellar Converter chance selects the Doom Star special-weapon design class") {

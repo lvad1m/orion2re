@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "legacy_ids.h"
+#include "game/battle_lessons.h"
 #include "game/tactical_battles.h"
 #include "string_overrides.h"
 
@@ -932,7 +933,9 @@ namespace COMBINIT {
                     (int)combat_winner);
             }
 
+            lessons::Begin_Battle();
             while (combat_winner == 0) {
+                lessons::Count_Round();
                 Refresh_Combat_Stats(false);
                 RUSS::Mox_Update();
 
@@ -1021,6 +1024,8 @@ namespace COMBINIT {
                 colony_pop -= MOX::colony[MOX::cmbt_colony_id].n_pops;
             }
         }
+
+        lessons::End_Battle();
 
         // For the battle line of Russ_Combat (tactical_battles.h): the rounds and the ships that left.
         tacbattle::last_rounds = (int16_t)MOX::combat_turn;

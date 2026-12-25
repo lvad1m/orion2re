@@ -11,7 +11,7 @@ struct SDL_Renderer;
 // without sound, and a text file presses keys, clicks and saves screenshots, so screens can be checked unattended
 // without touching the user's desktop. One command per line, '#' starts a comment:
 //   wait <ms>          pause
-//   key <name>         press and release a key (SDL key name: F11, Return, Escape, Space, 1, A)
+//   key <name>         press and release a key (SDL key name: F11, Return, Escape, Space, 1, A; Alt+A: with Alt held)
 //   click <x> <y>      left click at window pixel coordinates (the screenshot's pixels)
 //   dclick <x> <y>     left double click (two presses, the second with SDL's click count 2)
 //   rclick <x> <y>     right click

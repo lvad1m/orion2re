@@ -2,8 +2,10 @@
 
 #include "game/mentat_turn.h"
 
+#include "game/battle_lessons.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/initship.h"
 #include "game/mentat_computer.h"
 #include "game/mentat_economy.h"
 #include "game/mox.h"
@@ -39,7 +41,9 @@ namespace mentat {
         }
 
         std::string Design_Name_(const s_ship_design& design) {
-            return std::string(design.name, strnlen(design.name, sizeof(design.name)));
+            std::string name(design.name, strnlen(design.name, sizeof(design.name)));
+            name.erase(name.find_last_not_of(' ') + 1);   // the game's own names may end in a space
+            return name;
         }
 
         bool Goods_(int16_t item) {
@@ -345,13 +349,17 @@ namespace mentat {
         };
     } // namespace
 
-    s_design_power Design_Power(const s_ship_design& design) {
+    s_design_power Design_Power(int16_t player, const s_ship_design& design) {
         s_design_power power;
+        const lessons::s_fighter_arms arms = {INITSHIP::Best_Point_Defense_Weapon(player), INITSHIP::Best_Bomb_Weapon(player)};
         for (const s_ship_weapons& mount : design.ship_weapon) {
             if (mount.type <= 0 || mount.type >= WEAPON_COUNT || mount.count <= 0) continue;
             const s_tech_weapon_data& w = TECHDATA::weapons[mount.type];
-            if (w.type == WEAPON_TYPE_BEAM || w.type == WEAPON_TYPE_MISSILE || w.type == WEAPON_TYPE_TORPEDO || w.type == WEAPON_TYPE_FIGHTER) {
+            if (w.type == WEAPON_TYPE_BEAM || w.type == WEAPON_TYPE_MISSILE || w.type == WEAPON_TYPE_TORPEDO) {
                 power.attack += mount.count * w.max_damage;
+            } else if (w.type == WEAPON_TYPE_FIGHTER) {
+                // The craft carry the player's point defence beam or bomb; the table gives a bay no damage of its own.
+                power.attack += std::max(lessons::Volley_Damage({mount.type, mount.count, mount.specials}, 0, arms) / 10, 1);
             }
         }
         if (design.size >= 0 && design.size < HULL_CLASS_COUNT) {
@@ -375,7 +383,7 @@ namespace mentat {
             for (int32_t i = 0; i < static_cast<int32_t>(std::size(me.ship_designs)); ++i) {
                 const s_ship_design& design = me.ship_designs[i];
                 if (design.name[0] == 0 || design.cost <= 0 || design.ship_type != SHIP_TYPE_COMBAT) continue;
-                const s_design_power power = Design_Power(design);
+                const s_design_power power = Design_Power(player, design);
                 const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
                 if (power.attack <= 0 || power.hits <= 0 || COLCALC::Colony_Can_Build_Product(&yard, product) != 1) continue;
                 const int64_t score = static_cast<int64_t>(power.attack) * power.hits * 100 / design.cost;
@@ -452,6 +460,31 @@ namespace mentat {
                                        : std::string(texts::Get((base + "gives_" + Gives_(plan.application)).c_str()));
         if (plan.turns <= 0) return {base + "plain", {{"gives", gives}}, {}};
         return {base + (first ? "first" : "also"), {{"gives", gives}, {"turns", Num_(plan.turns)}}, {}};
+    }
+
+    s_text Design_Text(int16_t player, const s_design_plan& plan) {
+        std::string parts;
+        const auto part = [&parts](const std::string& name) { parts += (parts.empty() ? "" : ", ") + name; };
+        for (const s_ship_weapons& mount : plan.design.ship_weapon) {
+            if (mount.type <= WEAPON_NO_WEAPONS || mount.type >= WEAPON_COUNT || mount.count <= 0) continue;
+            const s_tech_weapon_data& weapon = TECHDATA::weapons[mount.type];
+            part(Num_(mount.count) + " " + Name_Of_(mount.count == 1 ? weapon.name : weapon.name_plural));
+        }
+        for (int32_t i = 1; i < SPECIAL_COUNT; ++i) {
+            if ((plan.design.special_device_flags[i >> 3] >> (i & 7)) & 1) part(Name_Of_(TECHDATA::specials[i].name));
+        }
+        return {"mentat.recommend.ships.design",
+            {{"design", Design_Name_(MOX::player[player].ship_designs[plan.slot])}, {"parts", std::move(parts)}}, {}};
+    }
+
+    s_text Design_Why(const s_design_plan& plan) {
+        static constexpr const char* CLASSES[lessons::WEAPON_CLASSES] = {"beam", "missile", "torpedo", "bomb", "fighter", "special"};
+        const auto name = [](int32_t weapon_class) { return Text_(std::string("mentat.recommend.weapon_class.") + CLASSES[weapon_class], {}); };
+        const std::string key = std::string("mentat.recommend_why.ships.design_") +
+            (plan.weapon_class[0] == plan.weapon_class[1] ? "same" : plan.battles > 0 ? "battles" : "usual");
+        return {key, {{"before", Num_(plan.damage[0])}, {"after", Num_(plan.damage[1])}, {"battles", Num_(plan.battles)},
+            {"old", name(plan.weapon_class[0])}, {"old_yield", Num_(plan.yield[0])},
+            {"new", name(plan.weapon_class[1])}, {"new_yield", Num_(plan.yield[1])}}, {}};
     }
 
     const s_research_plan* Research_Change(int16_t player, const s_computer_turn& turn) {

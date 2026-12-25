@@ -924,6 +924,7 @@
       ships: {
         command_base: "{screen}: la colonie {star}: construisez {building} ({cost} de production), qui ajoute {bonus|point|points} de commandement.",
         scout: "{screen}: construisez {design} dans la colonie {star} ({cost} de production) et envoyez-le explorer.",
+        design: "Modèles de vaisseaux : sur l'écran de construction d'une colonie, maintenez Alt et tapez AD : l'ordinateur les refait tous. Au lieu de {design}, vous aurez un vaisseau avec : {parts}.",
         slow: "{screen}: dans la colonie {star}, {item} demanderait {turns|tour|tours} ({cost} de production): augmentez d'abord l'industrie des colonies.",
         slow_queue: "{screen}: dans la colonie {star}, {item} ne serait prêt que dans {turns|tour|tours}: la file de construction de la colonie compte encore {ahead} de production avant lui. Augmentez d'abord l'industrie des colonies.",
         base: "{screen}: construisez {item} dans la colonie {star} ({cost} de production) pour la planète libre {world} du même système.",
@@ -944,6 +945,14 @@
       leader_kind: {
         ship: "leader de vaisseau",
         colony: "leader de colonie",
+      },
+      weapon_class: {
+        beam: "les rayons",
+        missile: "les missiles",
+        torpedo: "les torpilles",
+        bomb: "les bombes",
+        fighter: "les chasseurs",
+        special: "les armes spéciales",
       },
       leader_path: {
         ship: "onglet Ship Officers, POOL, HIRE, puis le portrait du chef",
@@ -1049,6 +1058,9 @@
         none_war: "Planètes libres à portée: {planets}, sites d'avant-postes: {sites}, vaisseaux de colonisation en route ou dans une file: {ships}. Etoiles explorées: {explored} sur {total}.",
         none_planets: "Il y a des planètes libres à portée ({planets}), mais ce que les colonies construisent leur rapporte d'abord davantage: un joueur informatique de votre race en déciderait ainsi.",
         harvesters: "Des moissonneurs pillent votre colonie et aucun de vos vaisseaux n'y est. Parmi vos plans, {design} donne le plus de points de taille pour son prix: {points} pour {cost} de production; chaque point use l'essaim à chaque tour.",
+        design_battles: "Dans vos combats jusqu'ici ({battles}), {old} ont fait {old_yield}% des dégâts possibles, {new} {new_yield}%. Pour 100 points de production, il fera environ {after} de dégâts par combat, votre modèle actuel {before}. La commande remplace aussi vos propres modèles ; les vaisseaux déjà construits ne changent pas.",
+        design_usual: "Vous n'avez encore livré aucun combat ; dans les combats d'essai de l'ordinateur, {old} font {old_yield}% des dégâts possibles, {new} {new_yield}%. Pour 100 points de production, il fera environ {after} de dégâts par combat, votre modèle actuel {before}. La commande remplace aussi vos propres modèles ; les vaisseaux déjà construits ne changent pas.",
+        design_same: "Le type d'arme reste le même, mais le nouveau modèle tire mieux parti de vos technologies. Pour 100 points de production, il fera environ {after} de dégâts par combat, votre modèle actuel {before}. La commande remplace aussi vos propres modèles ; les vaisseaux déjà construits ne changent pas.",
       },
       leaders: {
         hire_ship: "{left} BC restent dans le trésor, pas moins que la réserve de {reserve} BC, et le revenu est de {income} par tour après l'entretien. Un leader de vaisseau fait mieux combattre le vaisseau de guerre qu'il commande; vous avez {ships|vaisseau de guerre|vaisseaux de guerre}.",

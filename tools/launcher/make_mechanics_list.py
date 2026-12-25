@@ -26,6 +26,7 @@ HANDLED = {
     ("advisor", "rules_lanchester"),
     ("advisor", "rules_counter_design"),
     ("advisor", "rules_seen_ships"),
+    ("advisor", "rules_battle_lessons"),
     ("advisor", "rules_race"),
     ("advisor", "rules_balance"),
     ("advisor", "rules_doctrine"),

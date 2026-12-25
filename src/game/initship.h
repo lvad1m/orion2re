@@ -40,6 +40,8 @@ namespace INITSHIP {
     void __cdecl Repair_Ship_Full(int16_t ship_idx);
 
     void __cdecl Init_Ship_Designs(int16_t player_idx);
+    // The build screen's command AD: every design of the player made anew by the computer's designer.
+    void Rebuild_Automatic_Designs(int16_t player_idx);
 
     /** Calculates combat attack and defense bonuses for a ship.
      * @param ship_idx Index of the ship to inspect.

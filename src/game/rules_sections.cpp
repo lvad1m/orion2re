@@ -2,6 +2,8 @@
 
 #include "game/rules_sections.h"
 
+#include "game/advisor.h"
+#include "game/battle_lessons.h"
 #include "game/beliefs.h"
 #include "game/crises.h"
 #include "game/embargo.h"
@@ -165,6 +167,10 @@ namespace SAVEGAME {
             return discoveries::enabled && !discoveries::Empty();
         }
 
+        bool Lessons_Has_State_() {
+            return advisor::enabled && advisor::rules_battle_lessons && !lessons::Empty();
+        }
+
         bool Heroes_Has_State_() {
             return heroes::enabled && !heroes::Empty();
         }
@@ -260,6 +266,8 @@ namespace SAVEGAME {
                 mentat::review::Clear},
             {SECTION_TYPE_CHRONICLE, 1, "chronicle", Chronicle_Has_State_, chronicle::Save_Size, chronicle::Write_Save,
                 chronicle::Parse_Save, chronicle::Commit_Save, chronicle::Discard_Save, chronicle::Clear},
+            {SECTION_TYPE_BATTLE_LESSONS, 1, "battle lessons", Lessons_Has_State_, lessons::Save_Size, lessons::Write_Save,
+                lessons::Parse_Save, lessons::Commit_Save, lessons::Discard_Save, lessons::Clear},
         };
     } // namespace
 

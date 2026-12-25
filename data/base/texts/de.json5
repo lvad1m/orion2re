@@ -924,6 +924,7 @@
       ships: {
         command_base: "{screen}: Kolonie {star}: Bauen Sie {building} ({cost} Produktion), das bringt {bonus|Kommandopunkt|Kommandopunkte}.",
         scout: "{screen}: Bauen Sie {design} in der Kolonie {star} ({cost} Produktion) und schicken Sie es auf Erkundung.",
+        design: "Schiffsentwürfe: Halten Sie im Baufenster einer Kolonie Alt gedrückt und tippen Sie AD, dann erstellt der Computer alle neu. Statt {design} gibt es dann ein Schiff mit: {parts}.",
         slow: "{screen}: In der Kolonie {star} bräuchte {item} {turns|Spielzug|Spielzüge} ({cost} Produktion): Steigern Sie zuerst die Industrie der Kolonien.",
         slow_queue: "{screen}: In der Kolonie {star} wäre {item} erst in {turns|Spielzug|Spielzügen} fertig, denn in der Bauliste der Kolonie stehen davor noch {ahead} Produktion. Steigern Sie zuerst die Industrie der Kolonien.",
         base: "{screen}: Bauen Sie {item} in der Kolonie {star} ({cost} Produktion) für den freien Planeten {world} im selben System.",
@@ -944,6 +945,14 @@
       leader_kind: {
         ship: "Schiffsanführer",
         colony: "Kolonieanführer",
+      },
+      weapon_class: {
+        beam: "Strahlwaffen",
+        missile: "Raketen",
+        torpedo: "Torpedos",
+        bomb: "Bomben",
+        fighter: "Jäger",
+        special: "Spezialwaffen",
       },
       leader_path: {
         ship: "Reiter Ship Officers, POOL, HIRE, dann das Porträt des Anführers",
@@ -1049,6 +1058,9 @@
         none_war: "Freie Planeten in Reichweite: {planets}, Standorte für Außenposten: {sites}, Siedlungsschiffe unterwegs oder in einer Warteschlange: {ships}. Erforschte Sterne: {explored} von {total}.",
         none_planets: "Freie Planeten sind in Reichweite ({planets}), doch was die Kolonien jetzt bauen, nützt ihnen zuerst mehr: So würde ein Computerspieler Ihrer Rasse entscheiden.",
         harvesters: "Sammler plündern Ihre Kolonie, und kein Schiff von Ihnen ist dort. Von Ihren Entwürfen bietet {design} die meisten Größenpunkte für den Preis: {points} für {cost} Produktion; jeder Punkt zermürbt den Schwarm in jedem Spielzug.",
+        design_battles: "In Ihren bisherigen Kämpfen ({battles}) richteten {old} {old_yield}% des möglichen Schadens an, {new} {new_yield}%. Für je 100 Produktionspunkte richtet er in einem Kampf rund {after} Schaden an, Ihr jetziger {before}. Der Befehl ersetzt auch Ihre eigenen Entwürfe; schon gebaute Schiffe ändern sich nicht.",
+        design_usual: "Sie haben noch keine Kämpfe geführt; in den Probekämpfen des Computers richten {old} {old_yield}% des möglichen Schadens an, {new} {new_yield}%. Für je 100 Produktionspunkte richtet er in einem Kampf rund {after} Schaden an, Ihr jetziger {before}. Der Befehl ersetzt auch Ihre eigenen Entwürfe; schon gebaute Schiffe ändern sich nicht.",
+        design_same: "Die Waffenart bleibt gleich, aber der neue Entwurf nutzt Ihre Technik besser. Für je 100 Produktionspunkte richtet er in einem Kampf rund {after} Schaden an, Ihr jetziger {before}. Der Befehl ersetzt auch Ihre eigenen Entwürfe; schon gebaute Schiffe ändern sich nicht.",
       },
       leaders: {
         hire_ship: "{left} MC bleiben in der Schatzkammer, nicht weniger als die Reserve von {reserve} MC, und das Einkommen beträgt nach dem Unterhalt {income} pro Spielzug. Ein Schiffsanführer lässt das Kriegsschiff, das er befehligt, besser kämpfen; Sie haben {ships|Kriegsschiff|Kriegsschiffe}.",

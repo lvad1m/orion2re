@@ -9,8 +9,10 @@
 #include "game/aidudes.h"
 #include "game/aipower.h"
 #include "game/aitech.h"
+#include "game/battle_lessons.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/initship.h"
 #include "game/ken.h"
 #include "game/legacy_world.h"
 #include "game/mentat.h"
@@ -457,6 +459,48 @@ namespace mentat {
         Settle_Turn_(player, &turn);
         return turn;
     }
+
+    constexpr int32_t DESIGN_GAIN = 125;  // per cent: a new design is worth the player's trouble from here on
+
+    std::vector<s_design_plan> Designs_(int16_t player) {
+        std::vector<s_design_plan> plans;
+        const s_player& me = MOX::player[player];
+        if (MOX::settings.strategic_combat_flag != 0 || me.objectives != PLAYER_OBJECTIVE_HUMAN) return plans;
+        if (!advisor::enabled || !advisor::rules_battle_lessons) return plans;
+        const int32_t rival = lessons::Rival(player);
+        const int32_t seen = lessons::Seen_Shield(player, rival);
+        const int32_t shield = seen >= 0 ? seen : TECHDATA::shields[INITSHIP::Best_Ship_Shield(player)].shield_class;
+        const lessons::s_fighter_arms arms = {INITSHIP::Best_Point_Defense_Weapon(player), INITSHIP::Best_Bomb_Weapon(player)};
+        const s_kept_game kept(player);
+        const s_kept_value<int16_t> scout_mark(&MOX::cur_combat_x);
+        game_random::Set_Random_Seed((static_cast<uint32_t>(MOX::stardate) * 8u + static_cast<uint32_t>(player) + 1u) * 2654435761u);
+        game::current = legacy_world::World();
+        INITSHIP::Rebuild_Automatic_Designs(player);
+        // The first design is the command's scout.
+        for (int32_t slot = 1; slot < static_cast<int32_t>(std::size(me.ship_designs)); ++slot) {
+            const s_ship_design* const both[] = {&kept.players.copy[player].ship_designs[slot], &me.ship_designs[slot]};
+            s_design_plan plan;
+            plan.slot = slot;
+            plan.design = *both[1];
+            bool armed = true;
+            for (int32_t k = 0; k < 2; ++k) {
+                const s_ship_design& d = *both[k];
+                if (d.name[0] == 0 || d.cost <= 0 || d.ship_type != SHIP_TYPE_COMBAT) { armed = false; break; }
+                const lessons::s_power power = lessons::Power(d, shield, arms);
+                plan.weapon_class[k] = lessons::Main_Class(power, player, rival);
+                if (plan.weapon_class[k] < 0) { armed = false; break; }  // an unarmed design is not meant to fight
+                plan.damage[k] = lessons::Battle_Damage(power, player, rival) * 10 / d.cost;
+                plan.yield[k] = std::min((lessons::Yield(plan.weapon_class[k], player, rival) + 5) / 10, 100);
+            }
+            if (!armed || plan.damage[1] * 100 < plan.damage[0] * DESIGN_GAIN || plan.damage[1] <= plan.damage[0]) continue;
+            plan.battles = lessons::Battles(player);
+            plans.push_back(plan);
+        }
+        std::stable_sort(plans.begin(), plans.end(), [](const s_design_plan& a, const s_design_plan& b) {
+            return static_cast<int64_t>(a.damage[1]) * std::max(b.damage[0], 1) > static_cast<int64_t>(b.damage[1]) * std::max(a.damage[0], 1);
+        });
+        return plans;
+    }
     } // namespace
 
     s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites, bool explore) {
@@ -464,6 +508,7 @@ namespace mentat {
         if (!turn.valid) return turn;
         turn.research_turns = Research_Turns_(MOX::player[player]);
         turn.research = Research_(player, directive, false, explore);
+        turn.designs = Designs_(player);
         if (turn.research_turns == 0) {
             turn.research_now = turn.research;
         } else if (turn.research_turns > SHIP_TURNS) {

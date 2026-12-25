@@ -220,6 +220,9 @@ DOCTEST_TEST_CASE("oracle switches are debug-only and validate conflicting modes
     DOCTEST_CHECK(options.oracle_mentat == -1);
     DOCTEST_REQUIRE(Parse_({"-oracle-record=a", "-oracle-mentat=3"}, '-', &options, &error));
     DOCTEST_CHECK(options.oracle_mentat == 3);
+    DOCTEST_CHECK_FALSE(options.oracle_duels);
+    DOCTEST_REQUIRE(Parse_({"-oracle-record=a", "-oracle-duels"}, '-', &options, &error));
+    DOCTEST_CHECK(options.oracle_duels);
     DOCTEST_REQUIRE(Parse_({"-load-save=9", "-ui-script=ui/f11.txt"}, '-', &options, &error));
     DOCTEST_CHECK(options.ui_script == "ui/f11.txt");
     DOCTEST_CHECK(options.load_save == 9);
@@ -228,7 +231,7 @@ DOCTEST_TEST_CASE("oracle switches are debug-only and validate conflicting modes
              {"-oracle-turns=1"}, {"-oracle-replay=a", "-oracle-turns=1"},
              {"-oracle-record=a", "-oracle-turns=0"}, {"-oracle-record=a", "-oracle-turns=100001"},
              {"-oracle-record=a", "-oracle-turns=1x"}, {"-oracle-record=a", "-oracle-turns=-1"},
-             {"-oracle-seed=5"}, {"-oracle-replay=a", "-oracle-difficulty=2"}, {"-oracle-replay=a", "-oracle-tactical"},
+             {"-oracle-seed=5"}, {"-oracle-replay=a", "-oracle-difficulty=2"}, {"-oracle-replay=a", "-oracle-tactical"}, {"-oracle-replay=a", "-oracle-duels"},
              {"-oracle-record=a", "-oracle-seed=0"}, {"-oracle-record=a", "-oracle-seed=2147483648"},
              {"-oracle-record=a", "-oracle-difficulty=5"}, {"-oracle-record=a", "-oracle-difficulty=-1"},
              {"-oracle-record=a", "-oracle-players=1"}, {"-oracle-record=a", "-oracle-players=9"}, {"-oracle-replay=a", "-oracle-players=5"},

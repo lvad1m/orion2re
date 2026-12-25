@@ -1015,6 +1015,10 @@ orion2re_add_game_test(test_advisor
     tests/unit/advisor_intel_test.cpp
 )
 
+orion2re_add_game_test(test_battle_lessons
+    tests/unit/battle_lessons_test.cpp
+)
+
 orion2re_add_game_test(test_advisor_detection
     tests/unit/advisor_detection_test.cpp
 )
@@ -1617,6 +1621,7 @@ orion2re_add_unit_test(test_savegame
         src/game/news_state.cpp
         src/game/advisor_directive.cpp
         src/game/advisor_intel.cpp
+        src/game/battle_lessons_state.cpp
         src/game/game_origin.cpp
         src/lua/lua_game_ship_identity.cpp
         src/game/serialization.cpp

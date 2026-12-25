@@ -924,6 +924,7 @@
       ships: {
         command_base: "{screen}: the colony {star}: build {building} ({cost} production), it adds {bonus|command point|command points}.",
         scout: "{screen}: build {design} in the colony {star} ({cost} production) and send it exploring.",
+        design: "Ship designs: on a colony's build screen hold Alt and type AD, and the computer redoes them all. Instead of {design} you get a ship with: {parts}.",
         slow: "{screen}: building {item} in the colony {star} would take {turns|turn|turns} ({cost} production): raise the colonies' industry first.",
         slow_queue: "{screen}: {item} in the colony {star} would be ready only in {turns|turn|turns}: its queue holds {ahead} production before it. Raise the colonies' industry first.",
         base: "{screen}: build {item} in the colony {star} ({cost} production) for the free planet {world} of its system.",
@@ -944,6 +945,14 @@
       leader_kind: {
         ship: "ship leader",
         colony: "colony leader",
+      },
+      weapon_class: {
+        beam: "beams",
+        missile: "missiles",
+        torpedo: "torpedoes",
+        bomb: "bombs",
+        fighter: "fighters",
+        special: "special weapons",
       },
       leader_path: {
         ship: "the Ship Officers tab, POOL, HIRE, then the leader's portrait",
@@ -1049,6 +1058,9 @@
         none_war: "Free planets in reach: {planets}, outpost sites: {sites}, settling ships of yours out or in a queue: {ships}. Stars explored: {explored} of {total}.",
         none_planets: "There are free planets in reach ({planets}), but what the colonies build now is worth more to them first: a computer player of your race would decide so.",
         harvesters: "Harvesters strip your colony and no ship of yours is there. Of your designs {design} gives the most size points for its price: {points} for {cost} production; every point wears the swarm down each turn.",
+        design_battles: "In your battles so far ({battles}) {old} did {old_yield}% of the damage they could, {new} {new_yield}%. For every 100 production points it should do {after} damage in a battle, your present design {before}. The command replaces your own designs too; ships already built do not change.",
+        design_usual: "You have fought no battles yet; in the computer's trial battles {old} did {old_yield}% of the damage they could, {new} {new_yield}%. For every 100 production points it should do {after} damage in a battle, your present design {before}. The command replaces your own designs too; ships already built do not change.",
+        design_same: "The weapons stay of one kind, but the new design makes more of your technology. For every 100 production points it should do {after} damage in a battle, your present design {before}. The command replaces your own designs too; ships already built do not change.",
       },
       leaders: {
         hire_ship: "{left} BC stay in the treasury, no less than the reserve of {reserve} BC, and the income is {income} a turn after the upkeep. A ship leader makes the warship it commands fight better; you have {ships|warship|warships}.",

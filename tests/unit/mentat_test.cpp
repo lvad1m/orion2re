@@ -3,6 +3,7 @@
 #include "doctest/doctest.h"
 #include "../fixtures/game_state.h"
 #include "../fixtures/texts_fixture.h"
+#include "game/battle_lessons.h"
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_intel.h"
@@ -4606,6 +4607,56 @@ DOCTEST_TEST_CASE("turn: a warship is the player's best design for its price, wi
     sol.buildings[BUILDING_STAR_BASE] = 0;
     DOCTEST_CHECK(mentat::Best_Warship(0, 0).design == 0);
     DOCTEST_CHECK(mentat::Best_Warship(0, -1).colony == 0);
+}
+
+DOCTEST_TEST_CASE("turn: a carrier is an armed ship") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    s_ship_design design = {};
+    DOCTEST_CHECK(mentat::Design_Power(0, design).attack == 0);
+    design.ship_weapon[0].type = WEAPON_INTERCEPTOR;
+    design.ship_weapon[0].count = 1;
+    DOCTEST_CHECK(mentat::Design_Power(0, design).attack > 0);
+}
+
+DOCTEST_TEST_CASE("turn: a new ship design, its parts and what the battles say for it, in the four languages") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    Design_(&state, 1, "Cruiser", 2, 4, 200);
+    mentat::s_design_plan plan;
+    plan.slot = 1;
+    plan.design = state.players[0].ship_designs[1];
+    plan.damage[0] = 30;
+    plan.damage[1] = 80;
+    plan.weapon_class[0] = lessons::BEAM;
+    plan.weapon_class[1] = lessons::MISSILE;
+    plan.yield[0] = 15;
+    plan.yield[1] = 38;
+    plan.battles = 7;
+    text_language::language = text_language::LANGUAGE_EN;
+    std::string why = mentat::Utf8(mentat::Design_Why(plan));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(mentat::Design_Text(0, plan)), "hold Alt and type AD, and the computer redoes them all. Instead of Cruiser you get a ship with: 4 "));
+    DOCTEST_CHECK(Has_Text_(why, "In your battles so far (7) beams did 15% of the damage they could, missiles 38%."));
+    DOCTEST_CHECK(Has_Text_(why, "it should do 80 damage in a battle, your present design 30."));
+    for (const uint8_t language : {text_language::LANGUAGE_EN, text_language::LANGUAGE_RU, text_language::LANGUAGE_DE, text_language::LANGUAGE_FR}) {
+        DOCTEST_CAPTURE(static_cast<int>(language));
+        text_language::language = language;
+        for (const int32_t battles : {0, 7}) {
+            for (int32_t c = 0; c < lessons::WEAPON_CLASSES; ++c) {
+                plan.battles = battles;
+                plan.weapon_class[1] = c;
+                why = mentat::Utf8(mentat::Design_Text(0, plan)) + mentat::Utf8(mentat::Design_Why(plan));
+                DOCTEST_CAPTURE(why);
+                DOCTEST_CHECK_FALSE(Has_Text_(why, "mentat."));
+                DOCTEST_CHECK_FALSE(Has_Text_(why, "{"));
+            }
+        }
+    }
 }
 
 DOCTEST_TEST_CASE("turn: every line in the four languages, with no key, placeholder or forbidden character") {

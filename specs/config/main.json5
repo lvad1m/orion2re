@@ -10341,6 +10341,21 @@
       },
     },
 
+    rules_battle_lessons: {
+      title: "Advisor designs by the lessons of past battles",
+      description: "Tactical battles are remembered by what the weapons did: for every pair of empires, how much of the damage each class of weapon (beams, missiles, torpedoes, fighters) could have done reached the enemy's ships. Advised computer empires then build the kind of ship whose weapons would do the most damage by that record, instead of drawing the kind at random. The mentat tells the player when the game's own command to redo the ship designs (Alt+AD on the build screen) would give a better ship by the same rule.",
+      remarks: "Effective only while advisor enabled is true, in games with tactical combat designs. Battles fought by the strategic formula teach nothing, nor do battles over the network. While there are few battles, averages measured over many games stand in for the record. A quarter of the memory fades every 10 turns; it is saved in an optional save section that older builds skip.",
+      examples: ["advisor rules_battle_lessons = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_battle_lessons",
+      },
+    },
+
     rules_outposts: {
       title: "Advisor rules build outposts",
       description: "Lets the rule-based advisor make computer empires build outpost ships for free asteroids and gas giants in reach, send them to the farthest such star to extend their range, and settle them. The original AI never builds outposts.",

@@ -230,6 +230,15 @@ namespace aidesign {
      * @param hull_idx Hull size/type index to build.
      */
     void Auto_Design_Ship(const game::s_view* world, game::id_player player_idx, s_ship_design* design, int16_t hull_idx);
+    // advisor rules_battle_lessons: the kind of design whose weapons would do the most damage to `enemy` over a battle for
+    // the money, by the yields of past battles (battle_lessons.h); `drawn`, the kind the dice gave, while the rule is off.
+    int16_t Lesson_Class(const game::s_view* world, game::id_player player_idx, int16_t hull_idx, int16_t enemy, int16_t drawn);
+    constexpr int16_t DESIGN_CLASS_SCOUT = 7;
+    // The two halves of it: whether the player has the weapons for a kind of design (e_ship_design_allocation), and the
+    // design of a given kind (7: a scout).
+    bool Class_Available(const game::s_view* world, game::id_player player_idx, int16_t ship_class);
+    void Design_Ship_Of_Class(const game::s_view* world, game::id_player player_idx, s_ship_design* design, int16_t hull_idx,
+        int16_t ship_class);
 
     /**
      * Checks whether a special can be added without violating exclusion rules on the design.

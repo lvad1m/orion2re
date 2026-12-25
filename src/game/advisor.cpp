@@ -2,6 +2,7 @@
 
 #include "game/advisor.h"
 
+#include "game/battle_lessons.h"
 #include "game/advisor_apply.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_intel.h"
@@ -27,6 +28,7 @@ namespace advisor {
         if (!enabled || world == nullptr || world->players == nullptr) return;
         const int32_t stardate = world->Stardate();
         Fade_Seen_Ships(stardate);
+        lessons::Fade(stardate);
         Check_Military_Reports(world);
         Review_Tributes();
         int32_t player_count = world->Player_Count();
@@ -81,6 +83,7 @@ namespace advisor {
     void Reset() {
         Clear_All_Directives();
         Clear_Seen_Ships();
+        lessons::Clear();
         Close_Journal();
     }
 

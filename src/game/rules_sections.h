@@ -99,6 +99,8 @@ namespace SAVEGAME {
     inline constexpr uint32_t SECTION_TYPE_MENTAT_HISTORY = 0x5453484D;
     // 'CHRN': the chronicle - what happened to a human empire, its colonies and the galaxy it may read (game/chronicle.h).
     inline constexpr uint32_t SECTION_TYPE_CHRONICLE = 0x4E524843;
+    // 'LESS': the lessons of past tactical battles (game/battle_lessons.h).
+    inline constexpr uint32_t SECTION_TYPE_BATTLE_LESSONS = 0x5353454C;
 
     // The registered sections, in the order they are written.
     const s_rules_section* Rules_Sections(uint32_t* count);

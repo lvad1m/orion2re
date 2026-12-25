@@ -28,6 +28,7 @@ namespace ui_script {
             int32_t c = 0;  // wheel notches; 2 for a double click; a drag's end x
             int32_t d = 0;  // a drag's end y
             SDL_Keycode key = SDLK_UNKNOWN;
+            bool alt = false;
             std::string text;  // shot path, log text, the file to write
             std::string from;  // copy: the game's file
             int32_t line = 0;
@@ -81,7 +82,8 @@ namespace ui_script {
                 step->kind = KEY;
                 std::string name;
                 if (!(in >> name)) return fail("key expects a key name");
-                step->key = SDL_GetKeyFromName(name.c_str());
+                step->alt = name.starts_with("Alt+");
+                step->key = SDL_GetKeyFromName(name.c_str() + (step->alt ? 4 : 0));
                 if (step->key == SDLK_UNKNOWN) return fail("unknown key name");
                 step->text = name;
             } else if (word == "click" || word == "dclick" || word == "rclick" || word == "move") {
@@ -123,7 +125,7 @@ namespace ui_script {
             return true;
         }
 
-        void Push_Key_(SDL_Window* window, SDL_Keycode key, bool down) {
+        void Push_Key_(SDL_Window* window, SDL_Keycode key, bool alt, bool down) {
             SDL_Event event = {};
             event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
             event.key.timestamp = SDL_GetTicksNS();
@@ -131,6 +133,7 @@ namespace ui_script {
             event.key.key = key;
             event.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
             event.key.down = down;
+            if (alt) event.key.mod = SDL_KMOD_LALT;
             SDL_PushEvent(&event);
         }
 
@@ -355,8 +358,8 @@ namespace ui_script {
                 return false;
             case KEY:
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ui-script: line %d key %s", (int)step.line, step.text.c_str());
-                Push_Key_(window, step.key, true);
-                Push_Key_(window, step.key, false);
+                Push_Key_(window, step.key, step.alt, true);
+                Push_Key_(window, step.key, step.alt, false);
                 resume_at = now + AFTER_INPUT_MS;
                 return true;
             case CLICK:

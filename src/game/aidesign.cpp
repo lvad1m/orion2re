@@ -1,6 +1,9 @@
 #include "pch.h"
 
+#include "game/advisor.h"
 #include "game/advisor_apply.h"
+#include "game/battle_lessons.h"
+#include "game/tactical_battles.h"
 #include "game/advisor_intel.h"
 #include "legacy_world.h"
 
@@ -1422,40 +1425,46 @@ namespace aidesign {
         return count;
     }
 
-    void Auto_Design_Ship(const game::s_view* world, game::id_player player_idx, s_ship_design* design, int16_t hull_idx) {
+    bool Class_Available(const game::s_view* world, game::id_player player_idx, int16_t ship_class) {
+        const s_player* player = &world->players[legacy_world::Slot(player_idx)];
+        switch (ship_class) {
+            case SHIP_DESIGN_ALLOCATION_STANDARD_BEAM_MISSILE_X2:
+                return player->tech_applications[TECH_APP_LASER_CANNON] == TECH_RESEARCH_STATUS_RESEARCHED;
+            case SHIP_DESIGN_ALLOCATION_HYBRID_BEAM_CARRIER:
+            case SHIP_DESIGN_ALLOCATION_STANDARD_CARRIER:
+                return Fighters_Available(player) != 0;
+            case SHIP_DESIGN_ALLOCATION_SPECIAL_DEVICE:
+                return Special_Devices_Available(&rules.priorities, player) != 0;
+            case SHIP_DESIGN_ALLOCATION_SPECIAL_WEAPON:
+                return Special_Weapons_Available(player) != 0;
+            default:
+                return true;
+        }
+    }
+
+    namespace {
+        // The arms to answer: those seen on the enemy's ships. A human's designs (the command AD) answer the rival fought most.
+        advisor::e_seen_threat Seen_Threat_(const game::s_view* world, int16_t player, int16_t enemy) {
+            if (world->players[player].objectives != PLAYER_OBJECTIVE_HUMAN) return advisor::Design_Seen_Threat(static_cast<uint8_t>(player), enemy);
+            const int32_t rival = lessons::Rival(player);
+            if (rival < 0 || !advisor::enabled || !advisor::rules_battle_lessons || !advisor::rules_seen_ships) return advisor::SEEN_THREAT_NONE;
+            return advisor::Seen_Threat(advisor::Seen_Ships(static_cast<uint8_t>(player), static_cast<uint8_t>(rival)));
+        }
+    } // namespace
+
+    void Design_Ship_Of_Class(const game::s_view* world, game::id_player player_idx, s_ship_design* design, int16_t hull_idx,
+        int16_t ship_class) {
         const auto legacy_player = legacy_world::Index(player_idx);
         if (!legacy_player) return;
         // Defensive specials answer the weapons of this empire: player 1 in the original.
         const int16_t defense_reference = advisor::Design_Reference_Enemy(static_cast<uint8_t>(legacy_world::Slot(player_idx)), 0);
         const auto& design_rules = rules;
         const auto& priorities = design_rules.priorities;
-        int16_t ship_class;
         int32_t remaining_space;
         int16_t weapon_slot_idx = 0;
         int32_t current_budget;
         char temp_name[16];
         s_player* player = &world->players[legacy_world::Slot(player_idx)];
-
-        ship_class = Get_Ship_Class(world, player_idx);
-        // Intel memory (advisor rules_seen_ships): no missile ships or carriers against an enemy
-        // seen screening them, once beams are known.
-        if (ship_class >= SHIP_DESIGN_ALLOCATION_HYBRID_BEAM_CARRIER && ship_class <= SHIP_DESIGN_ALLOCATION_STANDARD_CARRIER &&
-            player->tech_applications[TECH_APP_LASER_CANNON] == TECH_RESEARCH_STATUS_RESEARCHED &&
-            advisor::Design_Avoid_Missiles(static_cast<uint8_t>(legacy_world::Slot(player_idx)), defense_reference)) {
-            ship_class = SHIP_DESIGN_ALLOCATION_STANDARD_BEAM_MISSILE_X2;
-        }
-
-        if (hull_idx == SHIP_SIZE_DOOM_STAR && (player->tech_applications[TECH_APP_STELLAR_CONVERTER] == TECH_RESEARCH_STATUS_RESEARCHED)) {
-            if (game_random::Random(4) < (uint32_t)(1 + design_rules.stellar_converter_chance)) {
-                ship_class = 6;
-            }
-        }
-
-        if (player->tech_applications[TECH_APP_BLACK_HOLE_GENERATOR] == TECH_RESEARCH_STATUS_RESEARCHED && hull_idx > SHIP_SIZE_HUGE) {
-            if (game_random::Random(4) < (uint32_t)(1 + design_rules.black_hole_generator_chance)) {
-                ship_class = 6;
-            }
-        }
 
         struct_::Clear_Structure(design, 99);
 
@@ -1498,7 +1507,7 @@ namespace aidesign {
         // advised empire saw of that enemy first.
         s_spcl defense_table[SEEN_DEFENSE_TABLE_CAPACITY];
         const int16_t defense_count = Seen_Defense_Table(
-            advisor::Design_Seen_Threat(static_cast<uint8_t>(legacy_world::Slot(player_idx)), defense_reference),
+            Seen_Threat_(world, *legacy_player, defense_reference),
             Best_Weapons_Are_Beams(&world->players[defense_reference]) ? priorities.defense_priority.human_beams : priorities.defense_priority.human_non_beams,
             DEFENSE_TABLE_SIZE, defense_table);
 
@@ -1706,6 +1715,69 @@ namespace aidesign {
         design->previous_owner = *legacy_player;
         design->cost = DESIGN::Calculate_Design(*legacy_player, design, &design->combat_speed);
         design->date_of_design = (uint16_t)world->Stardate();
+    }
+
+    int16_t Lesson_Class(const game::s_view* world, game::id_player player_idx, int16_t hull_idx, int16_t enemy, int16_t drawn) {
+        const auto legacy_player = legacy_world::Index(player_idx);
+        if (!legacy_player || !advisor::enabled || !advisor::rules_battle_lessons || !tacbattle::Improved(*legacy_player)) return drawn;
+        if (((advisor::active_players >> *legacy_player) & 1) == 0) return drawn;
+        // Before a battle with it the rival's shields are taken to be as good as one's own.
+        if (world->players[*legacy_player].objectives == PLAYER_OBJECTIVE_HUMAN) enemy = static_cast<int16_t>(lessons::Rival(*legacy_player));
+        const int32_t seen = lessons::Seen_Shield(*legacy_player, enemy);
+        const int32_t shield = seen >= 0 ? seen : TECHDATA::shields[INITSHIP::Best_Ship_Shield(*legacy_player)].shield_class;
+        const lessons::s_fighter_arms arms = {
+            INITSHIP::Best_Point_Defense_Weapon(*legacy_player), INITSHIP::Best_Bomb_Weapon(*legacy_player)};
+        const uint32_t seed = game_random::Get_Random_Seed();   // trying the designs out leaves the draws alone
+        int16_t best = drawn;
+        int64_t most = 0;
+        for (int16_t kind = SHIP_DESIGN_ALLOCATION_STANDARD_BEAM_MISSILE_X2; kind <= SHIP_DESIGN_ALLOCATION_STANDARD_CARRIER; ++kind) {
+            if (!Class_Available(world, player_idx, kind)) continue;
+            s_ship_design design;
+            Design_Ship_Of_Class(world, player_idx, &design, hull_idx, kind);
+            if (design.cost <= 0) continue;
+            const int64_t worth = static_cast<int64_t>(lessons::Battle_Worth(lessons::Power(design, shield, arms), *legacy_player, enemy)) *
+                1000 / design.cost;
+            if (worth > most) {
+                most = worth;
+                best = kind;
+            }
+        }
+        game_random::Set_Random_Seed(seed);
+        return best;
+    }
+
+    void Auto_Design_Ship(const game::s_view* world, game::id_player player_idx, s_ship_design* design, int16_t hull_idx) {
+        const auto legacy_player = legacy_world::Index(player_idx);
+        if (!legacy_player) return;
+        const int16_t defense_reference = advisor::Design_Reference_Enemy(static_cast<uint8_t>(legacy_world::Slot(player_idx)), 0);
+        const auto& design_rules = rules;
+        int16_t ship_class;
+        s_player* player = &world->players[legacy_world::Slot(player_idx)];
+
+        ship_class = Get_Ship_Class(world, player_idx);
+        // Intel memory (advisor rules_seen_ships): no missile ships or carriers against an enemy
+        // seen screening them, once beams are known.
+        if (ship_class >= SHIP_DESIGN_ALLOCATION_HYBRID_BEAM_CARRIER && ship_class <= SHIP_DESIGN_ALLOCATION_STANDARD_CARRIER &&
+            player->tech_applications[TECH_APP_LASER_CANNON] == TECH_RESEARCH_STATUS_RESEARCHED &&
+            advisor::Design_Avoid_Missiles(static_cast<uint8_t>(legacy_world::Slot(player_idx)), defense_reference)) {
+            ship_class = SHIP_DESIGN_ALLOCATION_STANDARD_BEAM_MISSILE_X2;
+        }
+
+        if (ship_class != DESIGN_CLASS_SCOUT) ship_class = Lesson_Class(world, player_idx, hull_idx, defense_reference, ship_class);
+
+        if (hull_idx == SHIP_SIZE_DOOM_STAR && (player->tech_applications[TECH_APP_STELLAR_CONVERTER] == TECH_RESEARCH_STATUS_RESEARCHED)) {
+            if (game_random::Random(4) < (uint32_t)(1 + design_rules.stellar_converter_chance)) {
+                ship_class = 6;
+            }
+        }
+
+        if (player->tech_applications[TECH_APP_BLACK_HOLE_GENERATOR] == TECH_RESEARCH_STATUS_RESEARCHED && hull_idx > SHIP_SIZE_HUGE) {
+            if (game_random::Random(4) < (uint32_t)(1 + design_rules.black_hole_generator_chance)) {
+                ship_class = 6;
+            }
+        }
+
+        Design_Ship_Of_Class(world, player_idx, design, hull_idx, ship_class);
     }
 
 

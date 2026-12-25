@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/battle_lessons.h"
+
 #include "missile_tracking.h"
 
 namespace CMBTMIS {
@@ -222,6 +224,7 @@ namespace CMBTMIS {
         int16_t target_unit_idx = missile->target_unit_idx;
         int16_t type = missile->type;
         uint16_t specials = missile->specials;
+        const lessons::Shot shot(owner, TECHDATA::weapons[type].type);
         int16_t target_is_missile = missile->target_is_missile;
         const bool targets_missile = target_is_missile != 0;
 

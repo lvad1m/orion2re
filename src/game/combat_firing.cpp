@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/battle_lessons.h"
+
 namespace CMBTFIRE {
     void __cdecl Draw_Energy_Absorber(int16_t ship_idx, int16_t x, int16_t y) {
         int16_t lbx_entry;
@@ -222,6 +224,7 @@ namespace CMBTFIRE {
                                     if (continue_firing != 1) break;
                                     if (Is_Combat_Ship_Dead(source_ship_idx) != 0) break;
 
+                                    const lessons::Shot shot(MOX::combat_data[source_ship_idx].owner, weapon_type_class);
                                     switch (weapon_type_class) {
                                         case WEAPON_TYPE_BEAM: {
                                             int16_t fire_res = Fire_Beam_Weapon(
