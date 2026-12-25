@@ -880,9 +880,9 @@ DOCTEST_TEST_CASE("advice: threats first, a lost war means peace, the reasons in
     DOCTEST_REQUIRE(defend != nullptr);
     DOCTEST_REQUIRE(peace != nullptr);
     DOCTEST_REQUIRE(unrest != nullptr);
-    DOCTEST_CHECK(mentat::Utf8(defend->text) == "Fleet: send ships to Sol.");
-    DOCTEST_CHECK(mentat::Utf8(defend->why) ==
-                  "Near Sol: their strength 2 against your 1 there. Left alone, the colony can be bombarded or invaded.");
+    // The one warship is there already: nothing is left to send.
+    DOCTEST_CHECK(mentat::Utf8(defend->text) == "Fleet: you have no free warships to help Sol.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(defend->why), "Near Sol: their strength 2 against your 1 there."));
     DOCTEST_CHECK(mentat::Utf8(peace->text) == "Diplomacy: propose peace to Bbbb.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "ships lost: yours 4, theirs 0"));
     DOCTEST_CHECK(mentat::Utf8(unrest->text) == "Colony: calm the colony at Sol I.");
@@ -4792,6 +4792,140 @@ DOCTEST_TEST_CASE("turn: an old ship is rebuilt to the player's best design of i
         "200 production, about 10 turns. | Old Cruiser is behind your technology. After the refit its attack is 40 instead of 20, its hits 40 instead of 40; "
         "100 production spent on it add as much fighting power as 29 spent on a new ship, and it takes no more command points.");
     DOCTEST_CHECK(lines[0].orders[0].kind == mentat::ORDER_REFIT);
+}
+
+DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, by what the player sees") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    s_player& me = state.players[0];
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Hands_(&state, 0, 6, 12, 4);
+    me.contact[1] = state.players[1].contact[0] = 1;
+    me.ship_range = 5;
+    me.ship_speed = 2;
+    // Sol, a colony of the player's; Vega, a star of the player's ships; both explored.
+    strcpy(state.stars[1].name, "Vega");
+    state.stars[1].x = 130;
+    state.stars[1].y = 100;
+    state.stars[0].visited = state.stars[1].visited = 1;
+    state.stars[0].has_colony = 1;
+    MOX::NUM_STARS = 2;
+    const auto warship = [&state](int index, int owner, int star, int beams) {
+        Armed_Ship_(&state, index, owner, star, state.stars[star].x, state.stars[star].y);
+        s_ship_design& d = state.ships[index].d;
+        d.size = 2;
+        d.cost = 100;
+        d.speed = 2;
+        d.previous_owner = static_cast<int8_t>(owner);
+        d.ship_weapon[0].count = d.ship_weapon[0].current_count = static_cast<int16_t>(beams);
+    };
+    warship(0, 0, 1, 6);
+    warship(1, 0, 1, 6);
+    warship(2, 1, 0, 4);
+    const std::vector<s_ship_data> ships(MOX::ship, MOX::ship + MOX::NUM_SHIPS);
+    // At peace the neighbour's ship at Sol is no concern.
+    for (const mentat::s_fleet_plan& plan : Computed_().fleets) DOCTEST_CHECK(plan.mission != mentat::FLEET_INTERCEPT);
+    War_(&state, 0, 1);
+    std::vector<mentat::s_fleet_plan> fleets = Computed_().fleets;
+    DOCTEST_REQUIRE(!fleets.empty());
+    DOCTEST_CHECK(fleets[0].mission == mentat::FLEET_INTERCEPT);
+    DOCTEST_CHECK(fleets[0].from == 1);
+    DOCTEST_CHECK(fleets[0].to == 0);
+    DOCTEST_CHECK(fleets[0].ships.size() == 2);
+    DOCTEST_CHECK(fleets[0].rival == 1);
+    DOCTEST_CHECK(fleets[0].turns > 0);
+    DOCTEST_CHECK(fleets[0].percent > 0);
+    DOCTEST_CHECK(fleets[0].percent <= 100);
+    // The ships stand where they stood, with no order.
+    for (size_t i = 0; i < ships.size(); ++i) {
+        DOCTEST_CHECK(MOX::ship[i].status == ships[i].status);
+        DOCTEST_CHECK(MOX::ship[i].location == ships[i].location);
+        DOCTEST_CHECK(MOX::ship[i].mission == ships[i].mission);
+    }
+    // One line for it, with the order, and no second one from the alert.
+    std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* defend = Find_(advice, mentat::ADVICE_DEFEND);
+    DOCTEST_REQUIRE(defend != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(defend->text), "send 2 warships from Vega to Sol to defend the colony"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(defend->why), "Bbbb"));
+    DOCTEST_CHECK(defend->orders.size() == 2);
+    DOCTEST_CHECK(defend->orders[0].kind == mentat::ORDER_FLEET);
+    DOCTEST_CHECK(defend->orders[0].target == 0);
+    DOCTEST_CHECK(std::count_if(advice.begin(), advice.end(), [](const mentat::s_advice& line) { return line.kind == mentat::ADVICE_DEFEND; }) == 1);
+    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
+    // The same ships already on their way: keep them on course.
+    for (int i = 0; i < 2; ++i) {
+        MOX::ship[i].status = 1;
+        MOX::ship[i].location = SHIP_LOCATION_MOVING_OFFSET + 0;
+        MOX::ship[i].x = 120;
+        MOX::ship[i].turns_left = 1;
+    }
+    advice = Advice_();
+    defend = Find_(advice, mentat::ADVICE_DEFEND);
+    DOCTEST_REQUIRE(defend != nullptr);
+    DOCTEST_CHECK(defend->text.key == "mentat.advice.defend_coming");
+
+    // A ship on its way to Sol that no scanner of the player's reaches: the computer would know of it, the player does not.
+    warship(0, 0, 1, 6);
+    warship(1, 0, 1, 6);
+    MOX::ship[2].status = 1;
+    MOX::ship[2].location = SHIP_LOCATION_MOVING_OFFSET + 0;
+    MOX::ship[2].x = 2000;
+    MOX::ship[2].y = 2000;
+    MOX::ship[2].turns_left = 3;
+    DOCTEST_REQUIRE_FALSE(SHIPSTAK::Is_Ship_Detected_By(2, 0));
+    for (const mentat::s_fleet_plan& plan : Computed_().fleets) DOCTEST_CHECK(plan.mission != mentat::FLEET_INTERCEPT);
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_DEFEND) == nullptr);
+
+    // The enemy's colony at Altair, undefended: an attack, once the player has been there.
+    strcpy(state.stars[2].name, "Altair");
+    state.stars[2].x = 160;
+    state.stars[2].y = 100;
+    state.stars[2].has_colony = 2;
+    MOX::NUM_STARS = 3;
+    state.planets[1] = state.planets[0];
+    state.planets[1].star_index = 2;
+    state.planets[1].colony_index = 1;
+    state.stars[2].planet_index[0] = 1;
+    MOX::planet_count = 2;
+    state.colonies[1] = state.colonies[0];
+    state.colonies[1].owner = 1;
+    state.colonies[1].planet = 1;
+    for (uint8_t& building : state.colonies[1].buildings) building = 0;
+    MOX::NUM_COLONIES = 2;
+    const auto attacks = [](const std::vector<mentat::s_fleet_plan>& plans) {
+        return std::find_if(plans.begin(), plans.end(), [](const mentat::s_fleet_plan& plan) {
+            return plan.mission == mentat::FLEET_ATTACK || plan.mission == mentat::FLEET_RAID || plan.mission == mentat::FLEET_BLOCKADE;
+        });
+    };
+    fleets = Computed_().fleets;
+    DOCTEST_CHECK(attacks(fleets) == fleets.end());
+    state.stars[2].visited = 1;
+    fleets = Computed_().fleets;
+    const auto attack = attacks(fleets);
+    DOCTEST_REQUIRE(attack != fleets.end());
+    DOCTEST_CHECK(attack->from == 1);
+    DOCTEST_CHECK(attack->to == 2);
+    DOCTEST_CHECK(attack->rival == 1);
+    DOCTEST_CHECK(attack->ships.size() == 2);
+    advice = Advice_();
+    const auto line = std::find_if(advice.begin(), advice.end(), [](const mentat::s_advice& a) { return !a.orders.empty() && a.orders[0].kind == mentat::ORDER_FLEET; });
+    DOCTEST_REQUIRE(line != advice.end());
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->text), "Altair (Bbbb)"));
+    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->why), "{"));
+    // Ships that lie there already go on with it.
+    for (int i = 0; i < 2; ++i) warship(i, 0, 2, 6);
+    DOCTEST_CHECK(Computed_().fleets.empty());
+    // At peace nobody is attacked, and no ship is moved to and fro.
+    for (int i = 0; i < 2; ++i) warship(i, 0, 1, 6);
+    me.treaty[1] = state.players[1].treaty[0] = 3;
+    DOCTEST_CHECK(Computed_().fleets.empty());
 }
 
 DOCTEST_TEST_CASE("turn: the computer in the player's seat sends an outdated ship to the yard") {

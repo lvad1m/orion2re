@@ -136,7 +136,15 @@ namespace mentat {
         uint8_t kind = ALERT_COUNT;
         s_text text;  // the situation, a line
         s_text why;   // the numbers behind it; the panel shows them under the line at every level
+        int32_t star = -1;  // ALERT_FLEET: the colony's star, and the strength of the hostile ships there
+        int32_t theirs = 0;
     };
+    // The player's warships that could help at `star`, in the strength the fleet alert counts by: in orbit elsewhere, and on their way there.
+    struct s_fleet_help {
+        int32_t free = 0;
+        int32_t coming = 0;
+    };
+    s_fleet_help Fleet_Help(int16_t player, int32_t star);
 
     // Whether `kind` stands for `player` now; fills `out` when it does. Pure over the game state.
     // The council alerts rest on other empires' reckoning (Vote_Score) and stand only at DETAIL_DETAILED.
@@ -235,7 +243,8 @@ namespace mentat {
         ORDER_TAX = 13,         // the tax to `count` percent
         ORDER_JOBS = 14,         // colony: `count` colonists from the work `product` to the work `target` (POP::PROF_*)
         ORDER_REFIT = 15,       // colony: the ship `product` to the player's design `target`, at the head of the queue
-        ORDER_COUNT = 16,
+        ORDER_FLEET = 16,       // the ship `product` to the star `target`
+        ORDER_COUNT = 17,
     };
     struct s_order {
         uint8_t kind = ORDER_NONE;

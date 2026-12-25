@@ -147,12 +147,22 @@ namespace mentat {
             return -1;
         }
 
-        void Alert_Advice_(s_builder* b, int16_t player, uint8_t detail_level, const advisor::s_empire_view& view) {
+        void Alert_Advice_(s_builder* b, int16_t player, uint8_t detail_level, const advisor::s_empire_view& view, const s_computer_turn& turn) {
             for (const s_alert& alert : Find_Alerts(player, detail_level)) {
                 switch (alert.kind) {
-                    case ALERT_FLEET:
-                        b->Add(ADVICE_DEFEND, "fleet", alert.text.args, alert.why.args);
+                    case ALERT_FLEET: {
+                        // The computer's own answer is a line of its turn (mentat_turn.cpp Fleet); here, why there is none.
+                        if (std::any_of(turn.fleets.begin(), turn.fleets.end(), [&alert](const s_fleet_plan& plan) {
+                                return (plan.mission == FLEET_INTERCEPT && plan.to == alert.star) || (plan.mission == FLEET_RETREAT && plan.from == alert.star);
+                            })) break;
+                        const s_fleet_help help = Fleet_Help(player, alert.star);
+                        const char* name = help.coming > 0 ? "defend_coming" : help.free == 0 ? "defend_none" : help.free < alert.theirs ? "defend_weak" : "defend_late";
+                        texts::t_args why = alert.why.args;
+                        why.emplace_back("free", Num_(help.free));
+                        why.emplace_back("coming", Num_(help.coming));
+                        b->Add(ADVICE_DEFEND, "fleet", alert.text.args, std::move(why), name, false, name);
                         break;
+                    }
                     case ALERT_UNREST:
                         b->Add(ADVICE_UNREST, "colony", alert.text.args, alert.why.args);
                         break;
@@ -970,7 +980,7 @@ namespace mentat {
         const advisor::s_directive& directive = in.directive;
         const bool has_directive = in.has_directive;
         s_builder builder{out};
-        Alert_Advice_(&builder, player, detail_level, view);
+        Alert_Advice_(&builder, player, detail_level, view, in.turn);
         Beasts_Advice_(&builder, player, detail_level);
         Peace_Advice_(&builder, view, directive, has_directive);
         Spy_Advice_(&builder, player, view, directive, has_directive);

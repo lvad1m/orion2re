@@ -190,6 +190,8 @@ namespace mentat {
             if (best_star < 0) return false;
             out->text = Text_("mentat.alert.fleet", {{"star", Star_Name_(best_star)}, {"name", Name_(best_owner)}});
             out->why = Text_("mentat.why.fleet", {{"star", Star_Name_(best_star)}, {"theirs", Num_(best_enemy)}, {"mine", Num_(best_mine)}});
+            out->star = best_star;
+            out->theirs = best_enemy;
             return true;
         }
 
@@ -815,6 +817,20 @@ namespace mentat {
             }
         }
         return false;
+    }
+
+    s_fleet_help Fleet_Help(int16_t player, int32_t star) {
+        s_fleet_help help;
+        for (int32_t i = 0; MOX::ship != nullptr && i < MOX::NUM_SHIPS; ++i) {
+            s_ship_data& ship = MOX::ship[i];
+            if (ship.owner != player || !Ship_Alive_(ship)) continue;
+            if (ship.status == 0) {
+                if (ship.location != star) help.free += Ship_Strength_(ship);
+            } else if (ship.status <= 2 && SHIPMOVE::Ship_Destination_Star(&ship) == star) {
+                help.coming += Ship_Strength_(ship);
+            }
+        }
+        return help;
     }
 
     bool Available() {

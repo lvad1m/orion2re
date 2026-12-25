@@ -6,6 +6,7 @@
 #include <fstream>
 
 #include "game/advisor_sources.h"
+#include "game/ai_compat.h"
 #include "game/aibuild.h"
 #include "game/build_queue.h"
 #include "game/colbldg.h"
@@ -260,6 +261,15 @@ namespace mentat_pilot {
             case mentat::ORDER_REFIT:
                 done = Mine_(player, order.colony) && Refit_(player, order);
                 break;
+            case mentat::ORDER_FLEET: {
+                if (order.product < 0 || order.product >= MOX::NUM_SHIPS || order.target < 0 || order.target >= MOX::NUM_STARS || MOX::ship[order.product].owner != player) break;
+                const std::array<game::id_ship, 1> ships{legacy_world::Ship_Id(static_cast<int16_t>(order.product))};
+                const game::id_star target = legacy_world::Star_Id(static_cast<int16_t>(order.target));
+                s_ship_move_info info;
+                ai_compat::Evaluate_Fleet_Move(ships, target, &info);
+                done = info.moving != 0 && ai_compat::Order_Fleet_Move(ships, target, &info);
+                break;
+            }
             case mentat::ORDER_UNBLOCK: {
                 if (!Mine_(player, order.colony)) break;
                 const int16_t head = MOX::colony[order.colony].producing[0];

@@ -261,6 +261,32 @@ namespace mentat {
                     {{.kind = ORDER_REFIT, .colony = plan.colony, .product = plan.ship, .target = plan.design}});
             }
 
+            // Warships sent as the computer sends its own.
+            void Fleet(const s_fleet_plan& plan) {
+                const char* name = nullptr;
+                switch (plan.mission) {
+                    case FLEET_ATTACK:
+                    case FLEET_RAID: name = "fleet_attack"; break;
+                    case FLEET_BLOCKADE: name = "fleet_blockade"; break;
+                    case FLEET_STAGE: name = "fleet_stage"; break;
+                    case FLEET_INTERCEPT: name = "fleet_intercept"; break;
+                    case FLEET_RETREAT: name = "fleet_retreat"; break;
+                }
+                if (name == nullptr || plan.ships.empty()) return;
+                const bool threat = plan.mission == FLEET_INTERCEPT || plan.mission == FLEET_RETREAT;
+                const std::string rival = plan.rival >= 0 && plan.rival < MAX_PLAYERS
+                    ? std::string(MOX::player[plan.rival].race_name, strnlen(MOX::player[plan.rival].race_name, sizeof(MOX::player[plan.rival].race_name)))
+                   : std::string(texts::Get("mentat.recommend.ships.fleet_monsters"));
+                std::string why = std::string("mentat.recommend_why.ships.") + name;
+                if (plan.mission == FLEET_INTERCEPT && plan.percent > 100) why += "_weak";
+                if (plan.mission == FLEET_RAID) why += "_easy";
+                std::vector<s_order> orders;
+                for (const int16_t ship : plan.ships) orders.push_back({.kind = ORDER_FLEET, .product = ship, .target = plan.to});
+                const t_args args = {{"screen", texts::Get("mentat.screen.fleet")}, {"from", Star_Name(plan.from)}, {"to", Star_Name(plan.to)}, {"name", rival},
+                    {"count", Num_(static_cast<int32_t>(plan.ships.size()))}, {"turns", Num_(plan.turns)}, {"percent", Num_(plan.percent)}};
+                Add(threat ? ADVICE_DEFEND : ADVICE_ECON_WARSHIP, threat ? 0 : USUAL, std::string("mentat.recommend.ships.") + name, args, why, args, std::move(orders));
+            }
+
             // A colony ship, or what takes a planet sooner: a Colony Base for a planet of its own system, an outpost ship.
             void Settlers(const s_queue_plan& plan, const advisor::s_view_self& self) {
                 const std::string text = "mentat.recommend.ships.", why = "mentat.recommend_why.ships.";
@@ -432,6 +458,7 @@ namespace mentat {
         };
         s_lines lines{player, out};
         const int32_t food_short = Food_Short_(player);
+        for (const s_fleet_plan& plan : in.turn.fleets) lines.Fleet(plan);
         for (const s_purchase_plan& plan : in.turn.purchases) lines.Purchase(plan);
         for (const s_queue_plan& plan : in.turn.queues) {
             if (earns(plan)) continue;

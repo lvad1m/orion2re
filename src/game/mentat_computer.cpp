@@ -7,11 +7,13 @@
 #include "game/aibuild.h"
 #include "game/aidata.h"
 #include "game/aidudes.h"
+#include "game/aimove.h"
 #include "game/aipower.h"
 #include "game/aitech.h"
 #include "game/battle_lessons.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/events.h"
 #include "game/initship.h"
 #include "game/ken.h"
 #include "game/legacy_world.h"
@@ -23,6 +25,8 @@
 #include "game/newtech.h"
 #include "game/pop.h"
 #include "game/random.h"
+#include "game/shipmove.h"
+#include "game/shipstak.h"
 
 #include <array>
 #include <limits>
@@ -32,7 +36,10 @@ namespace mentat {
     namespace {
         constexpr int32_t RESEARCH_OFFERED = 2;  // s_player::tech_fields: on the science screen now
         constexpr int32_t RESEARCH_DONE = 3;
-        constexpr int32_t SHIP_IN_REFIT = 4;  // s_ship_data::status, ai_empire_production.cpp
+        constexpr int32_t SHIP_IN_ORBIT = 0;  // s_ship_data::status
+        constexpr int32_t SHIP_IN_REFIT = 4;  // ai_empire_production.cpp
+        constexpr int32_t SHIP_GONE = 5;
+        constexpr int8_t MISSION_BUSY = 4;    // s_ship_data::mission: Compute_AI_Data leaves such ships out of the free ones
         constexpr int32_t JOBS_PERCENT = 10;  // of the empire's colonists: a smaller change of work is not worth the clicks,
         constexpr int32_t RANGE_TURNS = 80;      // range research that takes longer than this does not go before the rest
         constexpr size_t RESEARCH_MEASURED = 3;  // the fields whose building is measured: each costs two counts of the empire
@@ -492,6 +499,139 @@ namespace mentat {
         return turn;
     }
 
+    // The hostile ships the player sees at a star or on their way there: their strength against the player, and whose it is most.
+    struct s_hostile {
+        int32_t strength = 0;
+        int32_t owner = -1;
+        uint16_t mask = 0;
+    };
+    s_hostile Hostile_At_(const game::s_view* world, int16_t player, int32_t star) {
+        s_hostile found;
+        int32_t most = 0;
+        for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+            const s_ship_data& ship = MOX::ship[i];
+            if (ship.owner < 0 || ship.owner == player || ship.status > 2 || ship.d.ship_type != SHIP_TYPE_COMBAT) continue;
+            if (ship.owner < MAX_PLAYERS && !At_War_With(player, ship.owner)) continue;
+            const auto location = legacy_world::Read_Ship_Location(&ship);
+            if (!location || legacy_world::Slot(location->star_id) != static_cast<uint32_t>(star)) continue;
+            const int32_t strength = std::max<int32_t>(1, AIPOWER::Ship_Strength_Vs_Ships(world, legacy_world::Ship_Id(i), legacy_world::Player_Id(player)));
+            found.strength += strength;
+            found.mask |= static_cast<uint16_t>(1u << ship.owner);
+            if (strength > most) {
+                most = strength;
+                found.owner = ship.owner;
+            }
+        }
+        return found;
+    }
+
+    // The warships in orbit without an order, sent as the computer sends its own. Ships the player does not see leave the copy first; a
+    // target at a star the player never visited is not spoken of. Ships that besiege an enemy's colony stay there.
+    std::vector<s_fleet_plan> Fleets_(int16_t player, const advisor::s_directive* directive) {
+        std::vector<s_fleet_plan> plans;
+        if (MOX::player[player].ship_speed == 0) return plans;
+        if (EVENTS::Event_Check_Hyperspace_Flux() != 0 && MOX::player[player].traits[TRAIT_TRANS_DIMENSIONAL] == 0) return plans;
+        std::vector<bool> besieged(MAX_STARS);
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (colony.owner >= 0 && colony.planet >= 0 && At_War_With(player, colony.owner)) besieged[MOX::planet[colony.planet].star_index] = true;
+        }
+        std::vector<int16_t> free, busy, unseen;
+        for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+            const s_ship_data& ship = MOX::ship[i];
+            if (ship.owner < 0 || ship.status >= SHIP_GONE) continue;
+            if (ship.owner != player) {
+                if (!SHIPSTAK::Is_Ship_Detected_By(i, static_cast<uint8_t>(player))) unseen.push_back(i);
+            } else if (ship.d.ship_type == SHIP_TYPE_COMBAT && ship.status == SHIP_IN_ORBIT && ship.location >= 0 && ship.location < MOX::NUM_STARS) {
+                (besieged[ship.location] ? busy : free).push_back(i);
+            }
+        }
+        if (free.empty()) return plans;
+
+        const s_kept_game kept(player);
+        for (const int16_t i : unseen) MOX::ship[i].status = SHIP_GONE;
+        for (const int16_t i : free) MOX::ship[i].mission = 0;
+        for (const int16_t i : busy) MOX::ship[i].mission = MISSION_BUSY;
+        MOX::player[player].sneak_attack_planet = -1;
+        const game::s_view world = Sit_Down_(player, directive, true);
+        const auto ai = std::make_unique<AIDATA::s_state>();
+        if (!AIDATA::Compute_AI_Data(ai.get(), &world)) return plans;
+        AIMOVE::Move_AI(ai.get(), &world, legacy_world::Player_Id(player));
+
+        for (const int16_t i : free) {
+            s_ship_data& ship = MOX::ship[i];
+            const int32_t from = kept.ships.copy[i].location;
+            const int32_t to = ship.status == SHIP_IN_ORBIT ? ship.location : SHIPMOVE::Ship_Destination_Star(&ship);
+            if (to < 0 || to >= MOX::NUM_STARS || to == from) continue;
+            const auto mission = static_cast<e_fleet_mission>(ship.mission);
+            auto plan = std::find_if(plans.begin(), plans.end(),
+                [&](const s_fleet_plan& p) { return p.from == from && p.to == to && p.mission == mission; });
+            if (plan == plans.end()) plan = plans.insert(plan, {.mission = mission, .from = from, .to = to});
+            plan->ships.push_back(i);
+            plan->turns = std::max<int32_t>(plan->turns, ship.turns_left);
+        }
+
+        const auto ours = [&](const s_fleet_plan& plan, uint16_t mask, int32_t star) {
+            int32_t sum = 0;
+            for (const int16_t i : plan.ships) {
+                sum += AIMOVE::Ship_Min_Strength_Versus_Players_At_Star(ai.get(), &world, legacy_world::Ship_Id(i), mask, legacy_world::Star_Id(star));
+            }
+            return std::max(1, sum);
+        };
+        std::erase_if(plans, [&](s_fleet_plan& plan) {
+            switch (plan.mission) {
+                case FLEET_INTERCEPT: {
+                    const s_hostile met = Hostile_At_(&world, player, plan.to);
+                    if (met.strength == 0) return true;  // a neighbour at peace passing by
+                    plan.rival = met.owner;
+                    plan.percent = met.strength * 100 / ours(plan, met.mask, plan.to);
+                    return false;
+                }
+                case FLEET_STAGE: {
+                    const s_hostile met = Hostile_At_(&world, player, plan.from);
+                    if (met.strength > 0) {
+                        plan.percent = met.strength * 100 / ours(plan, met.mask, plan.from);
+                        if (plan.percent <= 100) return true;
+                        plan.rival = met.owner;
+                        plan.mission = FLEET_RETREAT;
+                        return false;
+                    }
+                    // From one gathering star to another: the computer moves its ships to and fro at no cost, a player clicks.
+                    return !At_War(player) || ((MOX::star[plan.from].is_stagepoint >> player) & 1) != 0;
+                }
+                case FLEET_ATTACK:
+                case FLEET_RAID:
+                case FLEET_BLOCKADE: {
+                    if (((MOX::star[plan.to].visited >> player) & 1) == 0) return true;
+                    int32_t target = -1;
+                    for (int32_t c = 0; c < MOX::NUM_COLONIES; ++c) {
+                        const s_colony& colony = MOX::colony[c];
+                        if (colony.owner < 0 || colony.planet < 0 || MOX::planet[colony.planet].star_index != plan.to || !At_War_With(player, colony.owner)) continue;
+                        if (target < 0 || colony.n_pops > MOX::colony[target].n_pops) target = c;
+                    }
+                    if (target < 0) return true;
+                    plan.rival = MOX::colony[target].owner;
+                    int32_t strength = 0;
+                    for (const int16_t i : plan.ships) strength += ai->ships[legacy_world::Ship_Id(i)].strengths[plan.rival];
+                    const int32_t eta = std::clamp(plan.turns, 0, static_cast<int32_t>(AIDATA::FORECAST_TURN_COUNT) - 1);
+                    const int32_t against = static_cast<int32_t>(ai->stars[legacy_world::Star_Id(plan.to)].possible_strengths[plan.rival][player][eta]) +
+                        AIPOWER::Colony_Space_Strength_Vs_Player(&world, legacy_world::Colony_Id(static_cast<int16_t>(target)), legacy_world::Player_Id(player));
+                    plan.percent = static_cast<int32_t>(static_cast<int64_t>(against) * 100 / std::max(1, strength));
+                    return false;
+                }
+                default: return true;  // settlers and scouts have their own lines
+            }
+        });
+        const auto rank = [](const s_fleet_plan& plan) {
+            constexpr e_fleet_mission ORDER[] = {FLEET_INTERCEPT, FLEET_RETREAT, FLEET_RAID, FLEET_ATTACK, FLEET_BLOCKADE, FLEET_STAGE};
+            return std::find(std::begin(ORDER), std::end(ORDER), plan.mission) - std::begin(ORDER);
+        };
+        std::stable_sort(plans.begin(), plans.end(), [&rank](const s_fleet_plan& a, const s_fleet_plan& b) {
+            return rank(a) != rank(b) ? rank(a) < rank(b) : a.ships.size() > b.ships.size();
+        });
+        return plans;
+    }
+
     std::vector<s_design_plan> Designs_(int16_t player) {
         std::vector<s_design_plan> plans;
         const s_player& me = MOX::player[player];
@@ -547,6 +687,7 @@ namespace mentat {
         turn.research_turns = Research_Turns_(MOX::player[player]);
         turn.research = Research_(player, directive, false, explore);
         turn.designs = Designs_(player);
+        turn.fleets = Fleets_(player, directive);
         if (turn.research_turns == 0) {
             turn.research_now = turn.research;
         } else if (turn.research_turns > SHIP_TURNS) {

@@ -68,8 +68,27 @@ namespace mentat {
         int32_t yield[2] = {};         // what that class does of the damage it could, in per cent
         int32_t battles = 0;           // of the player, behind the yields; 0: the usual ones
     };
+    // Warships of the player's that the computer would send off from one star together (AIMOVE::Move_AI on what the player sees).
+    enum e_fleet_mission : uint8_t {  // s_ship_data::mission as aimove.cpp sets it, but the last
+        FLEET_ATTACK = 1,
+        FLEET_BLOCKADE = 2,   // too weak for the colony's defences, strong enough for the ships there
+        FLEET_STAGE = 3,      // to the star where the fleet gathers; said in a war only
+        FLEET_INTERCEPT = 5,  // to a colony of the player's with a hostile fleet at it or on its way there
+        FLEET_RAID = 6,       // an attack three times as strong as the defence
+        FLEET_RETREAT = 9,    // FLEET_STAGE away from a stronger fleet
+    };
+    struct s_fleet_plan {
+        e_fleet_mission mission = FLEET_STAGE;
+        int32_t from = -1;  // stars
+        int32_t to = -1;
+        int32_t turns = 0;
+        std::vector<int16_t> ships;
+        int32_t rival = -1;    // the owner of what they meet there (at `from` for a retreat); -1: nobody
+        int32_t percent = 0;   // the strength they meet in per cent of theirs, as the computer reckons both
+    };
     struct s_computer_turn {
         bool valid = false;
+        std::vector<s_fleet_plan> fleets;    // the most urgent first
         std::vector<s_design_plan> designs;  // worth DESIGN_GAIN more (damage times hits for the money) than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;
         std::vector<s_queue_plan> queues;
