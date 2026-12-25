@@ -741,11 +741,9 @@ namespace mentat {
 
         // ---- treaties ----
 
-        // The best partner for each treaty: the highest relations among the empires that would take it from you by the
-        // classic thresholds; none at war with you, your rival, under an embargo between you, or one the advisor is wary of,
-        // and none where the diplomacy screen offers no treaty or turns your ambassador away.
-        std::vector<s_recommendation> Treaty_Lines_(int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d,
-            bool has_directive) {
+        // The best partner for each treaty that a neighbour would rather sign than not, by the computers' own rule of answering: the
+        // highest relations; no rival, and none that turns your ambassador away.
+        std::vector<s_recommendation> Treaty_Lines_(int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             const advisor::s_view_contact* trade = nullptr;
             const advisor::s_view_contact* research = nullptr;
             const advisor::s_view_contact* alliance = nullptr;
@@ -755,38 +753,33 @@ namespace mentat {
             };
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (At_War_(c) || c.our_rival != 0 || !Treaties_Possible(player, c.player) || Audience_Turns(player, c.player) > 0) continue;
-                if (has_directive) {
-                    const uint8_t attitude = d.attitude[c.player];
-                    if (attitude == advisor::ATTITUDE_WARY || attitude == advisor::ATTITUDE_HOSTILE || attitude == advisor::ATTITUDE_WAR) continue;
-                }
-                const int32_t relations = c.relations.value;
-                const int32_t treaty = c.treaty.value;
-                const bool blocked = embargo::Blocks_Treaty(player, c.player);
-                if (!blocked && treaty != TREATY_NONE && c.trade_treaty.value == 0 && relations >= TRADE_RELATIONS && better(trade, c)) trade = &c;
-                if (!blocked && treaty != TREATY_NONE && c.research_treaty.value == 0 && relations >= RESEARCH_RELATIONS && better(research, c)) research = &c;
-                if ((treaty == TREATY_PACT || treaty == TREATY_PEACE) && relations >= ALLIANCE_RELATIONS && better(alliance, c)) alliance = &c;
-                if (treaty == TREATY_NONE && relations >= PACT_RELATIONS && better(pact, c)) pact = &c;
+                if (At_War_(c) || c.our_rival != 0 || Audience_Turns(player, c.player) > 0) continue;
+                const s_neighbour_plan& with = plan.with[c.player];
+                if (with.trade >= LIKELY && better(trade, c)) trade = &c;
+                if (with.research >= LIKELY && better(research, c)) research = &c;
+                if (with.alliance >= LIKELY && better(alliance, c)) alliance = &c;
+                if (with.pact >= LIKELY && better(pact, c)) pact = &c;
             }
             const std::string screen = Screen_("diplomacy");
-            const auto proposal = [&screen](const char* kind, const advisor::s_view_contact& c) {
+            const auto proposal = [&screen](const char* kind, const advisor::s_view_contact& c, int32_t chance) {
                 return Line_(AREA_TREATIES, std::string("mentat.advice.") + kind, {{"screen", screen}, {"name", Name_(c.player)}},
-                    std::string("mentat.advice_why.") + kind, {{"name", Name_(c.player)}, {"relations", Num_(c.relations.value)}});
+                    std::string("mentat.advice_why.") + kind,
+                    {{"name", Name_(c.player)}, {"relations", Num_(c.relations.value)}, {"chance", Num_(chance)}});
             };
             std::vector<s_recommendation> lines;
             if (trade != nullptr && research != nullptr) {
                 lines.push_back(Line_(AREA_TREATIES, "mentat.recommend.treaties.both",
                     {{"screen", screen}, {"trade", Name_(trade->player)}, {"research", Name_(research->player)}},
                     "mentat.recommend_why.treaties.both",
-                    {{"trade", Name_(trade->player)}, {"trade_relations", Num_(trade->relations.value)},
-                        {"research", Name_(research->player)}, {"research_relations", Num_(research->relations.value)}}));
+                    {{"trade", Name_(trade->player)}, {"trade_chance", Num_(plan.with[trade->player].trade)},
+                        {"research", Name_(research->player)}, {"research_chance", Num_(plan.with[research->player].research)}}));
             } else if (trade != nullptr) {
-                lines.push_back(proposal("trade", *trade));
+                lines.push_back(proposal("trade", *trade, plan.with[trade->player].trade));
             } else if (research != nullptr) {
-                lines.push_back(proposal("research_treaty", *research));
+                lines.push_back(proposal("research_treaty", *research, plan.with[research->player].research));
             }
-            if (alliance != nullptr) lines.push_back(proposal("alliance", *alliance));
-            if (pact != nullptr) lines.push_back(proposal("pact", *pact));
+            if (alliance != nullptr) lines.push_back(proposal("alliance", *alliance, plan.with[alliance->player].alliance));
+            if (pact != nullptr) lines.push_back(proposal("pact", *pact, plan.with[pact->player].pact));
             return lines;
         }
 
@@ -800,7 +793,7 @@ namespace mentat {
             return None_(AREA_THREATS, "threats_war", {{"names", names}});
         }
 
-        s_recommendation Treaty_None_(int16_t player, const advisor::s_empire_view& view) {
+        s_recommendation Treaty_None_(int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             if (view.contact_count > 0 && MOX::player[player].traits[TRAIT_REPULSIVE] != 0) return None_(AREA_TREATIES, "treaties_own_race");
             bool closed = false;  // an empire at peace with you that makes no treaties
             const advisor::s_view_contact* best = nullptr;
@@ -819,8 +812,10 @@ namespace mentat {
             if (closed_turns > 0) {
                 return None_(AREA_TREATIES, "treaties_audience", {{"name", Name_(best->player)}, {"turns", Num_(closed_turns)}});
             }
-            return None_(AREA_TREATIES, "treaties",
-                {{"name", Name_(best->player)}, {"relations", Num_(best->relations.value)}, {"need", Num_(TRADE_RELATIONS)}});
+            const int32_t need = plan.with[best->player].next;
+            const bool held = best->treaty.value != TREATY_NONE && best->trade_treaty.value != 0 && best->research_treaty.value != 0;
+            return None_(AREA_TREATIES, need > 0 && need <= 100 ? "treaties" : held ? "treaties_held" : "treaties_early",
+                {{"name", Name_(best->player)}, {"relations", Num_(best->relations.value)}, {"need", Num_(need)}});
         }
 
         // ---- spies ----
@@ -892,7 +887,7 @@ namespace mentat {
         // waiting in orbit), the new settling ships and scouts after them.
         std::vector<s_recommendation> areas[AREA_COUNT];
         areas[AREA_SHIPS] = Harvester_Ship_Lines_(player);
-        areas[AREA_TREATIES] = Treaty_Lines_(player, view, in.directive, in.has_directive);
+        areas[AREA_TREATIES] = Treaty_Lines_(player, view, in.turn.diplomacy);
         areas[AREA_RESEARCH] = Research_Lines_(player, in);
         int32_t buying = 0;
         for (const s_purchase_plan& plan : in.turn.purchases) buying += plan.price;
@@ -928,7 +923,7 @@ namespace mentat {
         if (areas[AREA_THREATS].empty()) areas[AREA_THREATS].push_back(Threat_None_(view));
         if (areas[AREA_BUILD].empty()) areas[AREA_BUILD].push_back(None_(AREA_BUILD, "build"));
         if (areas[AREA_SHIPS].empty()) areas[AREA_SHIPS].push_back(Ships_None_(player, view));
-        if (areas[AREA_TREATIES].empty()) areas[AREA_TREATIES].push_back(Treaty_None_(player, view));
+        if (areas[AREA_TREATIES].empty()) areas[AREA_TREATIES].push_back(Treaty_None_(player, view, in.turn.diplomacy));
         if (areas[AREA_SPIES].empty()) areas[AREA_SPIES].push_back(Spies_None_(player, view));
 
         const bool detailed = detail_level >= DETAIL_DETAILED;

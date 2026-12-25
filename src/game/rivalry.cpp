@@ -86,6 +86,14 @@ namespace rivalry {
         return rival[player];
     }
 
+    int16_t Choice(int16_t player) {
+        return enabled && Computer_(player) ? Candidate_(player) : NO_RIVAL;
+    }
+
+    bool Would_Drop(int16_t player) {
+        return Rival_Of(player) != NO_RIVAL && Computer_(player) && Should_Drop_(player, rival[player]);
+    }
+
     int32_t Rival_Since(int16_t player) {
         if (player < 0 || player >= MAX_PLAYERS || rival[player] == NO_RIVAL) return 0;
         return since[player];

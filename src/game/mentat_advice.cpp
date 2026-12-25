@@ -261,8 +261,17 @@ namespace mentat {
             }
         }
 
+        // When peace can be proposed: the ambassador turns yours away for a time after the declaration, and nobody makes peace for some
+        // turns after a battle. The key of the line, nullptr for "now".
+        const char* Peace_When_(int16_t player, int16_t other, const s_diplomacy_plan& plan, int32_t* turns) {
+            const int32_t closed = Audience_Turns(player, other);
+            const int32_t battle = plan.with[other].peace_in;
+            *turns = std::max(closed, battle);
+            return battle > closed ? "peace_battle" : closed > 0 ? "peace_later" : nullptr;
+        }
+
         // A war going badly (the advisor's directive wants peace, and the human's own numbers agree) -> peace; true when said.
-        bool Peace_Losing_(s_builder* b, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
+        bool Peace_Losing_(s_builder* b, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive, const s_diplomacy_plan& plan) {
             if (!has_directive || (d.posture != advisor::POSTURE_MAKE_PEACE && d.rule_id != 102)) return false;
             const advisor::s_view_contact* rival = d.main_rival != advisor::NO_PLAYER ? Find_Contact_(view, d.main_rival) : nullptr;
             if (rival == nullptr || !At_War_(*rival)) {
@@ -278,9 +287,9 @@ namespace mentat {
             const int32_t settled = std::max<int32_t>(1, self.colonies - self.outposts);
             const bool unrest = self.unstable_colonies > 0 && 3 * self.unstable_colonies >= settled;
             const std::string name = Name_(rival->player);
-            const int32_t closed = Audience_Turns(view.self.player, rival->player);  // the ambassador turns yours away so long
-            const texts::t_args args = {{"name", name}, {"turns", Num_(closed)}};
-            const char* text = closed > 0 ? "peace_later" : nullptr;
+            int32_t turns = 0;
+            const char* text = Peace_When_(view.self.player, rival->player, plan, &turns);
+            const texts::t_args args = {{"name", name}, {"turns", Num_(turns)}};
             if (stronger || losses) {
                 b->Add(ADVICE_PEACE, "diplomacy", args,
                     {{"name", name}, {"theirs", Num_(rival->visible_fleet_strength.value)}, {"mine", Num_(self.fleet_strength)},
@@ -295,20 +304,20 @@ namespace mentat {
             return true;
         }
 
-        // Else a war with an empire whose colonies the ships do not reach: it cannot be won now and only costs. Else a war whose
-        // weariness costs BC every turn while the treasury shrinks (the author's game on turn 132).
-        void Peace_Advice_(s_builder* b, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
-            if (Peace_Losing_(b, view, d, has_directive)) return;
+        // Else a war the computer would end now (npcdiplo::Peace_Lull). Why, by what the player sees: the enemy's colonies are out of
+        // reach, or the war's weariness costs BC every turn while the treasury shrinks, or there have been no battles for long.
+        void Peace_Advice_(s_builder* b, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive, const s_diplomacy_plan& plan) {
+            if (Peace_Losing_(b, view, d, has_directive, plan)) return;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (!At_War_(c)) continue;
+                if (!At_War_(c) || !plan.with[c.player].peace) continue;
                 const int32_t cost = crises::Weariness_Cost(view.self.player);
                 const int32_t income = True_Income(view.self.player);
-                if (c.in_range != 0 && (cost <= 0 || income >= 0)) continue;
-                const int32_t closed = Audience_Turns(view.self.player, c.player);
-                b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(c.player)}, {"turns", Num_(closed)}},
-                    {{"name", Name_(c.player)}, {"cost", Num_(cost)}, {"loss", Num_(-income)}},
-                    c.in_range == 0 ? "peace_unreachable" : "peace_drain", false, closed > 0 ? "peace_later" : nullptr);
+                int32_t turns = 0;
+                const char* text = Peace_When_(view.self.player, c.player, plan, &turns);
+                b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(c.player)}, {"turns", Num_(turns)}},
+                    {{"name", Name_(c.player)}, {"cost", Num_(cost)}, {"loss", Num_(-income)}, {"quiet", Num_(plan.with[c.player].quiet)}},
+                    c.in_range == 0 ? "peace_unreachable" : cost > 0 && income < 0 ? "peace_drain" : "peace_quiet", false, text);
                 return;
             }
         }
@@ -346,28 +355,19 @@ namespace mentat {
             }
         }
 
-        // The classic diplomacy screen's chances: one proposal per neighbour, the biggest first.
-        void Treaty_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
+        // The treaties a neighbour would rather sign than not, by the computers' own rule of answering: one proposal per neighbour, the
+        // biggest first.
+        void Treaty_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (At_War_(c) || !Treaties_Possible(player, c.player) || Audience_Turns(player, c.player) > 0) continue;
-                if (has_directive) {
-                    const uint8_t attitude = d.attitude[c.player];
-                    if (attitude == advisor::ATTITUDE_WARY || attitude == advisor::ATTITUDE_HOSTILE || attitude == advisor::ATTITUDE_WAR) continue;
-                }
-                const int32_t relations = c.relations.value;
-                const int32_t treaty = c.treaty.value;
+                if (At_War_(c) || Audience_Turns(player, c.player) > 0) continue;
+                const s_neighbour_plan& with = plan.with[c.player];
                 const std::string name = Name_(c.player);
-                const texts::t_args args = {{"name", name}};
-                const texts::t_args why = {{"name", name}, {"relations", Num_(relations)}};
-                if ((treaty == TREATY_PACT || treaty == TREATY_PEACE) && relations >= ALLIANCE_RELATIONS) {
-                    b->Add(ADVICE_ALLIANCE, "diplomacy", args, why);
-                } else if (treaty != TREATY_NONE && c.research_treaty.value == 0 && relations >= RESEARCH_RELATIONS) {
-                    b->Add(ADVICE_RESEARCH_TREATY, "diplomacy", args, why);
-                } else if (treaty != TREATY_NONE && c.trade_treaty.value == 0 && relations >= TRADE_RELATIONS) {
-                    b->Add(ADVICE_TRADE, "diplomacy", args, why);
-                } else if (treaty == TREATY_NONE && relations >= PACT_RELATIONS) {
-                    b->Add(ADVICE_PACT, "diplomacy", args, why);
+                for (const auto& [kind, chance] : {std::pair{ADVICE_ALLIANCE, with.alliance}, std::pair{ADVICE_RESEARCH_TREATY, with.research},
+                         std::pair{ADVICE_TRADE, with.trade}, std::pair{ADVICE_PACT, with.pact}}) {
+                    if (chance < LIKELY) continue;
+                    b->Add(kind, "diplomacy", {{"name", name}}, {{"name", name}, {"relations", Num_(c.relations.value)}, {"chance", Num_(chance)}});
+                    break;
                 }
             }
         }
@@ -544,12 +544,12 @@ namespace mentat {
             }
         }
 
-        // Declare the advisor's main rival your rival; not one stronger by Peace_Advice_'s measure, nor one the list asks for
-        // peace: a rivalry only makes it think worse of you, and the same list asks it for peace or for protection. No warship
-        // of its seen (0): its strength is unknown, not small.
-        void Rival_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
-            if (!has_directive || d.main_rival == advisor::NO_PLAYER || rivalry::Rival_Of(player) == d.main_rival) return;
-            const advisor::s_view_contact* rival = Find_Contact_(view, d.main_rival);
+        // Declare the rival the computer would; not one stronger by Peace_Losing_'s measure, nor one the list asks for peace: a
+        // rivalry only makes it think worse of you, and the same list asks it for peace or for protection. No warship of its seen (0):
+        // its strength is unknown, not small.
+        void Rival_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
+            if (plan.rival < 0 || rivalry::Rival_Of(player) == plan.rival) return;
+            const advisor::s_view_contact* rival = Find_Contact_(view, plan.rival);
             if (rival == nullptr || orders::Dip_Why(orders::DIP_RIVAL, player, rival->player) != orders::DIP_OK) return;
             if (rival->visible_fleet_strength.value <= 0 || Defends_Us_(*rival)) return;
             if (2 * static_cast<int64_t>(rival->visible_fleet_strength.value) > 3 * static_cast<int64_t>(view.self.fleet_strength)) return;
@@ -571,47 +571,44 @@ namespace mentat {
             return threat;
         }
 
-        // A defence pact against a strong empire. Brief and medium: "propose a pact" with the threat from your own view and no
-        // word on the answer. Detailed: only with an empire the computer's rule would accept (Pact_Answer), the threat it names.
-        void Pact_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, bool detailed) {
-            const advisor::s_view_contact* threat = detailed ? nullptr : Strong_Threat_(view);
-            if (!detailed && threat == nullptr) return;
+        // A defence pact the computer would sign in your place, with the friendliest partner, against a threat whose fleet you have seen
+        // and that is not bound to defend you. Brief and medium: no word on the answer. Detailed: only with an empire whose own rule
+        // would accept (Pact_Answer).
+        void Pact_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan, bool detailed) {
             const advisor::s_view_contact* partner = nullptr;
-            int16_t aimed = -1;
+            const advisor::s_view_contact* threat = nullptr;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (c.pact != 0 || At_War_(c) || (threat != nullptr && c.player == threat->player)) continue;
-                if (!detailed && c.relations.value < PACT_RELATIONS) continue;
-                if (partner != nullptr && c.relations.value <= partner->relations.value) continue;
+                if (plan.with[c.player].defence < 0 || (partner != nullptr && c.relations.value <= partner->relations.value)) continue;
+                const advisor::s_view_contact* foe = Find_Contact_(view, plan.with[c.player].defence);
+                if (foe == nullptr || foe->visible_fleet_strength.value <= 0 || Defends_Us_(*foe)) continue;
                 if (!Available_(orders::DIP_PACT, player, c.player, detailed)) continue;
                 int16_t found = -1;
                 if (detailed && pacts::Pact_Answer(player, c.player, &found) != pacts::ANSWER_YES) continue;
                 partner = &c;
-                aimed = detailed ? found : threat->player;
+                threat = foe;
             }
             if (partner == nullptr) return;
             const std::string name = Name_(partner->player);
-            const std::string aim = Name_(aimed);
+            const std::string aim = Name_(threat->player);
+            const texts::t_args why = {{"name", name}, {"threat", aim}, {"theirs", Num_(threat->visible_fleet_strength.value)},
+                {"mine", Num_(view.self.fleet_strength)}, {"relations", Num_(partner->relations.value)}};
             if (detailed) {
-                b->Add(ADVICE_DEFENCE_PACT, "tab_diplomacy", {{"name", name}, {"threat", aim}}, {{"name", name}, {"threat", aim}},
-                    "defence_pact_est", true, "defence_pact_est");
+                b->Add(ADVICE_DEFENCE_PACT, "tab_diplomacy", {{"name", name}, {"threat", aim}}, why, "defence_pact_est", true, "defence_pact_est");
             } else {
-                b->Add(ADVICE_DEFENCE_PACT, "tab_diplomacy", {{"name", name}, {"threat", aim}},
-                    {{"name", name}, {"threat", aim}, {"theirs", Num_(threat->visible_fleet_strength.value)},
-                        {"mine", Num_(view.self.fleet_strength)}, {"relations", Num_(partner->relations.value)}});
+                b->Add(ADVICE_DEFENCE_PACT, "tab_diplomacy", {{"name", name}, {"threat", aim}}, why);
             }
         }
 
-        // A guarantee for a weak neighbour of a threat (the act's own conditions: twice the ward's strength, a threat to it). It
+        // A guarantee the computer would give in your place (twice the ward's strength, on good terms, a threat you both dislike). It
         // binds you to fight the threat: not one much stronger than you (End_Advice_'s measure) or bound to protect you, and
         // no strength unseen (0) is taken for weakness (the author's game on turn 198: a guarantee against the Psilon, just
         // accepted as the player's own guarantor).
-        void Guarantee_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view) {
+        void Guarantee_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (c.we_guarantee != 0 || At_War_(c) || orders::Dip_Why(orders::DIP_GUARANTEE, player, c.player) != orders::DIP_OK) continue;
-                int16_t threat = -1;
-                if (pacts::Guarantee_Check(player, c.player, &threat) != pacts::ANSWER_YES || threat < 0) continue;
+                const int16_t threat = plan.with[c.player].guarantee;
+                if (threat < 0 || orders::Dip_Why(orders::DIP_GUARANTEE, player, c.player) != orders::DIP_OK) continue;
                 const advisor::s_view_contact* foe = Find_Contact_(view, threat);
                 if (foe == nullptr || Defends_Us_(*foe)) continue;
                 if (c.visible_fleet_strength.value <= 0 || foe->visible_fleet_strength.value <= 0) continue;
@@ -623,11 +620,11 @@ namespace mentat {
             }
         }
 
-        // Join an embargo on an empire with a bad name that you have no treaty of trade or research with.
-        void Embargo_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view) {
+        // Join an embargo the computer would join in your place, on an empire that you have no treaty of trade or research with.
+        void Embargo_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (c.trade_treaty.value != 0 || c.research_treaty.value != 0 || c.relations.value > 0 || Defends_Us_(c)) continue;
+                if (!plan.with[c.player].embargo_join || c.trade_treaty.value != 0 || c.research_treaty.value != 0 || Defends_Us_(c)) continue;
                 // It holds the embargo against you (opinion::REASON_EMBARGO): not worth it with an empire at peace that is stronger
                 // by Peace_Advice_'s measure or of unseen strength (the author's game on turn 217: the Psilon next door).
                 if (!At_War_(c) && (c.visible_fleet_strength.value <= 0 ||
@@ -788,14 +785,13 @@ namespace mentat {
             }
         }
 
-        // Declare an embargo on a rival or an enemy with a bad name (the tab's grounds) when you have no treaty with it to lose.
-        void Embargo_Declare_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view) {
+        // Declare the embargo the computer would, on an empire you have no treaty with to lose; not on a stronger one at peace.
+        void Embargo_Declare_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (!(At_War_(c) || c.our_rival != 0) || c.trade_treaty.value != 0 || c.research_treaty.value != 0 || c.pact != 0 ||
-                    Defends_Us_(c)) {
-                    continue;
-                }
+                if (c.player != plan.embargo || c.trade_treaty.value != 0 || c.research_treaty.value != 0 || c.pact != 0 || Defends_Us_(c)) continue;
+                if (!At_War_(c) && (c.visible_fleet_strength.value <= 0 ||
+                    2 * static_cast<int64_t>(c.visible_fleet_strength.value) > 3 * static_cast<int64_t>(view.self.fleet_strength))) continue;
                 if (orders::Dip_Why(orders::DIP_EMBARGO, player, c.player) != orders::DIP_OK) continue;
                 const std::string name = Name_(c.player);
                 b->Add(ADVICE_EMBARGO, "tab_diplomacy", {{"name", name}}, {{"name", name}, {"relations", Num_(c.relations.value)}},
@@ -849,24 +845,20 @@ namespace mentat {
             }
         }
 
-        // Drop the rival when it is now much weaker than you (no longer a threat) or you are at peace and hold treaties with it.
-        void Rival_Drop_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view) {
+        // Drop the rival where the computer would: friends again, or its strategy names another.
+        void Rival_Drop_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive,
+            const s_diplomacy_plan& plan) {
             const int16_t rival = rivalry::Rival_Of(player);
-            if (rival < 0) return;
+            if (rival < 0 || !plan.rival_drop) return;
             const advisor::s_view_contact* c = Find_Contact_(view, rival);
             if (c == nullptr || orders::Dip_Why(orders::DIP_RIVAL_DROP, player, rival) != orders::DIP_OK) return;
-            const bool weak = !At_War_(*c) && view.self.fleet_strength > 0 &&
-                2 * static_cast<int64_t>(c->visible_fleet_strength.value) <= static_cast<int64_t>(view.self.fleet_strength);
-            const bool treaties = (c->treaty.value == TREATY_PEACE || c->treaty.value == TREATY_ALLIANCE) &&
-                (c->trade_treaty.value != 0 || c->research_treaty.value != 0);
-            if (!weak && !treaties) return;
             const std::string name = Name_(rival);
-            if (weak) {
-                b->Add(ADVICE_RIVAL_DROP, "tab_diplomacy", {{"name", name}},
-                    {{"name", name}, {"theirs", Num_(c->visible_fleet_strength.value)}, {"mine", Num_(view.self.fleet_strength)}}, "rival_drop_weak");
-            } else {
+            const bool treaty = c->treaty.value == TREATY_PEACE || c->treaty.value == TREATY_ALLIANCE;
+            if (treaty || c->relations.value > 0) {
                 b->Add(ADVICE_RIVAL_DROP, "tab_diplomacy", {{"name", name}}, {{"name", name}, {"relations", Num_(c->relations.value)}},
-                    "rival_drop_peace");
+                    treaty ? "rival_drop_peace" : "rival_drop_warm");
+            } else if (has_directive && d.main_rival < MAX_PLAYERS && d.main_rival != rival) {
+                b->Add(ADVICE_RIVAL_DROP, "tab_diplomacy", {{"name", name}}, {{"name", name}, {"other", Name_(d.main_rival)}}, "rival_drop_other");
             }
         }
 
@@ -922,28 +914,28 @@ namespace mentat {
 
         // The tabs' advice: only for a human who may act (events human_actions on, no network game).
         void Action_Advice_(s_builder* b, int16_t player, uint8_t detail_level, const advisor::s_empire_view& view, const advisor::s_directive& d,
-            bool has_directive) {
+            bool has_directive, const s_diplomacy_plan& plan) {
             if (!orders::Human_Acts(player)) return;
             const bool detailed = detail_level >= DETAIL_DETAILED;
             Net_Advice_(b, player, view, d, has_directive);
             Counter_Advice_(b, player);
             Smear_Advice_(b, player, view);
             Secret_Advice_(b, player);
-            Rival_Advice_(b, player, view, d, has_directive);
-            Pact_Advice_(b, player, view, detailed);
-            Guarantee_Advice_(b, player, view);
-            Embargo_Advice_(b, player, view);
+            Rival_Advice_(b, player, view, plan);
+            Pact_Advice_(b, player, view, plan, detailed);
+            Guarantee_Advice_(b, player, view, plan);
+            Embargo_Advice_(b, player, view, plan);
             Protection_Advice_(b, player, view, detailed);
             Pirates_Advice_(b, player, view, detailed);
             Marry_Advice_(b, player, view, detailed);
             // M2d
             Clause_Advice_(b, player, view, detailed);
             End_Advice_(b, player, view);
-            Embargo_Declare_Advice_(b, player, view);
+            Embargo_Declare_Advice_(b, player, view, plan);
             Embargo_Leave_Advice_(b, player, view);
             Vassal_Free_Advice_(b, player, view);
             Divorce_Advice_(b, player, view);
-            Rival_Drop_Advice_(b, player, view);
+            Rival_Drop_Advice_(b, player, view, d, has_directive, plan);
             Arm_Advice_(b, player, view);
             Sell_Advice_(b, player, view, detailed);
         }
@@ -982,14 +974,14 @@ namespace mentat {
         s_builder builder{out};
         Alert_Advice_(&builder, player, detail_level, view, in.turn);
         Beasts_Advice_(&builder, player, detail_level);
-        Peace_Advice_(&builder, view, directive, has_directive);
+        Peace_Advice_(&builder, view, directive, has_directive, in.turn.diplomacy);
         Spy_Advice_(&builder, player, view, directive, has_directive);
-        Treaty_Advice_(&builder, player, view, directive, has_directive);
+        Treaty_Advice_(&builder, player, view, in.turn.diplomacy);
         Economy_Advice_(&builder, player, view);
         Turn_Advice(player, in, out);
         Economy_Advice(player, view.self.free_planets_in_reach, view.self.free_outpost_sites_in_reach, out);
         if (detail_level >= DETAIL_DETAILED) Estimate_Advice_(&builder, player, view, directive, has_directive);
-        Action_Advice_(&builder, player, detail_level, view, directive, has_directive);
+        Action_Advice_(&builder, player, detail_level, view, directive, has_directive, in.turn.diplomacy);
     }
 
     void Build_Advice(int16_t player, uint8_t detail_level, std::vector<s_advice>* out) {

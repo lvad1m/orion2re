@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -86,8 +87,32 @@ namespace mentat {
         int32_t rival = -1;    // the owner of what they meet there (at `from` for a retreat); -1: nobody
         int32_t percent = 0;   // the strength they meet in per cent of theirs, as the computer reckons both
     };
+    // What the computer in the player's seat wants of one neighbour.
+    struct s_neighbour_plan {
+        // The treaties still to be made and the chance of a yes in per cent, by the rule every computer answers proposals with
+        // (diplomac::Proposal_Score) on what the player knows; 0: held already, not on offer, or against the player's own strategy.
+        int32_t pact = 0;
+        int32_t alliance = 0;
+        int32_t trade = 0;
+        int32_t research = 0;
+        int32_t next = 0;             // the relations from which a yes to the next treaty is likelier than a no; 0: none is left
+        bool peace = false;           // at war: it would make peace now
+        int32_t quiet = 0;            // at war: the turns without a battle
+        int32_t peace_in = 0;         // at war: the turns until they listen to an offer of peace after the last battle
+        bool embargo_join = false;
+        int16_t defence = -1;         // a defence pact with it, against whom
+        int16_t guarantee = -1;       // a guarantee for it, against whom
+    };
+    constexpr int32_t LIKELY = 50;  // per cent: a treaty is proposed from this chance on
+    struct s_diplomacy_plan {
+        int16_t rival = -1;       // to declare the rival
+        bool rival_drop = false;  // the present one
+        int16_t embargo = -1;     // to put under an embargo
+        std::array<s_neighbour_plan, MAX_PLAYERS> with;
+    };
     struct s_computer_turn {
         bool valid = false;
+        s_diplomacy_plan diplomacy;
         std::vector<s_fleet_plan> fleets;    // the most urgent first
         std::vector<s_design_plan> designs;  // worth DESIGN_GAIN more (damage times hits for the money) than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;

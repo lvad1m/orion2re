@@ -61,10 +61,8 @@ namespace mentat {
     constexpr int32_t ADVICE_BRIEF = 3;             // advice lines: brief
     constexpr int32_t ADVICE_MEDIUM = 6;            // medium (detailed: all)
     constexpr int32_t FAMINE_DEFICIT = 3;           // a food deficit this deep is a famine to advise on
-    constexpr int32_t TRADE_RELATIONS = 20;         // relations from which a trade treaty is worth proposing
-    constexpr int32_t RESEARCH_RELATIONS = 40;      // ... a research treaty
-    constexpr int32_t ALLIANCE_RELATIONS = 60;      // ... an alliance
-    constexpr int32_t PACT_RELATIONS = 10;          // ... a non-aggression pact with an empire you have no treaty with
+    constexpr int32_t TRADE_RELATIONS = 20;         // relations from which an empire is a friend in a secret clause or an embargo
+    constexpr int32_t PACT_RELATIONS = 10;          // ... is no threat
     // M2b (advice on the actions of the human's Espionage and Diplomacy tabs): programmer's choices.
     constexpr int32_t SECRET_ADVICE_TURNS = 15;     // a held secret with this many turns or fewer left is worth using
     constexpr int32_t MARRIAGE_RELATIONS = 40;      // relations from which a marriage is worth proposing to an empire at peace
@@ -209,7 +207,7 @@ namespace mentat {
         ADVICE_CLAUSE = 46,          // a secret clause with a friend against a strong common threat (detailed: estimate)
         ADVICE_PACT_END = 47,        // end a defence pact that drags you into a war you cannot win, or with a partner now hostile
         ADVICE_GUARANTEE_END = 48,   // end a guarantee on the same grounds
-        ADVICE_EMBARGO = 49,         // declare an embargo on a rival or enemy with a bad name and no treaty to lose
+        ADVICE_EMBARGO = 49,         // declare an embargo on an empire with a bad name and no treaty to lose
         ADVICE_EMBARGO_LEAVE = 50,   // leave an embargo that keeps you from a treaty with a strong friend
         ADVICE_VASSAL_FREE = 51,     // break away from an overlord you have grown to match
         ADVICE_DIVORCE = 52,         // the spouse is at war with you or betrayed you

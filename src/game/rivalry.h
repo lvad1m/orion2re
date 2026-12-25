@@ -31,6 +31,10 @@ namespace rivalry {
     enum e_check : uint8_t { CHECK_OK = 0, CHECK_OFF = 1, CHECK_GONE = 2, CHECK_RANGE = 3, CHECK_FRIENDS = 4, CHECK_ALREADY = 5 };
     e_check Can_Declare(int16_t player, int16_t target);
 
+    // Whom the computer in `player`'s seat would name its rival (NO_RIVAL: nobody), and whether it would drop the one it has.
+    int16_t Choice(int16_t player);
+    bool Would_Drop(int16_t player);
+
     // The turn `player` declared its rival (0 when none).
     int32_t Rival_Since(int16_t player);
 

@@ -56,6 +56,9 @@ namespace npcdiplo {
     /// Updates ongoing diplomatic threat levels between empires.
     void __cdecl NPC_Threats();
 
+    // The turns without a battle that the computer in `player`'s seat waits for before it makes peace with `other`.
+    int32_t Peace_Lull(int16_t player, int16_t other);
+
     /// Runs AI-only treaty, trade, research, and tribute negotiations.
     void __cdecl NPC_To_NPC_Treaty_Negotiations();
 

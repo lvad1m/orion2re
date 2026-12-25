@@ -275,6 +275,23 @@ namespace pacts {
         return ANSWER_YES;
     }
 
+    bool Would_Sign(int16_t player, int16_t partner, int16_t* threat) {
+        *threat = -1;
+        if (!enabled || !Computer_(player) || !Alive_(partner) || player == partner || Has_Pact(player, partner) || At_War_(player, partner)) return false;
+        if (MOX::player[player].contact[partner] == 0 || opinion::Relations(player, partner) < opinion_min) return false;
+        if (!Advisor_Allows_(player, partner) || !beliefs::Believes_Faithful(player, partner)) return false;
+        *threat = Common_Threat_(player, partner, true);
+        return *threat >= 0;
+    }
+
+    bool Would_Guarantee(int16_t player, int16_t ward, int16_t* threat) {
+        *threat = -1;
+        if (!Computer_(player) || opinion::Relations(player, ward) < opinion_min || !Advisor_Allows_(player, ward)) return false;
+        if (Guarantee_Check(player, ward, threat) != ANSWER_YES) return false;
+        *threat = Threat_To_(player, ward);
+        return *threat >= 0;
+    }
+
     e_answer Give_Human_Guarantee(int16_t guarantor, int16_t protege) {
         int16_t threat = -1;
         const e_answer answer = Guarantee_Check(guarantor, protege, &threat);

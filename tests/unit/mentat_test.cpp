@@ -14,6 +14,7 @@
 #include "game/choices.h"
 #include "game/council.h"
 #include "game/covenants.h"
+#include "game/diplomac.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
 #include "game/orders.h"
@@ -167,6 +168,12 @@ namespace {
     void War_(test::s_game_state* state, int a, int b) {
         state->players[a].treaty[b] = 4;
         state->players[b].treaty[a] = 4;
+    }
+
+    // The turns since the last battle between two empires.
+    void Quiet_(test::s_game_state* state, int a, int b, int turns) {
+        state->players[a].time_since_last_attack[b] = static_cast<decltype(state->players[a].time_since_last_attack[b] + 0)>(turns);
+        state->players[b].time_since_last_attack[a] = static_cast<decltype(state->players[b].time_since_last_attack[a] + 0)>(turns);
     }
 
     void Add_Msg_(int player, const s_MSG& msg) {
@@ -873,6 +880,11 @@ DOCTEST_TEST_CASE("advice: threats first, a lost war means peace, the reasons in
     War_(&state, 0, 1);
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PEACE) == nullptr);  // the war is not going badly yet
     state.players[0].ship_war_losses[1] = 4;
+    // A computer empire refuses peace for ten turns after a battle, whatever it is offered: the line says when to ask.
+    Quiet_(&state, 0, 1, 4);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text),
+        "Bbbb will not talk of peace so soon after a battle: propose it in 6 turns without one."));
+    Quiet_(&state, 0, 1, 10);
     const std::vector<mentat::s_advice> advice = Advice_();
     const mentat::s_advice* defend = Find_(advice, mentat::ADVICE_DEFEND);
     const mentat::s_advice* peace = Find_(advice, mentat::ADVICE_PEACE);
@@ -916,12 +928,17 @@ DOCTEST_TEST_CASE("advice: the war is going badly when their fleet in view is st
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "against your"));
 }
 
-DOCTEST_TEST_CASE("advice: peace in a war with an empire whose colonies the ships do not reach") {
+DOCTEST_TEST_CASE("advice: peace when the computer would make it: a war without battles, out of reach, or one that drains the treasury") {
     s_scope scope;
     test::s_game_state state;
     Setup_(&state);
     War_(&state, 0, 1);
-    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PEACE) == nullptr);
+    Quiet_(&state, 0, 1, 30);
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PEACE) == nullptr);  // sooner than the computer makes peace
+    Quiet_(&state, 0, 1, 100);
+    const std::vector<mentat::s_advice> lull = Advice_();
+    DOCTEST_REQUIRE(Find_(lull, mentat::ADVICE_PEACE) != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(lull, mentat::ADVICE_PEACE)->why), "at war with Bbbb for 100 turns without a battle"));
     state.players[0].within_range[1] = 0;
     const std::vector<mentat::s_advice> advice = Advice_();
     const mentat::s_advice* peace = Find_(advice, mentat::ADVICE_PEACE);
@@ -936,7 +953,7 @@ DOCTEST_TEST_CASE("advice: peace in a war with an empire whose colonies the ship
     crises::Extra()->scale[0].value = 30;
     crises::Extra()->war_since[0] = static_cast<int32_t>(MOX::stardate - 100);
     DOCTEST_REQUIRE(crises::Weariness_Cost(0) == 5);
-    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PEACE) == nullptr);  // 20 BC a turn come in
+    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(Advice_()), "peace is cheaper"));  // 20 BC a turn come in
     state.players[0].surplus_bc = 4;
     const std::vector<mentat::s_advice> drained = Advice_();
     peace = Find_(drained, mentat::ADVICE_PEACE);
@@ -998,18 +1015,29 @@ DOCTEST_TEST_CASE("advice: the diplomacy screen's chances, one proposal per neig
     s_scope scope;
     test::s_game_state state;
     Setup_(&state);
-    state.players[0].relations[1] = 70;
+    state.players[1].personality = PLAYER_PERSONALITY_ERRATIC;  // nothing added to its answers
+    state.players[3].personality = PLAYER_PERSONALITY_ERRATIC;
+    state.players[0].relations[1] = 80;
     state.players[0].relations[3] = 25;
     std::vector<mentat::s_advice> advice = Advice_();
     const mentat::s_advice* alliance = Find_(advice, mentat::ADVICE_ALLIANCE);
-    const mentat::s_advice* trade = Find_(advice, mentat::ADVICE_TRADE);
+    const mentat::s_advice* research = Find_(advice, mentat::ADVICE_RESEARCH_TREATY);
     DOCTEST_REQUIRE(alliance != nullptr);
-    DOCTEST_REQUIRE(trade != nullptr);
+    DOCTEST_REQUIRE(research != nullptr);
     DOCTEST_CHECK(mentat::Utf8(alliance->text) == "Diplomacy: propose an alliance to Bbbb.");
-    DOCTEST_CHECK(mentat::Utf8(trade->text) == "Diplomacy: propose a trade treaty to Dddd.");
-    DOCTEST_CHECK(Find_(advice, mentat::ADVICE_RESEARCH_TREATY) == nullptr);
-    state.players[0].relations[3] = 45;
-    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_RESEARCH_TREATY) != nullptr);
+    // The computers' own rule of answering: relations less the bar of 125, and a roll of 1 to 100, from 0 on a yes.
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(alliance->why), "The chance of a yes is about 56%."));
+    DOCTEST_CHECK(mentat::Utf8(research->text) == "Diplomacy: propose a research treaty to Dddd.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(research->why), "The chance of a yes is about 86%."));
+    // Its secret opinion of you is not told: the chance stays that of the relations you see.
+    state.players[3].relations[0] = -80;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_RESEARCH_TREATY)->why), "The chance of a yes is about 86%."));
+    // More likely a no than a yes: nothing is proposed; a xenophobe answers worse.
+    state.players[3].personality = PLAYER_PERSONALITY_XENOPHOBIC;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_RESEARCH_TREATY) == nullptr);
+    state.players[3].personality = PLAYER_PERSONALITY_ERRATIC;
+    state.players[0].research_treaty[3] = 1;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_TRADE)->why), "The chance of a yes is about 66%."));
     // A treaty already made is not proposed again; no treaty at all asks for a pact first.
     state.players[0].trade_treaty[3] = 1;
     state.players[0].research_treaty[3] = 1;
@@ -1316,6 +1344,51 @@ namespace {
         state->stars[0].visited = 1;
     }
 
+    struct s_hull_scope {
+        std::vector<s_tech_hull_data> hulls{TECHDATA::hull_data, TECHDATA::hull_data + HULL_CLASS_COUNT};
+        s_tech_armor_data armor = TECHDATA::armor[0];
+        s_hull_scope() {
+            for (const int hull : {0, 2}) {
+                const uint16_t hits = hull == 0 ? 10 : 40;
+                TECHDATA::hull_data[hull].strat_hits = hits;
+                TECHDATA::hull_data[hull].structure_hp = hits / 2;   // a tactical ship's hits: structure and armour
+                TECHDATA::hull_data[hull].armor_hp = hits / 2;
+            }
+            TECHDATA::armor[0].ships_bonus = 0;
+        }
+        ~s_hull_scope() {
+            std::copy(hulls.begin(), hulls.end(), TECHDATA::hull_data);
+            TECHDATA::armor[0] = armor;
+        }
+    };
+
+    // `count` colonies of `owner` in the player's sight, from the slot 1 on: the strategy sees who leads the galaxy.
+    void Colonies_Of_(test::s_game_state* state, int owner, int count) {
+        for (int i = 1; i <= count; ++i) {
+            state->planets[i].star_index = 0;
+            state->planets[i].colony_index = static_cast<int16_t>(i);
+            state->colonies[i].owner = static_cast<int8_t>(owner);
+            state->colonies[i].planet = static_cast<int16_t>(i);
+            state->colonies[i].n_pops = 1;
+        }
+        MOX::planet_count = static_cast<int16_t>(count + 1);
+        MOX::NUM_COLONIES = static_cast<int16_t>(count + 1);
+        state->stars[0].visited = 1;
+    }
+
+    // Warships in orbit of Sol that the computer gives a strength (Armed_Ship_ alone has no hull): two of `owner`'s beams a ship.
+    void Hulls_(test::s_game_state* state, int first, int count, int owner) {
+        for (int i = first; i < first + count; ++i) {
+            Armed_Ship_(state, i, owner, 0, 100, 100);
+            s_ship_design& d = state->ships[i].d;
+            d.size = 2;
+            d.cost = 100;
+            d.speed = 2;
+            d.previous_owner = static_cast<int8_t>(owner);
+        }
+        state->stars[0].visited = 1;
+    }
+
     // Player 0 at war with 1, two spies there and 48 of the 50 network points: spent on sabotage soon.
     void Net_Setup_(test::s_game_state* state) {
         War_(state, 0, 1);
@@ -1559,7 +1632,7 @@ DOCTEST_TEST_CASE("tab advice: a secret you hold that is about to go stale: publ
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_PUBLIC));
 }
 
-DOCTEST_TEST_CASE("tab advice: declare the advisor's main rival your rival") {
+DOCTEST_TEST_CASE("tab advice: declare the rival the computer would, the empire that leads the galaxy") {
     s_scope scope;
     s_actions_scope actions;
     s_weapon_scope weapons;
@@ -1568,6 +1641,7 @@ DOCTEST_TEST_CASE("tab advice: declare the advisor's main rival your rival") {
     Armed_Ship_(&state, 0, 0, 0, 100, 100);
     Fleet_(&state, 1, 3, 1);
     War_(&state, 0, 1);
+    Quiet_(&state, 0, 1, 10);
     state.players[0].within_range[1] = 1;
     std::vector<mentat::s_advice> advice = Advice_();
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_PEACE));  // the war is lost: the advisor names Bbbb its main rival
@@ -1577,10 +1651,13 @@ DOCTEST_TEST_CASE("tab advice: declare the advisor's main rival your rival") {
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "receives no ambassadors yet: propose peace in 4 turns."));
     state.players[0].peace_modifier[1] = -90;
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "propose peace to Bbbb."));
-    Armed_Ship_(&state, 4, 0, 0, 100, 100);  // an even war: no peace to ask for, the rival is named
+    Armed_Ship_(&state, 4, 0, 0, 100, 100);  // an even war: no peace to ask for
     Armed_Ship_(&state, 5, 0, 0, 100, 100);
     advice = Advice_();
     DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_PEACE));
+    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_RIVAL));  // the strategy has nothing more against Bbbb than the war
+    Colonies_Of_(&state, 1, 8);  // it leads the galaxy: hostile, and the rival
+    advice = Advice_();
     const mentat::s_advice* rival = Find_(advice, mentat::ADVICE_RIVAL);
     DOCTEST_REQUIRE(rival != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(rival->text), "Diplomacy tab: declare the empire of Bbbb your rival"));
@@ -1603,9 +1680,10 @@ DOCTEST_TEST_CASE("tab advice: a defence pact, the answer predicted only at the 
     Setup_(&state);
     Both_Contact_(&state, 1, 3);
     Fleet_(&state, 0, 2, 3);  // Dddd is strong
-    state.players[0].relations[1] = 15;
+    state.players[0].relations[1] = 50;
+    state.players[0].relations[3] = -30;  // you both think ill of Dddd
     state.players[1].relations[0] = 50;
-    state.players[1].relations[3] = -30;  // Bbbb thinks ill of Dddd too
+    state.players[1].relations[3] = -30;
     for (const uint8_t level : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM}) {
         DOCTEST_CAPTURE(static_cast<int>(level));
         const std::vector<mentat::s_advice> advice = Advice_(level);
@@ -1631,6 +1709,13 @@ DOCTEST_TEST_CASE("tab advice: a defence pact, the answer predicted only at the 
     state.players[1].relations[3] = 0;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_DEFENCE_PACT));
     state.players[1].relations[3] = -30;
+    // The computer in your place would not: you are cool towards Bbbb, or have nothing against Dddd.
+    state.players[0].relations[1] = 15;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_DEFENCE_PACT));
+    state.players[0].relations[1] = 50;
+    state.players[0].relations[3] = 0;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_DEFENCE_PACT));
+    state.players[0].relations[3] = -30;
     // The tab refuses a war with Bbbb, a pact already made, and the mechanic off.
     War_(&state, 0, 1);
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_DEFENCE_PACT));
@@ -1647,12 +1732,15 @@ DOCTEST_TEST_CASE("tab advice: a guarantee for a weak neighbour of a threat, an 
     s_weapon_scope weapons;
     test::s_game_state state;
     Setup_(&state);
+    s_hull_scope hulls;
     Both_Contact_(&state, 1, 3);
-    Fleet_(&state, 0, 1, 1);  // a warship each seen, and two of yours
-    Fleet_(&state, 1, 1, 3);
-    Fleet_(&state, 2, 2, 0);
+    Hulls_(&state, 0, 1, 1);  // a warship each seen, and two of yours
+    Hulls_(&state, 1, 1, 3);
+    Hulls_(&state, 2, 2, 0);
     state.players[0].within_range[1] = 1;
-    state.players[0].total_ship_strength[1] = 10;  // twice Bbbb's strength against you, and Dddd threatens Bbbb
+    state.players[0].total_ship_strength[1] = 10;  // the turn's own reckoning, for the tab: twice Bbbb's strength against you
+    state.players[0].relations[1] = 50;            // on good terms, and Dddd, disliked, threatens Bbbb
+    state.players[0].relations[3] = -20;
     std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
     const mentat::s_advice* guarantee = Find_(advice, mentat::ADVICE_GUARANTEE);
     DOCTEST_REQUIRE(guarantee != nullptr);
@@ -1674,7 +1762,7 @@ DOCTEST_TEST_CASE("tab advice: a guarantee for a weak neighbour of a threat, an 
     // The threat much stronger than you: a war you cannot win (one warship of yours against three).
     state.ships[3].owner = 3;
     state.ships[2].owner = 3;
-    Fleet_(&state, 4, 1, 0);
+    Hulls_(&state, 4, 1, 0);
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
     state.ships[3].owner = 0;
     state.ships[2].owner = 0;
@@ -1682,9 +1770,9 @@ DOCTEST_TEST_CASE("tab advice: a guarantee for a weak neighbour of a threat, an 
     pacts::guarantees_max = 0;  // no slot: the tab refuses
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
     pacts::guarantees_max = 2;
-    state.players[0].total_ship_strength[1] = 1;  // not twice as strong
+    state.players[0].relations[1] = 0;  // no friend: the computer would not
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
-    state.players[0].total_ship_strength[1] = 10;
+    state.players[0].relations[1] = 50;
     pacts::Give_Guarantee(0, 1, 3);
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE));
 
@@ -2005,21 +2093,24 @@ DOCTEST_TEST_CASE("m2d advice: end a pact or a guarantee that would drag you int
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE_END));
 }
 
-DOCTEST_TEST_CASE("m2d advice: declare an embargo on a hated rival or enemy with no treaty to lose; leave one that bars a strong friend") {
+DOCTEST_TEST_CASE("m2d advice: declare the embargo the computer would, with no treaty to lose; leave one that bars a strong friend") {
     s_scope scope;
     s_actions_scope actions;
     s_weapon_scope weapons;
     test::s_game_state state;
     Setup_(&state);
-    // Declare: a rival with a bad name (a treaty it broke with you), no treaty to lose.
-    rivalry::Declare(0, 1);
+    // Declare: relations are poor and it has a bad name (a treaty it broke with you), no treaty to lose, no stronger than you.
+    state.players[0].relations[1] = -60;
     state.players[0].broken_treaties_modifier[1] = -1;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO));  // its fleet is unknown
+    Ours_(&state, 0, 1);
+    Fleet_(&state, 1, 1, 1);
     std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_MEDIUM);
     const mentat::s_advice* declare = Find_(advice, mentat::ADVICE_EMBARGO);
     DOCTEST_REQUIRE(declare != nullptr);
     DOCTEST_CHECK_FALSE(declare->estimate);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(declare->text), "Diplomacy tab: declare an embargo on the empire of Bbbb."));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(declare->why), "your rival"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(declare->why), "bad name and your relations are poor (-60)"));
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_EMBARGO));
     state.players[0].trade_treaty[1] = 1;  // something to lose
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO));
@@ -2027,8 +2118,9 @@ DOCTEST_TEST_CASE("m2d advice: declare an embargo on a hated rival or enemy with
     state.players[0].broken_treaties_modifier[1] = 0;  // no bad name: the tab refuses
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO));
     state.players[0].broken_treaties_modifier[1] = -1;
-    rivalry::Drop(0);  // neither rival nor enemy
+    state.players[0].relations[1] = 0;  // the computer names nobody it does not dislike
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO));
+    state.players[0].relations[1] = -60;
     War_(&state, 0, 1);
     advice = Advice_(mentat::DETAIL_MEDIUM);
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_EMBARGO));
@@ -2154,38 +2246,45 @@ DOCTEST_TEST_CASE("m2d advice: a divorce only when the spouse is at war with you
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_DIVORCE));
 }
 
-DOCTEST_TEST_CASE("m2d advice: drop a rival that is much weaker, or that you are at peace and treaties with") {
+DOCTEST_TEST_CASE("m2d advice: drop the rival where the computer would: a treaty, good relations again, another rival by the strategy") {
     s_scope scope;
     s_actions_scope actions;
     s_weapon_scope weapons;
     test::s_game_state state;
     Setup_(&state);
+    state.players[0].treaty[1] = 0;
+    state.players[1].treaty[0] = 0;
     rivalry::Declare(0, 1);
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));  // no fleet seen on either side
-    Ours_(&state, 3, 3);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));  // no treaty, no friend
+    Ours_(&state, 3, 3);  // much stronger than it: no reason of the computer's
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));
+    // Good relations again.
+    state.players[0].relations[1] = 20;
     std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
     const mentat::s_advice* drop = Find_(advice, mentat::ADVICE_RIVAL_DROP);
     DOCTEST_REQUIRE(drop != nullptr);
     DOCTEST_CHECK_FALSE(drop->estimate);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(drop->text), "Diplomacy tab: drop your rivalry with the empire of Bbbb."));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(drop->why), "no longer a threat"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(drop->why), "are good again (20)"));
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_RIVAL_DROP));
-    // At war it is not weak yet in the mentat's reckoning of a threat; and the rival's fleet is as strong as yours.
-    War_(&state, 0, 1);
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));
+    state.players[0].relations[1] = 0;
+    // At peace: the rivalry only sours it.
     state.players[0].treaty[1] = 3;
     state.players[1].treaty[0] = 3;
-    Fleet_(&state, 0, 3, 1);
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));
-    // At peace with a treaty of trade: the rivalry only sours it.
-    state.players[0].trade_treaty[1] = 1;
     advice = Advice_(mentat::DETAIL_BRIEF);
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_RIVAL_DROP));
-    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_RIVAL_DROP), "hold treaties"));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_RIVAL_DROP), "have a treaty"));
     DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
-    state.players[0].treaty[1] = 4;  // war: no peace treaties
+    War_(&state, 0, 1);
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));
-    state.players[0].treaty[1] = 3;
+    // A lost war with Dddd: the strategy names it the main rival.
+    state.players[0].treaty[1] = 0;
+    state.players[1].treaty[0] = 0;
+    War_(&state, 0, 3);
+    Fleet_(&state, 6, 8, 3);
+    advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_RIVAL_DROP));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_RIVAL_DROP), "The empire of Dddd threatens you more now than Bbbb"));
     rivalry::Drop(0);  // no rival: nothing to drop
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));
     rivalry::Declare(0, 1);
@@ -2312,16 +2411,17 @@ namespace {
         state->players[1].bc = 500;
         espionage::State()->points[0][1] = 48;
         for (int i = 0; i < 3; ++i) espionage::State()->catch_ring[0][i] = MOX::stardate - 3 - i;
-        Armed_Ship_(state, 0, 0, 0, 100, 100);
-        Fleet_(state, 1, 3, 1);
-        Fleet_(state, 4, 2, 3);
-        Fleet_(state, 6, 1, 2);  // Cccc, weak and seen: a guarantee against a threat not twice your two warships
-        Armed_Ship_(state, 7, 0, 0, 100, 100);
+        Hulls_(state, 0, 1, 0);
+        Hulls_(state, 1, 3, 1);
+        Hulls_(state, 4, 1, 3);  // a friend half as strong as you, threatened by Bbbb: a guarantee
+        Hulls_(state, 5, 1, 2);
+        Hulls_(state, 6, 1, 0);
+        state->players[0].relations[1] = -60;
         state->players[0].relations[3] = 70;
+        state->players[0].total_ship_strength[3] = 10;
         state->players[3].relations[0] = 70;
         state->players[3].relations[1] = -30;
         state->players[0].relations[2] = -20;
-        state->players[0].total_ship_strength[2] = 10;
         embargo::Record(2)->participants = 1 << 3;
         embargo::Record(2)->initiator = 3;
     }
@@ -2424,6 +2524,7 @@ namespace {
         War_(state, 0, 1);        // Bbbb: pirates, embargo
         state->players[0].spies[1] = 1;
         state->players[0].broken_treaties_modifier[1] = -1;
+        state->players[0].relations[1] = -60;
         pacts::Sign_Pact(0, 2, 3);
         pacts::Give_Guarantee(0, 2, 3);
         vassals::Bind(0, 2);      // Cccc is your overlord and as strong as you
@@ -2463,7 +2564,7 @@ DOCTEST_TEST_CASE("m2d advice reads only: no draw, no game state, no module tabl
     test::s_game_state state;
     MOX::settings.strategic_combat_flag = 1;
     M2d_Scenario_A_(&state);
-    const auto prove = [&](const std::vector<mentat::e_advice>& kinds) {
+    const auto prove = [](test::s_game_state& state, const std::vector<mentat::e_advice>& kinds) {
         const std::vector<mentat::s_advice> detailed = Advice_(mentat::DETAIL_DETAILED);
         for (const mentat::e_advice kind : kinds) {
             DOCTEST_CAPTURE(static_cast<int>(kind));
@@ -2491,10 +2592,19 @@ DOCTEST_TEST_CASE("m2d advice reads only: no draw, no game state, no module tabl
         DOCTEST_CHECK(Tab_Tables_() == tables);
         DOCTEST_CHECK(orders::Empty());
     };
-    prove({mentat::ADVICE_CLAUSE, mentat::ADVICE_PACT_END, mentat::ADVICE_GUARANTEE_END, mentat::ADVICE_EMBARGO,
-        mentat::ADVICE_VASSAL_FREE, mentat::ADVICE_PIRATES_ARM});
+    prove(state, {mentat::ADVICE_CLAUSE, mentat::ADVICE_PACT_END, mentat::ADVICE_GUARANTEE_END, mentat::ADVICE_VASSAL_FREE, mentat::ADVICE_PIRATES_ARM});
     M2d_Scenario_B_(&state);
-    prove({mentat::ADVICE_EMBARGO_LEAVE, mentat::ADVICE_DIVORCE, mentat::ADVICE_RIVAL_DROP, mentat::ADVICE_SECRET_SELL});
+    prove(state, {mentat::ADVICE_EMBARGO_LEAVE, mentat::ADVICE_DIVORCE, mentat::ADVICE_RIVAL_DROP, mentat::ADVICE_SECRET_SELL});
+    // An embargo: the strategy must not wish to make up with the enemy, as it does above.
+    s_actions_scope::Clear_();
+    test::s_game_state embargoed;
+    Setup_(&embargoed);
+    War_(&embargoed, 0, 1);
+    Ours_(&embargoed, 0, 1);
+    Fleet_(&embargoed, 1, 1, 1);
+    embargoed.players[0].relations[1] = -60;
+    embargoed.players[0].broken_treaties_modifier[1] = -1;
+    prove(embargoed, {mentat::ADVICE_EMBARGO});
 }
 
 }
@@ -3090,7 +3200,7 @@ DOCTEST_TEST_CASE("recommend: every area has a line; nothing urgent says how the
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "No new ships are needed now.");
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: there is nothing to choose from yet.");
     DOCTEST_CHECK(First_(r, mentat::AREA_TREATIES) ==
-        "No new treaty in view: the best relations are with Bbbb (0), a trade treaty needs 20.");
+        "No new treaty in view: the best relations are with Bbbb (0); a yes to the next treaty is likely at relations from 59.");
     DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "No leader waits for hire: new ones offer their services at the start of a turn.");
     // The advice's threats come into their area.
     state.colonies[0].pop[0] = 0x400 | 1;  // a rebel
@@ -3325,6 +3435,7 @@ DOCTEST_TEST_CASE("recommend: treaties - a repulsive race makes none, and the ar
     state.players[0].relations[1] = 70;
     state.players[0].relations[3] = 45;
     state.players[1].traits[TRAIT_REPULSIVE] = 1;
+    state.players[3].personality = PLAYER_PERSONALITY_ERRATIC;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_TREATIES) == "Diplomacy: propose a trade treaty to Dddd and a research treaty to Dddd.");
     // Dddd turns your ambassador away for now: no treaty to propose, and when to try.
     state.players[0].trade_modifier[3] = -100;
@@ -3341,12 +3452,14 @@ DOCTEST_TEST_CASE("recommend: treaties - the best partner for trade and for rese
     s_recommend_scope tables;
     test::s_game_state state;
     Setup_(&state);
+    state.players[1].personality = PLAYER_PERSONALITY_PACIFIST;
+    state.players[3].personality = PLAYER_PERSONALITY_ERRATIC;
     state.players[0].relations[1] = 70;
     state.players[0].relations[3] = 45;
     state.players[0].trade_treaty[1] = 1;  // trade with Bbbb already
     mentat::s_recommendations r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_TREATIES) == "Diplomacy: propose a trade treaty to Dddd and a research treaty to Bbbb.");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_TREATIES), "Dddd 45, Bbbb 70"));
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_TREATIES), "The chance of a yes: Dddd about 86%, Bbbb about 100%."));
     // Detailed: the alliance after the treaties; brief: the treaties' line only.
     const std::vector<const mentat::s_recommendation*> lines = Area_(r, mentat::AREA_TREATIES);
     DOCTEST_REQUIRE(lines.size() >= 2);
@@ -3428,6 +3541,7 @@ DOCTEST_TEST_CASE("recommend: the Russian lines have no key, placeholder or forb
     test::s_game_state state;
     Setup_(&state);
     text_language::language = text_language::LANGUAGE_RU;
+    state.players[3].personality = PLAYER_PERSONALITY_ERRATIC;
     state.players[0].relations[1] = 70;
     state.players[0].relations[3] = 45;
     state.players[0].trade_treaty[1] = 1;
@@ -3550,23 +3664,6 @@ DOCTEST_TEST_CASE("recommend reads only: no draw, no game state, no ship design,
 
 namespace {
     // The hull and armour tables a design's power reads: hull 0 has 10 strategic hits, hull 2 has 40; armour 0 adds nothing.
-    struct s_hull_scope {
-        std::vector<s_tech_hull_data> hulls{TECHDATA::hull_data, TECHDATA::hull_data + HULL_CLASS_COUNT};
-        s_tech_armor_data armor = TECHDATA::armor[0];
-        s_hull_scope() {
-            for (const int hull : {0, 2}) {
-                const uint16_t hits = hull == 0 ? 10 : 40;
-                TECHDATA::hull_data[hull].strat_hits = hits;
-                TECHDATA::hull_data[hull].structure_hp = hits / 2;   // a tactical ship's hits: structure and armour
-                TECHDATA::hull_data[hull].armor_hp = hits / 2;
-            }
-            TECHDATA::armor[0].ships_bonus = 0;
-        }
-        ~s_hull_scope() {
-            std::copy(hulls.begin(), hulls.end(), TECHDATA::hull_data);
-            TECHDATA::armor[0] = armor;
-        }
-    };
 
     // A design of the human in `slot`: `beams` mounts of weapon 2 (s_weapon_scope: a beam of damage 10) on hull `size`.
     void Design_(test::s_game_state* state, int slot, const char* name, int size, int beams, int cost) {
@@ -4792,6 +4889,87 @@ DOCTEST_TEST_CASE("turn: an old ship is rebuilt to the player's best design of i
         "200 production, about 10 turns. | Old Cruiser is behind your technology. After the refit its attack is 40 instead of 20, its hits 40 instead of 40; "
         "100 production spent on it add as much fighting power as 29 spent on a new ship, and it takes no more command points.");
     DOCTEST_CHECK(lines[0].orders[0].kind == mentat::ORDER_REFIT);
+}
+
+DOCTEST_TEST_CASE("turn: the computer in the player's seat settles its diplomacy, by what the player sees") {
+    s_scope scope;
+    s_actions_scope actions;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    Both_Contact_(&state, 1, 3);
+    s_player& me = state.players[0];
+    s_player& bbbb = state.players[1];
+    s_player& dddd = state.players[3];
+    bbbb.personality = dddd.personality = PLAYER_PERSONALITY_ERRATIC;
+    Hulls_(&state, 0, 1, 0);
+    Hulls_(&state, 1, 1, 1);
+    Hulls_(&state, 2, 2, 3);
+    me.relations[1] = 40;
+    me.relations[3] = -30;
+    // The chance is the rule's own: the score of an answer and every roll of the hundred that makes it a yes.
+    for (const int treaty : {0, 3}) {
+        DOCTEST_CAPTURE(treaty);
+        me.treaty[1] = bbbb.treaty[0] = static_cast<int8_t>(treaty);
+        bbbb.relations[0] = 40;  // the same as you see: what it says is what it thinks
+        const mentat::s_neighbour_plan with = Computed_().diplomacy.with[1];
+        const auto chance = [](int16_t bar) {
+            int32_t yes = 0;
+            const int32_t score = diplomac::Proposal_Score(1, 0, bar, 0);
+            for (int32_t roll = 1; roll <= 100; ++roll) yes += score + roll >= 0 ? 1 : 0;
+            return yes;
+        };
+        DOCTEST_CHECK(with.pact == (treaty == 0 ? chance(diplomac::PACT_BAR) : 0));
+        DOCTEST_CHECK(with.trade == (treaty == 0 ? 0 : chance(diplomac::TRADE_BAR)));
+        DOCTEST_CHECK(with.research == (treaty == 0 ? 0 : chance(diplomac::RESEARCH_BAR)));
+        DOCTEST_CHECK(with.alliance == 0);  // never under relations of 50
+    }
+    me.relations[1] = bbbb.relations[0] = 20;
+    const int32_t next = Computed_().diplomacy.with[1].next;  // from there on the next treaty is likelier signed than not
+    me.relations[1] = bbbb.relations[0] = static_cast<int8_t>(next - 1);
+    DOCTEST_CHECK(Computed_().diplomacy.with[1].trade < mentat::LIKELY);
+    me.relations[1] = bbbb.relations[0] = static_cast<int8_t>(next);
+    DOCTEST_CHECK(Computed_().diplomacy.with[1].trade == mentat::LIKELY);
+    me.relations[1] = bbbb.relations[0] = 40;
+    // What it thinks in secret, and whom its fleet is stronger than, change nothing.
+    const mentat::s_neighbour_plan open = Computed_().diplomacy.with[1];
+    bbbb.relations[0] = -70;
+    bbbb.threats[0] = 100;
+    DOCTEST_CHECK(Computed_().diplomacy.with[1].trade == open.trade);
+    DOCTEST_CHECK(Computed_().diplomacy.with[1].defence == open.defence);
+    DOCTEST_CHECK(open.defence == 3);  // Dddd: disliked, and a match for you both
+    // Its warships leave the player's sight: no known threat to sign against.
+    MOX::NUM_STARS = 2;
+    state.stars[1].x = 900;
+    state.stars[1].y = 900;
+    for (const int i : {2, 3}) {
+        state.ships[i].location = 1;
+        state.ships[i].x = state.ships[i].y = 900;
+    }
+    DOCTEST_CHECK(Computed_().diplomacy.with[1].defence == -1);
+    // At war: when they listen again, and when the computer has had enough.
+    War_(&state, 0, 3);
+    Quiet_(&state, 0, 3, 4);
+    mentat::s_neighbour_plan war = Computed_().diplomacy.with[3];
+    DOCTEST_CHECK(war.peace_in == 6);
+    DOCTEST_CHECK(war.quiet == 4);
+    DOCTEST_CHECK_FALSE(war.peace);
+    DOCTEST_CHECK(war.trade == 0);
+    Quiet_(&state, 0, 3, 200);
+    war = Computed_().diplomacy.with[3];
+    DOCTEST_CHECK(war.peace);
+    DOCTEST_CHECK(war.peace_in == 0);
+    // Nothing of it is left in the game: the player is still human, the dice where they lay.
+    const std::vector<s_player> players = state.players;
+    const std::vector<s_ship_data> ships = state.ships;
+    game_random::Set_Random_Seed(4711);
+    (void)Computed_();
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == 4711);
+    DOCTEST_CHECK(memcmp(players.data(), state.players.data(), players.size() * sizeof(s_player)) == 0);
+    DOCTEST_CHECK(memcmp(ships.data(), state.ships.data(), ships.size() * sizeof(s_ship_data)) == 0);
+    DOCTEST_CHECK(me.objectives == PLAYER_OBJECTIVE_HUMAN);
 }
 
 DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, by what the player sees") {

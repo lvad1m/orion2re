@@ -452,6 +452,30 @@ namespace npcdiplo {
         }
     }
 
+    int32_t Peace_Lull(int16_t i, int16_t j) {
+        const auto& p_i = MOX::player[i];
+        int16_t war_count = 0;
+        for (int16_t k = 0; k < (int16_t)MOX::NUM_PLAYERS; ++k) {
+            auto& p_k = MOX::player[k];
+            if (p_k.objectives == PLAYER_OBJECTIVE_HUMAN && p_k.eliminated == 0) {
+                if (i != k && j != k && p_i.treaty[k] >= 4) {
+                    war_count++;
+                }
+            }
+        }
+
+        int threshold = (6 - MOX::settings.game_difficulty) * 15 - (int)war_count * 20;
+        // Advisor (stage 2d): peace with a friend comes sooner, with the leader later.
+        threshold -= advisor::Attitude_Bias(static_cast<uint8_t>(i), static_cast<uint8_t>(j)) / 5;
+        // Advisor (Byzantine rule VI): buy peace early when losing to this enemy.
+        threshold -= advisor::Peace_Eagerness_Turns(static_cast<uint8_t>(i), static_cast<uint8_t>(j));
+        // Diplomacy memory: war losses shorten the lull needed before peace (0 otherwise).
+        threshold -= diplomemory::War_Weariness(i, j);
+        // Advisor (Byzantine rule VI): tribute offered by the enemy buys peace sooner.
+        threshold -= advisor::Tribute_Peace_Turns(static_cast<uint8_t>(i), static_cast<uint8_t>(j));
+        return threshold;
+    }
+
     void __cdecl NPC_Peace_Negotiations() {
         for (int16_t i = 0; i < (int16_t)MOX::NUM_PLAYERS; ++i) {
             auto& p_i = MOX::player[i];
@@ -473,27 +497,7 @@ namespace npcdiplo {
 
                 // Check if at war (treaty 4 or 5) and in contact
                 if ((p_i.treaty[j] == 4 || p_i.treaty[j] == 5) && p_i.contact[j] == 1) {
-                    int16_t war_count = 0;
-                    for (int16_t k = 0; k < (int16_t)MOX::NUM_PLAYERS; ++k) {
-                        auto& p_k = MOX::player[k];
-                        if (p_k.objectives == PLAYER_OBJECTIVE_HUMAN && p_k.eliminated == 0) {
-                            if (i != k && j != k && p_i.treaty[k] >= 4) {
-                                war_count++;
-                            }
-                        }
-                    }
-
-                    int threshold = (6 - MOX::settings.game_difficulty) * 15 - (int)war_count * 20;
-                    // Advisor (stage 2d): peace with a friend comes sooner, with the leader later.
-                    threshold -= advisor::Attitude_Bias(static_cast<uint8_t>(i), static_cast<uint8_t>(j)) / 5;
-                    // Advisor (Byzantine rule VI): buy peace early when losing to this enemy.
-                    threshold -= advisor::Peace_Eagerness_Turns(static_cast<uint8_t>(i), static_cast<uint8_t>(j));
-                    // Diplomacy memory: war losses shorten the lull needed before peace (0 otherwise).
-                    threshold -= diplomemory::War_Weariness(i, j);
-                    // Advisor (Byzantine rule VI): tribute offered by the enemy buys peace sooner.
-                    threshold -= advisor::Tribute_Peace_Turns(static_cast<uint8_t>(i), static_cast<uint8_t>(j));
-
-                    if (threshold < (int)(uint8_t)p_i.time_since_last_attack[j]) {
+                    if (Peace_Lull(i, j) < (int)(uint8_t)p_i.time_since_last_attack[j]) {
                         int16_t surrender_to = NPC_Surrender_Check(i);
                         if (surrender_to == -1) {
                             diplomac::Declare_Peace(j, i);

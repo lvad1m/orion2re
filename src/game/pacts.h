@@ -85,6 +85,11 @@ namespace pacts {
     // Gives the guarantee (Give_Guarantee) when the check passes. Returns the check.
     e_answer Give_Human_Guarantee(int16_t guarantor, int16_t protege);
 
+    // The computer in `player`'s seat, on its own side of the rules (the other's answer is not asked): would it sign a pact with
+    // `partner`, would it guarantee `ward`; `threat` gets the empire it is aimed at.
+    bool Would_Sign(int16_t player, int16_t partner, int16_t* threat);
+    bool Would_Guarantee(int16_t player, int16_t ward, int16_t* threat);
+
     // Once a turn: every `period` turns ends pacts and guarantees whose terms are gone and lets
     // the computer empires sign new ones by rules (mechanics.md 3.1.4).
     void End_Of_Turn();

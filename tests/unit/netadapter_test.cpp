@@ -41,6 +41,14 @@ bool Start_Test_Service_(s_router_service* service, std::thread* service_thread,
     return Router_Service_Is_Running(service) && Router_Service_Bound_Tcp_Port(service) != 0;
 }
 
+// The service opens the discovery port after the TCP one: a test that needs it waits for it too.
+uint16_t Wait_Discovery_Port_(const s_router_service* service) {
+    for (int i = 0; i < 100 && Router_Service_Bound_Discovery_Port(service) == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return Router_Service_Bound_Discovery_Port(service);
+}
+
 netadapter::s_config Make_Config_(uint16_t port, const char* name) {
     netadapter::s_config config;
     Router_Copy_String(config.host, sizeof(config.host), "127.0.0.1");
@@ -584,7 +592,7 @@ DOCTEST_TEST_CASE("adapter LAN discovery does not use localhost fallback") {
     std::thread service_thread;
     Service_Thread_Guard_ service_guard{&service, &service_thread};
     DOCTEST_REQUIRE(Start_Test_Service_(&service, &service_thread, &run_result));
-    DOCTEST_REQUIRE(Router_Service_Bound_Discovery_Port(&service) != 0);
+    DOCTEST_REQUIRE(Wait_Discovery_Port_(&service) != 0);
 
     netadapter::s_adapter host;
     netadapter::s_config host_config = Make_Config_(Router_Service_Bound_Tcp_Port(&service), "host");

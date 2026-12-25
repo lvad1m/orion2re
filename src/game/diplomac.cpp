@@ -3227,7 +3227,7 @@ namespace diplomac {
 
         switch (proposal_type) {
             case 1: {
-                result = Diplomacy_Test(player_idx, target_idx, 0x4B, 0);
+                result = Diplomacy_Test(player_idx, target_idx, PACT_BAR, 0);
                 demand_category = 4;
                 switch (result) {
                     case 0:
@@ -3290,8 +3290,8 @@ namespace diplomac {
                 break;
             }
             case 2: {
-                result = Diplomacy_Test(player_idx, target_idx, MOX::player[player_idx].broken_treaties_modifier[target_idx] + 0x7D, 0);
-                if (opinion::Relations(player_idx, target_idx) < 50) {
+                result = Diplomacy_Test(player_idx, target_idx, MOX::player[player_idx].broken_treaties_modifier[target_idx] + ALLIANCE_BAR, 0);
+                if (opinion::Relations(player_idx, target_idx) < ALLIANCE_RELATIONS) {
                     result = 0;
                 }
                 demand_category = 4;
@@ -3371,7 +3371,7 @@ namespace diplomac {
                 result = Diplomacy_Test(
                     player_idx, target_idx, test_val, alternate_diplomacy != 0 ? 3 : 0);
 
-                if ((uint8_t)MOX::player[player_idx].time_since_last_attack[target_idx] < 10) {
+                if ((uint8_t)MOX::player[player_idx].time_since_last_attack[target_idx] < PEACE_QUIET_TURNS) {
                     result = 0;
                 }
 
@@ -3436,7 +3436,7 @@ namespace diplomac {
             }
             case 7: {
                 result = Diplomacy_Test(
-                    player_idx, target_idx, 0x3C, alternate_diplomacy != 0 ? 1 : 0);
+                    player_idx, target_idx, TRADE_BAR, alternate_diplomacy != 0 ? 1 : 0);
                 switch (result) {
                     case 0:
                         if (game_random::Random(4) == 1 && MOX::player[player_idx].last_broken_treaty[target_idx] != '\0') {
@@ -3469,7 +3469,7 @@ namespace diplomac {
             }
             case 8: {
                 result = Diplomacy_Test(
-                    player_idx, target_idx, 0x28, alternate_diplomacy != 0 ? 1 : 0);
+                    player_idx, target_idx, RESEARCH_BAR, alternate_diplomacy != 0 ? 1 : 0);
                 switch (result) {
                     case 0:
                         if (game_random::Random(4) == 1 && MOX::player[player_idx].last_broken_treaty[target_idx] != '\0') {
@@ -3558,7 +3558,7 @@ namespace diplomac {
         return (int32_t)game_random::Random((uint32_t)diff_percent);
     }
 
-    int16_t __cdecl Diplomacy_Test(int16_t evaluator_idx, int16_t proposer_idx, int16_t difficulty_mod, int16_t treaty_type) {
+    int16_t Proposal_Score(int16_t evaluator_idx, int16_t proposer_idx, int16_t difficulty_mod, int16_t treaty_type) {
         int16_t score = (int16_t)MOX::player[evaluator_idx].broken_treaties_modifier[proposer_idx] +
             (int16_t)opinion::Relations(evaluator_idx, proposer_idx) +
             (int16_t)MOX::player[evaluator_idx].trust_worthiness[proposer_idx];
@@ -3576,7 +3576,6 @@ namespace diplomac {
         }
 
         score -= (difficulty_mod - modifier);
-        score += (int16_t)game_random::Random(100);
 
         switch (treaty_type) {
             case 0:
@@ -3592,25 +3591,6 @@ namespace diplomac {
                 score += MOX::player[evaluator_idx].peace_modifier[proposer_idx];
                 // Diplomacy memory: a war-weary empire listens to peace offers (0 otherwise).
                 score += static_cast<int16_t>(diplomemory::War_Weariness(evaluator_idx, proposer_idx));
-                break;
-            default:
-                break;
-        }
-
-        Adjust_Diplomat_Modifiers(evaluator_idx, proposer_idx);
-
-        switch (treaty_type) {
-            case 0:
-                MOX::player[evaluator_idx].treaty_modifier[proposer_idx] -= (int16_t)(game_random::Random(30) + 20);
-                break;
-            case 1:
-                MOX::player[evaluator_idx].trade_modifier[proposer_idx] -= (int16_t)(game_random::Random(30) + 20);
-                break;
-            case 2:
-                MOX::player[evaluator_idx].tech_exchange_modifier[proposer_idx] -= (int16_t)(game_random::Random(50) + 20);
-                break;
-            case 3:
-                MOX::player[evaluator_idx].peace_modifier[proposer_idx] -= (int16_t)(game_random::Random(50) + 50);
                 break;
             default:
                 break;
@@ -3633,6 +3613,30 @@ namespace diplomac {
         score += COLCALC::Best_Leader_Diplomat_Bonus(proposer_idx);
         // Advisor (stage 2d): balance-of-power attitude of the evaluating AI; 0 otherwise.
         score += static_cast<int16_t>(advisor::Attitude_Bias(static_cast<uint8_t>(evaluator_idx), static_cast<uint8_t>(proposer_idx)));
+        return score;
+    }
+
+    int16_t __cdecl Diplomacy_Test(int16_t evaluator_idx, int16_t proposer_idx, int16_t difficulty_mod, int16_t treaty_type) {
+        const int16_t score = static_cast<int16_t>(Proposal_Score(evaluator_idx, proposer_idx, difficulty_mod, treaty_type) + (int16_t)game_random::Random(100));
+
+        Adjust_Diplomat_Modifiers(evaluator_idx, proposer_idx);
+
+        switch (treaty_type) {
+            case 0:
+                MOX::player[evaluator_idx].treaty_modifier[proposer_idx] -= (int16_t)(game_random::Random(30) + 20);
+                break;
+            case 1:
+                MOX::player[evaluator_idx].trade_modifier[proposer_idx] -= (int16_t)(game_random::Random(30) + 20);
+                break;
+            case 2:
+                MOX::player[evaluator_idx].tech_exchange_modifier[proposer_idx] -= (int16_t)(game_random::Random(50) + 20);
+                break;
+            case 3:
+                MOX::player[evaluator_idx].peace_modifier[proposer_idx] -= (int16_t)(game_random::Random(50) + 50);
+                break;
+            default:
+                break;
+        }
 
         if (score < -75) {
             return 0;

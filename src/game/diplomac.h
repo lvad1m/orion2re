@@ -121,6 +121,16 @@ namespace diplomac {
 
     int16_t __cdecl Total_War_Loss_Comparison(int16_t attacker_idx, int16_t target_idx);
 
+    // What a computer empire answers to a proposal: this score and a roll of 1 to 100; from 0 on it is a yes. `difficulty_mod`: the
+    // bar of the treaty; `treaty_type`: 0 a treaty, 1 trade or research (with alternate_diplomacy), 2 technology, 3 peace.
+    constexpr int16_t PACT_BAR = 75;
+    constexpr int16_t ALLIANCE_BAR = 125;      // and the treaties broken; never under ALLIANCE_RELATIONS
+    constexpr int16_t ALLIANCE_RELATIONS = 50;
+    constexpr int16_t TRADE_BAR = 60;
+    constexpr int16_t RESEARCH_BAR = 40;
+    constexpr int16_t PEACE_QUIET_TURNS = 10;  // no peace sooner after a battle
+    int16_t Proposal_Score(int16_t evaluator_idx, int16_t proposer_idx, int16_t difficulty_mod, int16_t treaty_type);
+
     /**
      * Scores a diplomacy proposal and returns the AI response band.
      * @param evaluator_idx Player evaluating the proposal.

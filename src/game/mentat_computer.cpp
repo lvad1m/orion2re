@@ -13,6 +13,8 @@
 #include "game/battle_lessons.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/diplomac.h"
+#include "game/embargo.h"
 #include "game/events.h"
 #include "game/initship.h"
 #include "game/ken.h"
@@ -23,8 +25,12 @@
 #include "game/refit_rules.h"
 #include "game/mox.h"
 #include "game/newtech.h"
+#include "game/npcdiplo.h"
+#include "game/opinion.h"
+#include "game/pacts.h"
 #include "game/pop.h"
 #include "game/random.h"
+#include "game/rivalry.h"
 #include "game/shipmove.h"
 #include "game/shipstak.h"
 
@@ -525,6 +531,73 @@ namespace mentat {
         return found;
     }
 
+    // The foreign ships the player does not see leave the copy.
+    void Hide_Ships_(int16_t player) {
+        std::vector<int16_t> unseen;
+        for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+            const s_ship_data& ship = MOX::ship[i];
+            if (ship.owner < 0 || ship.owner == player || ship.status >= SHIP_GONE) continue;
+            if (!SHIPSTAK::Is_Ship_Detected_By(i, static_cast<uint8_t>(player))) unseen.push_back(i);
+        }
+        for (const int16_t i : unseen) MOX::ship[i].status = SHIP_GONE;
+    }
+
+    // The strategy holds this neighbour for a rival or worse: no treaties with it.
+    bool Wary_Of_(const advisor::s_directive* directive, int32_t other) {
+        return directive != nullptr && directive->attitude[other] >= advisor::ATTITUDE_WARY && directive->attitude[other] <= advisor::ATTITUDE_WAR;
+    }
+
+    // What the computer in the player's seat wants of the neighbours, by the fleets the player sees.
+    s_diplomacy_plan Diplomacy_(int16_t player, const advisor::s_directive* directive) {
+        s_diplomacy_plan plan;
+        const s_kept_game kept(player);
+        Hide_Ships_(player);
+        const game::s_view world = Sit_Down_(player, directive, true);
+        const auto ai = std::make_unique<AIDATA::s_state>();
+        if (!AIDATA::Compute_AI_Data(ai.get(), &world)) return plan;  // it reckons the fleets against each other
+        const s_player& me = MOX::player[player];
+        plan.rival = rivalry::Choice(player);
+        plan.rival_drop = rivalry::Would_Drop(player);
+        plan.embargo = embargo::Would_Declare(player);
+        for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+            if (other == player || MOX::player[other].eliminated != 0 || me.contact[other] == 0) continue;
+            for (int8_t& threat : MOX::player[other].threats) threat = 0;  // its quarrels are its own affair
+            s_neighbour_plan& with = plan.with[other];
+            if (At_War_With(player, other)) {
+                with.quiet = static_cast<uint8_t>(me.time_since_last_attack[other]);
+                with.peace = npcdiplo::Peace_Lull(player, other) < with.quiet;
+                with.peace_in = std::max(0, diplomac::PEACE_QUIET_TURNS - static_cast<uint8_t>(MOX::player[other].time_since_last_attack[player]));
+            } else if (Treaties_Possible(player, other) && !Wary_Of_(directive, other)) {
+                const int32_t relations = me.relations[other];
+                // Their secret opinion of the player and their strategy are not known.
+                const int32_t secret = opinion::Relations(other, player) - relations +
+                    advisor::Attitude_Bias(static_cast<uint8_t>(other), static_cast<uint8_t>(player));
+                int32_t next = 0;
+                const auto chance = [&](int16_t bar, int16_t kind) {
+                    const int32_t score = diplomac::Proposal_Score(other, player, bar, kind) - secret;
+                    if (next == 0) next = std::max(relations + LIKELY - (score + 101), 1);
+                    return std::clamp(score + 101, 0, 100);
+                };
+                const int16_t kind = diplomac::alternate_diplomacy != 0 ? 1 : 0;
+                const bool open = !embargo::Blocks_Treaty(player, other);
+                const int8_t treaty = me.treaty[other];
+                if (treaty == 0) with.pact = chance(diplomac::PACT_BAR, 0);
+                if (treaty != 0 && open && me.trade_treaty[other] == 0) with.trade = chance(diplomac::TRADE_BAR, kind);
+                if (treaty != 0 && open && me.research_treaty[other] == 0) with.research = chance(diplomac::RESEARCH_BAR, kind);
+                if (treaty == 1 || treaty == 3) {
+                    with.alliance = chance(static_cast<int16_t>(MOX::player[other].broken_treaties_modifier[player] + diplomac::ALLIANCE_BAR), 0);
+                    if (relations < diplomac::ALLIANCE_RELATIONS) with.alliance = 0;
+                    if (with.trade == 0 && with.research == 0) next = std::max<int32_t>(next, diplomac::ALLIANCE_RELATIONS);
+                }
+                with.next = next;
+            }
+            with.embargo_join = embargo::Active(other) && !embargo::Participates(player, other) && embargo::Would_Join(player, other);
+            pacts::Would_Sign(player, other, &with.defence);
+            pacts::Would_Guarantee(player, other, &with.guarantee);
+        }
+        return plan;
+    }
+
     // The warships in orbit without an order, sent as the computer sends its own. Ships the player does not see leave the copy first; a
     // target at a star the player never visited is not spoken of. Ships that besiege an enemy's colony stay there.
     std::vector<s_fleet_plan> Fleets_(int16_t player, const advisor::s_directive* directive) {
@@ -536,20 +609,16 @@ namespace mentat {
             const s_colony& colony = MOX::colony[i];
             if (colony.owner >= 0 && colony.planet >= 0 && At_War_With(player, colony.owner)) besieged[MOX::planet[colony.planet].star_index] = true;
         }
-        std::vector<int16_t> free, busy, unseen;
+        std::vector<int16_t> free, busy;
         for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
             const s_ship_data& ship = MOX::ship[i];
-            if (ship.owner < 0 || ship.status >= SHIP_GONE) continue;
-            if (ship.owner != player) {
-                if (!SHIPSTAK::Is_Ship_Detected_By(i, static_cast<uint8_t>(player))) unseen.push_back(i);
-            } else if (ship.d.ship_type == SHIP_TYPE_COMBAT && ship.status == SHIP_IN_ORBIT && ship.location >= 0 && ship.location < MOX::NUM_STARS) {
-                (besieged[ship.location] ? busy : free).push_back(i);
-            }
+            if (ship.owner != player || ship.d.ship_type != SHIP_TYPE_COMBAT || ship.status != SHIP_IN_ORBIT) continue;
+            if (ship.location >= 0 && ship.location < MOX::NUM_STARS) (besieged[ship.location] ? busy : free).push_back(i);
         }
         if (free.empty()) return plans;
 
         const s_kept_game kept(player);
-        for (const int16_t i : unseen) MOX::ship[i].status = SHIP_GONE;
+        Hide_Ships_(player);
         for (const int16_t i : free) MOX::ship[i].mission = 0;
         for (const int16_t i : busy) MOX::ship[i].mission = MISSION_BUSY;
         MOX::player[player].sneak_attack_planet = -1;
@@ -688,6 +757,7 @@ namespace mentat {
         turn.research = Research_(player, directive, false, explore);
         turn.designs = Designs_(player);
         turn.fleets = Fleets_(player, directive);
+        turn.diplomacy = Diplomacy_(player, directive);
         if (turn.research_turns == 0) {
             turn.research_now = turn.research;
         } else if (turn.research_turns > SHIP_TURNS) {
