@@ -6,6 +6,7 @@
 #include "game/aileader.h"
 #include "game/colcalc.h"
 #include "game/officer.h"
+#include "game/refit_rules.h"
 
 #include <algorithm>
 #include <numeric>
@@ -128,7 +129,8 @@ namespace leader_rules {
         std::vector<int16_t> ships;
         for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
             const s_ship_data& ship = MOX::ship[i];
-            if (ship.owner == player && ship.officer_index < 0 && Armed_(ship)) ships.push_back(i);
+            // A ship in the dock for a refit gets its captain once it is out: the Leaders screen does not show it.
+            if (ship.owner == player && ship.officer_index < 0 && ship.status != refit_rules::SHIP_IN_REFIT && Armed_(ship)) ships.push_back(i);
         }
         std::stable_sort(ships.begin(), ships.end(), [](int16_t a, int16_t b) { return MOX::ship[a].d.cost > MOX::ship[b].d.cost; });
         for (size_t k = 0; k < captains.size() && k < ships.size(); ++k) {

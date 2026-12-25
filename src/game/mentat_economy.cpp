@@ -288,7 +288,14 @@ namespace mentat {
             if (item == COLONY_PRODUCTION_NONE || item == COLONY_PRODUCTION_TRADE_GOODS || item == COLONY_PRODUCTION_HOUSING) continue;
             ahead += std::max(0, COLCALC::Colony_Product_Cost(&colony, item));
         }
-        return std::max(0, ahead - colony.production_spent - colony.bought_outright);
+        return ahead - colony.production_spent - colony.bought_outright;
+    }
+
+    int32_t Queue_Turns(s_colony& colony, int32_t cost, bool at_head) {
+        const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
+        if (net <= 0 || cost <= 0) return 0;
+        const int32_t left = cost + (at_head ? -colony.production_spent : Queue_Ahead(colony));
+        return std::max(1, (left + net - 1) / net);
     }
 
     int32_t Settler_Ships(int16_t player, int16_t product, int8_t ship_type) {
@@ -588,7 +595,7 @@ namespace mentat {
             if (!Can_Spare_Trade(colony, std::min((cost + net - 1) / net, SHIP_TURNS)) && !Warships_Near_Colonies(player)) continue;
             best.colony = i;
             best.planet = first;
-            best.turns = (Queue_Ahead(colony) + cost + net - 1) / net;
+            best.turns = Queue_Turns(colony, cost, false);
             best_net = net;
         }
         return best;

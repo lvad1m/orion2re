@@ -65,8 +65,13 @@ namespace mentat {
     s_base_site Colony_Base_Site(int16_t player);
 
     // The production a colony's queue holds before a new item: its items' costs less what is paid of the head (spent and
-    // bought); trade goods and housing never end and leave the queue when an item is added.
+    // bought); trade goods and housing never end and leave the queue when an item is added. Below zero when the colony has
+    // production in store and nothing to spend it on: the next item gets it.
     int32_t Queue_Ahead(s_colony& colony);
+
+    // Turns until the colony completes a new item of that cost, put at the queue's head or at its end; the production in store
+    // counts, as on the game's own screen (COLCALC::Colony_N_Turns_To_Produce). 0 when it makes nothing or the item never ends.
+    int32_t Queue_Turns(s_colony& colony, int32_t cost, bool at_head);
 
     // The player's settling ships of `ship_type` out (alive) and in its colonies' queues (`product` in a slot, or a ship of
     // the type made for a queue: Queued_Ship). Recommend and the colonize advice ask for more only while the free worlds

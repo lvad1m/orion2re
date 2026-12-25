@@ -233,7 +233,8 @@ namespace mentat {
                 const s_warship_pick pick = Best_Warship(player, plan.colony);
                 if (pick.design < 0) return;  // no armed design of the player's can be built there
                 const s_ship_design& design = MOX::player[player].ship_designs[pick.design];
-                t_args why = {{"design", Design_Name_(design)}, {"attack", Num_(pick.attack)}, {"hits", Num_(pick.hits)}, {"cost", Num_(design.cost)},
+                t_args why = {{"design", Design_Name_(design)}, {"attack", Text_(MOX::settings.strategic_combat_flag == 0 ? "mentat.recommend_why.ships.damage" : "mentat.recommend_why.ships.attack", {{"value", Num_(pick.attack)}})},
+                    {"hits", Num_(pick.hits)}, {"cost", Num_(design.cost)},
                     {"limit", Num_(SHIP_TURNS)}};
                 std::string reason = Warships_Near_Colonies(player) ? "combat_threat" : "combat_peace";
                 for (int32_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
@@ -253,11 +254,29 @@ namespace mentat {
                 const s_ship_design& ship = MOX::ship[plan.ship].d;
                 const s_ship_design& design = MOX::player[player].ship_designs[plan.design];
                 const s_design_power now = Design_Power(player, ship), then = Design_Power(player, design);
-                Add(ADVICE_ECON_WARSHIP, USUAL, std::string("mentat.recommend.build.refit") + (plan.turns > 0 ? "" : "_plain"),
-                    {{"star", Star_(plan.colony)}, {"ship", Design_Name_(ship)}, {"design", Design_Name_(design)}, {"cost", Num_(plan.cost)}, {"turns", Num_(plan.turns)}},
-                    "mentat.recommend_why.ships.refit",
-                    {{"ship", Design_Name_(ship)}, {"attack", Num_(now.attack)}, {"new_attack", Num_(then.attack)}, {"hits", Num_(now.hits)},
-                        {"new_hits", Num_(then.hits)}, {"value", Num_(refit_rules::Value(player, ship, design, plan.cost))}},
+                const int16_t head = MOX::colony[plan.colony].producing[0];
+                const bool empty = head == COLONY_PRODUCTION_NONE || Goods_(head);
+                t_args args = {{"star", Star_(plan.colony)}, {"ship", Design_Name_(ship)}, {"design", Design_Name_(design)}, {"cost", Num_(plan.cost)}, {"turns", Num_(plan.turns)}};
+                if (!empty) args.emplace_back("head", Product_Name(player, head));
+                // Only the figures that change, and they are the computer's own (refit_rules::Fighting_Power): the damage over a whole
+                // battle, since the sum of one volley said "attack 12 instead of 60" of a beam ship in place of one with rockets.
+                const std::string base = "mentat.recommend_why.ships.refit";
+                std::string changes;
+                const auto change = [&changes, &base](const char* name, int32_t was, int32_t is) {
+                    if (is != was) changes += (changes.empty() ? "" : ", ") + Text_(base + name, {{"was", Num_(was)}, {"is", Num_(is)}});
+                };
+                change("_damage", (refit_rules::Expected_Damage(player, ship) + 5) / 10, (refit_rules::Expected_Damage(player, design) + 5) / 10);
+                change("_hits", now.hits, then.hits);
+                if (changes.empty()) return;  // no gain to name
+                // The game asks whether the captain goes to the Officers HQ, and refits the ship either way (colrefit.cpp).
+                const int16_t officer = MOX::ship[plan.ship].officer_index;
+                std::string captain;
+                if (officer >= 0 && officer < MAX_LEADERS) {
+                    const s_leader_data& leader = MOX::leaders[officer];
+                    captain = " " + Text_(base + "_captain", {{"name", std::string(leader.name, strnlen(leader.name, sizeof(leader.name)))}});
+                }
+                Add(ADVICE_ECON_WARSHIP, USUAL, std::string("mentat.recommend.build.refit") + (empty ? "" : "_first") + (plan.turns > 0 ? "" : "_plain"), std::move(args), base,
+                    {{"ship", Design_Name_(ship)}, {"changes", changes}, {"value", Num_(refit_rules::Value(player, ship, design, plan.cost))}, {"captain", captain}},
                     {{.kind = ORDER_REFIT, .colony = plan.colony, .product = plan.ship, .target = plan.design}});
             }
 
@@ -420,11 +439,16 @@ namespace mentat {
             for (int32_t i = 0; i < static_cast<int32_t>(std::size(me.ship_designs)); ++i) {
                 const s_ship_design& design = me.ship_designs[i];
                 if (design.name[0] == 0 || design.cost <= 0 || design.ship_type != SHIP_TYPE_COMBAT) continue;
-                const s_design_power power = Design_Power(player, design);
+                s_design_power power = Design_Power(player, design);
                 const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
                 if (power.attack <= 0 || power.hits <= 0 || COLCALC::Colony_Can_Build_Product(&yard, product) != 1) continue;
-                const int64_t score = static_cast<int64_t>(power.attack) * power.hits * 100 / design.cost;
-                const int32_t turns = (COLCALC::Colony_Product_Cost(&yard, product) + net - 1) / net;
+                int32_t strength = power.attack;
+                if (MOX::settings.strategic_combat_flag == 0) {
+                    strength = refit_rules::Expected_Damage(player, design);
+                    power.attack = (strength + 5) / 10;
+                }
+                const int64_t score = static_cast<int64_t>(strength) * power.hits * 100 / design.cost;
+                const int32_t turns = Queue_Turns(yard, COLCALC::Colony_Product_Cost(&yard, product), true);
                 const bool ready = turns <= SHIP_TURNS;
                 const bool late = best.design >= 0 && ready != best_ready && (ready ? best_score > score : score > best_score);
                 const bool stronger_late = best.stronger_late || late;

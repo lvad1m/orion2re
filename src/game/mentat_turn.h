@@ -28,12 +28,13 @@ namespace mentat {
     s_text Design_Text(int16_t player, const s_design_plan& plan);
     s_text Design_Why(const s_design_plan& plan);
 
-    // The human's armed design with the most fighting power (attack times hits) for its price, among those the settled colony `colony`
+    // The human's armed design with the most fighting power for its price (attack times hits; in tactical games the damage expected over
+    // a battle, refit_rules::Expected_Damage, times hits), among those the settled colony `colony`
     // (-1: any) can build now. A design out within SHIP_TURNS comes before a stronger one that is not.
     struct s_warship_pick {
         int32_t design = -1;
         int32_t colony = -1;
-        int32_t attack = 0;
+        int32_t attack = 0;         // or that damage
         int32_t hits = 0;
         int32_t turns = 0;          // at the colony's industry after upkeep
         bool stronger_late = false;  // a stronger one for the price takes more than SHIP_TURNS

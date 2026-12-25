@@ -43,7 +43,7 @@ namespace mentat {
         constexpr int32_t RESEARCH_OFFERED = 2;  // s_player::tech_fields: on the science screen now
         constexpr int32_t RESEARCH_DONE = 3;
         constexpr int32_t SHIP_IN_ORBIT = 0;  // s_ship_data::status
-        constexpr int32_t SHIP_IN_REFIT = 4;  // ai_empire_production.cpp
+        using refit_rules::SHIP_IN_REFIT;
         constexpr int32_t SHIP_GONE = 5;
         constexpr int8_t MISSION_BUSY = 4;    // s_ship_data::mission: Compute_AI_Data leaves such ships out of the free ones
         constexpr int32_t JOBS_PERCENT = 10;  // of the empire's colonists: a smaller change of work is not worth the clicks,
@@ -150,10 +150,6 @@ namespace mentat {
             return head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_AI_TRADE_GOODS || head == COLONY_PRODUCTION_HOUSING;
         }
 
-        int32_t Turns_(int32_t cost, int32_t net) {
-            return net > 0 && cost > 0 ? (cost + net - 1) / net : 0;
-        }
-
         // The colony ship of `plan` takes too long: a Colony Base where a colony can build one, else an outpost ship in its place
         // (the author's decision of 17.12.2026). False when neither comes out within SHIP_TURNS.
         bool Settle_Sooner_(int16_t player, int32_t free_sites, s_queue_plan* plan) {
@@ -175,7 +171,7 @@ namespace mentat {
             if (plan->planet < 0 || COLCALC::Colony_Can_Build_Product(&colony, COLONY_PRODUCTION_OUTPOST_SHIP) != 1) return false;
             plan->product = COLONY_PRODUCTION_OUTPOST_SHIP;
             plan->cost = COLCALC::Colony_Product_Cost(&colony, COLONY_PRODUCTION_OUTPOST_SHIP);
-            plan->turns = Turns_(plan->cost, colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY]);
+            plan->turns = Queue_Turns(colony, plan->cost, true);
             return plan->turns > 0 && plan->turns <= SHIP_TURNS;
         }
 
@@ -310,7 +306,6 @@ namespace mentat {
             const s_colony& was = before[i];
             s_colony& is = MOX::colony[i];
             if (!Settled_(was, player) || !Settled_(is, player)) continue;
-            const int32_t net = is.production[ECON_INDUSTRY] - is.maintenance[ECON_INDUSTRY];
             // What the computer puts in the queue and buys in one turn is a line of the queue first, and a purchase once it stands there.
             if (is.bought_outright != 0 && was.bought_outright == 0 && is.producing[0] == was.producing[0]) {
                 s_colony copy = was;
@@ -324,7 +319,7 @@ namespace mentat {
                 plan.product = Product_(is.producing[0]);
                 if (plan.product != COLONY_PRODUCTION_NONE && plan.product != Product_(was.producing[0])) {
                     plan.cost = COLCALC::Colony_Product_Cost(&is, is.producing[0]);
-                    plan.turns = Turns_(plan.cost, net);
+                    plan.turns = Queue_Turns(is, plan.cost, true);
                     if (plan.product == COLONY_PRODUCTION_REFIT) {
                         plan.ship = COLBLDG::Colony_Production_Ship_Index(is.producing[0]);
                         plan.design = hulls[MOX::ship[plan.ship].d.size];

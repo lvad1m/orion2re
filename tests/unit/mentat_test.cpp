@@ -3793,6 +3793,26 @@ DOCTEST_TEST_CASE("the waiting choices: the panel shows the count of now; none l
     DOCTEST_CHECK_FALSE(mentat::Live_Text(0, why, &live));
 }
 
+DOCTEST_TEST_CASE("the turns of a new item count the production in store, as the game's own screen does") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    sol.production[ECON_INDUSTRY] = static_cast<int16_t>(sol.maintenance[ECON_INDUSTRY] + 9);
+    sol.production_spent = 0;
+    sol.bought_outright = 0;
+    DOCTEST_CHECK(mentat::Queue_Turns(sol, 22, true) == 3);
+    sol.production_spent = 9;  // the refit seen in the game: 22 production at 9 a turn, 9 in store, out in two turns
+    DOCTEST_CHECK(mentat::Queue_Turns(sol, 22, true) == 2);
+    DOCTEST_CHECK(mentat::Queue_Turns(sol, 22, false) == 2);
+    sol.production_spent = 50;
+    DOCTEST_CHECK(mentat::Queue_Turns(sol, 22, true) == 1);
+    sol.production[ECON_INDUSTRY] = sol.maintenance[ECON_INDUSTRY];
+    DOCTEST_CHECK(mentat::Queue_Turns(sol, 22, true) == 0);
+}
+
 DOCTEST_TEST_CASE("orbital bases: a base the computer orders is one line, with no second one about the command points") {
     s_scope scope;
     s_recommend_scope tables;
@@ -4574,6 +4594,10 @@ DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is 
     DOCTEST_CHECK(mentat::Utf8(lines[1]->text) == "Leaders: Altos, a ship leader, idles in the Officers HQ: give them the warship Frigate 2; the Ship "
         "Officers tab, that ship in the grid, then the leader's portrait and YES (the leader takes a few turns to get there).");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[1]->why), "Warships without a leader: 1."));
+    // In the dock for a refit it cannot be picked on that screen.
+    state.ships[0].status = refit_rules::SHIP_IN_REFIT;
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "Altos, a ship leader, idles"));
+    state.ships[0].status = 0;
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[2]->text), "hire Ottar"));
     // The warship has a leader already: Altos waits.
     s_leader_data& posted = state.leaders[6];
@@ -4879,7 +4903,12 @@ DOCTEST_TEST_CASE("turn: a warship is the player's best design for its price, wi
     Design_(&state, 1, "Cruiser", 2, 4, 200);
     std::string line = One_(Worded_(Queue_(plan)));
     DOCTEST_CHECK(Has_Text_(line, "Colony: Sol I: add Cruiser to the queue; about 10 turns. | The fleet is small"));
-    DOCTEST_CHECK(Has_Text_(line, "Cruiser gives the most fighting power for its price: attack 40, hits 40, 200 production."));
+    DOCTEST_CHECK(Has_Text_(line, "Cruiser gives the most fighting power for its price: about 59 damage in a battle, hits 40, 200 production."));
+    {
+        test::s_saved_value<uint8_t> combat_flag{MOX::settings.strategic_combat_flag};
+        MOX::settings.strategic_combat_flag = 1;
+        DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "for its price: attack 40, hits 40, 200 production."));
+    }
     War_(&state, 0, 1);
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "You are at war with Bbbb. Of your designs Cruiser gives the most"));
     // The cruiser would take 50 turns: the frigate in 10 goes first (the author's game on turn 101), and the reason says so.
@@ -4915,9 +4944,19 @@ DOCTEST_TEST_CASE("turn: an old ship is rebuilt to the player's best design of i
     state.ships[0].d.previous_owner = 0;
     std::vector<mentat::s_advice> lines = Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_REFIT, .cost = 200, .turns = 10, .ship = 0, .design = 3}));
     DOCTEST_CHECK(One_(lines) == "Colony: Sol I: refit the ship Old Cruiser: the REFIT button of the build screen, the ship, then the design New Cruiser; "
-        "200 production, about 10 turns. | Old Cruiser is behind your technology. After the refit its attack is 40 instead of 20, its hits 40 instead of 40; "
+        "200 production, about 10 turns. | Old Cruiser is behind your technology. After the refit it does about 59 damage in a battle instead of 29; "
         "100 production spent on it add as much fighting power as 29 spent on a new ship, and it takes no more command points.");
     DOCTEST_CHECK(lines[0].orders[0].kind == mentat::ORDER_REFIT);
+    // Its captain may stay aboard, and a queue at work gets the ship in front.
+    strncpy(state.leaders[3].name, "Altos", sizeof(state.leaders[3].name) - 1);
+    state.ships[0].officer_index = 3;
+    sol.producing[0] = BUILDING_MARINE_BARRACKS;
+    const std::string line = One_(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_REFIT, .cost = 200, .turns = 10, .ship = 0, .design = 3})));
+    DOCTEST_CHECK(Has_Text_(line, "then the design New Cruiser, and move it to the head of the queue (now "));
+    DOCTEST_CHECK(Has_Text_(line, "command points. The ship's captain is Altos: when the game asks about the Officers HQ, answer NO and the captain stays aboard."));
+    // No figure changes: nothing to advise.
+    me.ship_designs[3] = me.ship_designs[0];
+    DOCTEST_CHECK(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_REFIT, .cost = 200, .turns = 10, .ship = 0, .design = 3})).empty());
 }
 
 DOCTEST_TEST_CASE("turn: the computer in the player's seat settles its diplomacy, by what the player sees") {

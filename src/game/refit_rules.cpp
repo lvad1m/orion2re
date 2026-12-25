@@ -24,13 +24,16 @@ namespace refit_rules {
         return base + base * bonus / 100;
     }
 
-    int32_t Fighting_Power(int16_t player, const s_ship_design& design) {
+    int32_t Expected_Damage(int16_t player, const s_ship_design& design) {
         const int32_t rival = lessons::Rival(player);
         const int32_t seen = lessons::Seen_Shield(player, rival);
         const int32_t shield = seen >= 0 ? seen : TECHDATA::shields[INITSHIP::Best_Ship_Shield(player)].shield_class;
         const lessons::s_fighter_arms arms = {INITSHIP::Best_Point_Defense_Weapon(player), INITSHIP::Best_Bomb_Weapon(player)};
-        const int64_t damage = lessons::Battle_Damage(lessons::Power(design, shield, arms), player, rival);
-        const int64_t product = std::max<int64_t>(damage, 0) * Design_Hits(design);
+        return std::max(0, lessons::Battle_Damage(lessons::Power(design, shield, arms), player, rival));
+    }
+
+    int32_t Fighting_Power(int16_t player, const s_ship_design& design) {
+        const int64_t product = static_cast<int64_t>(Expected_Damage(player, design)) * Design_Hits(design);
         return static_cast<int32_t>(special::isqrt(static_cast<uint32_t>(std::min<int64_t>(product, INT32_MAX))));
     }
 

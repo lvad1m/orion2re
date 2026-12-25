@@ -15,6 +15,7 @@
 #include "game/mentat_economy.h"
 #include "game/officer.h"
 #include "game/pop.h"
+#include "game/refit_rules.h"
 #include "game/texts.h"
 
 namespace mentat_pilot {
@@ -22,7 +23,7 @@ namespace mentat_pilot {
         constexpr int32_t QUEUE_SLOTS = 7;        // s_colony::producing
         constexpr uint8_t RESEARCH_DONE = 3;      // s_player::tech_fields
         constexpr int8_t LEADER_FOR_HIRE = 4;     // s_leader_data::status
-        constexpr int8_t SHIP_IN_REFIT = 4;       // s_ship_data::status: in the yard
+        using refit_rules::SHIP_IN_REFIT;
         constexpr int8_t SHIP_STATUS_GONE = 5;    // s_ship_data::status, from this one up: not out
 
         bool enabled = false;

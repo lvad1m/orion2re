@@ -204,7 +204,7 @@ namespace mentat {
         int32_t Builder_(int16_t player, int16_t product, int32_t star = -1) {
             int32_t best = -1;
             int32_t best_net = 0;
-            int64_t best_turns = 0;
+            int32_t best_turns = 0;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 s_colony& colony = MOX::colony[i];
                 if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops <= 0 || colony.planet < 0 || colony.planet >= MAX_PLANETS) continue;
@@ -212,10 +212,9 @@ namespace mentat {
                 const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
                 if (net <= 0 || !Can_Build_(&colony, product)) continue;
                 if (COLBLDG::Colony_Production_Is_Building(product) && product != BUILDING_COLONY_BASE && Queued_(colony, product)) continue;
-                const int64_t turns =
-                    (static_cast<int64_t>(Queue_Ahead(colony)) + std::max(0, COLCALC::Colony_Product_Cost(&colony, product)) + net - 1) / net;
+                const int32_t turns = Queue_Turns(colony, std::max(1, COLCALC::Colony_Product_Cost(&colony, product)), false);
                 if (best >= 0 && (turns > best_turns || (turns == best_turns && net <= best_net))) continue;
-                if (!Can_Spare_Trade(colony, static_cast<int32_t>(std::min<int64_t>(turns, SHIP_TURNS))) && !Warships_Near_Colonies(player)) continue;
+                if (!Can_Spare_Trade(colony, std::min(turns, SHIP_TURNS)) && !Warships_Near_Colonies(player)) continue;
                 best = i;
                 best_net = net;
                 best_turns = turns;
@@ -233,9 +232,9 @@ namespace mentat {
             s_colony& colony = MOX::colony[builder];
             const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];  // > 0 (Builder_)
             const int32_t cost = COLCALC::Colony_Product_Cost(&colony, product);
-            const int32_t ahead = Queue_Ahead(colony);
+            const int32_t ahead = std::max(0, Queue_Ahead(colony));
             const int32_t turns = net > 0 ? (cost + net - 1) / net : INT32_MAX;
-            const int32_t ready = net > 0 ? (ahead + cost + net - 1) / net : INT32_MAX;
+            const int32_t ready = net > 0 ? Queue_Turns(colony, cost, false) : INT32_MAX;
             if (ready <= SHIP_TURNS) {
                 s_recommendation line = Line_(AREA_SHIPS, key, std::move(args), why_key, std::move(why));
                 line.orders = {{.kind = ORDER_BUILD, .colony = builder, .product = product}};
