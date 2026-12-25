@@ -301,37 +301,17 @@ namespace mentat {
             return false;
         }
 
-        // The turns `product` takes at `colony`'s industry after upkeep, alone or after its queue (Queue_Ahead); INT32_MAX
-        // with no industry.
-        int32_t Build_Turns_(s_colony& colony, int16_t product, bool after_queue) {
-            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-            if (net <= 0) return INT32_MAX;
-            const int32_t ahead = after_queue ? Queue_Ahead(colony) : 0;
-            return (ahead + std::max(0, COLCALC::Colony_Product_Cost(&colony, product)) + net - 1) / net;
-        }
-
-        // The fleet against its command points: a Star Base when a colony brings one out within SHIP_TURNS and the fleet is over
-        // the limit; else the numbers. The computer pays nothing for a fleet over the limit, a player does.
-        std::vector<s_recommendation> Command_Lines_(int16_t player) {
+        // The numbers of a fleet over its command points. The computer weighs an orbital base by the missing points itself; more weight for
+        // the payment they cost did not help it (bench base, 25.12.2026).
+        std::vector<s_recommendation> Command_Lines_(int16_t player, const s_computer_turn& turn) {
             const s_player& me = MOX::player[player];
             const int32_t over = me.command_points_used - me.command_points;
             if (over <= 0) return {};
-            const std::string base = Table_Name_(TECHDATA::buildings[BUILDING_STAR_BASE].name);
             const t_args args = {{"used", Num_(me.command_points_used)}, {"points", Num_(me.command_points)}, {"price", Num_(COMMAND_POINT_BC)},
-                {"over", Num_(std::max(0, over) * COMMAND_POINT_BC)}, {"income", Num_(True_Income(player))}, {"building", base}};
-            // Star Bases on their way that cover it: nothing more to do (the first automatic games named a colony that builds one
-            // already, turn after turn).
+                {"income", Num_(True_Income(player))}, {"building", Table_Name_(TECHDATA::buildings[BUILDING_STAR_BASE].name)}};
+            // Star Bases on their way that cover it, or a base among the computer's orders: nothing more to say.
             if (Queued_Count_(player, BUILDING_STAR_BASE) * COLCALC::command_points.star_base >= over) return {};
-            const int32_t builder = Builder_(player, BUILDING_STAR_BASE);
-            if (builder >= 0 && Build_Turns_(MOX::colony[builder], BUILDING_STAR_BASE, true) <= SHIP_TURNS) {
-                s_recommendation line = Line_(AREA_SHIPS, "mentat.recommend.ships.command_base",
-                    {{"screen", Screen_("colony")}, {"star", Colony_Star_(builder)}, {"building", base},
-                        {"cost", Num_(COLCALC::Colony_Product_Cost(&MOX::colony[builder], BUILDING_STAR_BASE))},
-                        {"bonus", Num_(COLCALC::command_points.star_base)}},
-                    "mentat.recommend_why.ships.command_base", args);
-                line.orders = {{.kind = ORDER_BUILD, .colony = builder, .product = BUILDING_STAR_BASE}};
-                return {line};
-            }
+            if (std::any_of(turn.queues.begin(), turn.queues.end(), [](const s_queue_plan& plan) { return plan.command > 0; })) return {};
             // The income would carry the ship but for the trade goods its builder makes now: say so.
             const int32_t trade = Builder_Trade(player);
             if (trade > 0 && True_Income(player) >= COMMAND_POINT_BC) {
@@ -879,7 +859,7 @@ namespace mentat {
             areas[area].push_back(std::move(line));
         }
         for (s_recommendation& line : Scout_Lines_(player, view)) areas[AREA_SHIPS].push_back(std::move(line));
-        for (s_recommendation& line : Command_Lines_(player)) areas[AREA_SHIPS].push_back(std::move(line));
+        for (s_recommendation& line : Command_Lines_(player, in.turn)) areas[AREA_SHIPS].push_back(std::move(line));
         // Before a warship is built its design; in quiet times after the other steps.
         const bool warship = std::any_of(in.turn.queues.begin(), in.turn.queues.end(),
             [](const s_queue_plan& plan) { return COLBLDG::Colony_Production_Is_Ship_Design(plan.product); });

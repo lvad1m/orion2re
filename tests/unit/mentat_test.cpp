@@ -3793,6 +3793,33 @@ DOCTEST_TEST_CASE("the waiting choices: the panel shows the count of now; none l
     DOCTEST_CHECK_FALSE(mentat::Live_Text(0, why, &live));
 }
 
+DOCTEST_TEST_CASE("orbital bases: a base the computer orders is one line, with no second one about the command points") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    // The turn works the points out anew: eight warships are more than the empire starts with.
+    for (int i = 0; i < 8; ++i) Ship_(&state, i, 0, 0, 100, 100);
+    s_player& me = state.players[0];
+    me.command_points = 5;
+    me.command_points_used = 8;
+    me.surplus_bc = 50;
+    s_colony& sol = state.colonies[0];
+    sol.buildings[BUILDING_STAR_BASE] = 0;
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    const char* const over = "The fleet uses 8 of 5 command points";
+    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), over));  // no base to build: the numbers
+    Building_(&state, BUILDING_STAR_BASE, 60, "Star Base", true);
+    const std::vector<mentat::s_queue_plan> queues = Computed_().queues;
+    DOCTEST_REQUIRE(queues.size() == 1);
+    DOCTEST_REQUIRE(queues[0].product == BUILDING_STAR_BASE);
+    DOCTEST_CHECK(queues[0].command > 0);
+    const std::string all = All_Recommend_Texts_(Recommend_());
+    DOCTEST_CHECK(Has_Text_(all, "add Star Base to the queue"));
+    DOCTEST_CHECK_FALSE(Has_Text_(all, over));
+}
+
 DOCTEST_TEST_CASE("the research line: the application studied; none once it is researched (the pick still to come)") {
     s_scope scope;
     test::s_game_state state;
@@ -3856,20 +3883,13 @@ DOCTEST_TEST_CASE("recommend ships: the fleet against its command points, a wars
     me.surplus_bc = 0;
     Building_(&state, BUILDING_STAR_BASE, 100, "Star Base", true);
     sol.buildings[BUILDING_STAR_BASE] = 0;
-    const std::string star_base = "Colony: the colony Sol I: build Star Base (100 production), it adds 1 command point.";
+    // The numbers, unless a Star Base on its way covers the points.
+    const char* const over = "The fleet uses 6 of 5 command points";
     std::string all = All_Recommend_Texts_(Recommend_());
-    DOCTEST_CHECK(Has_Text_(all, star_base.c_str()));
-    DOCTEST_CHECK(Has_Text_(all, "The fleet uses 6 of 5 command points; each one over costs 10 BC a turn, 10 BC now. The new points cut that payment."));
-    // Not in place of the trade the treasury lives on (turn 146).
+    DOCTEST_CHECK(Has_Text_(all, over));
     const int16_t head_before = sol.producing[0];
-    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
-    me.bc = 10;
-    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), star_base.c_str()));
-    me.bc = 500;
-    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), star_base.c_str()));
-    // On its way already, and it covers the points: nothing more (the first automatic games advised it again every turn).
     sol.producing[0] = BUILDING_STAR_BASE;
-    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), star_base.c_str()));
+    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), over));
     sol.producing[0] = head_before;
     me.command_points = 20;
     me.command_points_used = 0;

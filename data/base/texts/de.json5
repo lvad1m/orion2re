@@ -940,7 +940,6 @@
         blocked: "{screen}: Die Bauliste der Kolonie {star} beginnt mit dem Posten {blocker}, der die ganze Produktion nimmt, und {item} wartet dahinter: Drücken Sie CHANGE und beantworten Sie beim Verlassen der Bauliste die Frage nach dem Entfernen mit YES.",
       },
       ships: {
-        command_base: "{screen}: Kolonie {star}: Bauen Sie {building} ({cost} Produktion), das bringt {bonus|Kommandopunkt|Kommandopunkte}.",
         scout: "{screen}: Bauen Sie {design} in der Kolonie {star} ({cost} Produktion) und schicken Sie es auf Erkundung.",
         design: "Schiffsentwürfe: Halten Sie im Baufenster einer Kolonie Alt gedrückt und tippen Sie AD, dann erstellt der Computer alle neu. Statt {design} gibt es dann ein Schiff mit: {parts}.",
         slow: "{screen}: In der Kolonie {star} bräuchte {item} {turns|Spielzug|Spielzüge} ({cost} Produktion): Steigern Sie zuerst die Industrie der Kolonien.",
@@ -1067,7 +1066,6 @@
       },
       ships: {
         combat_war: "Sie befinden sich im Krieg mit {name}. Von Ihren Entwürfen bietet {design} die meiste Kampfkraft für den Preis: Angriff {attack}, Trefferpunkte {hits}, {cost} Produktion.",
-        command_base: "Die Flotte belegt {used} von {points} Kommandopunkten; jeder darüber kostet {price} MC pro Spielzug, derzeit {over} MC. Die neuen Punkte senken diese Kosten.",
         combat_threat: "Feindliche Kriegsschiffe sind bei Ihren Kolonien. Von Ihren Entwürfen bietet {design} die meiste Kampfkraft für den Preis: Angriff {attack}, Trefferpunkte {hits}, {cost} Produktion.",
         combat_peace: "Die Flotte ist klein: Schwache werden zuerst angegriffen, und wenn der Feind vor der Kolonie steht, ist es zum Bauen zu spät. Von Ihren Entwürfen bietet {design} die meiste Kampfkraft für seinen Preis: Angriff {attack}, Trefferpunkte {hits}, {cost} Produktion.",
         combat_war_ready: "Sie befinden sich im Krieg mit {name}. Von Ihren Entwürfen, die in höchstens {limit|Spielzug|Spielzügen} fertig sind, bietet {design} die meiste Kampfkraft für den Preis: Angriff {attack}, Trefferpunkte {hits}, {cost} Produktion.",

@@ -940,7 +940,6 @@
         blocked: "{screen}: the queue of the colony {star} starts with {blocker}, which takes all production, and {item} waits behind it: press CHANGE and, on leaving the build list, answer YES to the question about removing it.",
       },
       ships: {
-        command_base: "{screen}: the colony {star}: build {building} ({cost} production), it adds {bonus|command point|command points}.",
         scout: "{screen}: build {design} in the colony {star} ({cost} production) and send it exploring.",
         design: "Ship designs: on a colony's build screen hold Alt and type AD, and the computer redoes them all. Instead of {design} you get a ship with: {parts}.",
         slow: "{screen}: building {item} in the colony {star} would take {turns|turn|turns} ({cost} production): raise the colonies' industry first.",
@@ -1067,7 +1066,6 @@
       },
       ships: {
         combat_war: "You are at war with {name}. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} production.",
-        command_base: "The fleet uses {used} of {points} command points; each one over costs {price} BC a turn, {over} BC now. The new points cut that payment.",
         combat_threat: "Enemy warships are near your colonies. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} production.",
         combat_peace: "The fleet is small: the weak are attacked first, and with the enemy at a colony it is too late to build. Of your designs {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} production.",
         combat_war_ready: "You are at war with {name}. Of your designs that come out within {limit|turn|turns} {design} gives the most fighting power for its price: attack {attack}, hits {hits}, {cost} production.",

@@ -940,7 +940,6 @@
         blocked: "{screen}: la file de construction de la colonie {star} commence par l'élément {blocker}, qui prend toute la production, et {item} attend derrière lui: appuyez sur CHANGE et, en quittant la liste de construction, répondez YES à la question sur sa suppression.",
       },
       ships: {
-        command_base: "{screen}: la colonie {star}: construisez {building} ({cost} de production), qui ajoute {bonus|point|points} de commandement.",
         scout: "{screen}: construisez {design} dans la colonie {star} ({cost} de production) et envoyez-le explorer.",
         design: "Modèles de vaisseaux : sur l'écran de construction d'une colonie, maintenez Alt et tapez AD : l'ordinateur les refait tous. Au lieu de {design}, vous aurez un vaisseau avec : {parts}.",
         slow: "{screen}: dans la colonie {star}, {item} demanderait {turns|tour|tours} ({cost} de production): augmentez d'abord l'industrie des colonies.",
@@ -1067,7 +1066,6 @@
       },
       ships: {
         combat_war: "Vous êtes en guerre avec {name}. Parmi vos plans, {design} donne le plus de puissance de combat pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",
-        command_base: "La flotte occupe {used} points de commandement sur {points}; chacun en plus coûte {price} BC par tour, soit {over} BC maintenant. Les nouveaux points réduiront ce coût.",
         combat_threat: "Des vaisseaux de guerre ennemis sont près de vos colonies. Parmi vos plans, {design} donne le plus de puissance de combat pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",
         combat_peace: "La flotte est petite: les faibles sont attaqués les premiers, et quand l'ennemi est à la colonie il est trop tard pour construire. De vos plans {design} offre le plus de puissance pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",
         combat_war_ready: "Vous êtes en guerre avec {name}. Parmi vos plans prêts en {limit|tour|tours} au plus, {design} donne le plus de puissance de combat pour son prix: attaque {attack}, points de structure {hits}, {cost} de production.",
