@@ -334,15 +334,18 @@ namespace secrets {
                     continue;
                 }
                 for (int16_t t = 0; t < Players_(); ++t) {
-                    if (t == a || !Alive_(t) || Spies_(a, t) == 0 || espionage::Points(a, t) < smear_cost) continue;
-                    const bool foe = MOX::player[a].treaty[t] >= TREATY_FIRST_WAR || rivalry::Rival_Of(a) == t || opinion::Relations(a, t) <= -30;
-                    if (!foe) continue;
+                    if (!Smear_Foe(a, t)) continue;
                     Smear(a, t);
                     break;  // one campaign a period
                 }
             }
         }
     } // namespace
+
+    bool Smear_Foe(int16_t player, int16_t target) {
+        if (player == target || !Alive_(player) || !Alive_(target) || Spies_(player, target) == 0 || espionage::Points(player, target) < smear_cost) return false;
+        return MOX::player[player].treaty[target] >= TREATY_FIRST_WAR || rivalry::Rival_Of(player) == target || opinion::Relations(player, target) <= -30;
+    }
 
     int16_t Kompromat_Target(int16_t holder, int32_t lookahead) {
         if (!council_kompromat || !Computer_(holder) || !council::Session_Due_Within(KOMPROMAT_TURNS + lookahead)) return -1;

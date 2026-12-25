@@ -64,6 +64,11 @@ namespace espionage {
     // `player`'s counterintelligence mode (MODE_NORMAL with the flag off); Set_Mode is for the rules
     // and, later, the human's spy screen.
     e_mode Mode(int16_t player);
+    // The spies the empire caught within CATCH_WINDOW, whether an operation it saw hit it within HARM_TURNS, and the mode the computer
+    // sets for that; the mentat advises the same.
+    int32_t Recent_Catches(int16_t player);
+    bool Harmed_Lately(int16_t player);
+    e_mode Wanted_Mode(int16_t player);
     void Set_Mode(int16_t player, e_mode mode);
 
     // What the mode adds to `player`'s defence against spies (spy.cpp, after Compute_Spy_Bonuses).

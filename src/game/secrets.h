@@ -144,6 +144,9 @@ namespace secrets {
     // The empire Sell_To_Third would sell the secret to now, -1 when none (a query: no state, no dice).
     int16_t Third_Buyer(int32_t index);
 
+    // Whether an empire with spies in `target` and the network points for it has a campaign against it on its list: an enemy, its rival or
+    // an empire it dislikes. The computers' own choice, and the mentat's.
+    bool Smear_Foe(int16_t player, int16_t target);
     // A smear campaign by `attacker` against `target` (rolls the dice; the tests give them).
     bool Smear(int16_t attacker, int16_t target);
     bool Smear_With_Dice(int16_t attacker, int16_t target, const int32_t* dice_values);

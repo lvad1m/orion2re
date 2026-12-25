@@ -33,6 +33,15 @@ namespace vassals {
     constexpr int32_t FAILED_OPINION = -30;         // an overlord that failed or attacked its vassal
     constexpr int32_t PERIOD = 10;
 
+    // A neighbour that makes an empire look for an overlord, by its relations and both fleets; and an empire weak enough beside the
+    // overlord. The computers put the true strengths in, the mentat those the player sees.
+    constexpr bool Threatens(bool at_war, int32_t relations, int32_t theirs, int32_t ours) {
+        return at_war || (relations <= THREAT_RELATIONS && theirs > 0 && static_cast<int64_t>(theirs) * 100 >= static_cast<int64_t>(ours) * THREAT_STRENGTH_PERCENT);
+    }
+    constexpr bool Weak_Beside(int32_t ours, int32_t theirs) {
+        return static_cast<int64_t>(ours) * 100 <= static_cast<int64_t>(theirs) * WEAK_PERCENT;
+    }
+
     // `vassal`'s overlord, -1 when none (or with the flag off).
     int16_t Overlord(int16_t vassal);
     bool Is_Vassal_Of(int16_t vassal, int16_t overlord);

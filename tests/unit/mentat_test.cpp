@@ -1553,13 +1553,20 @@ DOCTEST_TEST_CASE("tab advice: counterintelligence up when spies are caught or a
     // Two catches are not enough; an operation that hit you is.
     spy->catch_ring[0][2] = 0;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN));
+    // The computer answers an operation, or six catches, with a witch hunt.
     spy->last_harm[0] = MOX::stardate - 5;
-    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN), "operation of foreign spies hit"));
-    // In the heightened mode with nothing happening it only costs: back to normal.
-    espionage::Set_Mode(0, espionage::MODE_HEIGHTENED);
+    advice = Advice_();
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_COUNTER_HEIGHTEN), "set your counterintelligence to a witch hunt."));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_COUNTER_HEIGHTEN), "operation of foreign spies hit"));
+    espionage::Set_Mode(0, espionage::MODE_WITCH_HUNT);
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN));  // already up
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_NORMAL));    // an operation hit you lately
     spy->last_harm[0] = 0;
+    spy->catch_ring[0][2] = MOX::stardate - 5;
+    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN), "a witch hunt is no longer needed"));
+    spy->catch_ring[0][2] = 0;
+    // In the heightened mode with fewer catches than call for it: back to normal.
+    espionage::Set_Mode(0, espionage::MODE_HEIGHTENED);
     spy->catch_ring[0][0] = 0;
     spy->catch_ring[0][1] = 0;
     advice = Advice_();
@@ -1589,9 +1596,19 @@ DOCTEST_TEST_CASE("tab advice: a smear campaign on an enemy or a rival when the 
     DOCTEST_REQUIRE(smear != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(smear->text), "Bbbb"));
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(smear->why), "council session"));
-    // No session near, a campaign ordered already, too few points, no spies: none.
+    // The computer does not wait for a session: against an enemy, or an empire it dislikes.
     diplodef::next_council_meeting_turn = 260;
+    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_SMEAR), "You are at war with the empire of Bbbb"));
+    state.players[0].treaty[1] = 0;
+    state.players[1].treaty[0] = 0;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
+    state.players[0].relations[1] = -30;
+    state.players[1].relations[0] = -30;
+    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_SMEAR), "Relations with the empire of Bbbb are bad (-30)"));
+    state.players[0].relations[1] = 0;
+    state.players[1].relations[0] = 0;
+    War_(&state, 0, 1);
+    // A campaign ordered already, too few points, no spies: none.
     diplodef::next_council_meeting_turn = 203;
     espionage::State()->points[0][1] = 10;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
@@ -1840,8 +1857,15 @@ DOCTEST_TEST_CASE("tab advice: ask for protection when much weaker than a threat
     test::s_game_state state;
     Setup_(&state);
     Fleet_(&state, 0, 3, 3);  // Dddd is much stronger than your (no) fleet
-    state.players[0].relations[3] = -20;
     state.players[3].within_range[0] = 1;
+    // Nobody threatens you: the computer asks for no overlord.
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PROTECTION));
+    // Ill disposed itself, Dddd is the danger and no protector.
+    state.players[0].relations[3] = -20;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PROTECTION));
+    state.players[0].relations[3] = 0;
+    // Any war is a danger, to the computer and to you.
+    War_(&state, 0, 1);
     for (const uint8_t level : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM}) {
         const std::vector<mentat::s_advice> advice = Advice_(level);
         const mentat::s_advice* ask = Find_(advice, mentat::ADVICE_PROTECTION);
@@ -1849,8 +1873,8 @@ DOCTEST_TEST_CASE("tab advice: ask for protection when much weaker than a threat
         DOCTEST_CHECK_FALSE(ask->estimate);
         DOCTEST_CHECK(Has_Text_(mentat::Utf8(ask->text), "Diplomacy tab: ask the empire of Dddd for protection."));
         DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(ask->why), "estimate"));
-        // The protector is the threat itself: one empire in the reason, and the price of its protection.
-        DOCTEST_CHECK(Has_Text_(mentat::Utf8(ask->why), "goes to war with anyone who attacks its vassal; the price is 10% of your income"));
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(ask->why), "You are at war with the empire of Bbbb"));
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(ask->why), "goes to war with anyone who attacks its vassal. The price: 10% of your income"));
     }
     const std::vector<mentat::s_advice> detailed = Advice_(mentat::DETAIL_DETAILED);
     const mentat::s_advice* ask = Find_(detailed, mentat::ADVICE_PROTECTION);

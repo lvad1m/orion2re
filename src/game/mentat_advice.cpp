@@ -500,38 +500,35 @@ namespace mentat {
                     {"cost", Num_(orders::Cost(orders::KIND_SPY_OP, static_cast<uint8_t>(best_op)))}});
         }
 
-        // The counterintelligence mode: up when spies are caught in your empire or an operation hit it, down when it only costs.
+        // The counterintelligence mode the computer would set (espionage::Wanted_Mode).
         void Counter_Advice_(s_builder* b, int16_t player) {
             if (!espionage::counterintelligence || player < 0 || player >= MAX_PLAYERS) return;
-            const espionage::s_state* s = espionage::State();
-            int32_t catches = 0;
-            for (const int32_t turn : s->catch_ring[player]) {
-                if (turn != 0 && turn > MOX::stardate - espionage::CATCH_WINDOW) ++catches;
-            }
-            const bool harmed = s->last_harm[player] != 0 && MOX::stardate - s->last_harm[player] <= espionage::HARM_TURNS;
             const espionage::e_mode mode = espionage::Mode(player);
-            if (mode == espionage::MODE_NORMAL) {
-                if (catches >= espionage::HEIGHTENED_CATCHES) {
-                    b->Add(ADVICE_COUNTER_HEIGHTEN, "tab_spy", {}, {{"catches", Num_(catches)}, {"window", Num_(espionage::CATCH_WINDOW)}},
-                        "counter_heighten_caught");
-                } else if (harmed) {
-                    b->Add(ADVICE_COUNTER_HEIGHTEN, "tab_spy", {}, {{"window", Num_(espionage::HARM_TURNS)}}, "counter_heighten_harm");
-                }
-            } else if (catches == 0 && !harmed) {
-                b->Add(ADVICE_COUNTER_NORMAL, "tab_spy", {},
-                    {{"cost", Num_(espionage::MODE_COST_PERCENT[mode])}, {"window", Num_(espionage::CATCH_WINDOW)}});
+            const espionage::e_mode wanted = espionage::Wanted_Mode(player);
+            if (wanted == mode) return;
+            const bool harmed = espionage::Harmed_Lately(player);
+            const texts::t_args why = {{"catches", Num_(espionage::Recent_Catches(player))}, {"cost", Num_(espionage::MODE_COST_PERCENT[wanted])},
+                {"was", Num_(espionage::MODE_COST_PERCENT[mode])}, {"window", Num_(harmed ? espionage::HARM_TURNS : espionage::CATCH_WINDOW)}};
+            if (wanted == espionage::MODE_WITCH_HUNT) {
+                b->Add(ADVICE_COUNTER_HEIGHTEN, "tab_spy", {}, why, harmed ? "counter_witch_harm" : "counter_witch_caught", false, "counter_witch");
+            } else if (wanted == espionage::MODE_HEIGHTENED) {
+                b->Add(ADVICE_COUNTER_HEIGHTEN, "tab_spy", {}, why, mode == espionage::MODE_WITCH_HUNT ? "counter_heighten_down" : "counter_heighten_caught");
+            } else {
+                b->Add(ADVICE_COUNTER_NORMAL, "tab_spy", {}, why);
             }
         }
 
-        // A smear campaign on a rival or an enemy when the council session is near.
+        // A smear campaign on the first empire the computer would run one against (secrets::Smear_Foe).
         void Smear_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view) {
-            if (!secrets::smear || !council::Session_Due_Within(secrets::KOMPROMAT_TURNS)) return;
+            if (!secrets::smear) return;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (!(At_War_(c) || c.our_rival != 0)) continue;
+                if (!secrets::Smear_Foe(player, c.player)) continue;
                 if (orders::Why_Not(orders::KIND_SMEAR, player, c.player, 0, -1, true) != orders::WHY_OK) continue;
+                const bool near_session = council::Session_Due_Within(secrets::KOMPROMAT_TURNS);
                 b->Add(ADVICE_SMEAR, "tab_spy", {{"name", Name_(c.player)}},
-                    {{"name", Name_(c.player)}, {"cost", Num_(secrets::smear_cost)}, {"turns", Num_(secrets::KOMPROMAT_TURNS)}});
+                    {{"name", Name_(c.player)}, {"cost", Num_(secrets::smear_cost)}, {"turns", Num_(secrets::KOMPROMAT_TURNS)}, {"relations", Num_(c.relations.value)}},
+                    near_session && (At_War_(c) || c.our_rival != 0) ? "smear" : At_War_(c) ? "smear_war" : c.our_rival != 0 ? "smear_rival" : "smear_cold");
                 return;
             }
         }
@@ -658,21 +655,21 @@ namespace mentat {
             }
         }
 
-        // Ask a stronger empire for protection when a threatening neighbour is much stronger than you. Detailed: only an empire
+        // Ask a stronger empire for protection where the computer becomes a vassal (vassals.cpp Review_: Threatens, Weak_Beside), by the
+        // strengths the player sees and not the true ones. Detailed: only an empire
         // that would take you (Ask_Check), marked as an estimate.
         void Protection_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, bool detailed) {
             const advisor::s_view_contact* threat = nullptr;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if ((c.relations.value > 0 && !At_War_(c)) || Defends_Us_(c)) continue;
-                if (2 * static_cast<int64_t>(view.self.fleet_strength) >= c.visible_fleet_strength.value) continue;
+                if (Defends_Us_(c) || !vassals::Threatens(At_War_(c), c.relations.value, c.visible_fleet_strength.value, view.self.fleet_strength)) continue;
                 if (threat == nullptr || c.visible_fleet_strength.value > threat->visible_fleet_strength.value) threat = &c;
             }
             if (threat == nullptr) return;
             const advisor::s_view_contact* protector = nullptr;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (At_War_(c) || c.visible_fleet_strength.value <= view.self.fleet_strength) continue;
+                if (At_War_(c) || c.relations.value < 0 || c.visible_fleet_strength.value <= 0 || !vassals::Weak_Beside(view.self.fleet_strength, c.visible_fleet_strength.value)) continue;
                 if (protector != nullptr && c.visible_fleet_strength.value <= protector->visible_fleet_strength.value) continue;
                 if (!Available_(orders::DIP_VASSAL_ASK, player, c.player, detailed)) continue;
                 if (detailed && vassals::Ask_Check(player, c.player) != vassals::ASK_OK) continue;
@@ -680,12 +677,14 @@ namespace mentat {
             }
             if (protector == nullptr) return;
             const std::string name = Name_(protector->player);
-            const texts::t_args why = {{"name", name}, {"threat", Name_(threat->player)}, {"theirs", Num_(threat->visible_fleet_strength.value)},
-                {"mine", Num_(view.self.fleet_strength)}, {"tribute", Num_(vassals::VASSAL_TRIBUTE)}};
+            const std::string danger = texts::Expand(At_War_(*threat) ? "mentat.advice_why.protection_war" : "mentat.advice_why.protection_threat",
+                {{"threat", Name_(threat->player)}, {"theirs", Num_(threat->visible_fleet_strength.value)}, {"mine", Num_(view.self.fleet_strength)},
+                    {"relations", Num_(threat->relations.value)}}, false);
+            const texts::t_args why = {{"danger", danger}, {"name", name}, {"tribute", Num_(vassals::VASSAL_TRIBUTE)}};
             if (detailed) {
                 b->Add(ADVICE_PROTECTION, "tab_diplomacy", {{"name", name}}, why, "protection_est", true, "protection_est");
             } else {
-                b->Add(ADVICE_PROTECTION, "tab_diplomacy", {{"name", name}}, why, protector == threat ? "protection_threat" : "protection");
+                b->Add(ADVICE_PROTECTION, "tab_diplomacy", {{"name", name}}, why);
             }
         }
 

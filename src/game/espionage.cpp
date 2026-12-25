@@ -131,17 +131,7 @@ namespace espionage {
             if (MOX::stardate % MODE_PERIOD != 0) return;
             for (int16_t p = 0; p < Players_(); ++p) {
                 if (!Computer_(p)) continue;
-                // Решение автора (iterations.md, итерация 4, «варианты 0 и 1»): "Компьютер переходит в повышенную
-                // бдительность после трёх поимок за последние 20 ходов ... Охота на ведьм - только если за последние
-                // 20 ходов против империи удалась операция, которую жертва видит как дело чужих шпионов, или
-                // поймано шесть шпионов и больше." (the old caught / last_caught fields are no longer read here)
-                int32_t catches = 0;
-                for (int32_t t : s->catch_ring[p]) {
-                    if (t != 0 && t > MOX::stardate - CATCH_WINDOW) ++catches;
-                }
-                const bool harmed = s->last_harm[p] != 0 && MOX::stardate - s->last_harm[p] <= HARM_TURNS;
-                e_mode wanted = harmed || catches >= WITCH_CATCHES ? MODE_WITCH_HUNT
-                    : catches >= HEIGHTENED_CATCHES ? MODE_HEIGHTENED : MODE_NORMAL;
+                e_mode wanted = Wanted_Mode(p);
                 if (advisor::enabled && ((advisor::active_players >> p) & 1) != 0) {
                     const advisor::s_directive* d = advisor::Get_Directive(static_cast<uint8_t>(p));
                     if (d != nullptr && advisor::Is_Active(d, MOX::stardate) && d->spy_mission == advisor::SPY_COUNTERINTEL &&
@@ -153,6 +143,31 @@ namespace espionage {
             }
         }
     } // namespace
+
+    int32_t Recent_Catches(int16_t player) {
+        int32_t catches = 0;
+        if (player < 0 || player >= MAX_PLAYERS) return catches;
+        for (const int32_t t : State()->catch_ring[player]) {
+            if (t != 0 && t > MOX::stardate - CATCH_WINDOW) ++catches;
+        }
+        return catches;
+    }
+
+    bool Harmed_Lately(int16_t player) {
+        if (player < 0 || player >= MAX_PLAYERS) return false;
+        const int32_t harm = State()->last_harm[player];
+        return harm != 0 && MOX::stardate - harm <= HARM_TURNS;
+    }
+
+    // Решение автора (iterations.md, итерация 4, «варианты 0 и 1»): "Компьютер переходит в повышенную
+    // бдительность после трёх поимок за последние 20 ходов ... Охота на ведьм - только если за последние
+    // 20 ходов против империи удалась операция, которую жертва видит как дело чужих шпионов, или
+    // поймано шесть шпионов и больше." (the old caught / last_caught fields are no longer read here)
+    e_mode Wanted_Mode(int16_t player) {
+        const int32_t catches = Recent_Catches(player);
+        if (Harmed_Lately(player) || catches >= WITCH_CATCHES) return MODE_WITCH_HUNT;
+        return catches >= HEIGHTENED_CATCHES ? MODE_HEIGHTENED : MODE_NORMAL;
+    }
 
     int32_t Gain_Per_Turn(int16_t owner, int16_t target) {
         if (!network || !Alive_(owner) || !Alive_(target) || owner == target) return 0;

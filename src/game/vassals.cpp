@@ -50,10 +50,7 @@ namespace vassals {
         bool In_Danger_(int16_t v) {
             for (int16_t w = 0; w < Players_(); ++w) {
                 if (w == v || !Alive_(w) || MOX::player[v].contact[w] == 0) continue;
-                if (At_War_(v, w)) return true;
-                if (opinion::Relations(v, w) <= THREAT_RELATIONS && Strength_(w, v) * 100 >= Strength_(v, w) * THREAT_STRENGTH_PERCENT && Strength_(w, v) > 0) {
-                    return true;
-                }
+                if (Threatens(At_War_(v, w), opinion::Relations(v, w), Strength_(w, v), Strength_(v, w))) return true;
             }
             return false;
         }
@@ -79,7 +76,7 @@ namespace vassals {
                     const s_player& po = MOX::player[o];
                     if (po.contact[v] == 0 || po.within_range[v] != 1 || At_War_(o, v)) continue;
                     if (opinion::Relations(v, o) < 0 || opinion::Relations(o, v) < 0) continue;
-                    if (Strength_(v, o) * 100 > Strength_(o, v) * WEAK_PERCENT) continue;
+                    if (!Weak_Beside(Strength_(v, o), Strength_(o, v))) continue;
                     if (best < 0 || Strength_(o, v) > Strength_(best, v)) best = o;
                 }
                 if (best >= 0) Bind(v, best);
@@ -127,7 +124,7 @@ namespace vassals {
         if (s->overlord[human] >= 0 || s->overlord[computer] >= 0 || Has_Vassal_(human)) return ASK_BUSY;
         if (At_War_(computer, human)) return ASK_AT_WAR;
         if (opinion::Relations(computer, human) < 0) return ASK_OPINION;
-        if (Strength_(human, computer) * 100 > Strength_(computer, human) * WEAK_PERCENT) return ASK_NOT_WEAK;
+        if (!Weak_Beside(Strength_(human, computer), Strength_(computer, human))) return ASK_NOT_WEAK;
         return ASK_OK;
     }
 
