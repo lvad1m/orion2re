@@ -322,7 +322,10 @@ namespace mentat {
                 plan.product = Product_(is.producing[0]);
                 if (plan.product != COLONY_PRODUCTION_NONE && plan.product != Product_(was.producing[0])) {
                     plan.cost = COLCALC::Colony_Product_Cost(&is, is.producing[0]);
-                    plan.turns = Queue_Turns(is, plan.cost, true);
+                    // With the colonists where the player has them, as the build window counts: the computer has moved them already, and
+                    // its moves are advised apart, the small ones not at all (Keep_Worth_While_).
+                    s_colony own = was;
+                    plan.turns = Queue_Turns(own, plan.cost, true);
                     if (plan.product == COLONY_PRODUCTION_REFIT) {
                         plan.ship = COLBLDG::Colony_Production_Ship_Index(is.producing[0]);
                         plan.design = hulls[MOX::ship[plan.ship].d.size];

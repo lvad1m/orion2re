@@ -5474,6 +5474,24 @@ DOCTEST_TEST_CASE("turn: worked out twice it is the same, and the game stays as 
     DOCTEST_REQUIRE(first.jobs.size() == second.jobs.size());
 }
 
+DOCTEST_TEST_CASE("turn: the turns of a building are those the player's own build window counts") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.production[ECON_INDUSTRY] = 3;  // the player's own arrangement; the computer counts its colonies anew once it has moved people
+    sol.maintenance[ECON_INDUSTRY] = 0;
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
+    state.players[0].tech_applications[TECH_APP_AUTOMATED_FACTORIES] = TECH_RESEARCH_STATUS_RESEARCHED;
+    const mentat::s_computer_turn turn = Computed_();
+    DOCTEST_REQUIRE_FALSE(turn.queues.empty());
+    for (const mentat::s_queue_plan& plan : turn.queues) {
+        if (plan.colony == 0 && plan.cost > 0) DOCTEST_CHECK(plan.turns == (plan.cost + 2) / 3);
+    }
+}
+
 DOCTEST_TEST_CASE("turn: a technology learnt long ago does not throw a player's queue anew") {
     s_scope scope;
     s_economy_scope tables;
