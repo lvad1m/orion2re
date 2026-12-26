@@ -6,6 +6,7 @@
 #include "game/battle_lessons.h"
 #include "game/aidata.h"
 #include "game/advisor.h"
+#include "game/ambition.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_intel.h"
 #include "game/beasts.h"
@@ -1582,9 +1583,11 @@ DOCTEST_TEST_CASE("tab advice: counterintelligence up when spies are caught or a
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_COUNTER_HEIGHTEN));
 }
 
-DOCTEST_TEST_CASE("tab advice: a smear campaign on an enemy or a rival when the council session is near") {
+DOCTEST_TEST_CASE("tab advice: the smear campaign the computer would run, on the council nominee you oppose or on a foe") {
     s_scope scope;
     s_actions_scope actions;
+    test::s_saved_value<bool> kompromat{secrets::council_kompromat};
+    secrets::council_kompromat = true;
     test::s_game_state state;
     Setup_(&state);
     Council_(&state);
@@ -1621,59 +1624,108 @@ DOCTEST_TEST_CASE("tab advice: a smear campaign on an enemy or a rival when the 
     orders::Clear();
     state.players[0].spies[1] = 0;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
-    // A friend is not smeared.
+    // The other nominee is smeared at peace too, before the session only; an ally never.
     state.players[0].spies[1] = 2;
     state.players[0].treaty[1] = 3;
     state.players[1].treaty[0] = 3;
+    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_SMEAR), "council session"));
+    diplodef::next_council_meeting_turn = 260;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
+    diplodef::next_council_meeting_turn = 203;
+    state.players[0].treaty[1] = 2;
+    state.players[1].treaty[0] = 2;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
     secrets::smear = false;
     War_(&state, 0, 1);
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
 }
 
-DOCTEST_TEST_CASE("tab advice: a secret you hold that is about to go stale: public against a rival, blackmail an enemy, else a reminder") {
+DOCTEST_TEST_CASE("tab advice: a secret you hold is used as the computer uses its own, by the ruler's character") {
     s_scope scope;
     s_actions_scope actions;
+    test::s_saved_value<bool> kompromat{secrets::council_kompromat};
+    test::s_saved_value<bool> bribery{ambition::council_bribery};
+    secrets::council_kompromat = false;
+    ambition::council_bribery = true;
     test::s_game_state state;
     Setup_(&state);
     Both_Contact_(&state, 0, 2);
+    Both_Contact_(&state, 1, 2);
     state.players[1].sneak_attack_planet = 0;  // Bbbb plans to attack Dddd
     state.players[1].sneak_attack_player = 3;
+    state.players[2].bc = 500;
+    state.players[3].bc = 500;
     DOCTEST_REQUIRE(secrets::Learn(0, secrets::KIND_PLAN, 1, 3, -1));
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_STALE));  // fresh: it can wait
-    MOX::stardate += 20;  // 10 turns left
-    std::vector<mentat::s_advice> advice = Advice_();
-    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_SECRET_STALE));
-    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_SECRET_STALE), "10 turns"));
-    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_SECRET_PUBLIC));
-    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_SECRET_BLACKMAIL));
-    War_(&state, 0, 1);
+    // The honorable sell it to the victim, fresh as it is.
+    state.players[0].personality = PLAYER_PERSONALITY_HONORABLE;
+    std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
+    const mentat::s_advice* sell = Find_(advice, mentat::ADVICE_SECRET_SELL);
+    DOCTEST_REQUIRE(sell != nullptr);
+    DOCTEST_CHECK_FALSE(sell->estimate);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(sell->text), "Espionage tab: sell the secret of the empire of Bbbb to the empire of Dddd."));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(sell->why), "earns you 50 BC"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(sell->why), "stale in 30 turns"));
+    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
+    advice = Advice_(mentat::DETAIL_DETAILED);
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_SECRET_SELL));
+    DOCTEST_CHECK(Find_(advice, mentat::ADVICE_SECRET_SELL)->estimate);
+    // Dddd is poor: the lower levels do not know it, the detailed one makes the secret public, as the computer does.
+    state.players[3].bc = 10;
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_SECRET_SELL));
+    advice = Advice_(mentat::DETAIL_DETAILED);
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_SECRET_PUBLIC));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_SECRET_PUBLIC), "cannot pay"));
+    // Blackmail: the ruthless for tribute, the aggressive for a technology, the xenophobic for the vote where you are a nominee.
+    state.players[0].personality = PLAYER_PERSONALITY_RUTHLESS;
+    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL), "(Blackmail: tribute)"));
+    state.players[0].personality = PLAYER_PERSONALITY_AGGRESSIVE;
+    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL), "(Blackmail: technology)"));
+    state.players[0].personality = PLAYER_PERSONALITY_XENOPHOBIC;
+    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL), "(Blackmail: tribute)"));
+    // The erratic sell it to a third empire that thinks ill of the owner, or make it public.
+    state.players[0].personality = PLAYER_PERSONALITY_ERRATIC;
     advice = Advice_();
-    DOCTEST_CHECK(Has_Kind_(advice, mentat::ADVICE_SECRET_BLACKMAIL));
-    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_SECRET_STALE));
-    state.players[0].treaty[1] = 3;
-    state.players[1].treaty[0] = 3;
-    rivalry::Declare(0, 1);
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_SECRET_PUBLIC));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_SECRET_PUBLIC), "no buyer"));
+    state.players[2].relations[1] = -40;
     advice = Advice_();
-    DOCTEST_CHECK(Has_Kind_(advice, mentat::ADVICE_SECRET_PUBLIC));
-    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_SECRET_STALE));
-    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_SECRET_PUBLIC), "Espionage tab"));
-    // An order already given for it: the tab refuses another, so no advice.
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_SECRET_SELL_THIRD));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_SECRET_SELL_THIRD), "buyer: the empire of Cccc"));
+    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
+    // An empire bound to defend you is not blackmailed.
+    state.players[0].personality = PLAYER_PERSONALITY_RUTHLESS;
+    pacts::Sign_Pact(0, 1, 3);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL));
+    pacts::End_Pact(0, 1, "test");
+    DOCTEST_REQUIRE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL));
+    // An order given, no human actions, gone stale, another's secret: none.
     orders::State()->count = 1;
     orders::State()->order[0].kind = orders::KIND_SECRET;
     orders::State()->order[0].player = 0;
     orders::State()->order[0].target = 0;
-    orders::State()->order[0].op = orders::SECRET_PUBLIC;
+    orders::State()->order[0].op = orders::SECRET_BLACKMAIL_TRIBUTE;
     orders::State()->order[0].value = secrets::Slots()[0].learned;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_PUBLIC));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL));
     orders::Clear();
-    // Gone stale: no advice.
-    MOX::stardate += 20;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_PUBLIC));
-    // Not a secret of the human's: none.
-    MOX::stardate -= 20;
+    orders::enabled = false;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL));
+    orders::enabled = true;
+    MOX::stardate += secrets::SECRET_TURNS;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL));
+    MOX::stardate -= secrets::SECRET_TURNS;
     secrets::Slots()[0].holder = 2;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_PUBLIC));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL));
+    secrets::Slots()[0].holder = 0;
+    // A session is near and you are a nominee: the xenophobic want the vote; a secret of the other nominee goes public before it.
+    Council_(&state);
+    secrets::Slots()[0].learned = MOX::stardate - 5;
+    state.players[0].personality = PLAYER_PERSONALITY_XENOPHOBIC;
+    DOCTEST_CHECK(Has_Text_(Text_Of_(Advice_(), mentat::ADVICE_SECRET_BLACKMAIL), "(Blackmail: council vote)"));
+    secrets::council_kompromat = true;
+    advice = Advice_();
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_SECRET_PUBLIC));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_SECRET_PUBLIC), "council session"));
+    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
 }
 
 DOCTEST_TEST_CASE("tab advice: declare the rival the computer would, the empire that leads the galaxy") {
@@ -1922,8 +1974,8 @@ DOCTEST_TEST_CASE("tab advice: hire pirates against an enemy, the target's treas
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_PIRATES));
     state.players[1].bc = 500;
-    // Too little money, no spies there, an order given already, not at war, the mechanic off: the tab refuses.
-    state.players[0].bc = 20;
+    // Under 200 BC the computer keeps its money. No spies there, an order given already, not at war, the mechanic off: the tab refuses.
+    state.players[0].bc = 199;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
     state.players[0].bc = 500;
     state.players[0].spies[1] = 0;
@@ -1943,6 +1995,10 @@ DOCTEST_TEST_CASE("tab advice: hire pirates against an enemy, the target's treas
     world_events::hired_pirates = true;
     state.players[0].treaty[1] = 3;
     state.players[1].treaty[0] = 3;
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
+    // The computer hires them against a neighbour it dislikes too; the tab lets a human at war only.
+    state.players[0].relations[1] = -30;
+    DOCTEST_CHECK(world_events::Hire_Target(0) == 1);
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PIRATES));
 }
 
@@ -1966,11 +2022,12 @@ DOCTEST_TEST_CASE("tab advice: a marriage to a friendly empire at peace, its opi
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_MARRY));
     state.players[1].relations[0] = 70;
-    // Your own relations too cool, not at peace, married already, an order given, the mechanic off: none.
-    state.players[0].relations[1] = 30;
+    // Your own relations too cool, no treaty, married already, an order given, the mechanic off: none.
+    state.players[0].relations[1] = 29;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
-    state.players[0].relations[1] = 70;
-    state.players[0].treaty[1] = 2;
+    state.players[0].relations[1] = 30;  // as the computers marry each other
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
+    state.players[0].treaty[1] = 0;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
     state.players[0].treaty[1] = 3;
     covenants::State()->spouse[3] = 2;  // Dddd is married to Cccc; Bbbb is free
@@ -2014,15 +2071,13 @@ namespace {
     }
 } // namespace
 
-DOCTEST_TEST_CASE("m2d advice: a secret clause with a friend against a strong threat, the computer's opinion only at the detailed level") {
+DOCTEST_TEST_CASE("m2d advice: a secret clause with a friend against an empire both think ill of, the computer's opinion only at the detailed level") {
     s_scope scope;
     s_actions_scope actions;
     s_weapon_scope weapons;
     test::s_game_state state;
     Setup_(&state);
     Both_Contact_(&state, 1, 3);
-    Fleet_(&state, 0, 3, 3);  // Dddd is stronger than your (no) fleet and in reach
-    state.players[0].within_range[3] = 1;
     state.players[0].relations[3] = -20;
     state.players[0].relations[1] = 40;
     state.players[1].relations[0] = 70;
@@ -2062,9 +2117,9 @@ DOCTEST_TEST_CASE("m2d advice: a secret clause with a friend against a strong th
     state.players[0].relations[1] = 10;  // not a friend of yours
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_CLAUSE));
     state.players[0].relations[1] = 40;
-    state.players[0].within_range[3] = 0;  // no threat in reach
+    state.players[0].relations[3] = -10;  // you do not think ill enough of Dddd
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_CLAUSE));
-    state.players[0].within_range[3] = 1;
+    state.players[0].relations[3] = -20;
     DOCTEST_REQUIRE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_CLAUSE));
     orders::enabled = false;
     for (const uint8_t level : {mentat::DETAIL_MEDIUM, mentat::DETAIL_MEDIUM, mentat::DETAIL_DETAILED}) {
@@ -2078,73 +2133,7 @@ DOCTEST_TEST_CASE("m2d advice: a secret clause with a friend against a strong th
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_CLAUSE));
 }
 
-DOCTEST_TEST_CASE("m2d advice: end a pact or a guarantee that would drag you into a war you cannot win, or whose partner turned hostile") {
-    s_scope scope;
-    s_actions_scope actions;
-    s_weapon_scope weapons;
-    test::s_game_state state;
-    Setup_(&state);
-    Both_Contact_(&state, 1, 3);
-    Fleet_(&state, 0, 3, 3);  // Dddd is much stronger than you
-    War_(&state, 1, 3);       // and Bbbb fights it
-    pacts::Sign_Pact(0, 1, 3);
-    DOCTEST_REQUIRE(pacts::Has_Pact(0, 1));
-    for (const uint8_t level : {mentat::DETAIL_BRIEF, mentat::DETAIL_MEDIUM, mentat::DETAIL_DETAILED}) {
-        const std::vector<mentat::s_advice> advice = Advice_(level);
-        const mentat::s_advice* end = Find_(advice, mentat::ADVICE_PACT_END);
-        DOCTEST_REQUIRE(end != nullptr);
-        DOCTEST_CHECK_FALSE(end->estimate);
-        DOCTEST_CHECK(Has_Text_(mentat::Utf8(end->text), "Diplomacy tab: end the defence pact with the empire of Bbbb."));
-        DOCTEST_CHECK(Has_Text_(mentat::Utf8(end->why), "war you cannot win"));
-    }
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_GUARANTEE_END));
-    // Not much stronger than you (the same fleet), or Bbbb not at war with it: no word.
-    Ours_(&state, 3, 3);
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_PACT_END));
-    for (int i = 3; i < 6; ++i) state.ships[i].owner = 2;
-    DOCTEST_REQUIRE(Has_Kind_(Advice_(), mentat::ADVICE_PACT_END));
-    state.players[1].treaty[3] = 3;
-    state.players[3].treaty[1] = 3;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_PACT_END));
-    // The partner is now your enemy or your rival.
-    rivalry::Declare(0, 1);
-    std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
-    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_PACT_END));
-    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_PACT_END), "enemy or your rival"));
-    rivalry::Drop(0);
-    War_(&state, 0, 1);
-    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PACT_END));
-    // The tab refuses without the mechanic.
-    pacts::enabled = false;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PACT_END));
-    pacts::enabled = true;
-    orders::enabled = false;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PACT_END));
-    orders::enabled = true;
-    pacts::End_Pact(0, 1, "test");
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_PACT_END));
-
-    // The guarantee, on the same grounds.
-    state.players[0].treaty[1] = 3;
-    state.players[1].treaty[0] = 3;
-    War_(&state, 1, 3);
-    pacts::Give_Guarantee(0, 1, 3);
-    DOCTEST_REQUIRE(pacts::Guarantees(0, 1));
-    advice = Advice_(mentat::DETAIL_BRIEF);
-    const mentat::s_advice* guarantee = Find_(advice, mentat::ADVICE_GUARANTEE_END);
-    DOCTEST_REQUIRE(guarantee != nullptr);
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(guarantee->text), "Diplomacy tab: end your guarantee of the empire of Bbbb."));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(guarantee->why), "war you cannot win"));
-    DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_PACT_END));
-    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
-    state.players[1].treaty[3] = 3;
-    state.players[3].treaty[1] = 3;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE_END));
-    War_(&state, 0, 1);
-    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_GUARANTEE_END));
-}
-
-DOCTEST_TEST_CASE("m2d advice: declare the embargo the computer would, with no treaty to lose; leave one that bars a strong friend") {
+DOCTEST_TEST_CASE("m2d advice: declare the embargo the computer would, with no treaty to lose; leave yours where it lifts its own") {
     s_scope scope;
     s_actions_scope actions;
     s_weapon_scope weapons;
@@ -2190,9 +2179,8 @@ DOCTEST_TEST_CASE("m2d advice: declare the embargo the computer would, with no t
     state.players[0].treaty[1] = 3;
     state.players[1].treaty[0] = 3;
 
-    // Leave: you hold an embargo on Dddd, which is stronger than you and your friend, and you hold no treaty with it.
-    Fleet_(&state, 0, 3, 3);
-    state.players[0].relations[3] = 40;
+    // Leave: you declared the embargo on Dddd long ago and are on good terms again.
+    state.players[0].relations[3] = 1;
     embargo::Record(3)->participants = 1;
     embargo::Record(3)->initiator = 0;
     embargo::Record(3)->start = 0;
@@ -2204,20 +2192,15 @@ DOCTEST_TEST_CASE("m2d advice: declare the embargo the computer would, with no t
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(leave->why), "bars a trade or research treaty"));
     DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_EMBARGO_LEAVE));
-    // Still a threat (war, rival), not a friend, not stronger, a treaty already held, a council embargo, too soon: none.
-    War_(&state, 0, 3);
+    // No good terms, another empire declared it, three wars on Dddd, a council embargo, too soon: none.
+    state.players[0].relations[3] = 0;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO_LEAVE));
-    state.players[0].treaty[3] = 3;
-    state.players[3].treaty[0] = 3;
-    rivalry::Declare(0, 3);
+    state.players[0].relations[3] = 1;
+    embargo::Record(3)->initiator = 2;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO_LEAVE));
-    rivalry::Drop(0);
-    state.players[0].relations[3] = 10;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO_LEAVE));
-    state.players[0].relations[3] = 40;
-    state.players[0].trade_treaty[3] = 1;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO_LEAVE));
-    state.players[0].trade_treaty[3] = 0;
+    embargo::Record(3)->initiator = 0;
+    DOCTEST_CHECK_FALSE(embargo::Would_Lift(3, 1, 3));
+    DOCTEST_CHECK(embargo::Would_Lift(3, 1, 2));
     embargo::Record(3)->by_council = 1;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO_LEAVE));
     embargo::Record(3)->by_council = 0;
@@ -2225,9 +2208,6 @@ DOCTEST_TEST_CASE("m2d advice: declare the embargo the computer would, with no t
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO_LEAVE));
     embargo::Record(3)->start = 0;
     DOCTEST_REQUIRE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO_LEAVE));
-    Ours_(&state, 3, 3);  // as strong as Dddd: no strong friend any more
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO_LEAVE));
-    for (int i = 3; i < 6; ++i) state.ships[i].owner = 2;
     embargo::Record(3)->participants = 0;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO_LEAVE));
 }
@@ -2262,39 +2242,6 @@ DOCTEST_TEST_CASE("m2d advice: break away once you match the overlord; never whe
     orders::enabled = true;
     vassals::Free(0, "test");
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_VASSAL_FREE));
-}
-
-DOCTEST_TEST_CASE("m2d advice: a divorce only when the spouse is at war with you or broke its word") {
-    s_scope scope;
-    s_actions_scope actions;
-    test::s_game_state state;
-    Setup_(&state);
-    DOCTEST_REQUIRE(covenants::Marry(0, 1));
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_DIVORCE));  // never as a routine
-    War_(&state, 0, 1);
-    std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
-    const mentat::s_advice* divorce = Find_(advice, mentat::ADVICE_DIVORCE);
-    DOCTEST_REQUIRE(divorce != nullptr);
-    DOCTEST_CHECK_FALSE(divorce->estimate);
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(divorce->text), "Diplomacy tab: end your marriage with the empire of Bbbb."));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(divorce->why), "at war"));
-    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_DIVORCE));
-    state.players[0].treaty[1] = 3;
-    state.players[1].treaty[0] = 3;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_DIVORCE));
-    state.players[0].broken_treaties_modifier[1] = -1;  // it broke a treaty with you
-    advice = Advice_(mentat::DETAIL_BRIEF);
-    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_DIVORCE));
-    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_DIVORCE), "broke its word"));
-    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
-    covenants::marriages = false;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_DIVORCE));
-    covenants::marriages = true;
-    orders::enabled = false;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_DIVORCE));
-    orders::enabled = true;
-    covenants::Divorce(0, 1, -1, "test");  // not married any more
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_DIVORCE));
 }
 
 DOCTEST_TEST_CASE("m2d advice: drop the rival where the computer would: a treaty, good relations again, another rival by the strategy") {
@@ -2343,7 +2290,7 @@ DOCTEST_TEST_CASE("m2d advice: drop the rival where the computer would: a treaty
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));
 }
 
-DOCTEST_TEST_CASE("m2d advice: arm pirates at an enemy's colony near yours") {
+DOCTEST_TEST_CASE("m2d advice: arm pirates at an enemy's colony where the computer would") {
     s_scope scope;
     s_actions_scope actions;
     test::s_game_state state;
@@ -2356,16 +2303,17 @@ DOCTEST_TEST_CASE("m2d advice: arm pirates at an enemy's colony near yours") {
     DOCTEST_REQUIRE(arm != nullptr);
     DOCTEST_CHECK_FALSE(arm->estimate);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(arm->text), "Diplomacy tab: arm pirates at Vega, a star of the empire of Bbbb ("));
-    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_PIRATES_ARM), "lies near yours"));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_PIRATES_ARM), "will prey on it"));
     DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_PIRATES_ARM));
-    state.stars[1].x = 400;  // far from your colony
+    state.players[0].personality = PLAYER_PERSONALITY_PACIFIST;  // only the fierce arm them, the others pay for a raid
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_PIRATES_ARM));
-    state.stars[1].x = 120;
+    state.players[0].personality = PLAYER_PERSONALITY_RUTHLESS;
+    DOCTEST_REQUIRE(Has_Kind_(Advice_(), mentat::ADVICE_PIRATES_ARM));
     state.players[0].spies[1] = 0;  // no spies there: the tab refuses
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_PIRATES_ARM));
     state.players[0].spies[1] = 1;
-    state.players[0].bc = 5;  // no money
+    state.players[0].bc = 249;  // the computer keeps 150 BC after paying
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_PIRATES_ARM));
     state.players[0].bc = 500;
     state.stars[1].has_colony = 1;  // you have a colony there too: the pirates would hit you
@@ -2386,56 +2334,6 @@ DOCTEST_TEST_CASE("m2d advice: arm pirates at an enemy's colony near yours") {
     War_(&state, 0, 1);
     world_events::hired_pirates = false;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_PIRATES_ARM));
-}
-
-DOCTEST_TEST_CASE("m2d advice: sell a held secret to the victim, a friend; whether it can pay only at the detailed level") {
-    s_scope scope;
-    s_actions_scope actions;
-    test::s_game_state state;
-    Setup_(&state);
-    state.players[1].sneak_attack_planet = 0;  // Bbbb plans to attack Dddd
-    state.players[1].sneak_attack_player = 3;
-    DOCTEST_REQUIRE(secrets::Learn(0, secrets::KIND_PLAN, 1, 3, -1));
-    Both_Contact_(&state, 0, 2);
-    state.players[0].relations[3] = 10;
-    state.players[3].bc = 500;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_SELL));  // Dddd is no friend
-    state.players[0].relations[3] = 60;
-    std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_BRIEF);
-    const mentat::s_advice* sell = Find_(advice, mentat::ADVICE_SECRET_SELL);
-    DOCTEST_REQUIRE(sell != nullptr);
-    DOCTEST_CHECK_FALSE(sell->estimate);
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(sell->text), "Espionage tab: sell the secret of the empire of Bbbb to the empire of Dddd."));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(sell->why), "your friend"));
-    DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
-    advice = Advice_(mentat::DETAIL_DETAILED);
-    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_SECRET_SELL));
-    DOCTEST_CHECK(Find_(advice, mentat::ADVICE_SECRET_SELL)->estimate);
-    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_SECRET_SELL), "estimate"));
-    // Dddd is poor: the lower levels do not know it, the detailed one stays silent.
-    state.players[3].bc = 10;
-    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_SECRET_SELL));
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_SECRET_SELL));
-    state.players[3].bc = 500;
-    // At war with the victim, an order given, the secret held by another, the mechanic off: none.
-    War_(&state, 0, 3);
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_SELL));
-    state.players[0].treaty[3] = 3;
-    state.players[3].treaty[0] = 3;
-    orders::State()->count = 1;
-    orders::State()->order[0].kind = orders::KIND_SECRET;
-    orders::State()->order[0].player = 0;
-    orders::State()->order[0].target = 0;
-    orders::State()->order[0].op = orders::SECRET_SELL;
-    orders::State()->order[0].value = secrets::Slots()[0].learned;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_SELL));
-    orders::Clear();
-    DOCTEST_REQUIRE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_SELL));
-    orders::enabled = false;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_SELL));
-    orders::enabled = true;
-    secrets::Slots()[0].holder = 2;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SECRET_SELL));
 }
 
 // The scenario of the read-only proof: every tab's advice kind has its chance.
@@ -2604,6 +2502,7 @@ namespace {
         state->players[1].sneak_attack_planet = 0;
         state->players[1].sneak_attack_player = 3;
         secrets::Learn(0, secrets::KIND_PLAN, 1, 3, -1);
+        state->players[0].personality = PLAYER_PERSONALITY_HONORABLE;
     }
 } // namespace
 
@@ -2643,9 +2542,9 @@ DOCTEST_TEST_CASE("m2d advice reads only: no draw, no game state, no module tabl
         DOCTEST_CHECK(Tab_Tables_() == tables);
         DOCTEST_CHECK(orders::Empty());
     };
-    prove(state, {mentat::ADVICE_CLAUSE, mentat::ADVICE_PACT_END, mentat::ADVICE_GUARANTEE_END, mentat::ADVICE_VASSAL_FREE, mentat::ADVICE_PIRATES_ARM});
+    prove(state, {mentat::ADVICE_CLAUSE, mentat::ADVICE_VASSAL_FREE, mentat::ADVICE_PIRATES_ARM});
     M2d_Scenario_B_(&state);
-    prove(state, {mentat::ADVICE_EMBARGO_LEAVE, mentat::ADVICE_DIVORCE, mentat::ADVICE_RIVAL_DROP, mentat::ADVICE_SECRET_SELL});
+    prove(state, {mentat::ADVICE_EMBARGO_LEAVE, mentat::ADVICE_RIVAL_DROP, mentat::ADVICE_SECRET_SELL});
     // An embargo: the strategy must not wish to make up with the enemy, as it does above.
     s_actions_scope::Clear_();
     test::s_game_state embargoed;

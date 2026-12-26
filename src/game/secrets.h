@@ -96,6 +96,8 @@ namespace secrets {
     // it supports both. No dice, no state. `lookahead`: extra turns the window reaches - the spy operations,
     // which run a turn before the smear, ask with 1 so that the points they keep are there for it.
     int16_t Kompromat_Target(int16_t holder, int32_t lookahead = 0);
+    // The same for any holder: the mentat asks it for the human.
+    int16_t Opposed_Nominee(int16_t holder, int32_t lookahead = 0);
 
     struct s_secret {
         uint8_t kind = KIND_NONE;
@@ -147,6 +149,10 @@ namespace secrets {
     // Whether an empire with spies in `target` and the network points for it has a campaign against it on its list: an enemy, its rival or
     // an empire it dislikes. The computers' own choice, and the mentat's.
     bool Smear_Foe(int16_t player, int16_t target);
+    // What the computers do with a secret they hold (orders::e_secret_op), and the mentat advises: one of `nominee`, the council nominee
+    // the holder opposes (-1: none), is made public before the session; the others go by the holder's character. A secret nobody buys
+    // is made public.
+    uint8_t Wanted_Use(const s_secret& s, int16_t nominee);
     // A smear campaign by `attacker` against `target` (rolls the dice; the tests give them).
     bool Smear(int16_t attacker, int16_t target);
     bool Smear_With_Dice(int16_t attacker, int16_t target, const int32_t* dice_values);

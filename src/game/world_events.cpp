@@ -385,26 +385,11 @@ namespace world_events {
         // them, the others pay for a raid.
         void Hire_All_() {
             for (int16_t hirer = 0; hirer < Players_(); ++hirer) {
-                const s_player& p = MOX::player[hirer];
-                if (!Alive_(hirer) || p.objectives == PLAYER_OBJECTIVE_HUMAN || p.bc < HIRE_MIN_BC + RAID_PRICE) continue;
-                int16_t best = -1;
-                int32_t worst = INT_MAX;
-                for (int16_t t = 0; t < Players_(); ++t) {
-                    if (t == hirer || !Alive_(t) || p.contact[t] == 0) continue;
-                    const bool war = p.treaty[t] >= TREATY_FIRST_WAR;
-                    int32_t score = opinion::Relations(hirer, t);
-                    if (!war && score > HIRE_RELATIONS) continue;
-                    if (war) score -= 200;
-                    if (score < worst) {
-                        worst = score;
-                        best = t;
-                    }
-                }
-                if (best < 0) continue;
-                const bool fierce = p.personality == PLAYER_PERSONALITY_AGGRESSIVE || p.personality == PLAYER_PERSONALITY_RUTHLESS ||
-                    p.personality == PLAYER_PERSONALITY_XENOPHOBIC;
-                if (fierce && p.bc >= HIRE_MIN_BC + ARM_PRICE && Hire_Pirates(hirer, best, HIRE_ARM) != HIRE_NOT_POSSIBLE) continue;
-                Hire_Pirates(hirer, best, HIRE_RAID);
+                if (!Alive_(hirer) || MOX::player[hirer].objectives == PLAYER_OBJECTIVE_HUMAN) continue;
+                const int16_t target = Hire_Target(hirer);
+                if (target < 0) continue;
+                if (Arms_Pirates(hirer) && Hire_Pirates(hirer, target, HIRE_ARM) != HIRE_NOT_POSSIBLE) continue;
+                Hire_Pirates(hirer, target, HIRE_RAID);
             }
         }
 
@@ -948,6 +933,31 @@ namespace world_events {
         if (event == RACE_WARM_CURRENT) chronicle::Add(player, chronicle::GROUP_COLONIES, "chronicle.world_events.race_warm_current", {{"turns", chronicle::Num(MODIFIER_TURNS)}});
         Log_(NAMES[event], player);
         return true;
+    }
+
+    int16_t Hire_Target(int16_t hirer) {
+        if (!Alive_(hirer) || MOX::player[hirer].bc < HIRE_MIN_BC + RAID_PRICE) return -1;
+        const s_player& p = MOX::player[hirer];
+        int16_t best = -1;
+        int32_t worst = INT_MAX;
+        for (int16_t t = 0; t < Players_(); ++t) {
+            if (t == hirer || !Alive_(t) || p.contact[t] == 0) continue;
+            const bool war = p.treaty[t] >= TREATY_FIRST_WAR;
+            int32_t score = opinion::Relations(hirer, t);
+            if (!war && score > HIRE_RELATIONS) continue;
+            if (war) score -= 200;
+            if (score < worst) {
+                worst = score;
+                best = t;
+            }
+        }
+        return best;
+    }
+
+    bool Arms_Pirates(int16_t hirer) {
+        if (!Alive_(hirer) || MOX::player[hirer].bc < HIRE_MIN_BC + ARM_PRICE) return false;
+        const int32_t personality = MOX::player[hirer].personality;
+        return personality == PLAYER_PERSONALITY_AGGRESSIVE || personality == PLAYER_PERSONALITY_RUTHLESS || personality == PLAYER_PERSONALITY_XENOPHOBIC;
     }
 
     e_hire_result Hire_Pirates(int16_t hirer, int16_t target, e_hire how) {

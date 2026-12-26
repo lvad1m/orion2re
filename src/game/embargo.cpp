@@ -198,6 +198,11 @@ namespace embargo {
         return MOX::player[member].trade_treaty[target] == 0 || value <= SPITE;
     }
 
+    bool Would_Lift(int16_t target, int32_t relations, int32_t wars) {
+        const s_embargo* e = Record(target);
+        return e != nullptr && e->participants != 0 && e->by_council == 0 && MOX::stardate - e->start >= min_turns && relations > 0 && wars < 3;
+    }
+
     int16_t Would_Declare(int16_t player) {
         return Candidate_(player, false);
     }
@@ -238,8 +243,7 @@ namespace embargo {
             const int16_t initiator = e->initiator;
             if (!Alive_(initiator)) {
                 Lift(t, "the initiator is gone");
-            } else if (Computer_(initiator) && MOX::stardate - e->start >= min_turns &&
-                       opinion::Relations(initiator, t) > 0 && Wars_(t) < 3) {
+            } else if (Computer_(initiator) && Would_Lift(t, opinion::Relations(initiator, t), Wars_(t))) {
                 Lift(t, "the initiator lifted it");
             }
         }

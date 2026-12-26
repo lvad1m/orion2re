@@ -140,7 +140,7 @@ namespace mentat {
                 case ADVICE_SMEAR:
                 case ADVICE_SECRET_PUBLIC:
                 case ADVICE_SECRET_BLACKMAIL:
-                case ADVICE_SECRET_STALE:
+                case ADVICE_SECRET_SELL_THIRD:
                 case ADVICE_SECRET_SELL:
                     return AREA_SPIES;
                 case ADVICE_FOCUS:

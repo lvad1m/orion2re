@@ -44,6 +44,9 @@ namespace embargo {
     bool Participates(int16_t member, int16_t target);
     // More than half of the target's former trade partners hold the embargo.
     bool Coalition_Holds(int16_t target);
+    // The computer that declared the embargo on `target` lifts it, and the mentat advises the same: after min_turns, on good terms with it
+    // again and with fewer than three empires at war with it.
+    bool Would_Lift(int16_t target, int32_t relations, int32_t wars);
     // No trade or research treaty between `a` and `b` while one holds an embargo on the other.
     bool Blocks_Treaty(int16_t a, int16_t b);
 

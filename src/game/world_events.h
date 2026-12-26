@@ -198,6 +198,11 @@ namespace world_events {
     // has none and nothing else happens), -1 when there is none. A read-only getter (the mentat's advice).
     int16_t Arm_Star(int16_t hirer, int16_t target);
     e_hire_result Hire_Pirates(int16_t hirer, int16_t target, e_hire how);
+    // The empire the computers pay pirates against, and the mentat names: the enemy, or else the neighbour at HIRE_RELATIONS or below, that
+    // the hirer likes least; -1 when none, or when the price would leave it less than HIRE_MIN_BC. And whether it is fierce (and rich)
+    // enough to arm them at a star rather than pay for a raid.
+    int16_t Hire_Target(int16_t hirer);
+    bool Arms_Pirates(int16_t hirer);
     e_hire_result Hire_Pirates_With_Dice(int16_t hirer, int16_t target, e_hire how, const int32_t* dice_values);
     // True while hired pirates sit at a star where `player` has a colony (EVENTS::Event_Check_Pirate_Activity).
     bool Pirates_Harass(int16_t player);

@@ -61,13 +61,6 @@ namespace mentat {
     constexpr int32_t ADVICE_BRIEF = 3;             // advice lines: brief
     constexpr int32_t ADVICE_MEDIUM = 6;            // medium (detailed: all)
     constexpr int32_t FAMINE_DEFICIT = 3;           // a food deficit this deep is a famine to advise on
-    constexpr int32_t TRADE_RELATIONS = 20;         // relations from which an empire is a friend in a secret clause or an embargo
-    constexpr int32_t PACT_RELATIONS = 10;          // ... is no threat
-    // M2b (advice on the actions of the human's Espionage and Diplomacy tabs): programmer's choices.
-    constexpr int32_t SECRET_ADVICE_TURNS = 15;     // a held secret with this many turns or fewer left is worth using
-    constexpr int32_t MARRIAGE_RELATIONS = 40;      // relations from which a marriage is worth proposing to an empire at peace
-    // M2d: "much stronger" / "much weaker" is twice the visible strength; a friend is at SELL_FRIEND_RELATIONS or more.
-    constexpr int32_t SELL_FRIEND_RELATIONS = 40;   // the victim of a secret is a friend from this much
 
     // The mentat is on: the setting is not off and the game is not a network game (the network game is open: off).
     bool Available();
@@ -181,9 +174,9 @@ namespace mentat {
         ADVICE_COUNTER_HEIGHTEN = 22,  // heightened counterintelligence: spies caught or an operation hit you
         ADVICE_COUNTER_NORMAL = 23,    // back to the normal mode: it costs income and nothing threatens
         ADVICE_SMEAR = 24,         // a smear campaign on a rival or enemy before the council
-        ADVICE_SECRET_PUBLIC = 25,     // a held secret about your rival: make it public
-        ADVICE_SECRET_BLACKMAIL = 26,  // a held secret about an enemy: blackmail for tribute
-        ADVICE_SECRET_STALE = 27,      // a held secret about to go stale: use it
+        ADVICE_SECRET_PUBLIC = 25,     // a held secret of a council nominee you oppose, or one nobody buys: make it public
+        ADVICE_SECRET_BLACKMAIL = 26,  // blackmail its owner with a held secret: tribute, a technology, the council vote
+        ADVICE_SECRET_SELL_THIRD = 27, // sell a held secret to a third empire that thinks ill of its owner
         ADVICE_RIVAL = 28,         // declare the advisor's main rival your rival
         ADVICE_DEFENCE_PACT = 29,  // propose a defence pact against a strong empire (detailed: an estimate that it accepts)
         ADVICE_GUARANTEE = 30,     // guarantee a weak neighbour of a threat
@@ -206,15 +199,12 @@ namespace mentat {
         ADVICE_ECON_EXPAND = 45,       // settling ships idle in orbit with a place to go
         // M2d: the acts the first tabs' advice left out (events human_actions); each only when the act is available now.
         ADVICE_CLAUSE = 46,          // a secret clause with a friend against a strong common threat (detailed: estimate)
-        ADVICE_PACT_END = 47,        // end a defence pact that drags you into a war you cannot win, or with a partner now hostile
-        ADVICE_GUARANTEE_END = 48,   // end a guarantee on the same grounds
         ADVICE_EMBARGO = 49,         // declare an embargo on an empire with a bad name and no treaty to lose
-        ADVICE_EMBARGO_LEAVE = 50,   // leave an embargo that keeps you from a treaty with a strong friend
+        ADVICE_EMBARGO_LEAVE = 50,   // leave the embargo you declared, the target on good terms again
         ADVICE_VASSAL_FREE = 51,     // break away from an overlord you have grown to match
-        ADVICE_DIVORCE = 52,         // the spouse is at war with you or betrayed you
         ADVICE_RIVAL_DROP = 53,      // drop a rival that is now much weaker, or that you are at peace and treaties with
-        ADVICE_PIRATES_ARM = 54,     // arm pirates at the star of an enemy's colony near yours
-        ADVICE_SECRET_SELL = 55,     // sell a held secret to the victim, your friend (detailed: estimate it can pay)
+        ADVICE_PIRATES_ARM = 54,     // arm pirates at the star of an enemy's colony
+        ADVICE_SECRET_SELL = 55,     // sell a held secret to the victim (detailed: estimate it can pay)
         // Beasts (mentat.md section 11): the harvesters and the predator of events beasts.
         ADVICE_HARVESTERS = 56,    // harvesters at a colony star of yours: bring ships there
         ADVICE_RESCUE = 57,        // a ship of yours is swallowed: move it away or bring a second one

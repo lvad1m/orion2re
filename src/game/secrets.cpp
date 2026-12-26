@@ -288,28 +288,20 @@ namespace secrets {
                 }
                 if (!Computer_(s.holder)) continue;  // a human's secret waits for its orders (orders.cpp Run_Secrets)
                 if (s.demanded != 0) continue;  // the owner pays with its council vote: kept for the vote
-                // The kompromat rule: a secret of the nominee the holder opposes is made public before the session.
-                if (kompromat[s.holder] >= 0 && kompromat[s.holder] == s.owner) {
-                    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d aims its kompromat at council nominee %d",
-                        (int)MOX::stardate, (int)s.holder, (int)s.owner);
-                    Make_Public(i);
-                    continue;
-                }
-                switch (MOX::player[s.holder].personality) {
-                    case PLAYER_PERSONALITY_HONORABLE:
-                    case PLAYER_PERSONALITY_PACIFIST:
+                switch (Wanted_Use(s, kompromat[s.holder])) {
+                    case orders::SECRET_SELL:
                         if (!Sell(i)) Make_Public(i);
                         break;
-                    case PLAYER_PERSONALITY_RUTHLESS:
+                    case orders::SECRET_BLACKMAIL_TRIBUTE:
                         Blackmail_For(i, DEMAND_TRIBUTE);
                         break;
-                    case PLAYER_PERSONALITY_AGGRESSIVE:
+                    case orders::SECRET_BLACKMAIL_TECH:
                         Blackmail_For(i, DEMAND_TECH);
                         break;
-                    case PLAYER_PERSONALITY_XENOPHOBIC:
+                    case orders::SECRET_BLACKMAIL_VOTE:
                         Blackmail_For(i, DEMAND_VOTE);
                         break;
-                    default: {  // erratic, dishonored: sell to whoever pays, else make it public
+                    case orders::SECRET_SELL_THIRD: {
                         int32_t copy = -1;
                         if (Sell_To_Third(i, &copy)) {
                             fresh[copy] = true;
@@ -318,6 +310,11 @@ namespace secrets {
                         }
                         break;
                     }
+                    default:
+                        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d aims its kompromat at council nominee %d",
+                            (int)MOX::stardate, (int)s.holder, (int)s.owner);
+                        Make_Public(i);
+                        break;
                 }
             }
         }
@@ -347,8 +344,25 @@ namespace secrets {
         return MOX::player[player].treaty[target] >= TREATY_FIRST_WAR || rivalry::Rival_Of(player) == target || opinion::Relations(player, target) <= -30;
     }
 
+    uint8_t Wanted_Use(const s_secret& s, int16_t nominee) {
+        // The kompromat rule: a secret of the nominee the holder opposes is made public before the session.
+        if (nominee >= 0 && nominee == s.owner) return orders::SECRET_PUBLIC;
+        switch (MOX::player[s.holder].personality) {
+            case PLAYER_PERSONALITY_HONORABLE:
+            case PLAYER_PERSONALITY_PACIFIST: return orders::SECRET_SELL;
+            case PLAYER_PERSONALITY_RUTHLESS: return orders::SECRET_BLACKMAIL_TRIBUTE;
+            case PLAYER_PERSONALITY_AGGRESSIVE: return orders::SECRET_BLACKMAIL_TECH;
+            case PLAYER_PERSONALITY_XENOPHOBIC: return orders::SECRET_BLACKMAIL_VOTE;
+            default: return orders::SECRET_SELL_THIRD;  // erratic, dishonored: to whoever pays
+        }
+    }
+
     int16_t Kompromat_Target(int16_t holder, int32_t lookahead) {
-        if (!council_kompromat || !Computer_(holder) || !council::Session_Due_Within(KOMPROMAT_TURNS + lookahead)) return -1;
+        return Computer_(holder) ? Opposed_Nominee(holder, lookahead) : int16_t(-1);
+    }
+
+    int16_t Opposed_Nominee(int16_t holder, int32_t lookahead) {
+        if (!council_kompromat || !Alive_(holder) || !council::Session_Due_Within(KOMPROMAT_TURNS + lookahead)) return -1;
         uint8_t nominees[2];
         if (!council::Predict_Nominees(nominees)) return -1;
         for (int i = 0; i < 2; ++i) {
