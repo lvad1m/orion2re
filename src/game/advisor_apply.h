@@ -47,6 +47,10 @@ namespace advisor {
     // settles it there (colonize.cpp AI_Colonize).
     bool Outpost_Push(uint8_t player);
 
+    // Exploration (`rules_exploration`): until it meets somebody an advised empire sends its idle warships to the unexplored stars
+    // before they gather, the nearest star first; without it they gather first and go by the stars' order in the galaxy (aimove.cpp).
+    bool Explore_Nearest_First(uint8_t player);
+
     constexpr int16_t OUTPOST_PUSH_MIN_INDUSTRY_WORTH = 6;
 
     // Minimum AIBUILD::Industry_Worth of the colony that starts the pushed colony ship.

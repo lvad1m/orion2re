@@ -6,6 +6,9 @@
 #include <vector>
 
 struct s_player;
+namespace mentat {
+    struct s_fleet_plan;  // mentat_computer.h
+}
 
 namespace mentat {
 
@@ -15,9 +18,10 @@ namespace mentat {
     // Colony_Cost_To_Buy_Given_Product (tables and the colony's own fields: no cache, no queue, no draw). The classic
     // calculations that rebuild colony numbers (Recalculate_Colony, Update_Player_Stats, the build-array builders) are never
     // called. Appends to `out`; Build_Advice ranks and cuts the list.
+    // `scouts`: the idle warships the computer in the human's seat sends to unexplored stars (s_computer_turn::scouts).
     // `free_planets` and `free_sites`: the explored planets and outpost sites in the human's reach (from the empire view);
     // `research_focus`: the advisor's directive focus (advisor::RESEARCH_*), or -1 when the advisor gave no directive.
-    void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, std::vector<s_advice>* out);
+    void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, const std::vector<s_fleet_plan>& scouts, std::vector<s_advice>* out);
 
     bool Food_Building_Known(int16_t player);  // the empire knows a building that makes food
     bool Food_Application(int16_t app);  // opens a building that makes food

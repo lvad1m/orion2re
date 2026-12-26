@@ -141,11 +141,15 @@ namespace AIMOVE {
 
         Move_Transports(ai, ctx);
 
+        // With nobody met there is no front to gather at: an advised empire explores first, and so does the computer in the human's seat.
+        const bool nobody_met = ai->players[i_ai].empire.contact_count == 0;
+        const bool explores_first = nobody_met && (AIBUILD::best_play || advisor::Explore_Nearest_First(static_cast<uint8_t>(i_ai)));
+        if (explores_first) Move_To_Unexplored_Stars(ai, ctx, true);
+
         Move_To_Stage_Points(ai, ctx);
 
-        if (ai->players[i_ai].empire.contact_count == 0 ||
-            world->settings->game_difficulty == GAME_DIFFICULTY_TUTOR) {
-            Move_To_Unexplored_Stars(ai, ctx);
+        if (!explores_first && (nobody_met || world->settings->game_difficulty == GAME_DIFFICULTY_TUTOR)) {
+            Move_To_Unexplored_Stars(ai, ctx, false);
         }
 
         work.complete = true;
@@ -194,7 +198,7 @@ namespace AIMOVE {
         return std::nullopt;
     }
 
-    void __cdecl Move_To_Unexplored_Stars(AIDATA::s_state* ai, s_ai_movement_context* ctx) {
+    void __cdecl Move_To_Unexplored_Stars(AIDATA::s_state* ai, s_ai_movement_context* ctx, bool nearest_first) {
         const auto* world = ctx->world;
         const uint32_t i_ai = legacy_world::Slot(ctx->player_idx);
         std::vector<int8_t> star_flags_0(world->Star_Count(), 0);
@@ -216,7 +220,7 @@ namespace AIMOVE {
 
                     if (status == 0) {
                         if ((world->ships[i].mission == 0 || world->ships[i].mission == 3) &&
-                            world->ships[i].d.ship_type == SHIP_TYPE_COMBAT) {
+                            world->ships[i].d.ship_type == SHIP_TYPE_COMBAT && !(nearest_first && SHIPMOVE::Cannot_Leave(&world->ships[i]))) {
                             ship_indices[num_ships_selected] = legacy_world::Ship_Id(i);
                             num_ships_selected++;
                         }
@@ -230,48 +234,76 @@ namespace AIMOVE {
             }
         }
 
-        if (world->Star_Count() > 0) {
-            for (int16_t i = 0; i < world->Star_Count(); ++i) {
-                if (((ai->stars[legacy_world::Star_Id(i)].in_extended_range >> (uint8_t)i_ai) & 1) != 0 &&
-                    ((world->stars[i].visited >> (uint8_t)i_ai) & 1) == 0 &&
-                    star_flags_0[i] == 0 &&
-                    (world->settings->game_difficulty != GAME_DIFFICULTY_TUTOR || world->stars[i].has_colony == 0)) {
-                    int32_t best_ship_idx = -1;
-                    int32_t min_turns = 255;
+        const auto wanted = [&](int16_t i) {
+            return ((ai->stars[legacy_world::Star_Id(i)].in_extended_range >> (uint8_t)i_ai) & 1) != 0 &&
+                ((world->stars[i].visited >> (uint8_t)i_ai) & 1) == 0 &&
+                star_flags_0[i] == 0 &&
+                (world->settings->game_difficulty != GAME_DIFFICULTY_TUTOR || world->stars[i].has_colony == 0);
+        };
+        // The ship that reaches the star soonest with no enemy there when it arrives; -1: none.
+        const auto soonest = [&](int16_t i, int32_t* min_turns) {
+            int32_t best_ship_idx = -1;
+            Get_Enemy_Strength_On_Turn(ai, ctx, legacy_world::Star_Id(i), enemy_strength_1, enemy_strength_2);
+            for (int32_t j = 0; j < num_ships_selected; ++j) {
+                const uint32_t ship_idx = legacy_world::Slot(ship_indices[j]);
+                bool has_device = struct_::Test_Bit_Field(world->ships[ship_idx].d.special_device_flags, 11);
 
-                    Get_Enemy_Strength_On_Turn(ai, ctx, legacy_world::Star_Id(i), enemy_strength_1, enemy_strength_2);
+                if (has_device || ((ai->stars[legacy_world::Star_Id(i)].in_range >> (uint8_t)i_ai) & 1) != 0) {
+                    auto orbit = legacy_world::Orbit_Star(&world->ships[ship_idx]);
+                    if (!orbit) continue;
+                    auto turns = AIDATA::N_Turns_From_To(&ai->routes, *orbit, legacy_world::Star_Id(i), ctx->player_idx);
 
-                    if (num_ships_selected == 0) {
-                        return;
-                    }
-
-                    for (int32_t j = 0; j < num_ships_selected; ++j) {
-                        const uint32_t ship_idx = legacy_world::Slot(ship_indices[j]);
-                        bool has_device = struct_::Test_Bit_Field(world->ships[ship_idx].d.special_device_flags, 11);
-
-                        if (has_device || ((ai->stars[legacy_world::Star_Id(i)].in_range >> (uint8_t)i_ai) & 1) != 0) {
-                            auto orbit = legacy_world::Orbit_Star(&world->ships[ship_idx]);
-                            if (!orbit) continue;
-                            auto turns = AIDATA::N_Turns_From_To(&ai->routes, *orbit, legacy_world::Star_Id(i), ctx->player_idx);
-
-                            if (turns && *turns < min_turns && *turns < ENEMY_STRENGTH_TURN_WINDOW && enemy_strength_2[*turns] == 0) {
-                                min_turns = *turns;
-                                best_ship_idx = j;
-                            }
-                        }
-                    }
-
-                    if (best_ship_idx != -1) {
-                        single_ship_list[0] = ship_indices[best_ship_idx];
-                        num_ships_selected--;
-                        ship_indices[best_ship_idx] = ship_indices[num_ships_selected];
-
-                        ai_compat::Evaluate_Fleet_Move(single_ship_list, legacy_world::Star_Id(i), &move_info);
-                        world->ships[legacy_world::Slot(single_ship_list[0])].mission = 7;
-                        ai_compat::Order_Fleet_Move(single_ship_list, legacy_world::Star_Id(i), &move_info);
+                    if (turns && *turns < *min_turns && *turns < ENEMY_STRENGTH_TURN_WINDOW && enemy_strength_2[*turns] == 0) {
+                        *min_turns = *turns;
+                        best_ship_idx = j;
                     }
                 }
             }
+            return best_ship_idx;
+        };
+        const auto send = [&](int32_t best_ship_idx, int16_t i) {
+            single_ship_list[0] = ship_indices[best_ship_idx];
+            num_ships_selected--;
+            ship_indices[best_ship_idx] = ship_indices[num_ships_selected];
+
+            ai_compat::Evaluate_Fleet_Move(single_ship_list, legacy_world::Star_Id(i), &move_info);
+            world->ships[legacy_world::Slot(single_ship_list[0])].mission = 7;
+            ai_compat::Order_Fleet_Move(single_ship_list, legacy_world::Star_Id(i), &move_info);
+        };
+
+        if (!nearest_first) {
+            for (int16_t i = 0; i < world->Star_Count() && num_ships_selected > 0; ++i) {
+                if (!wanted(i)) continue;
+                int32_t min_turns = 255;
+                const int32_t ship = soonest(i, &min_turns);
+                if (ship != -1) send(ship, i);
+            }
+            return;
+        }
+        // The fewest turns first, among as many the star nearest to the ship: a player is told that one by its distance.
+        while (num_ships_selected > 0) {
+            int16_t best_star = -1;
+            int32_t best_ship = -1;
+            int32_t best_turns = 255;
+            int64_t best_sq = 0;
+            for (int16_t i = 0; i < world->Star_Count(); ++i) {
+                if (!wanted(i)) continue;
+                int32_t turns = 255;
+                const int32_t ship = soonest(i, &turns);
+                if (ship == -1 || turns > best_turns) continue;
+                const s_ship_data& scout = world->ships[legacy_world::Slot(ship_indices[ship])];
+                const int64_t dx = (int64_t)world->stars[i].x - scout.x;
+                const int64_t dy = (int64_t)world->stars[i].y - scout.y;
+                const int64_t sq = dx * dx + dy * dy;
+                if (turns == best_turns && best_star != -1 && sq >= best_sq) continue;
+                best_star = i;
+                best_ship = ship;
+                best_turns = turns;
+                best_sq = sq;
+            }
+            if (best_star == -1) return;
+            send(best_ship, best_star);
+            star_flags_0[best_star] = 1;
         }
     }
 
@@ -1132,6 +1164,19 @@ namespace AIMOVE {
         }
     }
 
+    int64_t Distance_From_Colonies(const game::s_view* world, int16_t star, int16_t player) {
+        int64_t nearest = -1;
+        for (int16_t c = 0; c < world->Colony_Count(); ++c) {
+            const s_colony& colony = world->colonies[c];
+            if (colony.owner != (int8_t)player || colony.planet < 0) continue;
+            const s_star_data& home = world->stars[world->planets[colony.planet].star_index];
+            const int64_t dx = (int64_t)home.x - world->stars[star].x;
+            const int64_t dy = (int64_t)home.y - world->stars[star].y;
+            if (nearest < 0 || dx * dx + dy * dy < nearest) nearest = dx * dx + dy * dy;
+        }
+        return nearest;
+    }
+
     // Advisor outposts: every idle outpost ship goes to the star farthest from our colonies that is
     // within its range, visited, has a free asteroid or gas giant and is not already the target of
     // another of our outpost ships. A new outpost there extends the empire's reach the most.
@@ -1180,16 +1225,8 @@ namespace AIMOVE {
                                        world->planets[planet_idx].planet_type != PLANET_TYPE_PLANET);
                 }
                 if (!site) continue;
-                int64_t nearest = INT64_MAX;
-                for (int16_t c = 0; c < world->Colony_Count(); ++c) {
-                    const s_colony& colony = world->colonies[c];
-                    if (colony.owner != (int8_t)i_ai || colony.planet < 0) continue;
-                    const s_star_data& home = world->stars[world->planets[colony.planet].star_index];
-                    const int64_t dx = (int64_t)home.x - world->stars[star].x;
-                    const int64_t dy = (int64_t)home.y - world->stars[star].y;
-                    nearest = std::min(nearest, dx * dx + dy * dy);
-                }
-                if (nearest != INT64_MAX && nearest > best_distance) {
+                const int64_t nearest = Distance_From_Colonies(world, star, (int16_t)i_ai);
+                if (nearest > best_distance) {
                     best_distance = nearest;
                     best = star;
                 }

@@ -77,6 +77,7 @@ namespace mentat {
         FLEET_STAGE = 3,      // to the star where the fleet gathers; said in a war only
         FLEET_INTERCEPT = 5,  // to a colony of the player's with a hostile fleet at it or on its way there
         FLEET_RAID = 6,       // an attack three times as strong as the defence
+        FLEET_EXPLORE = 7,    // to an unexplored star, while nobody is met (s_computer_turn::scouts)
         FLEET_RETREAT = 9,    // FLEET_STAGE away from a stronger fleet
     };
     struct s_fleet_plan {
@@ -121,6 +122,7 @@ namespace mentat {
         bool valid = false;
         s_diplomacy_plan diplomacy;
         std::vector<s_fleet_plan> fleets;    // the most urgent first
+        std::vector<s_fleet_plan> scouts;    // FLEET_EXPLORE, the nearest star first
         std::vector<s_design_plan> designs;  // worth DESIGN_GAIN more (damage times hits for the money) than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;
         std::vector<s_queue_plan> queues;

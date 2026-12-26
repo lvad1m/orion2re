@@ -6,6 +6,8 @@
 #include "game/aidudes.h"
 #include "game/battle_lessons.h"
 #include "game/aidata.h"
+#include "game/aimove.h"
+#include "game/shipstak.h"
 #include "game/advisor.h"
 #include "game/ambition.h"
 #include "game/advisor_directive.h"
@@ -2795,7 +2797,7 @@ namespace {
 
     std::vector<mentat::s_advice> Economy_(int32_t planets = 0, int32_t sites = 0) {
         std::vector<mentat::s_advice> advice;
-        mentat::Economy_Advice(0, planets, sites, &advice);
+        mentat::Economy_Advice(0, planets, sites, {}, &advice);
         return advice;
     }
 } // namespace
@@ -2899,6 +2901,46 @@ DOCTEST_TEST_CASE("economy: settling ships idle in orbit") {
     state.ships[0].d.ship_type = SHIP_TYPE_OUTPOST;  // an outpost ship at Sol and the asteroid belt there
     MOX::planet_count = 2;
     DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 1), mentat::ADVICE_ECON_EXPAND), "select the fleet at Sol and press BUILD OUTPOST."));
+    {
+        // Elsewhere: the free site farthest from the colonies, the computer's own choice (AIMOVE::Dispatch_Advisor_Outpost_Ships), and
+        // none another outpost ship flies to.
+        state.planets[2] = state.planets[1];
+        state.planets[1].star_index = 1;
+        state.planets[2].star_index = 2;
+        strcpy(state.stars[1].name, "Vega");
+        strcpy(state.stars[2].name, "Deneb");
+        DOCTEST_REQUIRE(mentat::Planet_Name(1) != mentat::Planet_Name(2));
+        MOX::planet_count = 3;
+        MOX::NUM_STARS = 3;
+        state.stars[1].visited = state.stars[2].visited = 1;
+        state.stars[0].has_colony = 1;  // the range is measured from Sol
+        state.players[0].ship_range = 12;
+        state.stars[1].wormhole_star_id = state.stars[2].wormhole_star_id = -1;
+        const game::s_view world = legacy_world::World();
+        for (const int16_t far : {int16_t{1}, int16_t{2}}) {
+            state.stars[1].x = static_cast<int16_t>(state.stars[0].x + (far == 1 ? 60 : 30));
+            state.stars[2].x = static_cast<int16_t>(state.stars[0].x + (far == 2 ? 60 : 30));
+            state.stars[1].y = state.stars[2].y = state.stars[0].y;
+            DOCTEST_CHECK(AIMOVE::Distance_From_Colonies(&world, far, 0) == 3600);
+            advice = Economy_(0, 2);
+            DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND), ("send the outpost ship to " + mentat::Planet_Name(far) + ".").c_str()));
+            DOCTEST_CHECK(Has_Text_(Why_Of_(advice, mentat::ADVICE_ECON_EXPAND), "Of the 2 free outpost sites in reach it lies farthest from your colonies"));
+        }
+        Ship_(&state, 5, 0, 0, 100, 100);
+        state.ships[5].d.ship_type = SHIP_TYPE_OUTPOST;
+        state.ships[5].status = 2;  // ordered this turn
+        state.ships[5].location = static_cast<int16_t>(2 + SHIP_LOCATION_WORMHOLE_OFFSET);
+        DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 2), mentat::ADVICE_ECON_EXPAND), ("send the outpost ship to " + mentat::Planet_Name(1) + ".").c_str()));
+        state.planets[1].colony_index = 9;  // the last site is the one the other ship flies to: nothing to say
+        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 1), mentat::ADVICE_ECON_EXPAND));
+        // So with a colony ship and the only free planet.
+        state.planets[2].planet_type = PLANET_TYPE_PLANET;
+        state.ships[0].d.ship_type = state.ships[5].d.ship_type = SHIP_TYPE_COLONY;
+        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(1, 0), mentat::ADVICE_ECON_EXPAND));
+        state.ships[5].status = 5;
+        DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(1, 0), mentat::ADVICE_ECON_EXPAND), ("send the colony ship to " + mentat::Planet_Name(2) + ",").c_str()));
+        state.planets[2] = {};
+    }
     state.ships[0].d.ship_type = SHIP_TYPE_COLONY;
     MOX::planet_count = 1;
     DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 3), mentat::ADVICE_ECON_EXPAND));  // a colony ship wants a planet, not a site
@@ -3123,6 +3165,12 @@ namespace {
         mentat::s_advice_input in;
         DOCTEST_REQUIRE(mentat::Advice_Input(0, &in));
         return in.turn;
+    }
+
+    std::vector<mentat::s_advice> Explore_() {
+        std::vector<mentat::s_advice> advice;
+        mentat::Economy_Advice(0, 0, 0, Computed_().scouts, &advice);
+        return advice;
     }
 
     constexpr int8_t LEADER_POSTED_ = 1;  // s_leader_data::status: posted to a system or a ship
@@ -4674,11 +4722,14 @@ DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is 
     DOCTEST_CHECK(!Has_Text_(First_(r, mentat::AREA_LEADERS) + mentat::Utf8(Area_(r, mentat::AREA_LEADERS)[1]->text), "Altos"));
 }
 
-DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest unexplored star in reach") {
+DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore where the computer would send them, the nearest star first") {
     s_scope scope;
-    s_economy_scope tables;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
     test::s_game_state state;
     Setup_(&state);
+    Basics_(&state);
     s_player& me = state.players[0];
     state.stars[0].visited = 1;
     state.stars[0].has_colony = 1;  // player 0's bit: the range is measured from Sol
@@ -4692,13 +4743,14 @@ DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest un
     state.stars[2].x = 250;  // 150
     MOX::NUM_STARS = 3;
     me.ship_range = 12;  // 360 map units: both
-    Ship_(&state, 0, 0, 0, 100, 100);  // a warship in orbit at Sol
+    me.ship_speed = 2;
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);  // a warship in orbit at Sol
     // The fixture has met two empires: the warship may be needed at home.
-    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Explore_(), mentat::ADVICE_ECON_EXPLORE));
     me.contact[1] = 0;
     me.contact[3] = 0;
     DOCTEST_CHECK(mentat::In_Peace(0));
-    std::vector<mentat::s_advice> advice = Economy_(0, 0);
+    std::vector<mentat::s_advice> advice = Explore_();
     // The map shows an unexplored star with no name: the line says where it lies from the ship's star.
     DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_EXPLORE) ==
         "Fleet: 1 ship waits in orbit while 2 unexplored stars lie in reach: explore the nearest, 5 parsecs east of Sol.");
@@ -4707,17 +4759,17 @@ DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest un
         // No ship flies in a hyperspace flux, but for a trans-dimensional race (a new game on turn 71: "explore" every turn of it).
         test::s_saved_value<s_event_data> flux{EVENTS::event_data[EVENT_HYPERSPACE_FLUX]};
         EVENTS::event_data[EVENT_HYPERSPACE_FLUX].status = 2;
-        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+        DOCTEST_CHECK_FALSE(Has_Kind_(Explore_(), mentat::ADVICE_ECON_EXPLORE));
         me.traits[TRAIT_TRANS_DIMENSIONAL] = 1;
-        DOCTEST_CHECK(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+        DOCTEST_CHECK(Has_Kind_(Explore_(), mentat::ADVICE_ECON_EXPLORE));
         me.traits[TRAIT_TRANS_DIMENSIONAL] = 0;
     }
     state.stars[2].x = 200;  // up and to the right on the map: north-east
     state.stars[2].y = 0;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE), "parsecs north-east of Sol."));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Explore_(), mentat::ADVICE_ECON_EXPLORE), "parsecs north-east of Sol."));
     state.stars[2].x = 100;  // straight down: south
     state.stars[2].y = 250;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE), "5 parsecs south of Sol."));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Explore_(), mentat::ADVICE_ECON_EXPLORE), "5 parsecs south of Sol."));
     state.stars[2].x = 250;
     state.stars[2].y = 100;
     DOCTEST_REQUIRE(Find_(advice, mentat::ADVICE_ECON_EXPLORE) != nullptr);
@@ -4726,14 +4778,25 @@ DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest un
     Ship_(&state, 1, 0, 0, 150, 100);
     state.ships[1].status = 1;
     state.ships[1].location = static_cast<int16_t>(2 + SHIP_LOCATION_MOVING_OFFSET);
-    DOCTEST_CHECK(Line_Of_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE) ==
+    DOCTEST_CHECK(Line_Of_(Explore_(), mentat::ADVICE_ECON_EXPLORE) ==
         "Fleet: 1 ship waits in orbit while 1 unexplored star lies in reach: explore the nearest, 10 parsecs east of Sol.");
     me.ship_range = 4;  // 120 map units: no star left in reach
-    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Explore_(), mentat::ADVICE_ECON_EXPLORE));
     me.ship_range = 12;
     state.stars[1].visited = 1;  // both explored or targeted
-    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Explore_(), mentat::ADVICE_ECON_EXPLORE));
     state.stars[1].visited = 0;
+    {
+        // The computer sends no ship where an enemy the player sees waits; the one in sight of Sol's scanners is.
+        state.stars[1].x = 130;
+        DOCTEST_CHECK(Has_Kind_(Explore_(), mentat::ADVICE_ECON_EXPLORE));
+        Armed_Ship_(&state, 2, MAX_PLAYERS, 1, 130, 100);
+        DOCTEST_CHECK(SHIPSTAK::Is_Ship_Detected_By(2, 0));
+        DOCTEST_CHECK_FALSE(Has_Kind_(Explore_(), mentat::ADVICE_ECON_EXPLORE));
+        state.ships[2].status = 5;
+        DOCTEST_CHECK(Has_Kind_(Explore_(), mentat::ADVICE_ECON_EXPLORE));
+        state.stars[1].x = 400;
+    }
     // Recommend puts it in the Ships area.
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_SHIPS), "explore the nearest, 10 parsecs east of Sol"));
 }

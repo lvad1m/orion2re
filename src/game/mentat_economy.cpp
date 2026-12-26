@@ -15,6 +15,7 @@
 #include "game/espionage.h"
 #include "game/geo.h"
 #include "game/legacy_world.h"
+#include "game/mentat_computer.h"
 #include "game/mox.h"
 #include "game/pop.h"
 #include "game/shipmove.h"
@@ -22,6 +23,7 @@
 #include "game/techdata.h"
 #include "game/world_events.h"
 
+#include <limits>
 #include <span>
 
 // The mentat's economy advice (docs/LocalLLM/mentat.md, M4). Every number is a stored field of the human's colony or player
@@ -413,14 +415,15 @@ namespace mentat {
         }
     }
 
-    void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, std::vector<s_advice>* out) {
+    void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, const std::vector<s_fleet_plan>& scouts, std::vector<s_advice>* out) {
         if (out == nullptr || player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return;
         const s_player& me = MOX::player[player];
 
         // Expansion: settling ships idle in orbit with a place to go (the planets the human has explored, in its reach, with
         // no monster there). A colony ship goes where the computer would send it: to the planet of the highest value for the
-        // race (AIDATA::Free_Planet_Value). An outpost ship goes to the nearest free site (advisor::Free_World_In_Reach, the
-        // rule the counts come from; the author's game on turn 22: an outpost ship waited at Nazin and no star was named). A world in
+        // race (AIDATA::Free_Planet_Value). So does an outpost ship: to a site in the system where it stands, else to the free site
+        // farthest from the empire's colonies, which extends its reach the most (AIMOVE::Dispatch_Advisor_Outpost_Ships). A world
+        // another ship already flies to is no target. A world in
         // the system where the ship stands is settled from the fleet window (FLEETPOP outpost_btn_active,
         // colonize_btn_active): the turn-start dialog, once closed, is not shown again for that star
         // (star.ignore_colony_ships; the author's game on turn 47: the ship stood at Galos and the line said "send"). With no
@@ -436,10 +439,35 @@ namespace mentat {
         int32_t best_value = -1;
         int64_t best_sq = 0;
         const game::s_view world = legacy_world::World();
-        const auto free_world = [&world, player](int32_t planet, bool sites) {
-            return advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), planet, sites) &&
+        std::vector<bool> taken(std::max(0, static_cast<int32_t>(world.Planet_Count())));
+        const auto free_world = [&world, &taken, player](int32_t planet, bool sites) {
+            return !taken[planet] && advisor::Free_World_In_Reach(&world, static_cast<uint8_t>(player), planet, sites) &&
                 !AIMOVE::Star_Has_Monster(&world, legacy_world::Star_Id(MOX::planet[planet].star_index));
         };
+        // As the computer counts them: the best planet of the star a colony ship flies to, every site of the star of an outpost ship.
+        for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+            s_ship_data& ship = MOX::ship[i];
+            const bool outpost = ship.d.ship_type == SHIP_TYPE_OUTPOST;
+            if (ship.owner != player || (ship.status != 1 && ship.status != 2) || (!outpost && ship.d.ship_type != SHIP_TYPE_COLONY)) continue;
+            const int16_t to = SHIPMOVE::Ship_Destination_Star(&ship);
+            int32_t planet = -1;
+            for (int32_t p = 0; p < world.Planet_Count(); ++p) {
+                if (MOX::planet[p].star_index != to || !free_world(p, outpost)) continue;
+                if (outpost) {
+                    taken[p] = true;
+                } else if (planet < 0 || AIDATA::Free_Planet_Value(&world, static_cast<int16_t>(p), player) >
+                                             AIDATA::Free_Planet_Value(&world, static_cast<int16_t>(planet), player)) {
+                    planet = p;
+                }
+            }
+            if (planet >= 0) taken[planet] = true;
+        }
+        const bool any_taken = std::find(taken.begin(), taken.end(), true) != taken.end();
+        bool sites_left = free_sites > 0 && !any_taken;
+        for (int32_t p = 0; free_sites > 0 && !sites_left && p < world.Planet_Count(); ++p) sites_left = free_world(p, true);
+        int64_t site_far = -1;  // the outpost ships' site: in the ship's own system, else the farthest from the colonies
+        int32_t site = -1;
+        int32_t site_ship = -1;
         const auto consider = [&](int32_t planet, int32_t ship_index, int32_t opens) {  // more stars opened first, then nearer
             const s_star_data& star = MOX::star[MOX::planet[planet].star_index];
             const int64_t dx = static_cast<int64_t>(star.x) - MOX::ship[ship_index].x;
@@ -454,8 +482,8 @@ namespace mentat {
         for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
             const s_ship_data& ship = MOX::ship[i];
             if (ship.owner != player || ship.status != 0) continue;
-            const bool outpost = ship.d.ship_type == SHIP_TYPE_OUTPOST && free_sites > 0;
-            const bool outpost_planet = ship.d.ship_type == SHIP_TYPE_OUTPOST && free_sites <= 0 && free_planets > 0;
+            const bool outpost = ship.d.ship_type == SHIP_TYPE_OUTPOST && sites_left;
+            const bool outpost_planet = ship.d.ship_type == SHIP_TYPE_OUTPOST && !sites_left && free_planets > 0;
             if (!outpost && !outpost_planet && !(ship.d.ship_type == SHIP_TYPE_COLONY && free_planets > 0)) continue;
             // A hyperspace flux or a storm at the star holds the ship: only its own system is left (a new game on turn 71: two frigates
             // were sent exploring every turn of the flux).
@@ -478,7 +506,12 @@ namespace mentat {
             for (int32_t p = 0; p < world.Planet_Count(); ++p) {
                 if (!reached(p) || !free_world(p, outpost)) continue;
                 if (outpost) {
-                    consider(p, i, 0);
+                    const int16_t star = MOX::planet[p].star_index;
+                    const int64_t far = star == ship.location ? std::numeric_limits<int64_t>::max() : AIMOVE::Distance_From_Colonies(&world, star, player);
+                    if (site >= 0 && far <= site_far) continue;
+                    site = p;
+                    site_ship = i;
+                    site_far = far;
                     continue;
                 }
                 const int32_t value = AIDATA::Free_Planet_Value(&world, static_cast<int16_t>(p), player);
@@ -503,7 +536,12 @@ namespace mentat {
                     {"pop", Num_(COLCALC::Planet_Max_Population_For_Player(&planet, player))},
                     {"ore", Num_(COLCALC::minerals_per_mine[planet.mineral_class])}, {"food", Num_(planet.food_per_farmer)}},
                 free_planets > 1 ? "expand_best" : "expand_only");
-        } else if (waiting > 0) {
+        } else if (site >= 0) {
+            const bool here = MOX::planet[site].star_index == MOX::ship[site_ship].location;
+            Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", here ? "expand_here_outpost" : "expand_site",
+                {{"count", Num_(waiting)}, {"world", Planet_Name(site)}, {"star", Star_Name(MOX::planet[site].star_index)}},
+                {{"planets", Num_(free_planets)}, {"sites", Num_(free_sites)}}, here ? "expand" : free_sites > 1 ? "expand_site" : "expand_site_only");
+        } else if (waiting > 0 && (nearest >= 0 || !any_taken)) {
             t_args args = {{"count", Num_(waiting)}};
             if (nearest >= 0) args.emplace_back("world", Planet_Name(nearest));
             const char* key = nearest >= 0 ? (nearest_opens > 0 ? "expand_to_opens" : "expand_to") : "expand";
@@ -517,61 +555,38 @@ namespace mentat {
                 {{"planets", Num_(free_planets)}, {"sites", Num_(free_sites)}}, "expand");
         }
 
-        // Exploration: in peace, ships idle in orbit while an unexplored star lies within the empire's reach (the author's
-        // game on turn 25: 5 of 99 stars explored, no scout left, two frigates waiting at Nazin and nothing said). With an
-        // empire met or a foreign warship near a colony the ships may be needed at home: no line. A star a ship of the
-        // human already flies to is no target. The line says where the unexplored star nearest to a waiting ship lies from
-        // the ship's star, in parsecs and a compass point: the map shows an unexplored star with no name.
-        if (In_Peace(player)) {
+        // Exploration: where the computer in the human's seat sends the idle warships while nobody is met (AIMOVE::Move_To_Unexplored_Stars:
+        // the nearest star first, none with an enemy at it), and only while no foreign warship is near a colony. The line says where the
+        // star lies from the ship's star, in parsecs and a compass point: the map shows an unexplored star with no name.
+        if (!scouts.empty() && In_Peace(player)) {
             bool heading[MAX_STARS] = {};
-            std::vector<const s_ship_data*> idle;
             for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
                 s_ship_data& ship = MOX::ship[i];
-                if (ship.owner != player || ship.d.ship_type != SHIP_TYPE_COMBAT) continue;
-                if (ship.status == 0 && ship.location >= 0 && ship.location < MAX_STARS) {  // in orbit at a star
-                    if (!SHIPMOVE::Cannot_Leave(&ship)) idle.push_back(&ship);
-                } else if (ship.status == 1 || ship.status == 2) {  // on its way (shipmove Make_Ships_Move_To)
-                    const int16_t to = SHIPMOVE::Ship_Destination_Star(&ship);
-                    if (to >= 0 && to < MAX_STARS) heading[to] = true;
-                }
+                if (ship.owner != player || (ship.status != 1 && ship.status != 2)) continue;
+                const int16_t to = SHIPMOVE::Ship_Destination_Star(&ship);
+                if (to >= 0 && to < MAX_STARS) heading[to] = true;
             }
             int32_t explored = 0;
             int32_t unexplored = 0;
-            int32_t target = -1;
-            int32_t from = -1;
-            int64_t target_sq = 0;
-            for (int32_t s = 0; s < MOX::NUM_STARS && s < MAX_STARS && !idle.empty(); ++s) {
-                s_star_data& star = MOX::star[s];
+            for (int32_t i = 0; i < MOX::NUM_STARS && i < MAX_STARS; ++i) {
+                s_star_data& star = MOX::star[i];
                 if (((star.visited >> (player & 0x1F)) & 1) != 0) {
                     ++explored;
-                    continue;
-                }
-                if (heading[s] || star.spectral_class == STAR_CLASS_BLACK_HOLE || !SHIPMOVE::Star_In_Normal_Range_Of_Player(&star, player)) {
-                    continue;
-                }
-                ++unexplored;
-                for (const s_ship_data* ship : idle) {
-                    const int64_t dx = static_cast<int64_t>(star.x) - ship->x;
-                    const int64_t dy = static_cast<int64_t>(star.y) - ship->y;
-                    if (target < 0 || dx * dx + dy * dy < target_sq) {
-                        target = s;
-                        from = ship->location;
-                        target_sq = dx * dx + dy * dy;
-                    }
+                } else if (!heading[i] && star.spectral_class != STAR_CLASS_BLACK_HOLE && SHIPMOVE::Star_In_Normal_Range_Of_Player(&star, player)) {
+                    ++unexplored;
                 }
             }
-            if (target >= 0) {
-                const s_star_data& start = MOX::star[from];
-                const s_star_data& goal = MOX::star[target];
-                const std::string direction = std::string("mentat.direction.") + Direction_(goal.x - start.x, goal.y - start.y);
-                Add_(out, ADVICE_ECON_EXPLORE, 2, "fleet", "explore",
-                    {{"count", Num_(static_cast<int32_t>(idle.size()))}, {"stars", Num_(unexplored)},
-                        {"parsecs", Num_(GEO::Parsecs_Between_Points(start.x, start.y, goal.x, goal.y))},
-                        {"direction", texts::Get(direction.c_str())}, {"from", Star_Name(from)}},
-                    {{"explored", Num_(explored)}, {"total", Num_(MOX::NUM_STARS)}});
-            }
+            int32_t ships = 0;
+            for (const s_fleet_plan& plan : scouts) ships += static_cast<int32_t>(plan.ships.size());
+            const s_star_data& start = MOX::star[scouts[0].from];
+            const s_star_data& goal = MOX::star[scouts[0].to];
+            const std::string direction = std::string("mentat.direction.") + Direction_(goal.x - start.x, goal.y - start.y);
+            Add_(out, ADVICE_ECON_EXPLORE, 2, "fleet", "explore",
+                {{"count", Num_(ships)}, {"stars", Num_(std::max(unexplored, static_cast<int32_t>(scouts.size())))},
+                    {"parsecs", Num_(GEO::Parsecs_Between_Points(start.x, start.y, goal.x, goal.y))},
+                    {"direction", texts::Get(direction.c_str())}, {"from", Star_Name(scouts[0].from)}},
+                {{"explored", Num_(explored)}, {"total", Num_(MOX::NUM_STARS)}});
         }
-
     }
 
     s_base_site Colony_Base_Site(int16_t player) {

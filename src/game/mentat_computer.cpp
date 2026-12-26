@@ -732,7 +732,8 @@ namespace mentat {
                     if (best_pops < 0) return true;  // nothing there these ships can beat, by the player's own figures
                     return false;
                 }
-                default: return true;  // settlers and scouts have their own lines
+                case FLEET_EXPLORE: return false;
+                default: return true;
             }
         });
         const auto rank = [](const s_fleet_plan& plan) {
@@ -815,6 +816,15 @@ namespace mentat {
         turn.research = Research_(player, directive, false, explore);
         turn.designs = Designs_(player);
         turn.fleets = Fleets_(player, directive);
+        const auto scouts = std::stable_partition(turn.fleets.begin(), turn.fleets.end(), [](const s_fleet_plan& p) { return p.mission != FLEET_EXPLORE; });
+        turn.scouts.assign(std::make_move_iterator(scouts), std::make_move_iterator(turn.fleets.end()));
+        turn.fleets.erase(scouts, turn.fleets.end());
+        const auto way = [](const s_fleet_plan& p) {
+            const int64_t dx = static_cast<int64_t>(MOX::star[p.to].x) - MOX::star[p.from].x;
+            const int64_t dy = static_cast<int64_t>(MOX::star[p.to].y) - MOX::star[p.from].y;
+            return std::pair(p.turns, dx * dx + dy * dy);
+        };
+        std::stable_sort(turn.scouts.begin(), turn.scouts.end(), [&way](const s_fleet_plan& a, const s_fleet_plan& b) { return way(a) < way(b); });
         turn.diplomacy = Diplomacy_(player, directive);
         if (turn.research_turns == 0) {
             turn.research_now = turn.research;

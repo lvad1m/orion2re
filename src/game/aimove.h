@@ -128,6 +128,9 @@ namespace AIMOVE {
 
     void Assign_New_Colony_Ship_Destinations(AIDATA::s_state* ai, s_ai_movement_context* ctx, std::vector<AIDATA::s_colonization_candidate>* planets);
     void Dispatch_Advisor_Outpost_Ships(AIDATA::s_state* ai, s_ai_movement_context* ctx);
+    // How far a star lies from the nearest colony of `player`, in map units squared; -1 without a colony. An outpost ship goes to the
+    // farthest free site: an outpost there extends the empire's reach the most.
+    int64_t Distance_From_Colonies(const game::s_view* world, int16_t star, int16_t player);
 
     bool Star_Has_Monster(const game::s_view* world, id_star star_idx);
 
@@ -141,7 +144,7 @@ namespace AIMOVE {
 
     void __cdecl Move_To_Stage_Points(AIDATA::s_state* ai, s_ai_movement_context* ctx);
 
-    void __cdecl Move_To_Unexplored_Stars(AIDATA::s_state* ai, s_ai_movement_context* ctx);
+    void __cdecl Move_To_Unexplored_Stars(AIDATA::s_state* ai, s_ai_movement_context* ctx, bool nearest_first);
 
     void __cdecl Move_NPCs(const game::s_view* world);
 

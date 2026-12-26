@@ -995,7 +995,7 @@ namespace mentat {
         Treaty_Advice_(&builder, player, view, in.turn.diplomacy);
         Economy_Advice_(&builder, player, view);
         Turn_Advice(player, in, out);
-        Economy_Advice(player, view.self.free_planets_in_reach, view.self.free_outpost_sites_in_reach, out);
+        Economy_Advice(player, view.self.free_planets_in_reach, view.self.free_outpost_sites_in_reach, in.turn.scouts, out);
         if (detail_level >= DETAIL_DETAILED) Estimate_Advice_(&builder, player, view, directive, has_directive, in.turn.diplomacy);
         Action_Advice_(&builder, player, detail_level, view, directive, has_directive, in.turn.diplomacy);
     }

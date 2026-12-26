@@ -504,6 +504,10 @@ namespace advisor {
         return (directive->posture == POSTURE_MAKE_PEACE && directive->main_rival == target) ? DOCTRINE_PEACE_TURNS : 0;
     }
 
+    bool Explore_Nearest_First(uint8_t player) {
+        return enabled && rules_exploration && player < MAX_PLAYERS && ((active_players >> player) & 1) != 0;
+    }
+
     bool Range_Research_Push(uint8_t player) {
         if (!enabled || !rules_exploration || player >= MAX_PLAYERS || player >= game::current.Player_Count()) return false;
         if (((active_players >> player) & 1) == 0) return false;
