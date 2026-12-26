@@ -2,6 +2,7 @@
 
 #include "game/spy_ops.h"
 
+#include "game/ai_prudence.h"
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_intel.h"
@@ -439,7 +440,7 @@ namespace spy_ops {
 
         // The computer's choice against `t` (OP_COUNT: none); `third` gets the scapegoat.
         e_op Choose_(int16_t a, int16_t t, int16_t* third) {
-            if (espionage::Points(a, t) <= 0) return OP_COUNT;
+            if (espionage::Points(a, t) <= 0 || prudence::Spares(a, t)) return OP_COUNT;
             // Iteration 8, the author's decision of 27.11.2026 (iterations.md, «А: беречь очки»): "В окне перед
             // заседанием компьютер не тратит очки сети в кандидате, против которого ведёт компромат, ни на какие
             // шпионские операции (и на сбор данных) — копит их на очернение." The operations run a turn before the
@@ -797,9 +798,11 @@ namespace spy_ops {
         return true;
     }
 
-    e_op Choose_Operation(int16_t attacker, int16_t target) {
-        int16_t third = -1;
-        return Choose_(attacker, target, &third);
+    e_op Choose_Operation(int16_t attacker, int16_t target, int16_t* third) {
+        int16_t framed = -1;
+        const e_op op = Choose_(attacker, target, &framed);
+        if (third != nullptr) *third = framed;
+        return op;
     }
 
     void Turn() {

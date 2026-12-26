@@ -140,7 +140,7 @@ namespace tacbattle {
     }
 
     int Format_Battle_Line(char* buffer, size_t size, const s_battle_line& line) {
-        const int base = snprintf(buffer, size,
+        int base = snprintf(buffer, size,
             "battle: stardate %d, star %d, attacker %d (%d ships, cost %d) vs defender %d (%d ships, cost %d), "
             "colony %d, mode %s, result %d, attacker left %d ships (cost %d), defender left %d ships (cost %d), "
             "attacker retreated %d, defender retreated %d, rounds %d",
@@ -151,6 +151,11 @@ namespace tacbattle {
             (int)line.attacker_left.ships, (int)line.attacker_left.cost,
             (int)line.defender_left.ships, (int)line.defender_left.cost,
             (int)line.attacker_retreated, (int)line.defender_retreated, (int)line.rounds);
+        if (base >= 0 && (size_t)base < size && (line.attacker_strength > 0 || line.defender_strength > 0)) {
+            const int more = snprintf(buffer + base, size - (size_t)base, ", strength %lld vs %lld",
+                (long long)line.attacker_strength, (long long)line.defender_strength);
+            if (more > 0) base += more;
+        }
         if (!line.improved || base < 0 || (size_t)base >= size) return base;
         const int extra = snprintf(buffer + base, size - (size_t)base,
             ", improved: finish %d, focus %d, keep-range %d, close-range %d, withdrawn %d, stayed %d, held %d, value-target %d",

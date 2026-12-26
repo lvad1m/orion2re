@@ -10386,6 +10386,84 @@
       },
     },
 
+    rules_building_worth: {
+      title: "Advisor builds by what repays",
+      description: "Advised computer empires choose the next building of the economy (food, industry, research, money, morale, people) by its worth instead of the original's fixed scores: what the colony gains a turn with it, by the game's own calculation, times the turns it will stand within building_horizon, for each unit of its cost. When no such building repays its cost the colony makes trade goods. The dice go on choosing between the economy and the rest (defence, barracks, housing) as before. The mentat's advice on queues follows the same rule.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. One unit of research counts as half a unit of industry, one BC as half, food by the work of the colonist who grows it.",
+      examples: ["advisor rules_building_worth = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_building_worth",
+      },
+    },
+
+    building_horizon: {
+      title: "Turns ahead a building is weighed over",
+      description: "Under advisor rules_building_worth a building is worth what it brings within this many turns, the turns it takes to build among them.",
+      remarks: "Effective only while advisor enabled and advisor rules_building_worth are true.",
+      examples: ["advisor building_horizon = 60;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 10, max: 400 },
+      default: 100,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::building_horizon",
+      },
+    },
+
+    building_worth_scope: {
+      title: "Which empires build by what repays",
+      description: "For benches: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      remarks: "Effective only while advisor rules_building_worth is true.",
+      examples: ["advisor building_worth_scope = 1;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::building_worth_scope",
+      },
+    },
+
+    rules_prudence: {
+      title: "Advisor plans what it can finish and pay for",
+      description: "Advised computer empires do not begin what they cannot finish or pay: in place of a colony ship of more than 40 turns a Colony Base or an outpost ship takes the planet, and no more settlers are built than there are free planets; no warship is ordered whose command points the income does not carry; an empire that starves researches food first, one whose ships reach no new star researches their range; a research field of more than 40 turns is changed for one that ends in half the time; no hostile act is made at peace against an empire bound to defend this one or much stronger; the treasury keeps 50 BC in peace and 100 BC else when a leader is hired. The mentat's advice is this same turn, worked out for the player.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players.",
+      examples: ["advisor rules_prudence = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_prudence",
+      },
+    },
+
+    prudence_scope: {
+      title: "Which empires plan what they can finish and pay for",
+      description: "For benches: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      remarks: "Effective only while advisor rules_prudence is true.",
+      examples: ["advisor prudence_scope = 1;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::prudence_scope",
+      },
+    },
+
     rules_leaders: {
       title: "Advisor rules for leaders",
       description: "Advised computer empires hire any leader who repays the price in time (leader_payback_turns), not only those with a few general skills; they hire a leader they turned down once the money is there; and they post a colony leader where the skills add the most food, industry, research and money, in place of a weaker leader if need be. The mentat's advice on leaders is this same choice, made for the player.",

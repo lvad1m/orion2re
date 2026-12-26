@@ -5,6 +5,8 @@
 #include "../fixtures/texts_fixture.h"
 #include "game/aidudes.h"
 #include "game/battle_lessons.h"
+#include "game/building_worth.h"
+#include "game/war_odds.h"
 #include "game/aidata.h"
 #include "game/aimove.h"
 #include "game/shipstak.h"
@@ -15,6 +17,7 @@
 #include "game/beasts.h"
 #include "game/aibuild.h"
 #include "game/aipower.h"
+#include "game/ai_prudence.h"
 #include "game/choices.h"
 #include "game/council.h"
 #include "game/covenants.h"
@@ -841,6 +844,36 @@ namespace {
         ~s_weapon_scope() { TECHDATA::weapons[2] = saved; }
     };
 
+    struct s_hull_scope {
+        std::vector<s_tech_hull_data> hulls{TECHDATA::hull_data, TECHDATA::hull_data + HULL_CLASS_COUNT};
+        s_tech_armor_data armor = TECHDATA::armor[0];
+        s_hull_scope() {
+            for (const int hull : {0, 2}) {
+                const uint16_t hits = hull == 0 ? 10 : 40;
+                TECHDATA::hull_data[hull].strat_hits = hits;
+                TECHDATA::hull_data[hull].structure_hp = hits / 2;   // a tactical ship's hits: structure and armour
+                TECHDATA::hull_data[hull].armor_hp = hits / 2;
+            }
+            TECHDATA::armor[0].ships_bonus = 0;
+        }
+        ~s_hull_scope() {
+            std::copy(hulls.begin(), hulls.end(), TECHDATA::hull_data);
+            TECHDATA::armor[0] = armor;
+        }
+    };
+
+    void Hulls_(test::s_game_state* state, int first, int count, int owner) {
+        for (int i = first; i < first + count; ++i) {
+            Armed_Ship_(state, i, owner, 0, 100, 100);
+            s_ship_design& d = state->ships[i].d;
+            d.size = 2;
+            d.cost = 100;
+            d.speed = 2;
+            d.previous_owner = static_cast<int8_t>(owner);
+        }
+        state->stars[0].visited = 1;
+    }
+
     // The bytes of what the advisor keeps per empire: its directives and the memory of ships seen in battle.
     struct s_directive_table_ {
         std::vector<uint8_t> bytes;
@@ -906,7 +939,7 @@ DOCTEST_TEST_CASE("advice: threats first, a lost war means peace, the reasons in
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "you lose more ships than it does; counted in frigates: yours 2, theirs 0"));
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "You do not see their fleet now. The stronger it is against yours"));
     DOCTEST_CHECK(mentat::Utf8(unrest->text) ==
-        "Colony: do not strip the colony Sol I of its garrison: it holds the rebels down.");
+        "Colony: unrest in the colony Sol I; causes: no garrison.");
     // The threats are the first lines.
     DOCTEST_REQUIRE(advice.size() >= 3);
     for (size_t i = 0; i < 3; ++i) DOCTEST_CHECK(advice[i].urgency == 0);
@@ -933,28 +966,26 @@ DOCTEST_TEST_CASE("advice: rebels of a conquered people are told from a colony i
     std::vector<mentat::s_advice> advice = Advice_();
     const mentat::s_advice* rebels = Find_(advice, mentat::ADVICE_UNREST);
     DOCTEST_REQUIRE(rebels != nullptr);
-    DOCTEST_CHECK(mentat::Utf8(rebels->text) == "Colony: do not strip the colony Sol I of its garrison: it holds the rebels down.");
+    DOCTEST_CHECK(mentat::Utf8(rebels->text) == "Colony: rebels in the colony Sol I; the garrison holds them down.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(rebels->why), "Sol I: rebels 1, people of a conquered race. Each turn they rise with a chance of about 1%"));
-    // No garrison, but the barracks are in the queue already.
+    // No garrison: the cause is said.
     colony.buildings[BUILDING_MARINE_BARRACKS] = 0;
-    colony.producing[1] = BUILDING_MARINE_BARRACKS;
     colony.occupation_policy = 0;
     advice = Advice_();
     rebels = Find_(advice, mentat::ADVICE_UNREST);
     DOCTEST_REQUIRE(rebels != nullptr);
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(rebels->text), "is in the queue there already: put it first"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(rebels->text), "unrest in the colony Sol I; causes: no garrison."));
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(rebels->why), "a chance of about 2%"));
 }
 
 DOCTEST_TEST_CASE("advice: the war is going badly when their fleet in view is stronger") {
     s_scope scope;
     s_weapon_scope weapons;
+    s_hull_scope hulls;
     test::s_game_state state;
     Setup_(&state);
-    Armed_Ship_(&state, 0, 0, 0, 100, 100);
-    Armed_Ship_(&state, 1, 1, -1, 105, 100);
-    Armed_Ship_(&state, 2, 1, -1, 105, 100);
-    Armed_Ship_(&state, 3, 1, -1, 105, 100);
+    Hulls_(&state, 0, 1, 0);
+    Hulls_(&state, 1, 3, 1);
     War_(&state, 0, 1);
     const std::vector<mentat::s_advice> advice = Advice_();
     const mentat::s_advice* peace = Find_(advice, mentat::ADVICE_PEACE);
@@ -986,13 +1017,13 @@ DOCTEST_TEST_CASE("advice: peace when the computer would make it: a war without 
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "propose peace to Bbbb."));
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->why), "so the chance of a yes cannot be told"));
     Armed_Ship_(&state, 1, 1, 0, 100, 100);  // theirs, in sight
-    const mentat::s_neighbour_plan with = mentat::Computer_Turn(0, nullptr, 0, 0, false).diplomacy.with[1];
+    const mentat::s_neighbour_plan with = mentat::Computer_Turn(0, nullptr).diplomacy.with[1];
     DOCTEST_CHECK_FALSE(with.fleet_unseen);
     const int32_t score = diplomac::Proposal_Score(1, 0, diplomac::Peace_Bar(1, 0), 0);
     DOCTEST_CHECK(with.peace_yes == std::clamp(score + 101, 0, 100));
     DOCTEST_CHECK(with.peace_yes + with.peace_price == std::clamp(score + 176, 0, 100));
     state.players[1].relations[0] = -40;
-    DOCTEST_CHECK(mentat::Computer_Turn(0, nullptr, 0, 0, false).diplomacy.with[1].peace_yes == with.peace_yes);
+    DOCTEST_CHECK(mentat::Computer_Turn(0, nullptr).diplomacy.with[1].peace_yes == with.peace_yes);
     state.players[1].relations[0] = 0;
     // The Alkari on turn 166 were refused without a warning: with no chance the line says so, and when to come back.
     state.players[1].treaty_modifier[0] = static_cast<int16_t>(-score - 176 - 60);
@@ -1024,36 +1055,13 @@ DOCTEST_TEST_CASE("advice: peace when the computer would make it: a war without 
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PEACE) == nullptr);
 }
 
-DOCTEST_TEST_CASE("advice: spies, from no spies to theft, and the new colony products") {
+DOCTEST_TEST_CASE("advice: the agents the computer would buy") {
     s_scope scope;
     test::s_game_state state;
     test::s_saved_value<bool> counter_flag{spy_ranks::counter_agents};
     test::s_saved_value<bool> ranks_flag{spy_ranks::ranks};
     Setup_(&state);
-    state.players[0].relations[1] = -10;  // the coldest: the target
-    const std::vector<mentat::s_advice> none = Advice_();
-    const mentat::s_advice* send = Find_(none, mentat::ADVICE_SPY_SEND);
-    DOCTEST_REQUIRE(send != nullptr);
-    DOCTEST_CHECK(mentat::Utf8(send->text) == "Races/spies: train spies and send them to Bbbb.");
-    state.players[0].spies[0] = 2;  // two at home: send those
-    const std::vector<mentat::s_advice> home = Advice_();
-    DOCTEST_REQUIRE(Find_(home, mentat::ADVICE_SPY_SEND) != nullptr);
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(home, mentat::ADVICE_SPY_SEND)->text), "send the spies who sit at home ("));
-    state.players[0].spies[0] = 0;
-    state.players[0].spies[1] = 2;  // stealing already
-    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_SPY_STEAL) == nullptr);
-    state.players[0].spies[1] = 2 | (2 << 6);  // hiding
-    const std::vector<mentat::s_advice> some = Advice_();
-    const mentat::s_advice* steal = Find_(some, mentat::ADVICE_SPY_STEAL);
-    DOCTEST_REQUIRE(steal != nullptr);
-    DOCTEST_CHECK(mentat::Utf8(steal->text) == "Races/spies: set your spies at Bbbb (2 now) to steal technology.");
-    DOCTEST_CHECK(Find_(some, mentat::ADVICE_SPY_SEND) == nullptr);
-    // In a war the spies sabotage.
-    War_(&state, 0, 1);
-    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_SPY_SABOTAGE) != nullptr);
-    War_(&state, 0, 1);
-    state.players[0].treaty[1] = 3;
-    state.players[1].treaty[0] = 3;
+    state.players[0].spies[1] = 2;
     // The agents a computer empire would buy (spy_ranks::Turn) and a player can build: the products need the flags and the tech, and
     // the treasury what they cost the computer.
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_COUNTER_AGENT) == nullptr);
@@ -1101,10 +1109,12 @@ DOCTEST_TEST_CASE("advice: the diplomacy screen's chances, one proposal per neig
     s_scope scope;
     test::s_game_state state;
     Setup_(&state);
+    state.players[0].personality = PLAYER_PERSONALITY_ERRATIC;
     state.players[1].personality = PLAYER_PERSONALITY_ERRATIC;  // nothing added to its answers
     state.players[3].personality = PLAYER_PERSONALITY_ERRATIC;
     state.players[0].relations[1] = 80;
     state.players[0].relations[3] = 25;
+    state.players[0].treaty[1] = state.players[1].treaty[0] = 1;  // the computers' own alliances grow out of a pact only
     std::vector<mentat::s_advice> advice = Advice_();
     const mentat::s_advice* alliance = Find_(advice, mentat::ADVICE_ALLIANCE);
     const mentat::s_advice* research = Find_(advice, mentat::ADVICE_RESEARCH_TREATY);
@@ -1239,39 +1249,12 @@ DOCTEST_TEST_CASE("advice: a leader's war on a weak neighbour is an estimate, de
     DOCTEST_REQUIRE(war != nullptr);
     DOCTEST_CHECK(war->estimate);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(war->text), "Dddd"));
+    // The odds go by the history graph alone.
+    const war_odds::s_war odds = war_odds::War_Percent(war_odds::Graph(0), war_odds::Graph(3));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(war->why), ("chance of " + std::to_string(odds.gain) + "%").c_str()));
+    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(war->why), "{"));
     DOCTEST_CHECK(Find_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_WAR) == nullptr);
     DOCTEST_CHECK(Find_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_WAR) == nullptr);
-}
-
-DOCTEST_TEST_CASE("advice: the line count by level, and none outside the advice mode") {
-    s_scope scope;
-    test::s_game_state state;
-    Setup_(&state);
-    for (int i = 0; i < 4; ++i) state.players[i].total_pop = 100;
-    state.players[0].relations[1] = 70;
-    state.players[0].relations[3] = 70;
-    state.players[0].surplus_food = -4;
-    state.players[0].bc = 50;
-    state.players[0].surplus_bc = -20;
-    state.colonies[0].pop[0] = 0x400 | 1;
-    state.players[0].spies[0] = 2;  // at home, to be sent out
-    choices::enabled = true;
-    choices::s_choice pending;
-    pending.module = choices::MODULE_INCIDENTS;
-    pending.player = 0;
-    DOCTEST_REQUIRE(choices::Add(pending));
-    DOCTEST_CHECK(Advice_(mentat::DETAIL_BRIEF).size() == 3);
-    DOCTEST_CHECK(Advice_(mentat::DETAIL_MEDIUM).size() == 6);
-    DOCTEST_CHECK(Advice_(mentat::DETAIL_DETAILED).size() > 6);
-    mentat::s_summary summary;
-    mentat::mode = mentat::MODE_SUMMARY;
-    mentat::Build_Summary(0, mentat::DETAIL_DETAILED, &summary);
-    DOCTEST_CHECK(summary.advice.empty());
-    mentat::mode = mentat::MODE_ADVICE;
-    mentat::Build_Summary(0, mentat::DETAIL_BRIEF, &summary);
-    DOCTEST_CHECK(summary.advice.size() == 3);
-    mentat::Build_Summary(0, mentat::DETAIL_DETAILED, &summary);
-    DOCTEST_CHECK(summary.advice.size() > 6);
 }
 
 DOCTEST_TEST_CASE("advice reads only: no draw, no game state, no ship design, no advisor table changes") {
@@ -1431,24 +1414,6 @@ namespace {
         state->stars[0].visited = 1;
     }
 
-    struct s_hull_scope {
-        std::vector<s_tech_hull_data> hulls{TECHDATA::hull_data, TECHDATA::hull_data + HULL_CLASS_COUNT};
-        s_tech_armor_data armor = TECHDATA::armor[0];
-        s_hull_scope() {
-            for (const int hull : {0, 2}) {
-                const uint16_t hits = hull == 0 ? 10 : 40;
-                TECHDATA::hull_data[hull].strat_hits = hits;
-                TECHDATA::hull_data[hull].structure_hp = hits / 2;   // a tactical ship's hits: structure and armour
-                TECHDATA::hull_data[hull].armor_hp = hits / 2;
-            }
-            TECHDATA::armor[0].ships_bonus = 0;
-        }
-        ~s_hull_scope() {
-            std::copy(hulls.begin(), hulls.end(), TECHDATA::hull_data);
-            TECHDATA::armor[0] = armor;
-        }
-    };
-
     // `count` colonies of `owner` in the player's sight, from the slot 1 on: the strategy sees who leads the galaxy.
     void Colonies_Of_(test::s_game_state* state, int owner, int count) {
         for (int i = 1; i <= count; ++i) {
@@ -1464,18 +1429,6 @@ namespace {
     }
 
     // Warships in orbit of Sol that the computer gives a strength (Armed_Ship_ alone has no hull): two of `owner`'s beams a ship.
-    void Hulls_(test::s_game_state* state, int first, int count, int owner) {
-        for (int i = first; i < first + count; ++i) {
-            Armed_Ship_(state, i, owner, 0, 100, 100);
-            s_ship_design& d = state->ships[i].d;
-            d.size = 2;
-            d.cost = 100;
-            d.speed = 2;
-            d.previous_owner = static_cast<int8_t>(owner);
-        }
-        state->stars[0].visited = 1;
-    }
-
     // Player 0 at war with 1, two spies there and 48 of the 50 network points: spent on sabotage soon.
     void Net_Setup_(test::s_game_state* state) {
         War_(state, 0, 1);
@@ -1503,7 +1456,7 @@ DOCTEST_TEST_CASE("tab advice: nothing with human_actions off or in a network ga
     }
     orders::enabled = true;
     const std::vector<mentat::s_advice> advice = Advice_();
-    const mentat::s_advice* net = Find_(advice, mentat::ADVICE_NET_SABOTAGE);
+    const mentat::s_advice* net = Find_(advice, mentat::ADVICE_NET_DATA);
     DOCTEST_REQUIRE(net != nullptr);
     DOCTEST_CHECK_FALSE(net->estimate);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(net->text), "Espionage tab"));
@@ -1513,11 +1466,11 @@ DOCTEST_TEST_CASE("tab advice: nothing with human_actions off or in a network ga
     DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "{"));
     DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(advice), "mentat."));
     // The same at every level (it rests on the human's own state).
-    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_NET_SABOTAGE));
+    DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_NET_DATA));
     MOX::game_type = 2;
     DOCTEST_CHECK(Tab_Lines_(Advice_()) == 0);
     MOX::game_type = 0;
-    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_NET_DATA));
 }
 
 DOCTEST_TEST_CASE("tab advice: no network advice where the tab refuses, or far from the cap") {
@@ -1526,44 +1479,44 @@ DOCTEST_TEST_CASE("tab advice: no network advice where the tab refuses, or far f
     test::s_game_state state;
     Setup_(&state);
     Net_Setup_(&state);
-    DOCTEST_REQUIRE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
-    espionage::State()->points[0][1] = 20;  // far from the cap
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    DOCTEST_REQUIRE(Has_Kind_(Advice_(), mentat::ADVICE_NET_DATA));
+    espionage::State()->points[0][1] = 3;  // too few for any operation
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_DATA));
     espionage::State()->points[0][1] = 48;
     state.players[0].spies[1] = 0;  // no spies there: Why_Not says so
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_DATA));
     state.players[0].spies[1] = 2;
     espionage::network_cap = 50;
     spy_ops::operations = 0;  // no operation enabled
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_DATA));
     spy_ops::operations = 0x3FFF;
-    // Two orders already given keep the points: nothing left for another.
-    orders::State()->count = 2;
-    for (int i = 0; i < 2; ++i) {
+    // The orders already given keep the points: nothing left for another.
+    orders::State()->count = 3;
+    for (int i = 0; i < 3; ++i) {
         orders::State()->order[i].kind = orders::KIND_SPY_OP;
         orders::State()->order[i].player = 0;
         orders::State()->order[i].target = 1;
         orders::State()->order[i].op = spy_ops::OP_SABOTAGE_SHIPYARD;
     }
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_DATA));
     orders::Clear();
-    // At peace with no rival and no war to plan: no operation to advise.
+    // At peace the computer goes on collecting data.
     state.players[0].treaty[1] = 3;
     state.players[1].treaty[0] = 3;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_UNREST));
+    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_NET_DATA));
     // A rival you have a treaty with: the rivalry is to be dropped, and nothing hostile is said beside that.
     rivalry::Declare(0, 1);
     DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));
-    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_UNREST));
-    // Unrest in the rival you declared.
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_DATA));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_SMEAR));
+    // An operation against the rival you declared.
     state.players[0].treaty[1] = 0;
     state.players[1].treaty[0] = 0;
     state.players[0].relations[1] = -60;
     state.players[1].relations[0] = -60;
     const std::vector<mentat::s_advice> advice = Advice_();
-    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_NET_UNREST));
-    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_NET_UNREST), "rival"));
+    DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_NET_DATA));
+    DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_NET_DATA), "rival"));
 }
 
 DOCTEST_TEST_CASE("tab advice: data on the empire the advisor would fight") {
@@ -1601,7 +1554,7 @@ DOCTEST_TEST_CASE("tab advice: data on the empire the advisor would fight") {
     const mentat::s_advice* data = Find_(advice, mentat::ADVICE_NET_DATA);
     DOCTEST_REQUIRE(data != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(data->text), "Dddd"));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(data->why), "coming war"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(data->why), "Learn the designs"));
 }
 
 DOCTEST_TEST_CASE("tab advice: counterintelligence up when spies are caught or an operation hit you, down when it only costs") {
@@ -1798,10 +1751,11 @@ DOCTEST_TEST_CASE("tab advice: declare the rival the computer would, the empire 
     s_scope scope;
     s_actions_scope actions;
     s_weapon_scope weapons;
+    s_hull_scope hulls;
     test::s_game_state state;
     Setup_(&state);
-    Armed_Ship_(&state, 0, 0, 0, 100, 100);
-    Fleet_(&state, 1, 3, 1);
+    Hulls_(&state, 0, 1, 0);
+    Hulls_(&state, 1, 2, 1);
     War_(&state, 0, 1);
     Quiet_(&state, 0, 1, 10);
     state.players[0].within_range[1] = 1;
@@ -1812,9 +1766,8 @@ DOCTEST_TEST_CASE("tab advice: declare the rival the computer would, the empire 
     state.players[0].peace_modifier[1] = -130;
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "receives no ambassadors yet: propose peace in 4 turns."));
     state.players[0].peace_modifier[1] = -90;
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "propose peace to Bbbb."));
-    Armed_Ship_(&state, 4, 0, 0, 100, 100);  // an even war: no peace to ask for
-    Armed_Ship_(&state, 5, 0, 0, 100, 100);
+    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "receives no ambassadors"));
+    Hulls_(&state, 4, 1, 0);  // an even war: no peace to ask for
     advice = Advice_();
     DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_PEACE));
     DOCTEST_CHECK_FALSE(Has_Kind_(advice, mentat::ADVICE_RIVAL));  // the strategy has nothing more against Bbbb than the war
@@ -2203,14 +2156,15 @@ DOCTEST_TEST_CASE("m2d advice: declare the embargo the computer would, with no t
     s_scope scope;
     s_actions_scope actions;
     s_weapon_scope weapons;
+    s_hull_scope hulls;
     test::s_game_state state;
     Setup_(&state);
     // Declare: relations are poor and it has a bad name (a treaty it broke with you), no treaty to lose, no stronger than you.
     state.players[0].relations[1] = -60;
     state.players[0].broken_treaties_modifier[1] = -1;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO));  // its fleet is unknown
-    Ours_(&state, 0, 1);
-    Fleet_(&state, 1, 1, 1);
+    Hulls_(&state, 0, 1, 0);
+    Hulls_(&state, 1, 1, 1);
     std::vector<mentat::s_advice> advice = Advice_(mentat::DETAIL_MEDIUM);
     const mentat::s_advice* declare = Find_(advice, mentat::ADVICE_EMBARGO);
     DOCTEST_REQUIRE(declare != nullptr);
@@ -2482,7 +2436,7 @@ DOCTEST_TEST_CASE("tab advice reads only: no draw, no game state, no module tabl
     MOX::settings.strategic_combat_flag = 1;
     // The proof means something only if the advice really reaches the calls: the kinds it must show at the detailed level.
     const std::vector<mentat::s_advice> detailed = Advice_(mentat::DETAIL_DETAILED);
-    for (const mentat::e_advice kind : {mentat::ADVICE_NET_SABOTAGE, mentat::ADVICE_COUNTER_HEIGHTEN, mentat::ADVICE_SMEAR,
+    for (const mentat::e_advice kind : {mentat::ADVICE_NET_DATA, mentat::ADVICE_COUNTER_HEIGHTEN, mentat::ADVICE_SMEAR,
              mentat::ADVICE_SECRET_BLACKMAIL, mentat::ADVICE_DEFENCE_PACT, mentat::ADVICE_GUARANTEE,
              mentat::ADVICE_EMBARGO_JOIN, mentat::ADVICE_PIRATES, mentat::ADVICE_MARRY}) {
         DOCTEST_CAPTURE(static_cast<int>(kind));
@@ -2795,16 +2749,16 @@ namespace {
         return line == nullptr ? std::string() : mentat::Utf8(line->why);
     }
 
-    std::vector<mentat::s_advice> Economy_(int32_t planets = 0, int32_t sites = 0) {
+    std::vector<mentat::s_advice> Economy_(int32_t planets = 0, int32_t sites = 0, const mentat::s_computer_turn& turn = {}) {
         std::vector<mentat::s_advice> advice;
-        mentat::Economy_Advice(0, planets, sites, {}, &advice);
+        mentat::Economy_Advice(0, planets, sites, turn, &advice);
         return advice;
     }
 } // namespace
 
 DOCTEST_TEST_SUITE("mentat economy") {
 
-DOCTEST_TEST_CASE("bankruptcy: the measure that is enough") {
+DOCTEST_TEST_CASE("bankruptcy: when the treasury runs out and what eats it") {
     s_scope scope;
     s_economy_scope tables;
     test::s_game_state state;
@@ -2815,145 +2769,68 @@ DOCTEST_TEST_CASE("bankruptcy: the measure that is enough") {
     sol.production[ECON_INDUSTRY] = 10;
     DOCTEST_CHECK(mentat::Trade_Income(sol) == 5);
     Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
-    // Before the treasury runs out: trade goods; a warship over the command points when that is not enough; the tax.
+    // Facts, no order: what is done about it are the computer's own lines on the queues and the colonists.
     sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
     me.surplus_bc = -4;
     me.bc = 5;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "Sol I: move Trade Goods to the head of the queue: about 5 BC a turn"));
+    std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* line = Find_(advice, mentat::ADVICE_BANKRUPT);
+    DOCTEST_REQUIRE(line != nullptr);
+    DOCTEST_CHECK(mentat::Utf8(line->text) == "Colony: the empire spends more than it earns, the treasury runs out.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "Treasury 5 BC, income -4 per turn: it runs out in 2 turns."));
+    DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->why), "command points"));
+    DOCTEST_CHECK(line->orders.empty());
     me.surplus_bc = -9;
     me.command_points = 5;
     me.command_points_used = 6;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "scrap a warship (FLEETS, the ship, SCRAP): the fleet uses 6 of 5 command points"));
-    me.command_points = 20;
-    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
-    me.tax_rate = 10;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "raise the tax (10% now)"));
-    me.tax_rate = 50;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "cut expenses or raise income"));
+    DOCTEST_CHECK(Has_Text_(Why_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "The fleet uses 6 of 5 command points"));
 }
 
-DOCTEST_TEST_CASE("economy: settling ships idle in orbit") {
+DOCTEST_TEST_CASE("economy: a settling ship the computer lands or sends, in words") {
     s_scope scope;
     s_economy_scope tables;
     test::s_game_state state;
     Setup_(&state);
-    std::vector<mentat::s_advice> advice;
-    // A colony ship in orbit and a planet to settle; an outpost ship needs an outpost site; one on its way is not idle.
-    Ship_(&state, 0, 0, 0, 100, 100);
-    state.ships[0].d.ship_type = SHIP_TYPE_COLONY;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPAND));
-    advice = Economy_(2, 0);
-    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND) ==
-        "Fleet: 1 settling ship waits in orbit: send the settlers to the free worlds in reach.");
-    // A free planet at Sol, visited and in reach: the line names it (the author's game on turn 22: no star was named).
     state.planets[1].star_index = 0;
     state.planets[1].colony_index = -1;
     state.planets[1].planet_type = PLANET_TYPE_PLANET;
+    state.planets[1].mineral_class = 4;
     MOX::planet_count = 2;
-    state.stars[0].visited = 1;
-    // The ship stands in that system: the fleet window settles it (the author's game on turn 47: the dialog at Galos was
-    // closed, the game does not ask again, and the line said "send").
-    DOCTEST_CHECK(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND) == "Fleet: 1 settling ship waits in orbit, and the free world " +
-        mentat::Planet_Name(1) + " lies in the same system: select the fleet at Sol and press the colonize button.");
-    state.ships[0].location = 1;  // elsewhere
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND),
-        ("send the colony ship to " + mentat::Planet_Name(1) + ", the most valuable of the free planets in reach for your race.").c_str()));
-    {
-        // A hyperspace flux: no ship leaves its star, only the settling in its own system is left to advise.
-        test::s_saved_value<s_event_data> flux{EVENTS::event_data[EVENT_HYPERSPACE_FLUX]};
-        EVENTS::event_data[EVENT_HYPERSPACE_FLUX].status = 2;
-        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND));
-        state.ships[0].location = 0;
-        DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "lies in the same system"));
-        state.ships[0].location = 1;
-    }
-    {
-        // Two planets: the computer's choice, the one of the higher value for the race, whichever lies nearer; none where a
-        // monster keeps the star. The reason names what the planet gives.
-        const game::s_view world = legacy_world::World();
-        state.planets[2] = state.planets[1];
-        MOX::planet_count = 3;
-        state.stars[0].planet_index[1] = 1;
-        state.stars[0].planet_index[2] = 2;
-        for (int16_t rich : {int16_t{1}, int16_t{2}}) {
-            state.planets[1].mineral_class = rich == 1 ? 4 : 0;
-            state.planets[2].mineral_class = rich == 2 ? 4 : 0;
-            state.planets[1].size = state.planets[2].size = 3;
-            DOCTEST_REQUIRE(AIDATA::Free_Planet_Value(&world, rich, 0) > AIDATA::Free_Planet_Value(&world, static_cast<int16_t>(3 - rich), 0));
-            advice = Economy_(2, 0);
-            DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND), ("send the colony ship to " + mentat::Planet_Name(rich) + ",").c_str()));
-        }
-        const std::string why = Why_Of_(advice, mentat::ADVICE_ECON_EXPAND);
-        DOCTEST_CHECK(Has_Text_(why, ("a worker makes " + std::to_string(COLCALC::minerals_per_mine[4]) + " production").c_str()));
-        DOCTEST_CHECK(Has_Text_(why, "of the 2 free planets in reach this one comes out best"));
-        DOCTEST_CHECK(Has_Text_(Why_Of_(Economy_(1, 0), mentat::ADVICE_ECON_EXPAND), "It is the only free planet in reach."));
-        Ship_(&state, 5, MAX_PLAYERS, 0, 100, 100);  // a monster at Sol
-        DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "send the colony ship to"));
-        state.ships[5].status = 5;
-        state.planets[2] = {};
-        state.stars[0].planet_index[2] = -1;
-        MOX::planet_count = 2;
-    }
-    state.ships[0].location = 0;
-    state.planets[1].planet_type = PLANET_TYPE_ASTEROID;  // an asteroid belt is no world for a colony ship
-    DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "nearest"));
-    DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "same system"));
-    state.ships[0].d.ship_type = SHIP_TYPE_OUTPOST;  // an outpost ship at Sol and the asteroid belt there
-    MOX::planet_count = 2;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 1), mentat::ADVICE_ECON_EXPAND), "select the fleet at Sol and press BUILD OUTPOST."));
-    {
-        // Elsewhere: the free site farthest from the colonies, the computer's own choice (AIMOVE::Dispatch_Advisor_Outpost_Ships), and
-        // none another outpost ship flies to.
-        state.planets[2] = state.planets[1];
-        state.planets[1].star_index = 1;
-        state.planets[2].star_index = 2;
-        strcpy(state.stars[1].name, "Vega");
-        strcpy(state.stars[2].name, "Deneb");
-        DOCTEST_REQUIRE(mentat::Planet_Name(1) != mentat::Planet_Name(2));
-        MOX::planet_count = 3;
-        MOX::NUM_STARS = 3;
-        state.stars[1].visited = state.stars[2].visited = 1;
-        state.stars[0].has_colony = 1;  // the range is measured from Sol
-        state.players[0].ship_range = 12;
-        state.stars[1].wormhole_star_id = state.stars[2].wormhole_star_id = -1;
-        const game::s_view world = legacy_world::World();
-        for (const int16_t far : {int16_t{1}, int16_t{2}}) {
-            state.stars[1].x = static_cast<int16_t>(state.stars[0].x + (far == 1 ? 60 : 30));
-            state.stars[2].x = static_cast<int16_t>(state.stars[0].x + (far == 2 ? 60 : 30));
-            state.stars[1].y = state.stars[2].y = state.stars[0].y;
-            DOCTEST_CHECK(AIMOVE::Distance_From_Colonies(&world, far, 0) == 3600);
-            advice = Economy_(0, 2);
-            DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND), ("send the outpost ship to " + mentat::Planet_Name(far) + ".").c_str()));
-            DOCTEST_CHECK(Has_Text_(Why_Of_(advice, mentat::ADVICE_ECON_EXPAND), "Of the 2 free outpost sites in reach it lies farthest from your colonies"));
-        }
-        Ship_(&state, 5, 0, 0, 100, 100);
-        state.ships[5].d.ship_type = SHIP_TYPE_OUTPOST;
-        state.ships[5].status = 2;  // ordered this turn
-        state.ships[5].location = static_cast<int16_t>(2 + SHIP_LOCATION_WORMHOLE_OFFSET);
-        DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 2), mentat::ADVICE_ECON_EXPAND), ("send the outpost ship to " + mentat::Planet_Name(1) + ".").c_str()));
-        state.planets[1].colony_index = 9;  // the last site is the one the other ship flies to: nothing to say
-        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 1), mentat::ADVICE_ECON_EXPAND));
-        // So with a colony ship and the only free planet.
-        state.planets[2].planet_type = PLANET_TYPE_PLANET;
-        state.ships[0].d.ship_type = state.ships[5].d.ship_type = SHIP_TYPE_COLONY;
-        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(1, 0), mentat::ADVICE_ECON_EXPAND));
-        state.ships[5].status = 5;
-        DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(1, 0), mentat::ADVICE_ECON_EXPAND), ("send the colony ship to " + mentat::Planet_Name(2) + ",").c_str()));
-        state.planets[2] = {};
-    }
-    state.ships[0].d.ship_type = SHIP_TYPE_COLONY;
-    MOX::planet_count = 1;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 3), mentat::ADVICE_ECON_EXPAND));  // a colony ship wants a planet, not a site
-    Ship_(&state, 1, 0, 0, 100, 100);
-    state.ships[1].d.ship_type = SHIP_TYPE_OUTPOST;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 3), mentat::ADVICE_ECON_EXPAND), "2 settling ships wait"));
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 3), mentat::ADVICE_ECON_EXPAND), "1 settling ship waits"));
-    state.ships[0].status = 1;  // moving
-    state.ships[1].status = 1;
-    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(2, 3), mentat::ADVICE_ECON_EXPAND));
-    state.ships[0].status = 0;
-    state.ships[0].owner = 1;  // not ours
-    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND));
+    MOX::NUM_STARS = 2;
+    strcpy(state.stars[1].name, "Vega");
+    const std::string world = mentat::Planet_Name(1);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(2, 1), mentat::ADVICE_ECON_EXPAND));  // the computer lands nothing
+    mentat::s_computer_turn turn;
+    turn.settlers = {{.ship = 0, .from = 0, .star = 0, .planet = 1}};
+    // In the ship's own system the fleet window settles it (the author's game on turn 47: the dialog at Galos was closed, the game does
+    // not ask again, and the line said "send").
+    std::vector<mentat::s_advice> advice = Economy_(2, 0, turn);
+    DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND) == "Fleet: 1 settling ship waits in orbit, and the free world " + world +
+        " lies in the same system: select the fleet at Sol and press the colonize button.");
+    DOCTEST_REQUIRE(Find_(advice, mentat::ADVICE_ECON_EXPAND)->orders.size() == 1);
+    DOCTEST_CHECK(Find_(advice, mentat::ADVICE_ECON_EXPAND)->orders[0].target == 0);
+    turn.settlers[0].from = 1;
+    advice = Economy_(2, 0, turn);
+    DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND),
+        ("send the colony ship to " + world + ", the most valuable of the free planets in reach for your race.").c_str()));
+    DOCTEST_CHECK(Has_Text_(Why_Of_(advice, mentat::ADVICE_ECON_EXPAND), ("a worker makes " + std::to_string(COLCALC::minerals_per_mine[4]) + " production").c_str()));
+    DOCTEST_CHECK(Has_Text_(Why_Of_(advice, mentat::ADVICE_ECON_EXPAND), "of the 2 free planets in reach this one comes out best"));
+    DOCTEST_CHECK(Has_Text_(Why_Of_(Economy_(1, 0, turn), mentat::ADVICE_ECON_EXPAND), "It is the only free planet in reach."));
+    // An outpost: at the ship's star, elsewhere, on a planet that brings new stars within range.
+    state.planets[1].planet_type = PLANET_TYPE_ASTEROID;
+    turn.settlers = {{.ship = 0, .outpost = true, .from = 0, .star = 0, .planet = 1}};
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 1, turn), mentat::ADVICE_ECON_EXPAND), "select the fleet at Sol and press BUILD OUTPOST."));
+    turn.settlers[0].from = 1;
+    advice = Economy_(0, 2, turn);
+    DOCTEST_CHECK(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_EXPAND), ("send the outpost ship to " + mentat::Planet_Name(1) + ".").c_str()));
+    DOCTEST_CHECK(Has_Text_(Why_Of_(advice, mentat::ADVICE_ECON_EXPAND), "Of the 2 free outpost sites in reach it lies farthest from your colonies"));
+    state.planets[1].planet_type = PLANET_TYPE_PLANET;
+    turn.settlers[0].opens = 3;
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(1, 0, turn), mentat::ADVICE_ECON_EXPAND), "3"));
+    // One line a ship.
+    turn.settlers.push_back(turn.settlers[0]);
+    advice = Economy_(1, 0, turn);
+    DOCTEST_CHECK(std::count_if(advice.begin(), advice.end(), [](const mentat::s_advice& a) { return a.kind == mentat::ADVICE_ECON_EXPAND; }) == 2);
 }
 
 DOCTEST_TEST_CASE("economy: ranking - threats first, then the economy, then the rest; the level cuts the list") {
@@ -3004,14 +2881,14 @@ DOCTEST_TEST_CASE("economy: the Russian lines have no key, placeholder or forbid
     Building_(&state, BUILDING_ROBOTIC_FACTORY, 100, "Robotic Factory", true);
     Building_(&state, BUILDING_POLLUTION_PROCESSOR, 100, "Pollution Processor", true);
     Building_(&state, BUILDING_HOLO_SIMULATOR, 120, "Holo Simulator", true);
-    Ship_(&state, 0, 0, 0, 100, 100);
-    state.ships[0].d.ship_type = SHIP_TYPE_OUTPOST;
-    std::vector<mentat::s_advice> all = Economy_(1, 1);
-    Food_(&state, 2, 7);
-    colony.producing[0] = COLONY_PRODUCTION_NONE;
-    const std::vector<mentat::s_advice> more = Economy_(1, 1);
-    all.insert(all.end(), more.begin(), more.end());
-    DOCTEST_CHECK(all.size() >= 2);  // the builds and the research are in the suites of the computer's turn
+    state.planets[1].planet_type = PLANET_TYPE_PLANET;
+    MOX::planet_count = 2;
+    mentat::s_computer_turn turn;
+    for (const bool outpost : {false, true}) {
+        for (const int32_t from : {0, 1}) turn.settlers.push_back({.ship = 0, .outpost = outpost, .from = from, .star = 0, .planet = 1, .opens = from});
+    }
+    const std::vector<mentat::s_advice> all = Economy_(2, 2, turn);
+    DOCTEST_CHECK(all.size() == 4);
     const std::string ru = Advice_Texts_(all);
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "{"));
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "mentat."));
@@ -3021,16 +2898,6 @@ DOCTEST_TEST_CASE("economy: the Russian lines have no key, placeholder or forbid
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xC2\xBB"));
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xE2\x80\x94"));  // no em dash
     DOCTEST_CHECK(Has_Text_(ru, "Флот: "));
-    // The plural forms: one, two to four, five and more.
-    for (const int32_t count : {1, 2, 5}) {
-        for (int i = 0; i < count; ++i) {
-            Ship_(&state, i, 0, 0, 100, 100);
-            state.ships[i].d.ship_type = SHIP_TYPE_OUTPOST;
-        }
-        const std::string line = Line_Of_(Economy_(0, 1), mentat::ADVICE_ECON_EXPAND);
-        const char* want = count == 1 ? "1 корабль поселенцев" : count == 2 ? "2 корабля поселенцев" : "5 кораблей поселенцев";
-        DOCTEST_CHECK(Has_Text_(line, want));
-    }
 }
 
 DOCTEST_TEST_CASE("economy advice reads only: colonies, queues, research, bought items, tables and draws stay as they were") {
@@ -3169,7 +3036,7 @@ namespace {
 
     std::vector<mentat::s_advice> Explore_() {
         std::vector<mentat::s_advice> advice;
-        mentat::Economy_Advice(0, 0, 0, Computed_().scouts, &advice);
+        mentat::Economy_Advice(0, 0, 0, Computed_(), &advice);
         return advice;
     }
 
@@ -3271,7 +3138,7 @@ DOCTEST_TEST_CASE("recommend: every area has a line; nothing urgent says how the
     DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "No new ships are needed now.");
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: there is nothing to choose from yet.");
     DOCTEST_CHECK(First_(r, mentat::AREA_TREATIES) ==
-        "No new treaty in view: the best relations are with Bbbb (0); a yes to the next treaty is likely at relations from 59.");
+        "No new treaty in view: with the empire of Bbbb (relations 0) it is too early to ask.");
     DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "No leader waits for hire: new ones offer their services at the start of a turn.");
     // The advice's threats come into their area.
     state.colonies[0].pop[0] = 0x400 | 1;  // a rebel
@@ -3476,7 +3343,7 @@ DOCTEST_TEST_CASE("research: among equal weights what brings something goes firs
     const int16_t spaceport = 100 + BUILDING_SPACEPORT;
     std::vector<newtech::s_tech_choice> choices = {
         {TECH_APP_ROBO_MINERS, 1, 2000}, {garrison, 2, 1348}, {TECH_APP_SPACE_ACADEMY, 4, 1348}, {spaceport, 2, 1348}, {TECH_APP_RESEARCH_LABORATORY, 3, 500}};
-    mentat::Peaceful_First(&choices);
+    prudence::Peaceful_First(&choices);
     std::vector<int16_t> order;
     for (const newtech::s_tech_choice& choice : choices) order.push_back(choice.application);
     DOCTEST_CHECK(order == std::vector<int16_t>{TECH_APP_ROBO_MINERS, spaceport, TECH_APP_SPACE_ACADEMY, garrison, TECH_APP_RESEARCH_LABORATORY});
@@ -3525,7 +3392,7 @@ DOCTEST_TEST_CASE("recommend: treaties - a repulsive race makes none, and the ar
     state.players[0].relations[3] = 45;
     state.players[1].traits[TRAIT_REPULSIVE] = 1;
     state.players[3].personality = PLAYER_PERSONALITY_ERRATIC;
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_TREATIES) == "Diplomacy: propose a trade treaty to Dddd and a research treaty to Dddd.");
+    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_TREATIES) == "Diplomacy: propose a research treaty to Dddd.");
     // Dddd turns your ambassador away for now: no treaty to propose, and when to try.
     state.players[0].trade_modifier[3] = -100;
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_TREATIES), "receives no ambassadors yet, try in 1 turn."));
@@ -3547,12 +3414,12 @@ DOCTEST_TEST_CASE("recommend: treaties - the best partner for trade and for rese
     state.players[0].relations[3] = 45;
     state.players[0].trade_treaty[1] = 1;  // trade with Bbbb already
     mentat::s_recommendations r = Recommend_();
-    DOCTEST_CHECK(First_(r, mentat::AREA_TREATIES) == "Diplomacy: propose a trade treaty to Dddd and a research treaty to Bbbb.");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_TREATIES), "The chance of a yes: about 86% to trade (Dddd), about 100% to research (Bbbb)."));
-    // Detailed: the alliance after the treaties; brief: the treaties' line only.
+    DOCTEST_CHECK(First_(r, mentat::AREA_TREATIES) == "Diplomacy: propose a research treaty to Bbbb.");
+    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_TREATIES), "The chance of a yes is about 100%."));
+    // One proposal a neighbour, as the computer makes them; brief: the first only.
     const std::vector<const mentat::s_recommendation*> lines = Area_(r, mentat::AREA_TREATIES);
     DOCTEST_REQUIRE(lines.size() >= 2);
-    DOCTEST_CHECK(mentat::Utf8(lines[1]->text) == "Diplomacy: propose an alliance to Bbbb.");
+    DOCTEST_CHECK(mentat::Utf8(lines[1]->text) == "Diplomacy: propose a research treaty to Dddd.");
     DOCTEST_CHECK(Area_(Recommend_(mentat::DETAIL_BRIEF), mentat::AREA_TREATIES).size() == 1);
     // Only one of the two: its own line.
     state.players[0].research_treaty[1] = 1;
@@ -3638,7 +3505,7 @@ DOCTEST_TEST_CASE("recommend: the Russian lines have no key, placeholder or forb
     DOCTEST_CHECK_FALSE(Has_Text_(ru, "\xE2\x80\x94"));  // no em dash
     DOCTEST_CHECK(Has_Text_(ru, "Наука: в работе Field Now, еще 14 ходов"));
     DOCTEST_CHECK(Has_Text_(ru, "Наука: выберите область Field Cheap, в ней: Autolab."));
-    DOCTEST_CHECK(Has_Text_(ru, "Дипломатия: предложите торговый договор: Dddd, научный: Bbbb."));
+    DOCTEST_CHECK(Has_Text_(ru, "Дипломатия: предложите договор об исследованиях: Bbbb."));
 }
 
 DOCTEST_TEST_CASE("recommend reads only: no draw, no game state, no ship design, no advisor table, at every level") {
@@ -3886,7 +3753,7 @@ DOCTEST_TEST_CASE("orbital bases: a base the computer orders is one line, with n
     s_player& me = state.players[0];
     me.command_points = 5;
     me.command_points_used = 8;
-    me.surplus_bc = 50;
+    me.surplus_bc = 5;
     s_colony& sol = state.colonies[0];
     sol.buildings[BUILDING_STAR_BASE] = 0;
     for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
@@ -3953,7 +3820,7 @@ DOCTEST_TEST_CASE("recommend ships: the fleet against its command points, a wars
         // Trade goods are part of that income, and the colony would build the ship instead (the author's game on turn 212).
         const int16_t housing = sol.producing[0];
         sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
-        const int32_t trade = mentat::Builder_Trade(0);
+        const int32_t trade = prudence::Builder_Trade(0);
         DOCTEST_CHECK(trade > 0);
         DOCTEST_CHECK_FALSE(mentat::Fleet_Affordable(0, 0, false));
         DOCTEST_CHECK(mentat::Fleet_Affordable(0, 0, true));  // in a queue already: the trade is gone from the income
@@ -3976,28 +3843,9 @@ DOCTEST_TEST_CASE("recommend ships: the fleet against its command points, a wars
     me.command_points = 20;
     me.command_points_used = 0;
     me.surplus_bc = 20;
-    // Two of three stars not explored, no unarmed ship out: the cheapest unarmed design.
-    state.stars[0].visited = 1;
-    state.stars[1].x = 400;
-    state.stars[2].x = 800;
-    MOX::NUM_STARS = 3;
-    Design_(&state, 2, "Scout", 0, 0, 15);
-    Design_(&state, 3, "Big Scout", 2, 0, 30);
-    all = All_Recommend_Texts_(Recommend_());
-    DOCTEST_CHECK(Has_Text_(all, "Colony: build Scout in the colony Sol I (15 production) and send it exploring."));
-    DOCTEST_CHECK(Has_Text_(all, "1 of 3 stars explored, and no unarmed ship of yours is out scouting."));
-    Ship_(&state, 0, 0, 0, 100, 100);  // an unarmed ship out
-    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
-    state.ships[0].owner = 1;
-    sol.producing[3] = COLBLDG::Colony_Production_From_Ship_Design_Index(3);  // a scout in a queue
-    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
-    sol.producing[3] = COLONY_PRODUCTION_HOUSING;
-    DOCTEST_CHECK(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
-    // As the game queues it: an unarmed ship made at queueing (status 6), its index in the slot.
     Ship_(&state, 1, 0, 0, 100, 100);
     state.ships[1].status = 6;
     sol.producing[3] = COLBLDG::Colony_Production_From_Ship_Index(1);
-    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "send it exploring"));
     // A settling ship out of a queue counts for the planets, as the game queues it (the author's game on turn 12: an outpost ship
     // queued, "in a queue: 0").
     state.ships[1].d.ship_type = SHIP_TYPE_COLONY;
@@ -4025,7 +3873,7 @@ DOCTEST_TEST_CASE("beasts: harvesters at a colony star - the advice with the num
     DOCTEST_REQUIRE(line != nullptr);
     DOCTEST_CHECK(line->urgency == 0);
     DOCTEST_CHECK_FALSE(line->estimate);
-    DOCTEST_CHECK(mentat::Utf8(line->text) == "Fleet: bring ships to Sol: harvesters take 25 BC there every 3 turns.");
+    DOCTEST_CHECK(mentat::Utf8(line->text) == "Fleet: harvesters take 25 BC at Sol every 3 turns; ships in orbit there wear them down.");
     // No ship there: no estimate of turns; none of the human's points; no base.
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "yours there: 0"));
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "gets 80 BC"));
@@ -4048,7 +3896,7 @@ DOCTEST_TEST_CASE("beasts: harvesters at a colony star - the advice with the num
     state.ships[1].d.size = 3;
     const std::string why = mentat::Utf8(Find_(Advice_(), mentat::ADVICE_HARVESTERS)->why);
     DOCTEST_CHECK(Has_Text_(why, "yours there: 1"));
-    DOCTEST_CHECK(Has_Text_(why, "The mentat's estimate: ship points at the star 5, the harvesters last 2 turns; the next raid is in 3 turns."));
+    DOCTEST_CHECK(Has_Text_(why, "Our estimate: ship points at the star 5, the harvesters last 2 turns; the next raid is in 3 turns."));
     DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(Find_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_HARVESTERS)->why), "estimate"));
     // The next raid: a record that has just started waits a whole period; age 3 strips in this turn's processing.
     beasts::State()->record[0].started = MOX::stardate;
@@ -4082,7 +3930,7 @@ DOCTEST_TEST_CASE("beasts: a swallowed ship - the alert every turn, the advice w
     DOCTEST_REQUIRE(rescue != nullptr);
     DOCTEST_CHECK(rescue->urgency == 0);
     DOCTEST_CHECK(mentat::Utf8(rescue->text) ==
-        "Fleet: move the swallowed ship away from Zeta or bring a second ship of yours there, or the predator devours it in 2 turns.");
+        "Fleet: the predator at Zeta has swallowed a ship of yours and devours it in 2 turns; leaving the star or a second ship of yours there saves it.");
     // It stands every turn while it lasts (no memory needed), and goes when the ship is freed.
     ++MOX::stardate;
     beasts::State()->record[0].value = 1;
@@ -4107,7 +3955,7 @@ DOCTEST_TEST_CASE("beasts: the base's counter-strike due at a colony star of you
     DOCTEST_REQUIRE(line != nullptr);
     DOCTEST_CHECK(line->urgency == 0);
     DOCTEST_CHECK(mentat::Utf8(line->text) ==
-        "Fleet: keep ships at Sol or destroy the base of the harvesters at Zeta: in 4 turns a stronger swarm appears there.");
+        "Fleet: in 4 turns a stronger swarm of harvesters appears at Sol, sent by their base at Zeta.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "5 turns later"));
     beasts::State()->record[0].ends = MOX::stardate - 2;  // overdue (the swarm could not be placed): at least one turn
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_SWARM_BACK)->text), "in 1 turn a stronger swarm"));
@@ -4116,7 +3964,7 @@ DOCTEST_TEST_CASE("beasts: the base's counter-strike due at a colony star of you
     line = Find_(advice = Advice_(), mentat::ADVICE_SWARM_BACK);
     DOCTEST_REQUIRE(line != nullptr);
     DOCTEST_CHECK(mentat::Utf8(line->text) ==
-        "Fleet: keep ships at Sol or destroy the base of the harvesters at Zeta: a stronger swarm appears there as soon as one of the 3 swarms alive falls.");
+        "Fleet: a stronger swarm of harvesters appears at Sol as soon as one of the 3 swarms alive falls; their base at Zeta sends it.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "never more than 3 swarms at once"));
     beasts::State()->count = 1;  // the base alone again
     beasts::State()->record[0].ends = MOX::stardate + 3;
@@ -4181,7 +4029,7 @@ DOCTEST_TEST_CASE("beasts: the arrival alert only when the star was not in the m
     DOCTEST_CHECK(mentat::Mechanic_For_Key("mentat.alert.beasts_swallowed") == "events.beasts");
 }
 
-DOCTEST_TEST_CASE("recommend ships: a ship in the colony the harvesters strip, first in the area, none when a ship of yours is there") {
+DOCTEST_TEST_CASE("recommend ships: none needed in peace; at war with no armed design the line says what is missing") {
     s_scope scope;
     s_recommend_scope tables;
     s_weapon_scope weapons;
@@ -4189,51 +4037,17 @@ DOCTEST_TEST_CASE("recommend ships: a ship in the colony the harvesters strip, f
     test::s_game_state state;
     Setup_(&state);
     s_player& me = state.players[0];
-    me.ship_range = 3;
-    me.ship_speed = 1;
     s_colony& sol = state.colonies[0];
     sol.production[ECON_INDUSTRY] = 20;
     for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_HOUSING;
     Design_(&state, 0, "Frigate", 0, 1, 40);
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
     DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_SHIPS), "You are at war with no one. Free planets in reach: "));
-    Put_Beast_(beasts::KIND_HARVESTERS, -1, 0, -1, 0, 6, MOX::stardate, 0);
-    mentat::s_recommendations r = Recommend_();
-    // Built at the raided star itself: the ship appears among the harvesters (mentat.md 11.2).
-    DOCTEST_CHECK(First_(r, mentat::AREA_SHIPS) == "Colony: build Frigate in the colony Sol I: the ship appears right among the harvesters at Sol.");
-    DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_SHIPS), "Frigate gives the most size points for its price: 1 for 40 production"));
-    DOCTEST_CHECK(Area_(r, mentat::AREA_SHIPS)[0]->urgent);
-    // At war the harvester line stays first.
-    War_(&state, 0, 1);
-    r = Recommend_();
-    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_SHIPS), "among the harvesters at Sol"));
-    state.players[0].treaty[1] = 3;
-    state.players[1].treaty[0] = 3;
-    // The advice itself sits in the threats.
-    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_THREATS), "bring ships to Sol"));
-    // A ship of the human at the star: no line (a ship of another empire does not count).
-    Ship_(&state, 0, 1, 0, 100, 100);
-    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_SHIPS), "among the harvesters at Sol"));
-    Ship_(&state, 1, 0, 0, 100, 100);
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
-    // No design, or no colony that can build it: no line.
-    state.ships[1].owner = 2;
     me.ship_designs[0].name[0] = 0;
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
-    // At war that would be false: the line says what is missing.
     War_(&state, 0, 1);
     DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) ==
                   "You are at war, but none of your colonies can build an armed ship of your designs now.");
-    state.players[0].treaty[1] = 3;
-    state.players[1].treaty[0] = 3;
-    me.ship_designs[0].name[0] = 'F';
-    sol.production[ECON_INDUSTRY] = 0;
-    DOCTEST_CHECK(First_(Recommend_(), mentat::AREA_SHIPS) == "No new ships are needed now.");
-    sol.production[ECON_INDUSTRY] = 20;
-    // The design with the most size points for its price (a size-1 design at 40 against a size-0 design at 40).
-    Design_(&state, 1, "Destroyer", 1, 1, 40);
-    DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_SHIPS), "build Destroyer"));
-    DOCTEST_CHECK_FALSE(Has_Text_(All_Recommend_Texts_(Recommend_()), "{"));
 }
 
 DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that is of use and affordable; else why not") {
@@ -4284,9 +4098,9 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "hire Sirius, a ship leader"));
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "; the Ship Officers tab, POOL, HIRE, then the leader's portrait."));
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_LEADERS), "you have 1 warship."));
-    // A purchase advised under Buildings is spent first (the author's game on turn 21: the outpost ship for 98 BC and a
-    // leader for 100 BC out of 154): an outpost ship queued at Sol, 60 of 100 paid, costs 80 BC.
-    const int32_t hire_cost = OFFICER::Officer_Cost(0, 3);
+    // The computer hires first and buys with what is left (NEXTTURN::Next_Turn_Calc): an outpost ship queued at Sol, 60 of 100 paid, costs
+    // 80 BC, and no purchase takes the treasury below three quarters of itself (AIBUILD::Empire_Buy_Outright).
+    const int32_t ship_leader_cost = OFFICER::Officer_Cost(0, 4);
     s_colony& sol = state.colonies[0];
     const int16_t sol_head = sol.producing[0];
     Ship_(&state, 1, 0, 0, 100, 100);
@@ -4295,14 +4109,13 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     state.ships[1].d.cost = 100;
     sol.producing[0] = COLBLDG::Colony_Production_From_Ship_Index(1);
     sol.production_spent = 60;
-    me.bc = hire_cost + 100 + 40;  // the hire alone keeps the reserve of 100, the purchase too, not both
-    DOCTEST_REQUIRE(Computed_().purchases.size() == 1);
-    DOCTEST_REQUIRE(Computed_().purchases[0].price == 80);
-    r = Recommend_();
-    DOCTEST_CHECK(Area_(r, mentat::AREA_LEADERS)[0]->none);
-    DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "80 BC of them go to the purchase advised above"));
-    me.bc = hire_cost + 100 + 80;
+    me.bc = ship_leader_cost + 140;
     DOCTEST_CHECK_FALSE(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    DOCTEST_CHECK(Computed_().purchases.empty());
+    me.bc = ship_leader_cost + 400;
+    DOCTEST_CHECK_FALSE(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    DOCTEST_REQUIRE(Computed_().purchases.size() == 1);
+    DOCTEST_CHECK(Computed_().purchases[0].price == 80);
     state.ships[1].status = 5;
     sol.producing[0] = sol_head;
     sol.production_spent = 0;
@@ -4314,6 +4127,7 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     // A pool leader leaves after 30 turns (OFFICER::Decrement_Officer_ETA; the author's game: Garron left on turn 38 while
     // the line said "wait"): the line says when.
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_LEADERS), "BC a turn (leaves in 30 turns); the treasury"));
+    const int32_t hire_cost = OFFICER::Officer_Cost(0, 3);
     // Whether waiting helps: the turns to the price above the reserve, against the turns the leader stays.
     const auto income_was = me.surplus_bc;
     me.surplus_bc = 100;
@@ -4334,7 +4148,9 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     const int32_t ottar_upkeep = OFFICER::Officer_Maintenance(0, 3);
     state.leaders[3].eta = 28;
     me.bc = hire_cost + 20;
-    DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);  // contacts: the reserve of 100 stays whole
+    War_(&state, 0, 1);
+    DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);  // a war: the reserve stays whole
+    me.treaty[1] = state.players[1].treaty[0] = 3;
     me.contact[1] = 0;
     me.contact[3] = 0;  // peace: the reserve is 50
     r = Recommend_();
@@ -4619,15 +4435,16 @@ DOCTEST_TEST_CASE("leader rules: the computer hires and posts by the choice the 
     }
 
     // Too dear: into the pool. The money there: hired from it, and posted to Sol.
-    me.bc = cost + 49;
+    const int32_t keep = prudence::Reserve(0);
+    me.bc = cost + keep - 1;
     leader_rules::Play(0);
     DOCTEST_CHECK(me.officer_for_hire == -1);
-    DOCTEST_CHECK(me.bc == cost + 49);
+    DOCTEST_CHECK(me.bc == cost + keep - 1);
     DOCTEST_CHECK(state.leaders[3].status == leader_rules::FOR_HIRE);
     DOCTEST_CHECK(state.leaders[3].player_index == 0);
-    me.bc = cost + 50;
+    me.bc = cost + keep;
     leader_rules::Play(0);
-    DOCTEST_CHECK(me.bc == 50);
+    DOCTEST_CHECK(me.bc == keep);
     DOCTEST_CHECK(state.stars[0].officer_index[0] == 3);
     // A better one, offered with the money there, takes the place at once.
     advisor::leader_payback_turns = 200;
@@ -4722,6 +4539,107 @@ DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is 
     DOCTEST_CHECK(!Has_Text_(First_(r, mentat::AREA_LEADERS) + mentat::Utf8(Area_(r, mentat::AREA_LEADERS)[1]->text), "Altos"));
 }
 
+DOCTEST_TEST_CASE("advice: the line count by level, and none outside the advice mode") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    for (int16_t& item : state.colonies[0].producing) item = COLONY_PRODUCTION_NONE;
+    state.colonies[0].production[ECON_INDUSTRY] = 10;
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
+    for (int i = 0; i < 4; ++i) state.players[i].total_pop = 100;
+    state.players[0].relations[1] = 70;
+    state.players[0].relations[3] = 70;
+    state.players[0].surplus_food = -4;
+    state.players[0].bc = 50;
+    state.players[0].surplus_bc = -20;
+    state.colonies[0].pop[0] = 0x400 | 1;
+    state.players[0].spies[0] = 2;  // at home, to be sent out
+    choices::enabled = true;
+    choices::s_choice pending;
+    pending.module = choices::MODULE_INCIDENTS;
+    pending.player = 0;
+    DOCTEST_REQUIRE(choices::Add(pending));
+    DOCTEST_CHECK(Advice_(mentat::DETAIL_BRIEF).size() == 3);
+    DOCTEST_CHECK(Advice_(mentat::DETAIL_MEDIUM).size() == 6);
+    DOCTEST_CHECK(Advice_(mentat::DETAIL_DETAILED).size() > 6);
+    mentat::s_summary summary;
+    mentat::mode = mentat::MODE_SUMMARY;
+    mentat::Build_Summary(0, mentat::DETAIL_DETAILED, &summary);
+    DOCTEST_CHECK(summary.advice.empty());
+    mentat::mode = mentat::MODE_ADVICE;
+    mentat::Build_Summary(0, mentat::DETAIL_BRIEF, &summary);
+    DOCTEST_CHECK(summary.advice.size() == 3);
+    mentat::Build_Summary(0, mentat::DETAIL_DETAILED, &summary);
+    DOCTEST_CHECK(summary.advice.size() > 6);
+}
+
+DOCTEST_TEST_CASE("economy: the computer in the player's seat lands and sends the settling ships, by its own rules") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    s_player& me = state.players[0];
+    me.contact[1] = me.contact[3] = 0;
+    me.ship_range = 12;
+    me.ship_speed = 2;
+    MOX::NUM_STARS = 3;
+    const char* names[] = {"Sol", "Vega", "Deneb"};
+    for (int16_t i = 0; i < 3; ++i) {
+        s_star_data& star = state.stars[i];
+        strcpy(star.name, names[i]);
+        star.visited = 1;
+        star.wormhole_star_id = -1;
+        star.y = 100;
+        star.x = static_cast<int16_t>(100 + 60 * i);
+        state.planets[i].star_index = i;
+        star.planet_index[0] = i;
+        for (int k = 1; k < 5; ++k) star.planet_index[k] = -1;
+        if (i == 0) continue;
+        state.planets[i].colony_index = -1;
+        state.planets[i].planet_type = PLANET_TYPE_ASTEROID;
+    }
+    state.stars[0].has_colony = 1;
+    MOX::planet_count = 3;
+    Ship_(&state, 0, 0, 0, 100, 100);
+    state.ships[0].d.ship_type = SHIP_TYPE_OUTPOST;
+    std::vector<mentat::s_settler_plan> plans = Computed_().settlers;
+    DOCTEST_REQUIRE(plans.size() == 1);
+    DOCTEST_CHECK(plans[0].outpost);
+    DOCTEST_CHECK(plans[0].from == 0);
+    DOCTEST_CHECK(plans[0].star == 2);  // the farthest site in reach: the range grows most (AIMOVE::Dispatch_Advisor_Outpost_Ships)
+    DOCTEST_CHECK(plans[0].planet == 2);
+    DOCTEST_CHECK(plans[0].turns > 0);
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_EXPAND), ("send the outpost ship to " + mentat::Planet_Name(2) + ".").c_str()));
+    // A second ship takes the other site.
+    Ship_(&state, 1, 0, 0, 100, 100);
+    state.ships[1].d.ship_type = SHIP_TYPE_OUTPOST;
+    plans = Computed_().settlers;
+    DOCTEST_REQUIRE(plans.size() == 2);
+    DOCTEST_CHECK(plans[0].planet != plans[1].planet);
+    state.ships[1].status = 5;
+    // A site in the ship's own system is settled at once.
+    state.planets[3] = state.planets[1];
+    state.planets[3].star_index = 0;
+    state.stars[0].planet_index[1] = 3;
+    MOX::planet_count = 4;
+    plans = Computed_().settlers;
+    DOCTEST_REQUIRE(plans.size() == 1);
+    DOCTEST_CHECK(plans[0].planet == 3);
+    DOCTEST_CHECK(plans[0].turns == 0);
+    {
+        // In a hyperspace flux no ship leaves its star.
+        test::s_saved_value<s_event_data> flux{EVENTS::event_data[EVENT_HYPERSPACE_FLUX]};
+        EVENTS::event_data[EVENT_HYPERSPACE_FLUX].status = 2;
+        state.stars[0].planet_index[1] = -1;
+        MOX::planet_count = 3;
+        DOCTEST_CHECK(Computed_().settlers.empty());
+    }
+}
+
 DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore where the computer would send them, the nearest star first") {
     s_scope scope;
     s_recommend_scope tables;
@@ -4745,7 +4663,9 @@ DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore where the comp
     me.ship_range = 12;  // 360 map units: both
     me.ship_speed = 2;
     Armed_Ship_(&state, 0, 0, 0, 100, 100);  // a warship in orbit at Sol
-    // The fixture has met two empires: the warship may be needed at home.
+    // The fixture has met two empires: the warship may be needed at home (at the tutor level the computer explores all the same).
+    test::s_saved_value<decltype(MOX::settings.game_difficulty)> difficulty{MOX::settings.game_difficulty};
+    MOX::settings.game_difficulty = GAME_DIFFICULTY_AVERAGE;
     DOCTEST_CHECK_FALSE(Has_Kind_(Explore_(), mentat::ADVICE_ECON_EXPLORE));
     me.contact[1] = 0;
     me.contact[3] = 0;
@@ -4856,6 +4776,10 @@ DOCTEST_TEST_CASE("turn: a building goes into an empty queue or to the head of o
     DOCTEST_CHECK(lines[0].urgency == 1);  // the colony builds nothing
     DOCTEST_CHECK(lines[0].orders[0].kind == mentat::ORDER_BUILD);
     DOCTEST_CHECK(lines[0].orders[0].product == BUILDING_AUTOMATED_FACTORY);
+    // Why the computer took this one: what it repays.
+    plan.payback = 12;
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "industry +5, income -1 BC. Once built it pays back its cost in 12 turns."));
+    plan.payback = 0;
     // Something else at the head: the item goes before it, and the line names both.
     sol.producing[0] = BUILDING_SPACEPORT;
     lines = Worded_(Queue_(plan));
@@ -4900,23 +4824,16 @@ DOCTEST_TEST_CASE("turn: trade goods - in the way of a building, needed by the t
     // Trade goods alone: the building goes in and the goods give way.
     sol.producing[1] = COLONY_PRODUCTION_NONE;
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "Colony: Sol I: add Spaceport to the queue; about 8 turns."));
-    // The author's game on turn 139: 5 BC a turn of trade for the 8 turns of the building is more than a poor treasury can spare.
-    me.surplus_bc = 0;
-    me.bc = 30;
-    DOCTEST_CHECK(Worded_(Queue_(plan)).empty());
-    // A colony told among the threats to earn for the treasury gets no other queue.
-    me.bc = 500;
-    mentat::s_advice alert;
-    alert.kind = mentat::ADVICE_BANKRUPT;
-    alert.orders = {{.kind = mentat::ORDER_BUILD_FIRST, .colony = 0, .product = COLONY_PRODUCTION_TRADE_GOODS}};
-    DOCTEST_CHECK(Worded_(Queue_(plan), {alert}).empty());
     // The computer finds nothing worth building: trade goods into an empty queue, never in place of a project under way.
     const mentat::s_queue_plan goods{.colony = 0, .product = COLONY_PRODUCTION_TRADE_GOODS};
     sol.producing[0] = COLONY_PRODUCTION_NONE;
     DOCTEST_CHECK(One_(Worded_(Queue_(goods))) ==
                   "Colony: Sol I: add Trade Goods to the queue. | Nothing in Sol I is worth building now: trade goods bring 5 BC a turn.");
-    sol.producing[0] = BUILDING_SPACEPORT;
-    DOCTEST_CHECK(Worded_(Queue_(goods)).empty());
+    // It takes a ship off a poor empire's queue: the goods go first.
+    sol.producing[0] = COLONY_PRODUCTION_SPY;
+    me.surplus_bc = -3;
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(goods))), "move Trade Goods to the head of the queue (now "));
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(goods))), "trade goods bring 5 BC and keep the empire out of debt"));
 }
 
 DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what changes") {
@@ -4956,10 +4873,10 @@ DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what cha
         DOCTEST_CHECK(Has_Text_(One_(lines), "An enemy fleet blockades the colony: no food gets there, and it lacks 4 of its own."));
         DOCTEST_CHECK(lines[0].urgency == 1);
     }
-    // A colony that makes as much as before (its farmers fed another one).
+    // Hands that change places and bring the same are no news.
     state.players[0].surplus_food = 0;
     turn.jobs = {{.colony = 0, .hands = {1, 3, 0}, .wanted = {0, 4, 0}}};
-    DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "The colony makes as much as before"));
+    DOCTEST_CHECK(Worded_(turn).empty());
 }
 
 DOCTEST_TEST_CASE("turn: a purchase with what stays in the treasury; spies, transports, freighters, housing") {
@@ -5037,7 +4954,7 @@ DOCTEST_TEST_CASE("turn: a colony ship, or what takes the planet sooner - a Colo
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_OUTPOST_SHIP, .cost = 100, .turns = 17}))), "Outpost sites in reach: 0"));
 }
 
-DOCTEST_TEST_CASE("turn: a warship is the player's best design for its price, with why a warship now") {
+DOCTEST_TEST_CASE("turn: a warship is the design the computer takes, with why a warship now") {
     s_scope scope;
     s_recommend_scope tables;
     s_weapon_scope weapons;
@@ -5046,35 +4963,25 @@ DOCTEST_TEST_CASE("turn: a warship is the player's best design for its price, wi
     Setup_(&state);
     s_colony& sol = state.colonies[0];
     for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
-    sol.production[ECON_INDUSTRY] = 20;
-    sol.buildings[BUILDING_STAR_BASE] = 1;  // large hulls
-    state.players[0].ship_range = 3;
-    state.players[0].ship_speed = 1;
-    const mentat::s_queue_plan plan{.colony = 0, .product = COLBLDG::Colony_Production_From_Ship_Design_Index(0), .cost = 40, .turns = 2};
-    DOCTEST_CHECK(Worded_(Queue_(plan)).empty());  // no armed design at all
-    // A frigate: attack 10, hits 10, 40 production; a cruiser: attack 40, hits 40, 200 production (more power for its price).
+    // A frigate: attack 10, hits 10, 40 production; a cruiser: attack 40, hits 40, 200 production.
     Design_(&state, 0, "Frigate", 0, 1, 40);
     Design_(&state, 1, "Cruiser", 2, 4, 200);
-    std::string line = One_(Worded_(Queue_(plan)));
+    const auto plan = [](int16_t design, int32_t turns) {
+        return mentat::s_queue_plan{.colony = 0, .product = COLBLDG::Colony_Production_From_Ship_Design_Index(design), .cost = design == 0 ? 40 : 200,
+            .turns = turns, .design = design};
+    };
+    std::string line = One_(Worded_(Queue_(plan(1, 10))));
     DOCTEST_CHECK(Has_Text_(line, "Colony: Sol I: add Cruiser to the queue; about 10 turns. | The fleet is small"));
     DOCTEST_CHECK(Has_Text_(line, "Cruiser gives the most fighting power for its price: about 59 damage in a battle, hits 40, 200 production."));
     {
         test::s_saved_value<uint8_t> combat_flag{MOX::settings.strategic_combat_flag};
         MOX::settings.strategic_combat_flag = 1;
-        DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "for its price: attack 40, hits 40, 200 production."));
+        DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan(1, 10)))), "for its price: attack 40, hits 40, 200 production."));
     }
     War_(&state, 0, 1);
-    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "You are at war with Bbbb. Of your designs Cruiser gives the most"));
-    // The cruiser would take 50 turns: the frigate in 10 goes first (the author's game on turn 101), and the reason says so.
-    sol.production[ECON_INDUSTRY] = static_cast<int16_t>(sol.maintenance[ECON_INDUSTRY] + 4);
-    line = One_(Worded_(Queue_(plan)));
-    DOCTEST_CHECK(Has_Text_(line, "add Frigate to the queue; about 10 turns."));
-    DOCTEST_CHECK(Has_Text_(line, "Of your designs that come out within 40 turns Frigate gives the most"));
-    // Neither the cruiser without a yard for it.
-    sol.production[ECON_INDUSTRY] = 20;
-    sol.buildings[BUILDING_STAR_BASE] = 0;
-    DOCTEST_CHECK(mentat::Best_Warship(0, 0).design == 0);
-    DOCTEST_CHECK(mentat::Best_Warship(0, -1).colony == 0);
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan(1, 10)))), "You are at war with Bbbb. Of your designs Cruiser gives the most"));
+    // The words follow the computer's choice, whatever it is.
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan(0, 2)))), "add Frigate to the queue; about 2 turns."));
 }
 
 DOCTEST_TEST_CASE("turn: an old ship is rebuilt to the player's best design of its hull, in tactical games") {
@@ -5108,9 +5015,9 @@ DOCTEST_TEST_CASE("turn: an old ship is rebuilt to the player's best design of i
     const std::string line = One_(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_REFIT, .cost = 200, .turns = 10, .ship = 0, .design = 3})));
     DOCTEST_CHECK(Has_Text_(line, "then the design New Cruiser, and move it to the head of the queue (now "));
     DOCTEST_CHECK(Has_Text_(line, "command points. The ship's captain is Altos: when the game asks about the Officers HQ, answer NO and the captain stays aboard."));
-    // No figure changes: nothing to advise.
+    // No figure changes: the computer refits for the devices, and the line says that.
     me.ship_designs[3] = me.ship_designs[0];
-    DOCTEST_CHECK(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_REFIT, .cost = 200, .turns = 10, .ship = 0, .design = 3})).empty());
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_REFIT, .cost = 200, .turns = 10, .ship = 0, .design = 3}))), "its equipment is new"));
 }
 
 DOCTEST_TEST_CASE("turn: the computer in the player's seat settles its diplomacy, by what the player sees") {
@@ -5151,9 +5058,9 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat settles its diplomacy
     me.relations[1] = bbbb.relations[0] = 20;
     const int32_t next = Computed_().diplomacy.with[1].next;  // from there on the next treaty is likelier signed than not
     me.relations[1] = bbbb.relations[0] = static_cast<int8_t>(next - 1);
-    DOCTEST_CHECK(Computed_().diplomacy.with[1].trade < mentat::LIKELY);
+    DOCTEST_CHECK(Computed_().diplomacy.with[1].trade < prudence::ASK_CHANCE);
     me.relations[1] = bbbb.relations[0] = static_cast<int8_t>(next);
-    DOCTEST_CHECK(Computed_().diplomacy.with[1].trade == mentat::LIKELY);
+    DOCTEST_CHECK(Computed_().diplomacy.with[1].trade == prudence::ASK_CHANCE);
     me.relations[1] = bbbb.relations[0] = 40;
     // What it thinks in secret, and whom its fleet is stronger than, change nothing.
     const mentat::s_neighbour_plan open = Computed_().diplomacy.with[1];
@@ -5242,6 +5149,9 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     DOCTEST_CHECK(fleets[0].turns > 0);
     DOCTEST_CHECK(fleets[0].percent > 0);
     DOCTEST_CHECK(fleets[0].percent <= 100);
+    // Two ships of cost 100 hold the player's own colony against one: the attacker's odds turned round.
+    DOCTEST_CHECK(fleets[0].chance == 100 - war_odds::Battle_Percent({1, 100}, {2, 200}, true, true));
+    DOCTEST_CHECK(fleets[0].chance > 50);
     // The ships stand where they stood, with no order.
     for (size_t i = 0; i < ships.size(); ++i) {
         DOCTEST_CHECK(MOX::ship[i].status == ships[i].status);
@@ -5254,6 +5164,7 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     DOCTEST_REQUIRE(defend != nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(defend->text), "send 2 warships from Vega to Sol to defend the colony"));
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(defend->why), "Bbbb"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(defend->why), ("about " + std::to_string(fleets[0].chance) + "%").c_str()));
     DOCTEST_CHECK(defend->orders.size() == 2);
     DOCTEST_CHECK(defend->orders[0].kind == mentat::ORDER_FLEET);
     DOCTEST_CHECK(defend->orders[0].target == 0);
@@ -5314,6 +5225,7 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     DOCTEST_CHECK(attack->to == 2);
     DOCTEST_CHECK(attack->rival == 1);
     DOCTEST_CHECK(attack->ships.size() == 2);
+    DOCTEST_CHECK(attack->chance == -1);  // no warship seen there: no battle to speak of
     advice = Advice_();
     const auto line = std::find_if(advice.begin(), advice.end(), [](const mentat::s_advice& a) { return !a.orders.empty() && a.orders[0].kind == mentat::ORDER_FLEET; });
     DOCTEST_REQUIRE(line != advice.end());
@@ -5342,9 +5254,15 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     // Ships that lie there already go on with it.
     for (int i = 0; i < 2; ++i) warship(i, 0, 2, 6);
     DOCTEST_CHECK(Computed_().fleets.empty());
-    // At peace nobody is attacked, and no ship is moved to and fro.
+    // At peace nobody is attacked: ships apart gather at the point the computer keeps, and stay there.
     for (int i = 0; i < 2; ++i) warship(i, 0, 1, 6);
     me.treaty[1] = state.players[1].treaty[0] = 3;
+    fleets = Computed_().fleets;
+    DOCTEST_REQUIRE(fleets.size() == 1);
+    DOCTEST_CHECK(fleets[0].mission == mentat::FLEET_STAGE);
+    DOCTEST_CHECK(fleets[0].to == 0);
+    DOCTEST_CHECK(Has_Text_(Why_Of_(Advice_(), mentat::ADVICE_ECON_WARSHIP), "In peace the fleet waits where it lies best"));
+    for (int i = 0; i < 2; ++i) warship(i, 0, 0, 6);
     DOCTEST_CHECK(Computed_().fleets.empty());
 }
 
@@ -5657,7 +5575,7 @@ DOCTEST_TEST_CASE("turn: worked out twice it is the same, and the game stays as 
     DOCTEST_CHECK(memcmp(colonies.data(), state.colonies.data(), colonies.size() * sizeof(s_colony)) == 0);
     DOCTEST_CHECK(memcmp(planets.data(), state.planets.data(), planets.size() * sizeof(s_planet_data)) == 0);
     DOCTEST_CHECK_FALSE(AIBUILD::best_play);
-    DOCTEST_CHECK_FALSE(AIBUILD::no_warships);
+    DOCTEST_CHECK(prudence::seated == -1);
     DOCTEST_REQUIRE(first.queues.size() == second.queues.size());
     for (size_t i = 0; i < first.queues.size(); ++i) DOCTEST_CHECK(first.queues[i].product == second.queues[i].product);
     DOCTEST_REQUIRE(first.jobs.size() == second.jobs.size());
@@ -5705,6 +5623,8 @@ DOCTEST_TEST_CASE("freighters: the colony with the most industry builds them, ri
 DOCTEST_TEST_CASE("turn: an idle colony hears of one building for ten turns, not of another every turn") {
     s_scope scope;
     s_economy_scope tables;
+    test::s_saved_value<bool> by_the_dice{advisor::rules_building_worth};
+    advisor::rules_building_worth = false;
     test::s_game_state state;
     Setup_(&state);
     s_colony& sol = state.colonies[0];
@@ -5750,6 +5670,112 @@ DOCTEST_TEST_CASE("turn: an idle colony hears of one building for ten turns, not
     }
     MOX::stardate = kept;
     DOCTEST_CHECK(taken > 0);
+}
+
+DOCTEST_TEST_CASE("building worth: the promise is the game's own figure, and nothing is left behind") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Hands_(&state, 0, 3, 5, 4);
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
+    Building_(&state, BUILDING_RESEARCH_LAB, 60, "Research Laboratory", true);
+    Building_(&state, BUILDING_BIOSPHERES, 60, "Biospheres", true);
+    Building_(&state, BUILDING_TERRAFORMING, 250, "Terraforming", true);
+    MOX::planet[sol.planet].climate = sol.climate = PLANET_CLIMATE_TUNDRA;
+    const s_colony colony = sol;
+    const s_planet_data planet = MOX::planet[sol.planet];
+    game_random::Set_Random_Seed(77);
+    building_worth::s_worth of[BUILDING_COUNT];
+    for (const int16_t building : {BUILDING_AUTOMATED_FACTORY, BUILDING_RESEARCH_LAB, BUILDING_BIOSPHERES, BUILDING_TERRAFORMING}) {
+        of[building] = building_worth::Reckon(&sol, building);
+        DOCTEST_CHECK(memcmp(&colony, &sol, sizeof(colony)) == 0);
+        DOCTEST_CHECK(memcmp(&planet, &MOX::planet[sol.planet], sizeof(planet)) == 0);
+    }
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == 77);
+
+    s_colony without = sol, with = sol;
+    without.producing[0] = with.producing[0] = COLONY_PRODUCTION_NONE;
+    with.buildings[BUILDING_AUTOMATED_FACTORY] = 1;
+    sol = without;
+    COLCALC::Pre_Import_Computing(&sol);
+    const int32_t before = sol.production[ECON_INDUSTRY] - sol.maintenance[ECON_INDUSTRY];
+    sol = with;
+    COLCALC::Pre_Import_Computing(&sol);
+    const int32_t after = sol.production[ECON_INDUSTRY] - sol.maintenance[ECON_INDUSTRY];
+    sol = colony;
+    const building_worth::s_worth& factory = of[BUILDING_AUTOMATED_FACTORY];
+    DOCTEST_CHECK(after > before);
+    DOCTEST_CHECK(factory.industry == after - before);
+    DOCTEST_CHECK(factory.turns == (60 + before - 1) / before);
+    DOCTEST_CHECK(factory.payback > 0);
+    DOCTEST_CHECK(factory.payback < 60);
+    DOCTEST_CHECK(of[BUILDING_RESEARCH_LAB].research > 0);
+    DOCTEST_CHECK(factory.worth > of[BUILDING_BIOSPHERES].worth);  // the original's scores say the other way round
+    DOCTEST_CHECK(of[BUILDING_BIOSPHERES].colonists >= 0);
+}
+
+DOCTEST_TEST_CASE("building worth: the computer's dice keep the defence, the economy goes by what repays") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Hands_(&state, 0, 3, 5, 4);
+    uint16_t can[BUILDING_COUNT] = {};
+    for (const int building : {BUILDING_AUTOMATED_FACTORY, BUILDING_BIOSPHERES, BUILDING_MISSILE_BASE}) {
+        Building_(&state, building, 60, "Building", true);
+        can[building] = 1;
+    }
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_MISSILE_BASE, &sol, can) == BUILDING_MISSILE_BASE);
+    DOCTEST_CHECK(building_worth::Instead_Of(COLONY_PRODUCTION_HOUSING, &sol, can) == COLONY_PRODUCTION_HOUSING);
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_BIOSPHERES, &sol, can) == BUILDING_AUTOMATED_FACTORY);
+    // Nothing pays back what it costs: trade goods.
+    TECHDATA::buildings[BUILDING_AUTOMATED_FACTORY].cost = TECHDATA::buildings[BUILDING_BIOSPHERES].cost = 30000;
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_BIOSPHERES, &sol, can) ==
+        (COLCALC::Colony_Can_Build_Product(&sol, COLONY_PRODUCTION_TRADE_GOODS) == 1 ? COLONY_PRODUCTION_TRADE_GOODS : BUILDING_BIOSPHERES));
+
+    // Whom it is for: computers with the advisor's rules, half of the seats in a bench, never a human's own automatic building.
+    test::s_saved_value<bool> advised{advisor::enabled};
+    advisor::enabled = true;
+    DOCTEST_CHECK_FALSE(building_worth::Enabled(0));
+    DOCTEST_CHECK(building_worth::Enabled(1));
+    test::s_saved_value<int32_t> seats{advisor::building_worth_scope};
+    advisor::building_worth_scope = 1;
+    DOCTEST_CHECK_FALSE(building_worth::Enabled(1));
+    DOCTEST_CHECK(building_worth::Enabled(2));
+    advisor::building_worth_scope = 2;
+    DOCTEST_CHECK(building_worth::Enabled(1));
+    DOCTEST_CHECK_FALSE(building_worth::Enabled(2));
+    test::s_saved_value<bool> rule{advisor::rules_building_worth};
+    advisor::rules_building_worth = false;
+    DOCTEST_CHECK_FALSE(building_worth::Enabled(1));
+}
+
+DOCTEST_TEST_CASE("odds: battles and wars by the recorded games") {
+    using war_odds::Battle_Percent;
+    DOCTEST_CHECK(Battle_Percent({4, 400}, {4, 400}, true, false) == 51);   // even forces, open space
+    DOCTEST_CHECK(Battle_Percent({4, 400}, {4, 400}, true, true) == 65);    // who comes to a colony mostly knows why
+    DOCTEST_CHECK(Battle_Percent({8, 800}, {4, 400}, true, false) == 73);
+    DOCTEST_CHECK(Battle_Percent({4, 400}, {8, 800}, true, false) == 29);
+    DOCTEST_CHECK(Battle_Percent({8, 800}, {4, 400}, false, false) == 91);  // the strategic battle leaves less to chance
+    DOCTEST_CHECK(Battle_Percent({1, 100}, {0, 0}, true, true) == 98);
+    DOCTEST_CHECK(Battle_Percent({0, 0}, {1, 100}, true, true) == 2);
+    DOCTEST_CHECK(Battle_Percent({99, 99000}, {1, 10}, true, true) == 98);  // never a certainty
+
+    const war_odds::s_war even = war_odds::War_Percent({50, 50, 50}, {50, 50, 50});
+    DOCTEST_CHECK(even.gain == 21);
+    DOCTEST_CHECK(even.lose == 12);
+    const war_odds::s_war strong = war_odds::War_Percent({150, 120, 100}, {50, 50, 50});
+    DOCTEST_CHECK(strong.gain > even.gain);
+    DOCTEST_CHECK(strong.lose < even.lose);
+    const war_odds::s_war weak = war_odds::War_Percent({50, 50, 50}, {150, 120, 100});
+    DOCTEST_CHECK(weak.gain < even.gain);
+    DOCTEST_CHECK(weak.lose > even.lose);
 }
 
 DOCTEST_TEST_CASE("turn: the turns of a building are those the player's own build window counts") {
@@ -5801,6 +5827,243 @@ DOCTEST_TEST_CASE("turn: a technology learnt long ago does not throw a player's 
     // A computer in its own seat has just learnt it: some of its queues are thrown anew, as in the game.
     me.objectives = PLAYER_OBJECTIVE_INDUSTRIALIST;
     DOCTEST_CHECK(changes() > 0);
+}
+
+namespace {
+    // The press secretary's rule (docs/LocalLLM/mentat.md 12.7): every order of a line is an act of the computer in the player's seat, and
+    // every act of it has its line. Returns the acts counted.
+    int32_t Speaks_For_The_Computer_() {
+        mentat::s_read_only_scope read_only;
+        mentat::s_advice_input in;
+        DOCTEST_REQUIRE(mentat::Advice_Input(0, &in));
+        const mentat::s_computer_turn& turn = in.turn;
+        DOCTEST_REQUIRE(turn.valid);
+        std::vector<mentat::s_advice> lines;
+        mentat::Collect_Advice(0, mentat::DETAIL_DETAILED, in, &lines);
+        std::vector<mentat::s_order> orders;
+        for (const mentat::s_advice& line : lines) orders.insert(orders.end(), line.orders.begin(), line.orders.end());
+
+        const auto queue_of = [&turn](const mentat::s_order& order) {
+            return std::any_of(turn.queues.begin(), turn.queues.end(), [&order](const mentat::s_queue_plan& plan) {
+                if (plan.colony != order.colony) return false;
+                if (order.kind == mentat::ORDER_UNBLOCK) return true;
+                if (order.kind == mentat::ORDER_REFIT) return plan.ship == order.product && plan.design == order.target;
+                return plan.product == order.product;
+            });
+        };
+        const auto flight_of = [&turn](const mentat::s_order& order) {
+            const auto sent = [&order](const std::vector<mentat::s_fleet_plan>& plans) {
+                return std::any_of(plans.begin(), plans.end(), [&order](const mentat::s_fleet_plan& plan) {
+                    return plan.to == order.target && std::find(plan.ships.begin(), plan.ships.end(), order.product) != plan.ships.end();
+                });
+            };
+            return sent(turn.fleets) || sent(turn.scouts) || std::any_of(turn.settlers.begin(), turn.settlers.end(),
+                [&order](const mentat::s_settler_plan& plan) { return plan.ship == order.product && plan.star == order.target; });
+        };
+        for (const mentat::s_order& order : orders) {
+            DOCTEST_CAPTURE(static_cast<int>(order.kind));
+            DOCTEST_CAPTURE(order.colony);
+            DOCTEST_CAPTURE(order.product);
+            switch (order.kind) {
+                case mentat::ORDER_BUILD:
+                case mentat::ORDER_BUILD_FIRST:
+                case mentat::ORDER_REFIT:
+                case mentat::ORDER_UNBLOCK: DOCTEST_CHECK(queue_of(order)); break;
+                case mentat::ORDER_BUY:
+                    DOCTEST_CHECK(std::any_of(turn.purchases.begin(), turn.purchases.end(),
+                        [&order](const mentat::s_purchase_plan& plan) { return plan.colony == order.colony && plan.price == order.count; }));
+                    break;
+                case mentat::ORDER_JOBS:
+                    DOCTEST_CHECK(std::any_of(turn.jobs.begin(), turn.jobs.end(), [&order](const mentat::s_job_plan& plan) {
+                        return plan.colony == order.colony && plan.hands[order.product] - plan.wanted[order.product] >= order.count &&
+                            plan.wanted[order.target] - plan.hands[order.target] >= order.count;
+                    }));
+                    break;
+                case mentat::ORDER_FLEET: DOCTEST_CHECK(flight_of(order)); break;
+                case mentat::ORDER_RESEARCH:
+                    DOCTEST_REQUIRE_FALSE(turn.research_now.empty());
+                    DOCTEST_CHECK(order.target == turn.research_now[0].field);
+                    DOCTEST_CHECK(order.product == turn.research_now[0].application);
+                    break;
+                default: DOCTEST_FAIL_CHECK("a line orders what no computer decides here");
+            }
+        }
+
+        const auto told = [&orders](auto&& is) { return std::any_of(orders.begin(), orders.end(), is); };
+        int32_t acts = 0;
+        for (const mentat::s_queue_plan& plan : turn.queues) {
+            ++acts;
+            DOCTEST_CAPTURE(plan.product);
+            DOCTEST_CHECK(told([&plan](const mentat::s_order& o) {
+                return o.colony == plan.colony && (o.kind == mentat::ORDER_UNBLOCK || o.product == (plan.product == COLONY_PRODUCTION_REFIT ? plan.ship : plan.product));
+            }));
+        }
+        for (const mentat::s_purchase_plan& plan : turn.purchases) {
+            ++acts;
+            DOCTEST_CHECK(told([&plan](const mentat::s_order& o) { return o.kind == mentat::ORDER_BUY && o.colony == plan.colony; }));
+        }
+        for (const mentat::s_job_plan& plan : turn.jobs) {
+            // Hands that change places and bring the same are no news.
+            if (plan.food[0] == plan.food[1] && plan.industry[0] == plan.industry[1] && plan.research[0] == plan.research[1]) continue;
+            ++acts;
+            DOCTEST_CHECK(told([&plan](const mentat::s_order& o) { return o.kind == mentat::ORDER_JOBS && o.colony == plan.colony; }));
+        }
+        for (const std::vector<mentat::s_fleet_plan>* plans : {&turn.fleets, &turn.scouts}) {
+            for (const mentat::s_fleet_plan& plan : *plans) {
+                for (const int16_t ship : plan.ships) {
+                    ++acts;
+                    DOCTEST_CHECK(told([&plan, ship](const mentat::s_order& o) { return o.kind == mentat::ORDER_FLEET && o.product == ship && o.target == plan.to; }));
+                }
+            }
+        }
+        for (const mentat::s_settler_plan& plan : turn.settlers) {
+            ++acts;
+            DOCTEST_CHECK(told([&plan](const mentat::s_order& o) { return o.kind == mentat::ORDER_FLEET && o.product == plan.ship && o.target == plan.star; }));
+        }
+        const auto line_of = [&lines](std::initializer_list<mentat::e_advice> kinds) {
+            return std::any_of(lines.begin(), lines.end(), [&kinds](const mentat::s_advice& a) { return std::find(kinds.begin(), kinds.end(), a.kind) != kinds.end(); });
+        };
+        bool peace = false, offers = false;
+        for (const mentat::s_neighbour_plan& with : turn.diplomacy.with) {
+            peace |= with.peace;
+            offers |= with.offer != mentat::OFFER_NONE;
+        }
+        DOCTEST_CHECK(line_of({mentat::ADVICE_PEACE}) == peace);
+        DOCTEST_CHECK(line_of({mentat::ADVICE_ALLIANCE, mentat::ADVICE_RESEARCH_TREATY, mentat::ADVICE_TRADE, mentat::ADVICE_PACT}) == offers);
+        DOCTEST_CHECK(line_of({mentat::ADVICE_SPY_SEND, mentat::ADVICE_SPY_SABOTAGE, mentat::ADVICE_SPY_STEAL}) == !turn.spies.empty());
+        return acts + peace + offers + !turn.spies.empty();
+    }
+} // namespace
+
+DOCTEST_TEST_CASE("the press secretary: every order of the advice is the computer's act, and every act of it has its line") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    test::s_saved_value<decltype(MOX::settings.game_difficulty)> difficulty{MOX::settings.game_difficulty};
+    MOX::settings.game_difficulty = GAME_DIFFICULTY_AVERAGE;
+    s_player& me = state.players[0];
+    me.ship_range = 12;
+    me.ship_speed = 2;
+    MOX::NUM_STARS = 3;
+    const char* names[] = {"Sol", "Vega", "Altair"};
+    for (int16_t i = 0; i < 3; ++i) {
+        s_star_data& star = state.stars[i];
+        strcpy(star.name, names[i]);
+        star.wormhole_star_id = -1;
+        star.x = static_cast<int16_t>(100 + 60 * i);
+        star.y = 100;
+        star.visited = i < 2 ? 1 : 0;
+        star.planet_index[0] = i;
+        for (int k = 1; k < 5; ++k) star.planet_index[k] = -1;
+        state.planets[i].star_index = i;
+        if (i > 0) {
+            state.planets[i].colony_index = -1;
+            state.planets[i].planet_type = PLANET_TYPE_ASTEROID;
+        }
+    }
+    state.stars[0].has_colony = 1;
+    MOX::planet_count = 3;
+    s_colony& sol = state.colonies[0];
+    Hands_(&state, 0, 1, 3, 4);
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
+    Building_(&state, BUILDING_HYDROPONIC_FARM, 60, "Hydroponic Farm", true);
+    Building_(&state, BUILDING_MARINE_BARRACKS, 60, "Marine Barracks", true);
+    Design_(&state, 0, "Frigate", 0, 1, 40);
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+
+    int32_t acts = 0;
+    // Nobody met: a queue to fill, a ship to explore, an outpost ship to land.
+    me.contact[1] = me.contact[3] = 0;
+    Hulls_(&state, 0, 1, 0);
+    state.stars[2].visited = 0;
+    Ship_(&state, 1, 0, 0, 100, 100);
+    state.ships[1].d.ship_type = SHIP_TYPE_OUTPOST;
+    acts += Speaks_For_The_Computer_();
+    // A rich treasury and work half done: a purchase.
+    sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+    sol.production[ECON_INDUSTRY] = 6;
+    me.bc = 3000;
+    acts += Speaks_For_The_Computer_();
+    // Neighbours met: treaties, spies at home to send.
+    me.contact[1] = me.contact[3] = 1;
+    me.relations[1] = 70;
+    me.spies[0] = 3;
+    acts += Speaks_For_The_Computer_();
+    // A war with a stronger fleet at the colony: ships to call home, peace to ask for.
+    War_(&state, 0, 1);
+    Quiet_(&state, 0, 1, 10);
+    Hulls_(&state, 2, 3, 1);
+    state.ships[0].location = 1;
+    state.ships[0].x = state.stars[1].x;
+    acts += Speaks_For_The_Computer_();
+    // Hunger, debts and a rebel are told, and no order of the mentat's own comes with them.
+    sol.pop[0] = 0x400 | 1;
+    me.surplus_food = -4;
+    me.bc = 5;
+    me.surplus_bc = -9;
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_TRADE_GOODS;
+    acts += Speaks_For_The_Computer_();
+    DOCTEST_CHECK(acts >= 8);
+}
+
+DOCTEST_TEST_CASE("prudence: whom it holds for, a losing war, whom an empire spares") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    test::s_saved_value<bool> advisor_on{advisor::enabled};
+    test::s_saved_value<bool> rule{advisor::rules_prudence};
+    test::s_saved_value<int32_t> seats{advisor::prudence_scope};
+    test::s_saved_value<decltype(advisor::active_players)> players{advisor::active_players};
+    advisor::enabled = true;
+    advisor::rules_prudence = true;
+    advisor::prudence_scope = 0;
+    advisor::active_players = 0xFF;
+    // The computers, and the computer in the player's seat; never the player.
+    DOCTEST_CHECK(prudence::Enabled(1));
+    DOCTEST_CHECK_FALSE(prudence::Enabled(0));
+    {
+        const prudence::s_seat seat(0, 0);
+        DOCTEST_CHECK(prudence::Enabled(0));
+        advisor::rules_prudence = false;
+        DOCTEST_CHECK_FALSE(prudence::Enabled(0));
+        advisor::rules_prudence = true;
+    }
+    DOCTEST_CHECK_FALSE(prudence::Enabled(0));
+    advisor::prudence_scope = 1;  // a bench: the even seats
+    DOCTEST_CHECK_FALSE(prudence::Enabled(1));
+    DOCTEST_CHECK(prudence::Enabled(2));
+    advisor::prudence_scope = 2;
+    DOCTEST_CHECK(prudence::Enabled(1));
+    DOCTEST_CHECK_FALSE(prudence::Enabled(2));
+    advisor::prudence_scope = 0;
+
+    s_player& us = state.players[1];
+    s_player& they = state.players[2];
+    us.contact[2] = they.contact[1] = 1;
+    us.total_ship_strength[2] = 20;
+    they.total_ship_strength[1] = 31;  // more than half as strong again
+    DOCTEST_CHECK_FALSE(prudence::Losing(1, 2));  // no war
+    War_(&state, 1, 2);
+    DOCTEST_CHECK(prudence::Losing(1, 2));
+    DOCTEST_CHECK_FALSE(prudence::Losing(2, 1));
+    they.total_ship_strength[1] = 30;
+    DOCTEST_CHECK_FALSE(prudence::Losing(1, 2));
+    us.ship_war_losses[2] = 4;
+    they.ship_war_losses[1] = 2;
+    DOCTEST_CHECK(prudence::Losing(1, 2));
+    advisor::rules_prudence = false;
+    DOCTEST_CHECK_FALSE(prudence::Losing(1, 2));
+    advisor::rules_prudence = true;
+
+    // In the player's seat, whoever is offered peace or a treaty this turn is spared.
+    const prudence::s_seat seat(0, 1u << 3);
+    DOCTEST_CHECK(prudence::Spares(0, 3));
+    DOCTEST_CHECK_FALSE(prudence::Spares(0, 1));
+    DOCTEST_CHECK_FALSE(prudence::Spares(1, 3));
 }
 
 }

@@ -3,6 +3,8 @@
 #include "legacy_world.h"
 #include "game/advisor_apply.h"
 #include "game/advisor_directive.h"
+#include "game/ai_prudence.h"
+#include "game/building_worth.h"
 
 namespace AIBUILD {
 
@@ -477,6 +479,7 @@ namespace AIBUILD {
                 }
 
                 int32_t turns = (int32_t)COLCALC::Colony_N_Turns_To_Produce(colony);
+                if (turns == 1 && prudence::Enabled(static_cast<int16_t>(player_idx))) continue;  // done this turn anyway
                 if (turns < 0 || turns > 50) {
                     turns = 50;
                 }
@@ -1096,7 +1099,6 @@ namespace AIBUILD {
 
     bool best_play = false;
     uint32_t steady_dice = 0;
-    bool no_warships = false;
 
     // A draw by weight in which every candidate runs a race of its own: the time -ln(u) / weight, u the candidate's own die.
     static std::optional<uint32_t> Steady_Choice(const uint16_t* weights, uint32_t count, uint32_t colony_idx) {
@@ -1130,6 +1132,8 @@ namespace AIBUILD {
         memset(evaluated_weights, 0, sizeof(evaluated_weights));
 
         Find_Buildable_Buildings(colony, weights);
+        uint16_t can_build[BUILDING_COUNT] = {};
+        const bool reckoned = building_worth::Enabled(colony->owner);
         Build_Production_Context(ai, world, colony_idx, colony, -1, &context);
         context.flags[production_rules::FLAG_ORBITAL_DEFENSE_APPLICABLE] =
             COLCALC::Colony_Can_Build_Product(colony, BUILDING_STAR_BASE) == 1 ||
@@ -1144,6 +1148,7 @@ namespace AIBUILD {
             const production_rules::s_candidate* candidate = &rules.autobuild.candidates[i];
             if (weights[i] > 0 && candidate->enabled &&
                 production_rules::Evaluate_Eligibility(&context, &candidate->eligibility)) {
+                can_build[i] = 1;
                 evaluated_weights[i] = production_rules::Evaluate_Weight(
                     &context, &candidate->weight, Colony_Building_Score(ai, world, colony_idx, colony, i));
                 // Production priorities (tier 6): the advisor's weights for defence, economy, food, research.
@@ -1176,6 +1181,7 @@ namespace AIBUILD {
 
         if (!choice || *choice < BUILDING_COUNT) {
             int16_t product = choice ? (int16_t)*choice : COLONY_PRODUCTION_NONE;
+            if (reckoned && choice) product = building_worth::Instead_Of(product, colony, can_build);
             COLBLDG::Delete_Prod_From_Colony_Queue(*legacy_colony, product);
             colony->producing[0] = product;
         } else if (*choice == BUILDING_COUNT) {

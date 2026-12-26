@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ai_constants.h"
+#include "ai_prudence.h"
 #include "world_view.h"
 #include "consts.h"
 #include "orion2_consts.h"
@@ -311,6 +312,8 @@ namespace AIDATA {
         s_build_quantity spies;
         s_colony_ship_need colony_ships;
         s_combat_strength_need combat_strength;
+        // What was put in the place of a colony ship that takes too long (prudence::Instead_Of_Colony_Ship); colony -1: nothing.
+        prudence::s_settling settling;
     };
 
     struct s_refit_candidate {

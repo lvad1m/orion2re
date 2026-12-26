@@ -56,6 +56,8 @@ namespace tacbattle {
         s_fleet attacker_before;
         int32_t defender = 0;
         s_fleet defender_before;
+        int64_t attacker_strength = 0;  // as the computer weighs them against the other side (AIPOWER); 0: not taken, not written
+        int64_t defender_strength = 0;
         int32_t colony = -1;
         bool tactical = false;
         int32_t result = 0;

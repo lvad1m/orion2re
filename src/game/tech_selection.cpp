@@ -2,6 +2,7 @@
 
 #include "legacy_world.h"
 
+#include "game/ai_prudence.h"
 #include "game/tech.h"
 
 namespace aitech {
@@ -51,9 +52,23 @@ namespace aitech {
 
         player->got_new_app = 0;
 
+        // A prudent empire takes what it needs before what the weights say, and leaves a field without an end in sight.
+        const uint32_t player_idx = (uint32_t)(player - world->players);
+        const bool careful = prudence::Enabled(static_cast<int16_t>(player_idx));
+        int16_t first = 0;
+        if (careful && needs_new_tech) {
+            const std::vector<prudence::s_choice> needs = prudence::Research_First(static_cast<int16_t>(player_idx));
+            if (!needs.empty()) first = needs[0].application;
+        } else if (careful && prudence::Research_Turns(static_cast<int16_t>(player_idx), static_cast<uint8_t>(player->current_research_field)) > prudence::LONG_TURNS) {
+            const std::vector<prudence::s_choice> order = prudence::Research_Order(static_cast<int16_t>(player_idx));
+            if (!order.empty() && prudence::Worth_Changing(static_cast<int16_t>(player_idx), order[0].field)) {
+                first = order[0].application;
+                needs_new_tech = true;
+            }
+        }
+
         if (needs_new_tech) {
-            const uint32_t player_idx = (uint32_t)(player - world->players);
-            int16_t app_id = Choose_AI_Tech_Application(&rules, legacy_world::Player_Id(player_idx), player);
+            int16_t app_id = first != 0 ? first : Choose_AI_Tech_Application(&rules, legacy_world::Player_Id(player_idx), player);
 
             player->current_research_application = (int8_t)app_id;
 

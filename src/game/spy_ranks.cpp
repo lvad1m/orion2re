@@ -2,6 +2,7 @@
 
 #include "game/spy_ranks.h"
 
+#include "game/ai_prudence.h"
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/bill.h"
@@ -185,7 +186,7 @@ namespace spy_ranks {
         // Computer treasuries rarely exceed a few hundred BC: the price itself is the bar.
         if (!ranks || !Alive_(player) || bc < Price(PRODUCT_RESIDENT)) return -1;
         const int16_t target = Resident_Target_(player);
-        return target >= 0 && MOX::player[player].treaty[target] < TREATY_FIRST_WAR && State()->residents[player][target] == 0 ? target : -1;
+        return target >= 0 && !prudence::Defender(player, target) && MOX::player[player].treaty[target] < TREATY_FIRST_WAR && State()->residents[player][target] == 0 ? target : -1;
     }
 
     bool Can_Build(const s_colony* colony, int16_t product) {

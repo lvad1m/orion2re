@@ -2,6 +2,7 @@
 #include "game/moo_world.h"
 #include "game/reputation.h"
 #include "legacy_ids.h"
+#include "legacy_world.h"
 #include "game/advisor_intel.h"
 #include "game/tactical_battles.h"
 #include "game/opinion.h"
@@ -17,6 +18,21 @@ namespace COMBFIND {
 
         bool __cdecl Planet_Has_Ancient_Artifacts(s_planet_data* planet) {
             return planet->planet_special == SYSTEM_SPECIAL_ANCIENT_ARTIFACTS;
+        }
+
+        // What the computer makes of these warships against `rival`; for the battle line, nothing is refreshed.
+        int64_t Strength_Against(const int16_t* ships, int16_t count, int16_t rival) {
+            if (rival < 0 || rival >= MAX_PLAYERS) return 0;
+            const bool read_only = AIPOWER::read_only_strength;
+            AIPOWER::read_only_strength = true;
+            const game::s_view world = legacy_world::World();
+            int64_t sum = 0;
+            for (int16_t i = 0; i < count; ++i) {
+                if (ships[i] < 0 || ships[i] >= MOX::NUM_SHIPS || MOX::ship[ships[i]].d.ship_type != SHIP_TYPE_COMBAT) continue;
+                sum += AIPOWER::Ship_Strength_Vs_Ships(&world, legacy_world::Ship_Id(ships[i]), legacy_world::Player_Id(rival));
+            }
+            AIPOWER::read_only_strength = read_only;
+            return sum;
         }
     } // namespace
 
@@ -1656,6 +1672,8 @@ namespace COMBFIND {
         battle_line.attacker_before = tacbattle::Count_Warships(attacker_ships, attacker_count);
         battle_line.defender = defender_idx;
         battle_line.defender_before = tacbattle::Count_Warships(defender_ships, defender_count);
+        battle_line.attacker_strength = Strength_Against(attacker_ships, attacker_count, defender_idx);
+        battle_line.defender_strength = Strength_Against(defender_ships, defender_count, attacker_idx);
         battle_line.colony = colony_idx;
         tacbattle::last_rounds = 0;
         tacbattle::last_retreated[0] = 0;

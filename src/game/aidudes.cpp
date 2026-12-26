@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "legacy_world.h"
 #include "game/advisor_apply.h"
+#include "game/building_worth.h"
 #include "game/mentat_pilot.h"
 
 namespace aidudes {
@@ -320,6 +321,13 @@ namespace aidudes {
                     if (!legacy_colony) continue;
                     COLBLDG::Clear_Colony_Queue(*legacy_colony);
                     colony->producing[0] = choice ? (int16_t)*choice : COLONY_PRODUCTION_NONE;
+                    if (choice && building_worth::Enabled(colony->owner)) {
+                        const int16_t drawn = colony->producing[0];
+                        colony->producing[0] = COLONY_PRODUCTION_NONE;
+                        uint16_t can_build[BUILDING_COUNT] = {};
+                        AIBUILD::Find_Buildable_Buildings(colony, can_build);
+                        colony->producing[0] = building_worth::Instead_Of(drawn, colony, can_build);
+                    }
                 }
             }
         }

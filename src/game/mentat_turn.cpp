@@ -166,8 +166,7 @@ namespace mentat {
                 Add(ADVICE_ECON_BUY, USUAL, "mentat.advice.economy.buy",
                     {{"star", Star_(plan.colony)}, {"item", Product_Name(player, item)}, {"price", Num_(plan.price)}},
                     stalled ? "mentat.advice_why.economy.buy_stalled" : "mentat.advice_why.economy.buy",
-                    {{"price", Num_(plan.price)}, {"bc", Num_(bc)}, {"left", Num_(bc - plan.price)}, {"reserve", Num_(Treasury_Reserve(player))},
-                        {"turns", Num_(plan.turns)}},
+                    {{"price", Num_(plan.price)}, {"bc", Num_(bc)}, {"left", Num_(bc - plan.price)}, {"turns", Num_(plan.turns)}},
                     {{.kind = ORDER_BUY, .colony = plan.colony, .product = item, .count = plan.price}});
             }
 
@@ -240,18 +239,22 @@ namespace mentat {
                     name = guards ? "gains_defence" : plan.food > 0 && food_short > 0 ? (siege > 0 ? "gains_siege" : "gains_food") : "gains";
                     why.emplace_back("gains", list);
                     why.emplace_back("deficit", Num_(food_short));
+                    why.emplace_back("pays", plan.payback > 0 ? " " + Text_(base + "pays", {{"turns", Num_(plan.payback)}}) : std::string());
                 }
                 why.emplace_back("upkeep", Num_(std::max(0, -plan.bc)));
                 Queue(plan, kind, plan.product, plan.turns, base + name, std::move(why));
             }
 
+            // The computer takes the player's best design of the hull it wants (Designs_By_Hull_).
             void Warship(const s_queue_plan& plan) {
-                const s_warship_pick pick = Best_Warship(player, plan.colony);
-                if (pick.design < 0) return;  // no armed design of the player's can be built there
-                const s_ship_design& design = MOX::player[player].ship_designs[pick.design];
-                t_args why = {{"design", Design_Name_(design)}, {"attack", Text_(MOX::settings.strategic_combat_flag == 0 ? "mentat.recommend_why.ships.damage" : "mentat.recommend_why.ships.attack", {{"value", Num_(pick.attack)}})},
-                    {"hits", Num_(pick.hits)}, {"cost", Num_(design.cost)},
-                    {"limit", Num_(SHIP_TURNS)}};
+                if (plan.design < 0 || plan.design >= static_cast<int32_t>(std::size(MOX::player[player].ship_designs))) return;
+                const s_ship_design& design = MOX::player[player].ship_designs[plan.design];
+                const s_design_power power = Design_Power(player, design);
+                const bool tactical = MOX::settings.strategic_combat_flag == 0;
+                t_args why = {{"design", Design_Name_(design)},
+                    {"attack", Text_(tactical ? "mentat.recommend_why.ships.damage" : "mentat.recommend_why.ships.attack",
+                        {{"value", Num_(tactical ? (refit_rules::Expected_Damage(player, design) + 5) / 10 : power.attack)}})},
+                    {"hits", Num_(power.hits)}, {"cost", Num_(design.cost)}};
                 std::string reason = Warships_Near_Colonies(player) ? "combat_threat" : "combat_peace";
                 for (int32_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
                     if (other == player || !At_War_With(player, other)) continue;
@@ -259,8 +262,7 @@ namespace mentat {
                     why.emplace_back("name", std::string(MOX::player[other].race_name, strnlen(MOX::player[other].race_name, sizeof(MOX::player[other].race_name))));
                     break;
                 }
-                if (pick.stronger_late && reason != "combat_peace") reason += "_ready";
-                Queue(plan, ADVICE_ECON_WARSHIP, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(pick.design)), pick.turns,
+                Queue(plan, ADVICE_ECON_WARSHIP, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(plan.design)), plan.turns,
                     "mentat.recommend_why.ships." + reason, std::move(why));
             }
 
@@ -283,7 +285,7 @@ namespace mentat {
                 };
                 change("_damage", (refit_rules::Expected_Damage(player, ship) + 5) / 10, (refit_rules::Expected_Damage(player, design) + 5) / 10);
                 change("_hits", now.hits, then.hits);
-                if (changes.empty()) return;  // no gain to name
+                if (changes.empty()) changes = texts::Get((base + "_devices").c_str());
                 // The game asks whether the captain goes to the Officers HQ, and refits the ship either way (colrefit.cpp).
                 const int16_t officer = MOX::ship[plan.ship].officer_index;
                 std::string captain;
@@ -313,13 +315,16 @@ namespace mentat {
                     ? std::string(MOX::player[plan.rival].race_name, strnlen(MOX::player[plan.rival].race_name, sizeof(MOX::player[plan.rival].race_name)))
                    : std::string(texts::Get("mentat.recommend.ships.fleet_monsters"));
                 std::string why = std::string("mentat.recommend_why.ships.") + name;
+                if (plan.mission == FLEET_STAGE && !At_War(player)) why += "_peace";
                 if (plan.mission == FLEET_INTERCEPT && plan.percent > 100) why += "_weak";
                 if (plan.mission == FLEET_RAID) why += plan.percent > 0 ? "_easy" : "_bare";
                 if (plan.mission == FLEET_BLOCKADE && plan.percent <= 0) why += "_bare";
                 std::vector<s_order> orders;
                 for (const int16_t ship : plan.ships) orders.push_back({.kind = ORDER_FLEET, .product = ship, .target = plan.to});
                 const t_args args = {{"screen", texts::Get("mentat.screen.fleet")}, {"from", Star_Name(plan.from)}, {"to", plan.planet >= 0 ? Planet_Name(plan.planet) : Star_Name(plan.to)}, {"name", rival},
-                    {"count", Num_(static_cast<int32_t>(plan.ships.size()))}, {"turns", Num_(plan.turns)}, {"percent", Num_(plan.percent)}};
+                    {"count", Num_(static_cast<int32_t>(plan.ships.size()))}, {"turns", Num_(plan.turns)}, {"percent", Num_(plan.percent)},
+                    {"odds", plan.chance < 0 ? std::string() : " " + Text_(plan.mission == FLEET_RETREAT ? "mentat.recommend_why.ships.fleet_odds_stay"
+                        : "mentat.recommend_why.ships.fleet_odds", {{"chance", Num_(plan.chance)}})}};
                 Add(threat ? ADVICE_DEFEND : ADVICE_ECON_WARSHIP, threat ? 0 : USUAL, std::string("mentat.recommend.ships.") + name, args, why, args, std::move(orders));
             }
 
@@ -413,10 +418,9 @@ namespace mentat {
                 if (siege > 0) food_short = siege;
                 const bool feeds = food_short > 0 && plan.wanted[POP::PROF_FARMER] > plan.hands[POP::PROF_FARMER];
                 const int32_t spare = MOX::player[player].surplus_food;
+                if (list.empty()) return;  // hands that change places and bring the same are no news
                 const char* why = "jobs";
-                if (list.empty()) {
-                    why = "jobs_same";
-                } else if (feeds) {
+                if (feeds) {
                     why = siege > 0 ? "jobs_siege" : "jobs_food";
                 } else if (spare > 0 && plan.wanted[POP::PROF_FARMER] < plan.hands[POP::PROF_FARMER]) {
                     why = "jobs_spare";
@@ -447,70 +451,27 @@ namespace mentat {
         return power;
     }
 
-    s_warship_pick Best_Warship(int16_t player, int32_t colony) {
-        const s_player& me = MOX::player[player];
-        s_warship_pick best;
-        int64_t best_score = 0;
-        bool best_ready = false;
-        for (int32_t c = 0; c < MOX::NUM_COLONIES; ++c) {
-            s_colony& yard = MOX::colony[c];
-            if ((colony >= 0 && c != colony) || !Settled_(yard, player)) continue;
-            const int32_t net = yard.production[ECON_INDUSTRY] - yard.maintenance[ECON_INDUSTRY];
-            if (net <= 0) continue;
-            for (int32_t i = 0; i < static_cast<int32_t>(std::size(me.ship_designs)); ++i) {
-                const s_ship_design& design = me.ship_designs[i];
-                if (design.name[0] == 0 || design.cost <= 0 || design.ship_type != SHIP_TYPE_COMBAT) continue;
-                s_design_power power = Design_Power(player, design);
-                const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
-                if (power.attack <= 0 || power.hits <= 0 || COLCALC::Colony_Can_Build_Product(&yard, product) != 1) continue;
-                int32_t strength = power.attack;
-                if (MOX::settings.strategic_combat_flag == 0) {
-                    strength = refit_rules::Expected_Damage(player, design);
-                    power.attack = (strength + 5) / 10;
-                }
-                const int64_t score = static_cast<int64_t>(strength) * power.hits * 100 / design.cost;
-                const int32_t turns = Queue_Turns(yard, COLCALC::Colony_Product_Cost(&yard, product), true);
-                const bool ready = turns <= SHIP_TURNS;
-                const bool late = best.design >= 0 && ready != best_ready && (ready ? best_score > score : score > best_score);
-                const bool stronger_late = best.stronger_late || late;
-                best.stronger_late = stronger_late;
-                if (best.design >= 0 && (ready != best_ready ? !ready : score < best_score || (score == best_score && turns >= best.turns))) continue;
-                best = {.design = i, .colony = c, .attack = power.attack, .hits = power.hits, .turns = turns, .stronger_late = stronger_late};
-                best_ready = ready;
-                best_score = score;
-            }
+    s_treaty_offer Treaty_Offer(const s_neighbour_plan& with) {
+        switch (with.offer) {
+            case OFFER_ALLIANCE: return {ADVICE_ALLIANCE, "alliance", with.alliance};
+            case OFFER_RESEARCH: return {ADVICE_RESEARCH_TREATY, "research_treaty", with.research};
+            case OFFER_TRADE: return {ADVICE_TRADE, "trade", with.trade};
+            case OFFER_PACT: return {ADVICE_PACT, "pact", with.pact};
+            default: return {};
         }
-        best.stronger_late = best.stronger_late && best_ready;
-        return best;
     }
 
     void Turn_Advice(int16_t player, const s_advice_input& in, std::vector<s_advice>* out) {
         if (out == nullptr || !in.turn.valid || in.view == nullptr) return;
-        std::vector<int32_t> earning;
-        for (const s_advice& alert : *out) {
-            for (const s_order& order : alert.orders) {
-                if (alert.kind == ADVICE_BANKRUPT && order.colony >= 0) earning.push_back(order.colony);
-            }
-        }
-        // Trade goods stay while the treasury cannot do without them, and a project under way is not given up for them: the treasury has its
-        // own line among the threats (bench list1, 24.12.2026: "trade goods to the head", and the next turn "take them out").
-        const auto earns = [&earning](const s_queue_plan& plan) {
-            const s_colony& colony = MOX::colony[plan.colony];
-            const int16_t head = colony.producing[0];
-            if (std::find(earning.begin(), earning.end(), plan.colony) != earning.end()) return true;
-            if (Goods_(plan.product)) return head != COLONY_PRODUCTION_NONE;
-            return head == COLONY_PRODUCTION_TRADE_GOODS && !Can_Spare_Trade(colony, std::clamp(plan.turns, 1, SHIP_TURNS));
-        };
         s_lines lines{player, out};
         const int32_t food_short = Food_Short_(player, true);
         for (const s_fleet_plan& plan : in.turn.fleets) lines.Fleet(plan);
         for (const s_purchase_plan& plan : in.turn.purchases) lines.Purchase(plan);
         for (const s_queue_plan& plan : in.turn.queues) {
-            if (earns(plan)) continue;
             if (!lines.Blocked(plan)) lines.Product(plan, in, food_short);
         }
         for (const s_job_plan& plan : in.turn.jobs) lines.Jobs(plan, food_short);
-        const s_research_plan* change = Research_Change(player, in.turn);
+        const s_research_plan* change = Research_Change(in.turn);
         const int32_t points = MOX::player[player].research_produced;
         if (change != nullptr) {
             const s_text line = Research_Change_Text(player, in.turn, *change);
@@ -580,11 +541,8 @@ namespace mentat {
         return {"mentat.recommend_why.ships.design_devices", {{"devices", std::move(devices)}, {"reason", Text_(key, args)}}, {}};
     }
 
-    const s_research_plan* Research_Change(int16_t player, const s_computer_turn& turn) {
-        if (turn.research_turns <= SHIP_TURNS || turn.research_now.empty()) return nullptr;
-        const s_research_plan& best = turn.research_now[0];
-        if (best.field == static_cast<uint8_t>(MOX::player[player].current_research_field)) return nullptr;
-        return best.turns > 0 && 2 * best.turns <= turn.research_turns ? &best : nullptr;
+    const s_research_plan* Research_Change(const s_computer_turn& turn) {
+        return turn.research_change ? &turn.research_now[0] : nullptr;
     }
 
     s_text Research_Change_Text(int16_t player, const s_computer_turn& turn, const s_research_plan& to) {

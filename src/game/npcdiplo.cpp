@@ -5,6 +5,9 @@
 #include "game/opinion.h"
 #include "game/embargo.h"
 #include "game/pacts.h"
+#include "game/npcdiplo.h"
+#include "game/ai_prudence.h"
+#include "game/rivalry.h"
 
 namespace npcdiplo {
     s_npcdiplo_tech target_tech[TECH_APP_COUNT];
@@ -476,6 +479,16 @@ namespace npcdiplo {
         return threshold;
     }
 
+    namespace {
+        // The loser asks, and the winner answers by the rule it answers a human with (diplomac::Diplomacy_Test), without the dice.
+        bool Peace_Granted_(int16_t loser, int16_t winner) {
+            const s_player& they = MOX::player[winner];
+            if (!prudence::Losing(loser, winner) || static_cast<uint8_t>(they.time_since_last_attack[loser]) < diplomac::PEACE_QUIET_TURNS) return false;
+            const int32_t yes = diplomac::Proposal_Score(winner, loser, diplomac::Peace_Bar(winner, loser), diplomac::alternate_diplomacy != 0 ? 3 : 0) + 101;
+            return yes >= prudence::ASK_CHANCE;
+        }
+    } // namespace
+
     void __cdecl NPC_Peace_Negotiations() {
         for (int16_t i = 0; i < (int16_t)MOX::NUM_PLAYERS; ++i) {
             auto& p_i = MOX::player[i];
@@ -497,7 +510,7 @@ namespace npcdiplo {
 
                 // Check if at war (treaty 4 or 5) and in contact
                 if ((p_i.treaty[j] == 4 || p_i.treaty[j] == 5) && p_i.contact[j] == 1) {
-                    if (Peace_Lull(i, j) < (int)(uint8_t)p_i.time_since_last_attack[j]) {
+                    if (Peace_Lull(i, j) < (int)(uint8_t)p_i.time_since_last_attack[j] || Peace_Granted_(i, j)) {
                         int16_t surrender_to = NPC_Surrender_Check(i);
                         if (surrender_to == -1) {
                             diplomac::Declare_Peace(j, i);
@@ -641,6 +654,54 @@ namespace npcdiplo {
         }
     }
 
+    namespace {
+        // What speaks for a treaty of computers `i` and `j`, before the personalities and the die of each kind.
+        int32_t Common_Score_(int16_t i, int16_t j) {
+            const s_player& plr_i = MOX::player[i];
+            const s_player& plr_j = MOX::player[j];
+            int32_t score = (int32_t)opinion::Relations(i, j) + (int32_t)plr_i.broken_treaties_modifier[j];
+
+            if (plr_i.treaty[j] == 1 /* TREATY_PEACE */) score += 20;
+            if (plr_i.treaty[j] == 2 /* TREATY_NON_AGGRESSION */) score += 40;
+            if (plr_i.trade_treaty[j] != 0) score += 10;
+            if (plr_i.trade_treaty[j] != 0) score += 10;
+
+            for (int16_t k = 0; k < (int16_t)MOX::NUM_PLAYERS; ++k) {
+                if (k != i && k != j) {
+                    if (plr_i.treaty[k] >= 4) score += 10;
+                    if (plr_j.treaty[k] >= 4) score += 20;
+                    if (plr_j.threats[k] > 0) score += 5;
+                }
+            }
+            // Advisor (stage 2d): both sides' balance-of-power attitudes.
+            return score + advisor::Attitude_Bias(static_cast<uint8_t>(i), static_cast<uint8_t>(j)) +
+                advisor::Attitude_Bias(static_cast<uint8_t>(j), static_cast<uint8_t>(i));
+        }
+    } // namespace
+
+    s_treaties_wanted Treaties_Wanted(int16_t i, int16_t j) {
+        constexpr int32_t BEST_THROW = 100;
+        s_treaties_wanted wanted;
+        const s_player& plr_i = MOX::player[i];
+        const s_player& plr_j = MOX::player[j];
+        if (plr_i.contact[j] != 1 || plr_i.treaty[j] >= 4 || plr_i.treaty_modifier[j] <= -30) return wanted;
+        if (rivalry::Rival_Of(i) == j) return wanted;
+        const int32_t common = Common_Score_(i, j);
+        const int32_t theirs = diplodef::personality_relation_modifiers[(uint8_t)plr_j.personality];
+        bool at_war = false;
+        for (int16_t k = 0; k < (int16_t)MOX::NUM_PLAYERS; ++k) {
+            if (k != i && k != j && (plr_i.treaty[k] >= 4 || plr_j.treaty[k] >= 4)) at_war = true;
+        }
+        const int32_t alliance = common + theirs + diplodef::personality_relation_modifiers[(uint8_t)plr_i.personality] + plr_i.treaty_modifier[j] + BEST_THROW;
+        wanted.alliance = alliance >= 200 && plr_i.treaty[j] == 1 && !at_war;
+        wanted.pact = alliance >= 100 && plr_i.treaty[j] != 1 && plr_i.treaty[j] != 2;
+        const int32_t trade = common + theirs + plr_i.trade_modifier[j] + BEST_THROW;
+        const bool open = !embargo::Blocks_Treaty(i, j);
+        wanted.research = open && trade >= 111 && plr_i.research_treaty[j] == 0;
+        wanted.trade = open && trade > 80 && plr_i.trade_treaty[j] == 0;
+        return wanted;
+    }
+
     void __cdecl NPC_To_NPC_Treaty_Negotiations() {
         if (MOX::NUM_PLAYERS <= 0) {
             Eliminate_NPC_Treaty_Conflicts();
@@ -663,24 +724,7 @@ namespace npcdiplo {
                 if (plr_i.contact[j] != 1) continue;
 
                 if (plr_i.treaty[j] < 4 && plr_i.treaty_modifier[j] > -30) {
-                    int32_t score_base = (int32_t)opinion::Relations(i, j) + (int32_t)plr_i.broken_treaties_modifier[j];
-
-                    if (plr_i.treaty[j] == 1 /* TREATY_PEACE */) score_base += 20;
-                    if (plr_i.treaty[j] == 2 /* TREATY_NON_AGGRESSION */) score_base += 40;
-                    if (plr_i.trade_treaty[j] != 0) score_base += 10;
-                    if (plr_i.trade_treaty[j] != 0) score_base += 10;
-
-                    int32_t common_score = score_base;
-                    for (int16_t k = 0; k < (int16_t)MOX::NUM_PLAYERS; ++k) {
-                        if (k != i && k != j) {
-                            if (plr_i.treaty[k] >= 4) common_score += 10;
-                            if (plr_j.treaty[k] >= 4) common_score += 20;
-                            if (plr_j.threats[k] > 0) common_score += 5;
-                        }
-                    }
-                    // Advisor (stage 2d): both sides' balance-of-power attitudes.
-                    common_score += advisor::Attitude_Bias(static_cast<uint8_t>(i), static_cast<uint8_t>(j)) +
-                        advisor::Attitude_Bias(static_cast<uint8_t>(j), static_cast<uint8_t>(i));
+                    const int32_t common_score = Common_Score_(i, j);
 
                     int32_t num_player_allies = 0;
                     int32_t num_nonplayer_allies = 0;

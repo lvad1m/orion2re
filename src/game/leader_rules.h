@@ -75,6 +75,7 @@ namespace leader_rules {
         bool peace = false;     // a leader about to leave the pool may break into the reserve
         bool warships = false;  // a ship leader has something to command
     };
+    s_purse Purse(int16_t player);  // the computer's: all it has, with the reserve it keeps (prudence::Reserve)
     // Of use: the original computer wants the skills (aileader::Wants_Leader), or the hire repays itself within
     // advisor::leader_payback_turns.
     enum e_answer : uint8_t { ANSWER_HIRE, ANSWER_NO_SHIPS, ANSWER_NO_USE, ANSWER_TOO_DEAR };

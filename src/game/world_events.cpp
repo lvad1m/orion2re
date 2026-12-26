@@ -2,6 +2,7 @@
 
 #include "game/world_events.h"
 
+#include "game/ai_prudence.h"
 #include "game/bill.h"
 #include "game/choices.h"
 #include "game/chronicle.h"
@@ -941,7 +942,7 @@ namespace world_events {
         int16_t best = -1;
         int32_t worst = INT_MAX;
         for (int16_t t = 0; t < Players_(); ++t) {
-            if (t == hirer || !Alive_(t) || p.contact[t] == 0) continue;
+            if (t == hirer || !Alive_(t) || p.contact[t] == 0 || prudence::Spares(hirer, t)) continue;
             const bool war = p.treaty[t] >= TREATY_FIRST_WAR;
             int32_t score = opinion::Relations(hirer, t);
             if (!war && score > HIRE_RELATIONS) continue;

@@ -10,7 +10,6 @@
 #include "game/advisor_apply.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_view.h"
-#include "game/beasts.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
 #include "game/embargo.h"
@@ -171,133 +170,15 @@ namespace mentat {
             return name;
         }
 
-        // ---- buildings (R2) ----
+        // ---- ships ----
 
-        // ---- ships (R2) ----
-
-        constexpr int32_t SHIP_STATUS_FIRST_NOT_ALIVE = 5;  // as mentat.cpp and news.cpp
-
-        bool Design_Used_(const s_ship_design& d) {
-            return d.name[0] != 0 && d.cost > 0;
-        }
-
-        // The colony may build `product` now: the colony and outpost ships by the build list's rule (COLBLDG's list: range,
-        // speed and the technology; Colony_Can_Build_Product does not know them), the rest by Colony_Can_Build_Product.
-        bool Can_Build_(s_colony* colony, int16_t product) {
-            const s_player& owner = MOX::player[colony->owner];
-            if (product == COLONY_PRODUCTION_COLONY_SHIP || product == COLONY_PRODUCTION_OUTPOST_SHIP) {
-                const int32_t app = product == COLONY_PRODUCTION_COLONY_SHIP ? TECH_APP_COLONY_SHIP : TECH_APP_OUTPOST_SHIP;
-                return owner.ship_range > 0 && owner.ship_speed != 0 && owner.tech_applications[app] == TECH_RESEARCH_STATUS_RESEARCHED;
-            }
-            return COLCALC::Colony_Can_Build_Product(colony, product) == 1;
-        }
-
-        bool Queued_(const s_colony& colony, int16_t product) {
-            return std::find(std::begin(colony.producing), std::end(colony.producing), product) != std::end(colony.producing);
-        }
-
-        // The settled colony that can build `product` now and brings it out first: the fewest turns at its industry after
-        // upkeep with its queue ahead counted (Queue_Ahead), more industry on a tie (the author's game on turn 58: Nazin I,
-        // the most industry, had a Colony Base ahead and would give an outpost ship in 48 turns, while the queue of Nazin
-        // III held only trade goods). -1 when none. With `star` >= 0 only a colony at that star. A colony whose trade the
-        // treasury cannot do without goes on trading (turn 146: a Star Base with 1 BC left), unless the enemy is here.
-        int32_t Builder_(int16_t player, int16_t product, int32_t star = -1) {
-            int32_t best = -1;
-            int32_t best_net = 0;
-            int32_t best_turns = 0;
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                s_colony& colony = MOX::colony[i];
-                if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops <= 0 || colony.planet < 0 || colony.planet >= MAX_PLANETS) continue;
-                if (star >= 0 && MOX::planet[colony.planet].star_index != star) continue;
-                const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];
-                if (net <= 0 || !Can_Build_(&colony, product)) continue;
-                if (COLBLDG::Colony_Production_Is_Building(product) && product != BUILDING_COLONY_BASE && Queued_(colony, product)) continue;
-                const int32_t turns = Queue_Turns(colony, std::max(1, COLCALC::Colony_Product_Cost(&colony, product)), false);
-                if (best >= 0 && (turns > best_turns || (turns == best_turns && net <= best_net))) continue;
-                if (!Can_Spare_Trade(colony, std::min(turns, SHIP_TURNS)) && !Warships_Near_Colonies(player)) continue;
-                best = i;
-                best_net = net;
-                best_turns = turns;
-            }
-            return best;
-        }
-
-        // A ship line at `builder`. A ship that comes out after more than SHIP_TURNS turns at its industry after upkeep is
-        // no next step: the line says how long and asks for industry first (the author's game on turn 10 was told to build
-        // a colony ship of 500 production at a colony making 1 a turn). The turns count the builder's queue ahead of the
-        // ship (on turn 13 a second outpost ship was advised at a colony 33 turns into the first); when only the queue
-        // makes it slow, the line says so. The reason stays: the need is real.
-        s_recommendation Ship_Line_(int16_t player, int32_t builder, int16_t product, const std::string& key, t_args args,
-                                    const std::string& why_key, t_args why) {
-            s_colony& colony = MOX::colony[builder];
-            const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];  // > 0 (Builder_)
-            const int32_t cost = COLCALC::Colony_Product_Cost(&colony, product);
-            const int32_t ahead = std::max(0, Queue_Ahead(colony));
-            const int32_t turns = net > 0 ? (cost + net - 1) / net : INT32_MAX;
-            const int32_t ready = net > 0 ? Queue_Turns(colony, cost, false) : INT32_MAX;
-            if (ready <= SHIP_TURNS) {
-                s_recommendation line = Line_(AREA_SHIPS, key, std::move(args), why_key, std::move(why));
-                line.orders = {{.kind = ORDER_BUILD, .colony = builder, .product = product}};
-                return line;
-            }
-            if (turns <= SHIP_TURNS) {
-                return Line_(AREA_SHIPS, "mentat.recommend.ships.slow_queue",
-                    {{"screen", Screen_("colony")}, {"item", Product_Name(player, product)}, {"star", Colony_Star_(builder)},
-                        {"turns", Num_(ready)}, {"ahead", Num_(ahead)}},
-                    why_key, std::move(why));
-            }
-            return Line_(AREA_SHIPS, "mentat.recommend.ships.slow",
-                {{"screen", Screen_("colony")}, {"item", Product_Name(player, product)}, {"star", Colony_Star_(builder)},
-                    {"turns", Num_(net > 0 ? turns : 0)}, {"cost", Num_(cost)}},
-                why_key, std::move(why));
-        }
-
-        // The queue slots of the player's colonies that hold `product`.
-        // With `ship_type` >= 0, a ship of that type made for a queue counts too (Queued_Ship: how the game queues ships).
-        int32_t Queued_Count_(int16_t player, int16_t product, int32_t ship_type = -1) {
+        int32_t Queued_Count_(int16_t player, int16_t product) {
             int32_t count = 0;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
-                if (colony.owner != player) continue;
-                for (const int16_t item : colony.producing) {
-                    const s_ship_data* ship = Queued_Ship(item);
-                    if (item == product || (ship != nullptr && ship->d.ship_type == ship_type)) ++count;
-                }
+                if (colony.owner == player) count += static_cast<int32_t>(std::count(std::begin(colony.producing), std::end(colony.producing), product));
             }
             return count;
-        }
-
-        bool Queued_Anywhere_(int16_t player, int16_t product) {
-            return Queued_Count_(player, product) > 0;
-        }
-
-        // A design to explore with: unarmed, or with the fuel tanks the computer gives its scout (the command AD makes one).
-        bool Scout_Design_(int16_t player, const s_ship_design& d) {
-            return Design_Power(player, d).attack == 0 ||
-                ((d.special_device_flags[SPECIAL_EXTENDED_FUEL_TANKS >> 3] >> (SPECIAL_EXTENDED_FUEL_TANKS & 7)) & 1) != 0;
-        }
-
-        // Such a ship made for a queue of the player's colonies: a scout on its way.
-        bool Scout_Queued_(int16_t player) {
-            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                const s_colony& colony = MOX::colony[i];
-                if (colony.owner != player) continue;
-                for (const int16_t item : colony.producing) {
-                    const s_ship_data* ship = Queued_Ship(item);
-                    if (ship != nullptr && ship->d.ship_type == SHIP_TYPE_COMBAT && Scout_Design_(player, ship->d)) return true;
-                }
-            }
-            return false;
-        }
-
-        // A live ship of the player of `ship_type`; `unarmed`: only a scout.
-        bool Ship_Out_(int16_t player, int8_t ship_type, bool unarmed) {
-            for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
-                const s_ship_data& ship = MOX::ship[i];
-                if (ship.owner != player || ship.status >= SHIP_STATUS_FIRST_NOT_ALIVE || ship.d.ship_type != ship_type) continue;
-                if (!unarmed || Scout_Design_(player, ship.d)) return true;
-            }
-            return false;
         }
 
         // The numbers of a fleet over its command points. The computer weighs an orbital base by the missing points itself; more weight for
@@ -305,14 +186,14 @@ namespace mentat {
         std::vector<s_recommendation> Command_Lines_(int16_t player, const s_computer_turn& turn) {
             const s_player& me = MOX::player[player];
             const int32_t over = me.command_points_used - me.command_points;
-            if (over <= 0) return {};
+            if (over <= 0 || Fleet_Affordable(player, 0, false)) return {};
             const t_args args = {{"used", Num_(me.command_points_used)}, {"points", Num_(me.command_points)}, {"price", Num_(COMMAND_POINT_BC)},
                 {"income", Num_(True_Income(player))}, {"building", Table_Name_(TECHDATA::buildings[BUILDING_STAR_BASE].name)}};
             // Star Bases on their way that cover it, or a base among the computer's orders: nothing more to say.
             if (Queued_Count_(player, BUILDING_STAR_BASE) * COLCALC::command_points.star_base >= over) return {};
             if (std::any_of(turn.queues.begin(), turn.queues.end(), [](const s_queue_plan& plan) { return plan.command > 0; })) return {};
             // The income would carry the ship but for the trade goods its builder makes now: say so.
-            const int32_t trade = Builder_Trade(player);
+            const int32_t trade = prudence::Builder_Trade(player);
             if (trade > 0 && True_Income(player) >= COMMAND_POINT_BC) {
                 t_args with_trade = args;
                 with_trade.emplace_back("trade", Num_(trade));
@@ -321,100 +202,19 @@ namespace mentat {
             return {None_(AREA_SHIPS, "ships_command", args)};
         }
 
-        // Harvesters at a star of the human's colony and no ship of the human there (mentat.md 11.2, B3): the design with the
-        // most size points for its price (every ship in orbit wears the swarm down by its size points), built in a colony at
-        // that star when one can build it (the ship appears among the harvesters), else where the most industry is.
-        std::vector<s_recommendation> Harvester_Ship_Lines_(int16_t player) {
-            std::vector<s_recommendation> lines;
-            const beasts::s_state* state = beasts::State();
-            if (!beasts::enabled || state == nullptr) return lines;
+        // An armed design of the player's that a colony can build now.
+        bool Can_Arm_(int16_t player) {
             const s_player& me = MOX::player[player];
-            for (int32_t r = 0; r < state->count && r < beasts::MAX_RECORDS; ++r) {
-                const int32_t star = state->record[r].kind == beasts::KIND_HARVESTERS ? state->record[r].target : -1;
-                if (star < 0 || star >= MAX_STARS) continue;
-                bool colony_here = false;
-                for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                    const s_colony& c = MOX::colony[i];
-                    colony_here = colony_here || (c.owner == player && c.planet >= 0 && c.planet < MAX_PLANETS && MOX::planet[c.planet].star_index == star);
-                }
-                bool ship_here = false;
-                for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
-                    ship_here = ship_here || (MOX::ship[i].owner == player && MOX::ship[i].status == 0 && MOX::ship[i].location == star);
-                }
-                // A ship on its way in a queue there: the advice is being followed.
-                for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                    const s_colony& c = MOX::colony[i];
-                    if (c.owner != player || c.planet < 0 || c.planet >= MAX_PLANETS || MOX::planet[c.planet].star_index != star) continue;
-                    for (const int16_t item : c.producing) ship_here = ship_here || Queued_Ship(item) != nullptr;
-                }
-                if (!colony_here || ship_here) continue;
-                int32_t best = -1;
-                int32_t builder = -1;
-                int64_t best_score = 0;
-                for (int32_t i = 0; i < static_cast<int32_t>(std::size(me.ship_designs)); ++i) {
-                    const s_ship_design& d = me.ship_designs[i];
-                    if (!Design_Used_(d)) continue;
-                    const int64_t score = static_cast<int64_t>(d.size + 1) * 1000 / d.cost;
-                    if (best >= 0 && score <= best_score) continue;
-                    const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
-                    int32_t colony = Builder_(player, product, star);
-                    if (colony < 0) colony = Builder_(player, product);
-                    if (colony < 0) continue;
-                    best = i;
-                    builder = colony;
-                    best_score = score;
-                }
-                if (best < 0) continue;
-                const s_ship_design& d = me.ship_designs[best];
-                const std::string name = Design_Name_(d);
-                const std::string target = std::string(MOX::star[star].name, strnlen(MOX::star[star].name, sizeof(MOX::star[star].name)));
-                const bool here = MOX::planet[MOX::colony[builder].planet].star_index == star;  // appears among them
-                s_recommendation line = Line_(AREA_SHIPS, here ? "mentat.recommend.ships.harvesters_here" : "mentat.recommend.ships.harvesters",
-                    {{"screen", Screen_("colony")}, {"design", name}, {"star", Colony_Star_(builder)}, {"target", target}},
-                    "mentat.recommend_why.ships.harvesters", {{"design", name}, {"points", Num_(d.size + 1)}, {"cost", Num_(d.cost)}});
-                line.orders = {{.kind = ORDER_BUILD, .colony = builder,
-                    .product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(best))}};
-                line.urgent = true;
-                lines.push_back(std::move(line));
-            }
-            return lines;
-        }
-
-        // Less than half the galaxy explored and no unarmed ship out: the human's cheapest unarmed design. The computer knows no scouts
-        // (its warships explore), so this line is the mentat's own until the movement of ships comes to 12.7.
-        std::vector<s_recommendation> Scout_Lines_(int16_t player, const advisor::s_empire_view& view) {
-            std::vector<s_recommendation> lines;
-            const std::string screen = Screen_("colony");
-            const advisor::s_view_self& self = view.self;
-            if (self.stars_total > 0 && 2 * self.stars_explored < self.stars_total && !Ship_Out_(player, SHIP_TYPE_COMBAT, true)) {
-                const s_player& me = MOX::player[player];
-                const int32_t designs = static_cast<int32_t>(std::size(me.ship_designs));
-                const auto unarmed = [&me, player](int32_t i) {
-                    const s_ship_design& d = me.ship_designs[i];
-                    return Design_Used_(d) && d.ship_type == SHIP_TYPE_COMBAT && Scout_Design_(player, d);
-                };
-                bool queued = Scout_Queued_(player);  // a scout is on its way
-                for (int32_t i = 0; i < designs && !queued; ++i) {
-                    queued = unarmed(i) && Queued_Anywhere_(player, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i)));
-                }
-                int32_t best = -1;
-                int32_t builder = -1;
-                for (int32_t i = 0; i < designs && !queued; ++i) {
-                    if (!unarmed(i) || (best >= 0 && me.ship_designs[i].cost >= me.ship_designs[best].cost)) continue;
-                    const int32_t colony = Builder_(player, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i)));
-                    if (colony < 0) continue;
-                    best = i;
-                    builder = colony;
-                }
-                if (best >= 0) {
-                    const s_ship_design& d = me.ship_designs[best];
-                    lines.push_back(Ship_Line_(player, builder, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(best)),
-                        "mentat.recommend.ships.scout",
-                        {{"screen", screen}, {"design", Design_Name_(d)}, {"star", Colony_Star_(builder)}, {"cost", Num_(d.cost)}},
-                        "mentat.recommend_why.ships.scout", {{"explored", Num_(self.stars_explored)}, {"total", Num_(self.stars_total)}}));
+            for (int32_t i = 0; i < static_cast<int32_t>(std::size(me.ship_designs)); ++i) {
+                const s_ship_design& d = me.ship_designs[i];
+                if (d.name[0] == 0 || d.cost <= 0 || d.ship_type != SHIP_TYPE_COMBAT || Design_Power(player, d).attack <= 0) continue;
+                const int16_t product = COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(i));
+                for (int32_t c = 0; c < MOX::NUM_COLONIES; ++c) {
+                    s_colony& colony = MOX::colony[c];
+                    if (colony.owner == player && colony.outpost_flag == 0 && colony.n_pops > 0 && COLCALC::Colony_Can_Build_Product(&colony, product) == 1) return true;
                 }
             }
-            return lines;
+            return false;
         }
 
         // No ship to build: at war the warship on its way, or that no colony can build an armed design; else the numbers behind "not needed".
@@ -428,7 +228,7 @@ namespace mentat {
                     if (ship != nullptr) return None_(AREA_SHIPS, "ships_warship", {{"design", Design_Name_(ship->d)}, {"star", Colony_Star_(i)}});
                 }
             }
-            if (war && Best_Warship(player, -1).design < 0) return None_(AREA_SHIPS, "ships_unarmed");
+            if (war && !Can_Arm_(player)) return None_(AREA_SHIPS, "ships_unarmed");
             const advisor::s_view_self& self = view.self;
             const int32_t settlers = Settler_Ships(player, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY) +
                                      Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST);
@@ -569,8 +369,7 @@ namespace mentat {
 
         // A leader not to be hired now: whether waiting helps. In how many turns the present income brings the price above the
         // reserve, against the turns the leader waits in the pool (a new game on turns 66-69: "wait" with 33 BC short, and
-        // "beyond your means" with 5 BC short, one turn), or that the income carries neither the price nor the upkeep. `bc` is
-        // the treasury after the advised purchase.
+        // "beyond your means" with 5 BC short, one turn), or that the income carries neither the price nor the upkeep. 
         s_text Leader_Outlook_(int32_t bc, int32_t reserve, int32_t income, int32_t cost, int32_t upkeep, int32_t net, int32_t turns_left) {
             const std::string prefix = "mentat.recommend_why.leaders.wait_";
             if (income <= 0 || income < net) return {prefix + "income", {{"income", Num_(income)}, {"upkeep", Num_(upkeep)}}, {}};
@@ -578,15 +377,14 @@ namespace mentat {
             return {prefix + (ready < turns_left ? "soon" : "late"), {{"ready", Num_(ready)}}, {}};
         }
 
-        // The leader to hire (leader_rules::Answer and Pool), paid from what the purchases advised under Buildings leave (`buying`:
-        // the author's game on turn 21 was advised both, 98 and 100 BC out of 154); else why not now.
-        std::vector<s_recommendation> Leader_Lines_(int16_t player, const advisor::s_empire_view& view, int32_t buying) {
+        // The leader the computer hires (leader_rules::Answer and Pool); else why not now.
+        std::vector<s_recommendation> Leader_Lines_(int16_t player, const advisor::s_empire_view& view) {
             const s_player& me = MOX::player[player];
-            const int32_t reserve = Treasury_Reserve(player);  // as after a purchase
-            const int32_t true_income = True_Income(player);
-            const int32_t bc = me.bc - buying;
-            const leader_rules::s_purse purse = {
-                .bc = bc, .reserve = reserve, .income = true_income, .peace = In_Peace(player), .warships = view.self.combat_ships > 0};
+            const prudence::s_seat seat(player, 0);
+            const leader_rules::s_purse purse = leader_rules::Purse(player);
+            const int32_t reserve = purse.reserve;
+            const int32_t true_income = purse.income;
+            const int32_t bc = purse.bc;
             // A leader offers service in the window at the start of the turn (report.cpp Has_Officer_For_Hire, the same
             // price, OFFICER::Calculate_Officer_Cost = Officer_Cost): the line answers that window first, on the rules of
             // the pool below (the author's game on turn 35: Gelis offered service for 30 BC and the line spoke only of
@@ -618,8 +416,8 @@ namespace mentat {
                     return answer(ORDER_REJECT, "offer_reject", why.key, why.args);
                 }
                 if (decision == leader_rules::ANSWER_TOO_DEAR) {
-                    return refuse({buying > 0 ? "mentat.recommend_why.leaders.offer_dear_buy" : "mentat.recommend_why.leaders.offer_dear",
-                        {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income)},
+                    return refuse({"mentat.recommend_why.leaders.offer_dear",
+                        {{"bc", Num_(me.bc)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income)},
                             {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, net, leader_rules::POOL_TURNS))}}, {}});
                 }
                 const s_text why = Leader_Why_(player, offered, ship ? "hire_ship" : "hire_colony",
@@ -646,7 +444,7 @@ namespace mentat {
                     const s_leader_data& leader = MOX::leaders[leaving];
                     const int32_t left = bc - leaving_cost;
                     const int32_t income = true_income - leader_rules::Net_Upkeep(player, leaving);
-                    const s_text why = Leader_Why_(player, leaving, buying > 0 ? "hire_leaving_buy" : "hire_leaving",
+                    const s_text why = Leader_Why_(player, leaving, "hire_leaving",
                         {{"left", Num_(left)}, {"reserve", Num_(reserve)}, {"income", Num_(income)},
                             {"refill", Num_((reserve - left + income - 1) / income)}});
                     s_recommendation line = Line_(AREA_LEADERS, "mentat.recommend.leaders.hire_leaving",
@@ -666,11 +464,11 @@ namespace mentat {
                     const int32_t turns_left = std::max<int32_t>(1, leader_rules::POOL_TURNS - MOX::leaders[cheapest].eta);
                     const s_text outlook = Leader_Outlook_(bc, reserve, true_income, cheapest_cost, upkeep,
                         leader_rules::Net_Upkeep(player, cheapest), turns_left);
-                    return {None_(AREA_LEADERS, buying > 0 ? "leaders_wait_buy" : "leaders_wait",
+                    return {None_(AREA_LEADERS, "leaders_wait",
                         {{"name", Leader_Name_(MOX::leaders[cheapest])}, {"cost", Num_(cheapest_cost)}, {"upkeep", Num_(upkeep)},
                             {"turns", Num_(turns_left)},  // the author's game: Garron left on turn 38
                             {"bc", Num_(me.bc)}, {"income", Num_(true_income)},
-                            {"reserve", Num_(reserve)}, {"buy", Num_(buying)}},
+                            {"reserve", Num_(reserve)}},
                         outlook.key, outlook.args)};
                 }
                 const int16_t best = found.best;
@@ -713,7 +511,7 @@ namespace mentat {
             const std::string current_name = current > 0 && current < TECH_FIELD_COUNT ? Table_Name_(TECHDATA::technology_fields[current].name) : "";
             const std::string screen = Screen_("science");
             std::vector<s_recommendation> lines;
-            const s_research_plan* change = Research_Change(player, turn);
+            const s_research_plan* change = Research_Change(turn);
             if (change != nullptr) {
                 const s_text line = Research_Change_Text(player, turn, *change);
                 const s_text why = Research_Change_Why(player, in, *change);
@@ -755,45 +553,20 @@ namespace mentat {
 
         // ---- treaties ----
 
-        // The best partner for each treaty that a neighbour would rather sign than not, by the computers' own rule of answering: the
-        // highest relations; no rival, and none that turns your ambassador away.
-        std::vector<s_recommendation> Treaty_Lines_(int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
-            const advisor::s_view_contact* trade = nullptr;
-            const advisor::s_view_contact* research = nullptr;
-            const advisor::s_view_contact* alliance = nullptr;
-            const advisor::s_view_contact* pact = nullptr;
-            const auto better = [](const advisor::s_view_contact* best, const advisor::s_view_contact& c) {
-                return best == nullptr || c.relations.value > best->relations.value;
-            };
+        // The treaties the computer proposes this turn, one to a neighbour, to the friendliest first.
+        std::vector<s_recommendation> Treaty_Lines_(const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
+            std::vector<std::pair<int32_t, s_recommendation>> offers;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (At_War_(c) || c.our_rival != 0 || Audience_Turns(player, c.player) > 0) continue;
-                const s_neighbour_plan& with = plan.with[c.player];
-                if (with.trade >= LIKELY && better(trade, c)) trade = &c;
-                if (with.research >= LIKELY && better(research, c)) research = &c;
-                if (with.alliance >= LIKELY && better(alliance, c)) alliance = &c;
-                if (with.pact >= LIKELY && better(pact, c)) pact = &c;
+                const s_treaty_offer offer = Treaty_Offer(plan.with[c.player]);
+                if (offer.name == nullptr) continue;
+                offers.emplace_back(c.relations.value, Line_(AREA_TREATIES, std::string("mentat.advice.") + offer.name,
+                    {{"screen", Screen_("diplomacy")}, {"name", Name_(c.player)}}, std::string("mentat.advice_why.") + offer.name,
+                    {{"name", Name_(c.player)}, {"relations", Num_(c.relations.value)}, {"chance", Num_(offer.chance)}}));
             }
-            const std::string screen = Screen_("diplomacy");
-            const auto proposal = [&screen](const char* kind, const advisor::s_view_contact& c, int32_t chance) {
-                return Line_(AREA_TREATIES, std::string("mentat.advice.") + kind, {{"screen", screen}, {"name", Name_(c.player)}},
-                    std::string("mentat.advice_why.") + kind,
-                    {{"name", Name_(c.player)}, {"relations", Num_(c.relations.value)}, {"chance", Num_(chance)}});
-            };
+            std::stable_sort(offers.begin(), offers.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
             std::vector<s_recommendation> lines;
-            if (trade != nullptr && research != nullptr) {
-                lines.push_back(Line_(AREA_TREATIES, "mentat.recommend.treaties.both",
-                    {{"screen", screen}, {"trade", Name_(trade->player)}, {"research", Name_(research->player)}},
-                    "mentat.recommend_why.treaties.both",
-                    {{"trade", Name_(trade->player)}, {"trade_chance", Num_(plan.with[trade->player].trade)},
-                        {"research", Name_(research->player)}, {"research_chance", Num_(plan.with[research->player].research)}}));
-            } else if (trade != nullptr) {
-                lines.push_back(proposal("trade", *trade, plan.with[trade->player].trade));
-            } else if (research != nullptr) {
-                lines.push_back(proposal("research_treaty", *research, plan.with[research->player].research));
-            }
-            if (alliance != nullptr) lines.push_back(proposal("alliance", *alliance, plan.with[alliance->player].alliance));
-            if (pact != nullptr) lines.push_back(proposal("pact", *pact, plan.with[pact->player].pact));
+            for (auto& offer : offers) lines.push_back(std::move(offer.second));
             return lines;
         }
 
@@ -870,15 +643,11 @@ namespace mentat {
         Collect_Advice(player, detail_level, in, &advice);
         std::stable_sort(advice.begin(), advice.end(), [](const s_advice& a, const s_advice& b) { return a.urgency < b.urgency; });
 
-        // Within an area the evaluators' lines come before the advice of that area (buying, spare food; the settling ships
-        // waiting in orbit), the new settling ships and scouts after them.
+        // Within an area the ranked lines come before the advice of that area.
         std::vector<s_recommendation> areas[AREA_COUNT];
-        areas[AREA_SHIPS] = Harvester_Ship_Lines_(player);
-        areas[AREA_TREATIES] = Treaty_Lines_(player, view, in.turn.diplomacy);
+        areas[AREA_TREATIES] = Treaty_Lines_(view, in.turn.diplomacy);
         areas[AREA_RESEARCH] = Research_Lines_(player, in);
-        int32_t buying = 0;
-        for (const s_purchase_plan& plan : in.turn.purchases) buying += plan.price;
-        areas[AREA_LEADERS] = Leader_Lines_(player, view, buying);
+        areas[AREA_LEADERS] = Leader_Lines_(player, view);
         for (const s_advice& a : advice) {
             const uint8_t area = Area_Of_(a.kind);
             if (area >= AREA_COUNT) continue;
@@ -891,7 +660,6 @@ namespace mentat {
             line.urgent = a.kind == ADVICE_ECON_FOOD || a.kind == ADVICE_ECON_IDLE;
             areas[area].push_back(std::move(line));
         }
-        for (s_recommendation& line : Scout_Lines_(player, view)) areas[AREA_SHIPS].push_back(std::move(line));
         for (s_recommendation& line : Command_Lines_(player, in.turn)) areas[AREA_SHIPS].push_back(std::move(line));
         // Before a warship is built its design; in quiet times after the other steps.
         const bool warship = std::any_of(in.turn.queues.begin(), in.turn.queues.end(),
@@ -899,13 +667,6 @@ namespace mentat {
         for (s_recommendation& line : Design_Lines_(player, in.turn)) {
             areas[AREA_SHIPS].insert(warship ? areas[AREA_SHIPS].begin() : areas[AREA_SHIPS].end(), std::move(line));
         }
-        // A ship too slow to build is no next step: it comes after the others, so the brief list (one line an area) shows a
-        // ship that can be built (the author's game on turn 11: the slow colony ship hid the outpost ship).
-        std::stable_partition(areas[AREA_SHIPS].begin(), areas[AREA_SHIPS].end(),
-            [](const s_recommendation& line) {
-                return line.text.key != "mentat.recommend.ships.slow" && line.text.key != "mentat.recommend.ships.slow_queue";
-            });
-
         if (areas[AREA_THREATS].empty()) areas[AREA_THREATS].push_back(Threat_None_(view));
         if (areas[AREA_BUILD].empty()) {
             const bool ship = std::any_of(areas[AREA_SHIPS].begin(), areas[AREA_SHIPS].end(),

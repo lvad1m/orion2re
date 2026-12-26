@@ -3,6 +3,7 @@
 #include "game/leader_rules.h"
 
 #include "game/advisor.h"
+#include "game/ai_prudence.h"
 #include "game/aileader.h"
 #include "game/colcalc.h"
 #include "game/officer.h"
@@ -65,8 +66,7 @@ namespace leader_rules {
                 std::any_of(std::begin(ship.d.ship_weapon), std::end(ship.d.ship_weapon), [](const s_ship_weapons& w) { return w.count > 0; });
         }
 
-        // The computer keeps what the original kept after a hire.
-        constexpr int32_t COMPUTER_RESERVE = 50;
+        constexpr int32_t ORIGINAL_RESERVE = 50;  // the original computer keeps this after a hire
     } // namespace
 
     s_post Best_Post(int16_t player, int16_t index, const std::vector<int16_t>& taken) {
@@ -257,28 +257,30 @@ namespace leader_rules {
             ((advisor::active_players >> player) & 1) != 0 && MOX::player[player].objectives != PLAYER_OBJECTIVE_HUMAN;
     }
 
+    s_purse Purse(int16_t player) {
+        const s_player& me = MOX::player[player];
+        s_purse p{.bc = me.bc, .reserve = prudence::Enabled(player) ? prudence::Reserve(player) : ORIGINAL_RESERVE, .income = prudence::Enabled(player) ? prudence::True_Income(player) : me.surplus_bc};
+        for (int32_t i = 0; i < MOX::NUM_SHIPS && !p.warships; ++i) p.warships = MOX::ship[i].owner == player && Armed_(MOX::ship[i]);
+        p.peace = std::none_of(std::begin(me.treaty), std::end(me.treaty), [](int8_t treaty) { return treaty >= 4 && treaty <= 6; });  // at war with nobody
+        return p;
+    }
+
     void Play(int16_t player) {
         s_player& me = MOX::player[player];
-        const auto purse = [&me, player] {
-            s_purse p{.bc = me.bc, .reserve = COMPUTER_RESERVE, .income = me.surplus_bc};
-            for (int32_t i = 0; i < MOX::NUM_SHIPS && !p.warships; ++i) p.warships = MOX::ship[i].owner == player && Armed_(MOX::ship[i]);
-            p.peace = std::none_of(std::begin(me.treaty), std::end(me.treaty), [](int8_t treaty) { return treaty >= 4 && treaty <= 6; });  // at war with nobody
-            return p;
-        };
         const auto hire = [&me, player](int16_t leader) {
             me.bc -= OFFICER::Officer_Cost(player, leader);
             OFFICER::Set_Officer_To_Player(leader, player, 1);
         };
         if (me.officer_for_hire >= 0 && me.officer_for_hire < MAX_LEADERS) {
             const int16_t offered = me.officer_for_hire;
-            if (Answer(player, offered, purse()) == ANSWER_HIRE) {
+            if (Answer(player, offered, Purse(player)) == ANSWER_HIRE) {
                 hire(offered);
             } else {
                 OFFICER::Set_Officer_To_Player(offered, player, 0);   // into the pool
             }
         }
         me.officer_for_hire = -1;
-        const int16_t pooled = Pool(player, purse()).Hire();
+        const int16_t pooled = Pool(player, Purse(player)).Hire();
         if (pooled >= 0) hire(pooled);
         for (const s_posting& p : Postings(player)) {
             if (p.ship >= 0) {

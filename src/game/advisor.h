@@ -37,6 +37,11 @@ namespace advisor {
     extern bool rules_seen_ships;            // advised empires design against the ships they saw in battle
     extern bool rules_battle_lessons;        // advised empires design by what their weapons did in past battles
     extern bool rules_devices;               // advised empires fit the devices that proved their worth first
+    extern bool rules_building_worth;        // advised empires build what repays its cost best (building_worth.h)
+    extern int32_t building_horizon;         // ... within so many turns
+    extern int32_t building_worth_scope;     // for benches: 0 every advised empire, 1 the even seats, 2 the odd ones
+    extern bool rules_prudence;              // advised empires plan what they can finish and pay for (ai_prudence.h)
+    extern int32_t prudence_scope;           // for benches, as building_worth_scope
     extern bool rules_refits;                // advised empires rebuild old warships when that gives more power than a new one
     extern bool rules_leaders;               // advised empires hire and post leaders by what they add (leader_rules.h)
     extern int32_t leader_payback_turns;     // they hire one who repays the price within this many turns

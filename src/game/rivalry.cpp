@@ -2,6 +2,7 @@
 
 #include "game/rivalry.h"
 
+#include "game/ai_prudence.h"
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/chronicle.h"
@@ -62,7 +63,7 @@ namespace rivalry {
             if (const advisor::s_directive* directive = Directive_(player)) {
                 const int16_t m = directive->main_rival < MAX_PLAYERS ? directive->main_rival : NO_RIVAL;
                 if (m != NO_RIVAL && m != player && Alive_(m) && me.contact[m] != 0 && !Friends_(player, m) &&
-                    directive->attitude[m] >= advisor::ATTITUDE_HOSTILE) {
+                    directive->attitude[m] >= advisor::ATTITUDE_HOSTILE && !prudence::Provokes(player, m)) {
                     return m;
                 }
                 return NO_RIVAL;
@@ -71,6 +72,7 @@ namespace rivalry {
             int32_t worst_opinion = 0;
             for (int16_t j = 0; j < MOX::NUM_PLAYERS && j < MAX_PLAYERS; ++j) {
                 if (j == player || !Alive_(j) || me.contact[j] != 1 || me.within_range[j] != 1 || Friends_(player, j)) continue;
+                if (prudence::Provokes(player, j)) continue;
                 const int32_t value = opinion::Relations(player, j);
                 if (worst == NO_RIVAL || value < worst_opinion) {
                     worst = j;

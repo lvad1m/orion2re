@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/advisor_apply.h"
+#include "game/ai_prudence.h"
 #include "game/opinion.h"
 #include "game/pacts.h"
 #include "ai_compat.h"
@@ -352,15 +353,17 @@ namespace AIMOVE {
         while (planet < end) {
             // Only consider uncolonized planets.
             // PLANET_TYPE_PLANET is a standard colonizable planet (excluding gas giants, asteroids).
-            if (planet->colony_index == -1 && planet->planet_type == PLANET_TYPE_PLANET) {
+            const bool held = planet->colony_index != -1;  // by an outpost of this empire
+            if (prudence::Can_Settle(static_cast<int16_t>(i_ai), static_cast<int32_t>(i))) {
                 // Each byte in the array represents a star, with bits corresponding to players
                 // who have that star within their extended travel range.
                 int16_t star_idx = planet->star_index;
                 uint8_t star_range_mask = ai->stars[legacy_world::Star_Id(star_idx)].in_extended_range;
 
                 if (((1u << ((uint8_t)i_ai & 0x1F)) & (uint32_t)star_range_mask) != 0) {
-                    candidates->push_back({legacy_world::Planet_Id(i),
-                        (int32_t)(uint16_t)ai->planets[legacy_world::Planet_Id(i)].contextual_values[i_ai]});
+                    const int32_t value = held ? AIDATA::Uncolonized_Planet_Worth_To_Player(world, planet, ctx->player)
+                                               : ai->planets[legacy_world::Planet_Id(i)].contextual_values[i_ai];
+                    candidates->push_back({legacy_world::Planet_Id(i), (int32_t)(uint16_t)value});
                 }
             }
 
@@ -624,6 +627,13 @@ namespace AIMOVE {
         int16_t war_level = AIBUILD::Player_War_Level(world, ctx->player_idx);
         ai->stars[legacy_world::Star_Id(offensive_stagepoint)].stage_weights[i_ai] += (war_level + 1) * total_stage_weight;
 
+        // In peace a prudent empire's ships at a gathering point stay there: only the shuffle below sends them round.
+        const bool settled = prudence::Enabled((int16_t)i_ai) && !prudence::At_War((int16_t)i_ai);
+        const auto gathered = [&](const s_ship_data* ship) {
+            const auto star = settled && ship->status == 0 ? legacy_world::Orbit_Star(ship) : std::nullopt;
+            return star && stage_point_map.contains(*star) ? stage_point_map.at(*star) : (uint32_t)stage_points.size();
+        };
+
         for (int16_t ship_idx = 0; ship_idx < world->Ship_Count(); ++ship_idx) {
             s_ship_data* ship = &world->ships[ship_idx];
             if (ship->owner == i_ai &&
@@ -632,7 +642,9 @@ namespace AIMOVE {
                 if (ship->mission != 1 && ship->mission != 2 &&
                     ship->mission != 4 && ship->mission != 5 &&
                     ship->mission != 6 && ship->mission != 7) {
-                    if (SHIPMOVE::Can_Order_Ship(ship)) {
+                    if (const uint32_t point = gathered(ship); point < stage_points.size()) {
+                        stage_points[point].strength += (int16_t)Ship_Rough_Strength_At_Star(ai, ctx, legacy_world::Ship_Id(ship_idx), stage_points[point].star_id);
+                    } else if (SHIPMOVE::Can_Order_Ship(ship)) {
                         ship_indices[num_ships] = legacy_world::Ship_Id(ship_idx);
                         num_ships++;
                     } else {
@@ -1179,11 +1191,13 @@ namespace AIMOVE {
 
     // Advisor outposts: every idle outpost ship goes to the star farthest from our colonies that is
     // within its range, visited, has a free asteroid or gas giant and is not already the target of
-    // another of our outpost ships. A new outpost there extends the empire's reach the most.
+    // another of our outpost ships. A new outpost there extends the empire's reach the most. With no such
+    // site left a prudent empire holds a free planet with it (prudence::Outpost_Planet_Target).
     void Dispatch_Advisor_Outpost_Ships(AIDATA::s_state* ai, s_ai_movement_context* ctx) {
         const auto* world = ctx->world;
         const uint32_t i_ai = legacy_world::Slot(ctx->player_idx);
-        if (!advisor::Outpost_Push(static_cast<uint8_t>(i_ai))) return;
+        const bool careful = prudence::Enabled(static_cast<int16_t>(i_ai));
+        if (!careful && !advisor::Outpost_Push(static_cast<uint8_t>(i_ai))) return;
 
         std::vector<uint8_t> targeted(world->Star_Count(), 0);
         for (int16_t s = 0; s < world->Ship_Count(); ++s) {
@@ -1224,12 +1238,20 @@ namespace AIMOVE {
                     site = site || (planet_idx != -1 && world->planets[planet_idx].colony_index == -1 &&
                                        world->planets[planet_idx].planet_type != PLANET_TYPE_PLANET);
                 }
-                if (!site) continue;
+                if (!site || (careful && Star_Has_Monster(world, legacy_world::Star_Id(star)))) continue;
                 const int64_t nearest = Distance_From_Colonies(world, star, (int16_t)i_ai);
                 if (nearest > best_distance) {
                     best_distance = nearest;
                     best = star;
                 }
+            }
+            for (int32_t skip = 0; careful && best < 0 && skip < world->Star_Count(); ++skip) {
+                int32_t planet = prudence::Outpost_Planet_Target((int16_t)i_ai, ship->x, ship->y, true, skip, nullptr);
+                if (planet < 0) planet = prudence::Outpost_Planet_Target((int16_t)i_ai, ship->x, ship->y, false, skip, nullptr);
+                if (planet < 0) break;
+                const int16_t star = world->planets[planet].star_index;
+                if (star == here) break;  // AI_Colonize settles it this turn
+                if (!targeted[star] && !Star_Has_Monster(world, legacy_world::Star_Id(star))) best = star;
             }
             if (best < 0) continue;
             const std::array<id_ship, 1> ship_list{legacy_world::Ship_Id(s)};

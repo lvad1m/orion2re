@@ -59,6 +59,16 @@ namespace npcdiplo {
     // The turns without a battle that the computer in `player`'s seat waits for before it makes peace with `other`.
     int32_t Peace_Lull(int16_t player, int16_t other);
 
+    // The treaties that computers in the seats of `player` and `other` sign when the dice are at their best (the negotiations below
+    // throw one for every kind). Draws nothing.
+    struct s_treaties_wanted {
+        bool pact = false;
+        bool alliance = false;
+        bool trade = false;
+        bool research = false;
+    };
+    s_treaties_wanted Treaties_Wanted(int16_t player, int16_t other);
+
     /// Runs AI-only treaty, trade, research, and tribute negotiations.
     void __cdecl NPC_To_NPC_Treaty_Negotiations();
 

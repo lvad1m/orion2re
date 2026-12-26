@@ -30,6 +30,8 @@ HANDLED = {
     ("advisor", "rules_devices"),
     ("advisor", "rules_refits"),
     ("advisor", "rules_leaders"),
+    ("advisor", "rules_building_worth"),
+    ("advisor", "rules_prudence"),
     ("advisor", "rules_race"),
     ("advisor", "rules_balance"),
     ("advisor", "rules_doctrine"),

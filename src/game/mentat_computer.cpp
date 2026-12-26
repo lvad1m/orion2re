@@ -4,6 +4,7 @@
 
 #include "game/advisor.h"
 #include "game/advisor_apply.h"
+#include "game/ai_prudence.h"
 #include "game/aibuild.h"
 #include "game/aidata.h"
 #include "game/aidudes.h"
@@ -13,12 +14,15 @@
 #include "game/battle_lessons.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/colonize.h"
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
 #include "game/embargo.h"
+#include "game/espionage.h"
 #include "game/events.h"
 #include "game/initship.h"
 #include "game/ken.h"
+#include "game/leader_rules.h"
 #include "game/legacy_world.h"
 #include "game/mentat.h"
 #include "game/mentat_economy.h"
@@ -27,6 +31,7 @@
 #include "game/mox.h"
 #include "game/newtech.h"
 #include "game/npcdiplo.h"
+#include "game/officer.h"
 #include "game/opinion.h"
 #include "game/pacts.h"
 #include "game/pop.h"
@@ -34,6 +39,10 @@
 #include "game/rivalry.h"
 #include "game/shipmove.h"
 #include "game/shipstak.h"
+#include "game/spy.h"
+#include "game/spy_ops.h"
+#include "game/building_worth.h"
+#include "game/war_odds.h"
 
 #include <array>
 #include <limits>
@@ -41,18 +50,16 @@
 
 namespace mentat {
     namespace {
+        constexpr int16_t COLONY_TAKEN = INT16_MAX;  // s_planet_data::colony_index: not free, for the length of a question
         constexpr int32_t RESEARCH_OFFERED = 2;  // s_player::tech_fields: on the science screen now
         constexpr int32_t RESEARCH_DONE = 3;
         constexpr int32_t SHIP_IN_ORBIT = 0;  // s_ship_data::status
         using refit_rules::SHIP_IN_REFIT;
         constexpr int32_t SHIP_GONE = 5;
         constexpr int8_t MISSION_BUSY = 4;    // s_ship_data::mission: Compute_AI_Data leaves such ships out of the free ones
-        constexpr int32_t JOBS_PERCENT = 10;  // of the empire's colonists: a smaller change of work is not worth the clicks,
-        constexpr int32_t RANGE_TURNS = 80;      // range research that takes longer than this does not go before the rest
         constexpr int32_t PEACE_RECOVERY = 10;   // a turn: what a refusal or the declaration took from the score of a peace comes back
         constexpr int32_t PEACE_WAIT_MOST = 30;  // turns
         constexpr size_t RESEARCH_MEASURED = 3;  // the fields whose building is measured: each costs two counts of the empire
-        constexpr int32_t JOBS_COLONY = 3;    // unless it moves this many in one colony, or the empire is short of food
 
         template <typename T>
         struct s_kept_array {
@@ -107,10 +114,10 @@ namespace mentat {
             s_kept_value<bool> read_only{&AIPOWER::read_only_strength};
             s_kept_value<bool> best_play{&AIBUILD::best_play};
             s_kept_value<uint32_t> steady_dice{&AIBUILD::steady_dice};
-            s_kept_value<bool> no_warships{&AIBUILD::no_warships};
+            s_kept_value<int16_t> seated{&prudence::seated};
+            s_kept_value<uint32_t> seat_offers{&prudence::seat_offers};
             s_kept_value<bool> met_only{&newtech::met_rivals_only};
             s_kept_value<bool> own_output{&newtech::research_uses_own_output};
-            s_kept_value<bool> expansion{&AIBUILD::rules.strategic.expansion.enabled};
         };
 
         bool Settled_(const s_colony& colony, int16_t player) {
@@ -152,31 +159,6 @@ namespace mentat {
         // Trade goods and housing never end: a colony at one of them is idle, and the other in its place is no step worth a word.
         bool Goods_(int16_t head) {
             return head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_AI_TRADE_GOODS || head == COLONY_PRODUCTION_HOUSING;
-        }
-
-        // The colony ship of `plan` takes too long: a Colony Base where a colony can build one, else an outpost ship in its place
-        // (the author's decision of 17.12.2026). False when neither comes out within SHIP_TURNS.
-        bool Settle_Sooner_(int16_t player, int32_t free_sites, s_queue_plan* plan) {
-            plan->ship_turns = std::max(0, plan->turns);
-            const s_base_site base = Colony_Base_Site(player);
-            if (base.colony >= 0 && base.turns <= SHIP_TURNS && MOX::colony[base.colony].producing[0] != BUILDING_COLONY_BASE) {
-                plan->colony = base.colony;
-                plan->before = MOX::colony[base.colony].producing[0];
-                plan->product = BUILDING_COLONY_BASE;
-                plan->planet = base.planet;
-                plan->cost = COLCALC::Colony_Product_Cost(&MOX::colony[base.colony], BUILDING_COLONY_BASE);
-                plan->turns = base.turns;
-                return true;
-            }
-            s_colony& colony = MOX::colony[plan->colony];
-            const s_star_data& at = MOX::star[MOX::planet[colony.planet].star_index];
-            const int32_t ships = Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST);
-            plan->planet = Outpost_Planet_Target(player, at.x, at.y, true, std::max(0, ships - free_sites), &plan->opens);
-            if (plan->planet < 0 || COLCALC::Colony_Can_Build_Product(&colony, COLONY_PRODUCTION_OUTPOST_SHIP) != 1) return false;
-            plan->product = COLONY_PRODUCTION_OUTPOST_SHIP;
-            plan->cost = COLCALC::Colony_Product_Cost(&colony, COLONY_PRODUCTION_OUTPOST_SHIP);
-            plan->turns = Queue_Turns(colony, plan->cost, true);
-            return plan->turns > 0 && plan->turns <= SHIP_TURNS;
         }
 
         // What the building of `plan` changes: the empire worked out without it and with it, the colonists where the computer puts them.
@@ -236,14 +218,15 @@ namespace mentat {
     }
 
     // The computer sits down in the player's place, on a game that is kept: its dice, the leaning of the race, the strategy.
-    game::s_view Sit_Down_(int16_t player, const advisor::s_directive* directive, bool settlers) {
+    game::s_view Sit_Down_(int16_t player, const advisor::s_directive* directive) {
         s_player& me = MOX::player[player];
         Throw_Dice_(player);
         AIPOWER::read_only_strength = true;
         AIBUILD::best_play = true;
+        prudence::seated = player;
+        prudence::seat_offers = 0;
         newtech::met_rivals_only = true;
         newtech::research_uses_own_output = true;
-        if (!settlers) AIBUILD::rules.strategic.expansion.enabled = false;
         if (me.objectives == PLAYER_OBJECTIVE_HUMAN) {
             COLCALC::no_bonus_player = player;
             me.objectives = static_cast<decltype(me.objectives)>(KEN::Race_Objective(me));
@@ -256,15 +239,12 @@ namespace mentat {
             advisor::s_directive now = *directive;
             now.issued_stardate = MOX::stardate;
             now.expires_stardate = MOX::stardate + 1;
-            if (!settlers) now.weights[advisor::WEIGHT_COLONIZATION] = advisor::LEVEL_LOW;
             advisor::Set_Directive(static_cast<uint8_t>(player), &now);
             if (advisor::rules_objectives && now.objective <= PLAYER_OBJECTIVE_ECOLOGIST) me.objectives = now.objective;
         }
         game::current = legacy_world::World();
         return game::current;
     }
-
-    constexpr int32_t DESIGN_GAIN = 125;  // per cent: a new design is worth the player's trouble from here on
 
     // The computer keeps its designs by hull, a player in any order: in its seat the slot of every hull holds the player's best design of
     // it. Returns the slots they stand in, -1 for a hull with none.
@@ -285,16 +265,19 @@ namespace mentat {
         return slots;
     }
 
-    // `settlers`: a free planet waits for a colony ship or a base.
-    s_computer_turn Play_(int16_t player, const advisor::s_directive* directive, bool settlers) {
+    // The leaders are hired first, as in the computer's turn (NEXTTURN::Next_Turn_Calc): what they cost is not left for purchases.
+    s_computer_turn Play_(int16_t player, const advisor::s_directive* directive) {
         s_computer_turn turn;
         if (player < 0 || player >= MAX_PLAYERS || player >= MOX::NUM_PLAYERS || MOX::player == nullptr || MOX::NUM_COLONIES <= 0) return turn;
         const bool threat = Warships_Near_Colonies(player);
-        const bool costly = !Fleet_Affordable(player, 0, false);
         const s_kept_game kept(player);
         s_player& me = MOX::player[player];
-        const game::s_view world = Sit_Down_(player, directive, settlers);
-        AIBUILD::no_warships = costly;
+        const game::s_view world = Sit_Down_(player, directive);
+        const leader_rules::s_purse purse = leader_rules::Purse(player);
+        const int16_t offered = me.officer_for_hire;
+        const int16_t hired = offered < 0 || offered >= MAX_LEADERS ? leader_rules::Pool(player, purse).Hire()
+            : leader_rules::Answer(player, offered, purse) == leader_rules::ANSWER_HIRE ? offered : int16_t{-1};
+        if (hired >= 0) me.bc -= OFFICER::Officer_Cost(player, hired);
         const auto hulls = Designs_By_Hull_(player);
         const auto ai = std::make_unique<AIDATA::s_state>();
         if (!AIDATA::Compute_AI_Data(ai.get(), &world)) return turn;
@@ -304,7 +287,7 @@ namespace mentat {
             return hull < 0 || hull >= SHIP_SIZE_DOOM_STAR || hulls[hull] < 0;
         });
         AIBUILD::Compute_Empire_Building_Needs(ai.get(), &world);
-        const AIDATA::s_build_needs needs = ai->players[player].build;
+        const AIDATA::s_build_needs& needs = ai->players[player].build;
         turn.fleet = needs.combat_strength.total;
         turn.fleet_wanted = needs.combat_strength.additional_wanted;
         turn.freighters_wanted = needs.freighter_groups_wanted;
@@ -336,12 +319,21 @@ namespace mentat {
                 if (plan.product != COLONY_PRODUCTION_NONE && plan.product != Product_(was.producing[0])) {
                     plan.cost = COLCALC::Colony_Product_Cost(&is, is.producing[0]);
                     // With the colonists where the player has them, as the build window counts: the computer has moved them already, and
-                    // its moves are advised apart, the small ones not at all (Keep_Worth_While_).
+                    // its moves are lines of their own.
                     s_colony own = was;
                     plan.turns = Queue_Turns(own, plan.cost, true);
                     if (plan.product == COLONY_PRODUCTION_REFIT) {
                         plan.ship = COLBLDG::Colony_Production_Ship_Index(is.producing[0]);
                         plan.design = hulls[MOX::ship[plan.ship].d.size];
+                    } else if (COLBLDG::Colony_Production_Is_Ship_Design(plan.product)) {
+                        plan.design = hulls[MOX::ship[COLBLDG::Colony_Production_Ship_Index(is.producing[0])].d.size];
+                    }
+                    if (plan.colony == needs.settling.colony && plan.product == needs.settling.product) {
+                        plan.planet = needs.settling.planet;
+                        plan.ship_turns = std::max(0, needs.settling.ship_turns);
+                        plan.opens = needs.settling.opens;
+                    } else if (plan.product == BUILDING_COLONY_BASE) {
+                        plan.planet = COLONIZE::Colony_Planet(player, MOX::planet[is.planet].star_index);
                     }
                     turn.queues.push_back(plan);
                 }
@@ -361,65 +353,14 @@ namespace mentat {
         }
 
         for (s_queue_plan& plan : turn.queues) {
-            if (COLBLDG::Colony_Production_Is_Building(plan.product) && plan.product != BUILDING_COLONY_BASE) Measure_(player, &plan);
+            if (!COLBLDG::Colony_Production_Is_Building(plan.product) || plan.product == BUILDING_COLONY_BASE) continue;
+            Measure_(player, &plan);
+            if (advisor::enabled && advisor::rules_building_worth && building_worth::Of_Economy(plan.product)) {
+                plan.payback = building_worth::Reckon(&MOX::colony[plan.colony], plan.product).payback;
+            }
         }
         turn.valid = true;
         return turn;
-    }
-
-    // The computer sets every colonist anew each turn, and the balance of science and industry sways by one: half of its moves were taken
-    // back within three turns (bench author4, 24.12.2026). It costs the computer nothing and a player their clicks. Left are the
-    // farmers while food is short, and changes of a size.
-    void Keep_Worth_While_(int16_t player, std::vector<s_job_plan>* jobs) {
-        bool hungry = MOX::player[player].surplus_food < 0;
-        int32_t colonists = 0, moved = 0;
-        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-            const s_colony& colony = MOX::colony[i];
-            if (!Settled_(colony, player)) continue;
-            colonists += colony.n_pops;
-            hungry = hungry || colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD] > 0;
-        }
-        const auto moves = [](const s_job_plan& plan) {
-            int32_t count = 0;
-            for (size_t i = 0; i < std::size(plan.hands); ++i) count += std::max(0, plan.wanted[i] - plan.hands[i]);
-            return count;
-        };
-        for (const s_job_plan& plan : *jobs) moved += moves(plan);
-        if (moved * 100 >= colonists * JOBS_PERCENT && moved > 1) return;
-        std::erase_if(*jobs, [&](const s_job_plan& plan) {
-            return moves(plan) < JOBS_COLONY && !(hungry && plan.wanted[POP::PROF_FARMER] > plan.hands[POP::PROF_FARMER]);
-        });
-    }
-
-    // What holds for a player on top of the computer's rules, on the game's own state again.
-    void Settle_Turn_(int16_t player, s_computer_turn* turn) {
-        // The purchases together leave the treasury its reserve (the author's decision of 17.12.2026), and what is finished this turn
-        // anyway is not bought.
-        int32_t left = MOX::player[player].bc - Treasury_Reserve(player);
-        std::erase_if(turn->purchases, [&left](const s_purchase_plan& plan) {
-            if (plan.price > left || plan.turns == 1) return true;
-            left -= plan.price;
-            return false;
-        });
-        // The planet of a Colony Base the computer chose itself.
-        for (s_queue_plan& plan : turn->queues) {
-            if (plan.product != BUILDING_COLONY_BASE || plan.planet >= 0) continue;
-            for (const int16_t planet : MOX::star[MOX::planet[MOX::colony[plan.colony].planet].star_index].planet_index) {
-                if (planet < 0 || planet >= MAX_PLANETS || MOX::planet[planet].planet_type != PLANET_TYPE_PLANET || MOX::planet[planet].colony_index >= 0) continue;
-                plan.planet = planet;
-                break;
-            }
-        }
-        Keep_Worth_While_(player, &turn->jobs);
-    }
-
-    // The turns to the end of the field in work, as the science screen counts them.
-    int32_t Research_Turns_(s_player& me) {
-        const int32_t field = static_cast<uint8_t>(me.current_research_field);
-        if (field <= 0 || field >= TECH_FIELD_COUNT || me.tech_fields[field] == RESEARCH_DONE) return 0;
-        if (me.research_produced <= 0 || me.research_produced == 0x7FFF) return -1;
-        if (COLCALC::Player_Research_Cost(&me, static_cast<int16_t>(field)) <= 0) return -1;
-        return COLCALC::Player_N_Turns_Until_Research_Complete(&me);
     }
 
     // The building of `plan`, measured in the colony with the most people that lacks it.
@@ -441,14 +382,11 @@ namespace mentat {
     }
 
     // The fields the computer would take: once the one in work is done, or (`now`) were none in work.
-    std::vector<s_research_plan> Research_(int16_t player, const advisor::s_directive* directive, bool now, bool explore) {
+    std::vector<s_research_plan> Research_(int16_t player, const advisor::s_directive* directive, bool now) {
         std::vector<s_research_plan> plans;
-        const bool boxed = explore && Boxed_In(player);
-        const bool hungry = MOX::player[player].surplus_food < 0 && !Food_Building_Known(player);
-        const bool peace = In_Peace(player);
         const s_kept_game kept(player);
         s_player& me = MOX::player[player];
-        Sit_Down_(player, directive, true);
+        Sit_Down_(player, directive);
         const int32_t current = static_cast<uint8_t>(me.current_research_field);
         if (!now && current > 0 && current < TECH_FIELD_COUNT && me.tech_fields[current] != RESEARCH_DONE) {
             for (const int16_t app : TECHDATA::technology_fields[current].tech) {
@@ -459,67 +397,19 @@ namespace mentat {
             COLCALC::Advance_Player_Field(&me, current, false);
             me.research_accumulated = 0;
         }
-        std::vector<newtech::s_tech_choice> choices = newtech::Tech_Choices(player);
-        if (peace) Peaceful_First(&choices);
-        for (const newtech::s_tech_choice& choice : choices) {
-            if (std::any_of(plans.begin(), plans.end(), [&choice](const s_research_plan& plan) { return plan.field == choice.field; })) continue;
-            plans.push_back({.field = choice.field, .application = choice.application});
+        for (const prudence::s_choice& choice : prudence::Research_Order(player)) {
+            const e_research_rule rule = choice.need == prudence::NEED_FOOD ? RESEARCH_FOOD : choice.need == prudence::NEED_RANGE ? RESEARCH_BOXED : RESEARCH_WEIGHT;
+            plans.push_back({.field = choice.field, .application = choice.application, .rule = rule});
         }
-        // The author's two decisions look past the weights, which leave out a field that takes too long: the cheapest field offered now
-        // with an application that `fits`.
-        const auto first = [&plans, &me](e_research_rule rule, int32_t most, const auto& fits) {
-            s_research_plan best{.rule = rule};
-            int32_t cost = 0;
-            for (int16_t app = 1; app < TECH_APP_COUNT; ++app) {
-                const s_tech_app_data& data = TECHDATA::technology_applications[app];
-                const int16_t field = data.tech_field_id;
-                if (me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE || field <= 0 || field >= TECH_FIELD_COUNT) continue;
-                if (me.tech_fields[field] != RESEARCH_OFFERED || !fits(app)) continue;
-                if (MOX::settings.strategic_combat_flag != 0 && data.in_strategic == 0) continue;
-                const int32_t price = static_cast<int32_t>(TECHDATA::technology_fields[field].cost);
-                if (price > most || (best.field != 0 && price >= cost)) continue;
-                best.field = field;
-                best.application = app;
-                cost = price;
-            }
-            if (best.field == 0) return;
-            std::erase_if(plans, [&best](const s_research_plan& plan) { return plan.field == best.field; });
-            plans.insert(plans.begin(), best);
-        };
-        if (boxed) first(RESEARCH_BOXED, RANGE_TURNS * std::max<int32_t>(me.research_produced, 1), advisor::Is_Range_Application);
-        if (hungry) first(RESEARCH_FOOD, std::numeric_limits<int32_t>::max(), Food_Application);
         if (plans.empty()) {
             const int16_t app = static_cast<int16_t>(newtech::Choose_Hyper_Advanced_Tech());
             if (app > 0 && app < TECH_APP_COUNT && me.tech_fields[TECHDATA::technology_applications[app].tech_field_id] == RESEARCH_OFFERED) {
                 plans.push_back({.field = TECHDATA::technology_applications[app].tech_field_id, .application = app, .rule = RESEARCH_HYPER});
             }
         }
-        for (s_research_plan& plan : plans) {
-            me.current_research_field = static_cast<decltype(me.current_research_field)>(plan.field);
-            plan.turns = Research_Turns_(me);
-        }
+        for (s_research_plan& plan : plans) plan.turns = prudence::Research_Turns(player, plan.field);
         for (size_t i = 0; i < plans.size() && i < RESEARCH_MEASURED; ++i) Measure_Building_(player, &plans[i]);
         return plans;
-    }
-
-    s_computer_turn Economy_Turn_(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites) {
-        s_computer_turn turn = Play_(player, directive, Planets_Covered(player, free_sites) < free_planets);
-        const auto slow = std::find_if(turn.queues.begin(), turn.queues.end(),
-            [](const s_queue_plan& plan) { return plan.product == COLONY_PRODUCTION_COLONY_SHIP && (plan.turns <= 0 || plan.turns > SHIP_TURNS); });
-        if (slow == turn.queues.end()) {
-            Settle_Turn_(player, &turn);
-            return turn;
-        }
-        // The turn once more with no colony ship to build, and the base or the outpost ship in its place.
-        s_queue_plan sooner = *slow;
-        const bool found = Settle_Sooner_(player, free_sites, &sooner);
-        turn = Play_(player, directive, false);
-        if (found) {
-            std::erase_if(turn.queues, [&sooner](const s_queue_plan& other) { return other.colony == sooner.colony; });
-            turn.queues.insert(turn.queues.begin(), sooner);
-        }
-        Settle_Turn_(player, &turn);
-        return turn;
     }
 
     // The hostile ships the player sees at a star or on their way there: their strength against the player, and whose it is most.
@@ -527,6 +417,7 @@ namespace mentat {
         int32_t strength = 0;
         int32_t owner = -1;
         uint16_t mask = 0;
+        tacbattle::s_fleet fleet;
     };
     s_hostile Hostile_At_(const game::s_view* world, int16_t player, int32_t star) {
         s_hostile found;
@@ -540,6 +431,8 @@ namespace mentat {
             const int32_t strength = std::max<int32_t>(1, AIPOWER::Ship_Strength_Vs_Ships(world, legacy_world::Ship_Id(i), legacy_world::Player_Id(player)));
             found.strength += strength;
             found.mask |= static_cast<uint16_t>(1u << ship.owner);
+            ++found.fleet.ships;
+            found.fleet.cost += ship.d.cost;
             if (strength > most) {
                 most = strength;
                 found.owner = ship.owner;
@@ -559,30 +452,22 @@ namespace mentat {
         for (const int16_t i : unseen) MOX::ship[i].status = SHIP_GONE;
     }
 
-    // The strategy holds this neighbour for a rival or worse: no treaties with it.
-    bool Wary_Of_(const advisor::s_directive* directive, int32_t other) {
-        return directive != nullptr && directive->attitude[other] >= advisor::ATTITUDE_WARY && directive->attitude[other] <= advisor::ATTITUDE_WAR;
-    }
-
     // What the computer in the player's seat wants of the neighbours, by the fleets the player sees.
     s_diplomacy_plan Diplomacy_(int16_t player, const advisor::s_directive* directive) {
         s_diplomacy_plan plan;
         const s_kept_game kept(player);
         Hide_Ships_(player);
-        const game::s_view world = Sit_Down_(player, directive, true);
+        const game::s_view world = Sit_Down_(player, directive);
         const auto ai = std::make_unique<AIDATA::s_state>();
         if (!AIDATA::Compute_AI_Data(ai.get(), &world)) return plan;  // it reckons the fleets against each other
         const s_player& me = MOX::player[player];
-        plan.rival = rivalry::Choice(player);
-        plan.rival_drop = rivalry::Would_Drop(player);
-        plan.embargo = embargo::Would_Declare(player);
         for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
             if (other == player || MOX::player[other].eliminated != 0 || me.contact[other] == 0) continue;
             for (int8_t& threat : MOX::player[other].threats) threat = 0;  // its quarrels are its own affair
             s_neighbour_plan& with = plan.with[other];
             if (At_War_With(player, other)) {
                 with.quiet = static_cast<uint8_t>(me.time_since_last_attack[other]);
-                with.peace = npcdiplo::Peace_Lull(player, other) < with.quiet;
+                with.peace = npcdiplo::Peace_Lull(player, other) < with.quiet || prudence::Losing(player, other);
                 with.peace_in = std::max(0, diplomac::PEACE_QUIET_TURNS - static_cast<uint8_t>(MOX::player[other].time_since_last_attack[player]));
                 // Their opinion of the player falls out of the score of a peace, and how weary of the war they are is not known.
                 const bool memory = diplomac::alternate_diplomacy != 0;
@@ -596,10 +481,11 @@ namespace mentat {
                 // With the turns only the grudge of the declaration and of the refusals passes, and a turn without a battle counts 1.
                 const s_player& they = MOX::player[other];
                 const int32_t grudge = std::max<int32_t>(0, -(memory ? they.peace_modifier[player] : they.treaty_modifier[player]));
-                while (with.peace_wait >= 0 && heard + std::min(grudge, PEACE_RECOVERY * with.peace_wait) + with.peace_wait < LIKELY) {
+                while (with.peace_wait >= 0 && heard + std::min(grudge, PEACE_RECOVERY * with.peace_wait) + with.peace_wait < prudence::ASK_CHANCE) {
                     with.peace_wait = with.peace_wait < PEACE_WAIT_MOST ? with.peace_wait + 1 : -1;
                 }
-            } else if (Treaties_Possible(player, other) && !Wary_Of_(directive, other)) {
+            } else if (Treaties_Possible(player, other)) {
+                const npcdiplo::s_treaties_wanted wanted = npcdiplo::Treaties_Wanted(player, other);
                 const int32_t relations = me.relations[other];
                 // Their secret opinion of the player and their strategy are not known.
                 const int32_t secret = opinion::Relations(other, player) - relations +
@@ -607,21 +493,44 @@ namespace mentat {
                 int32_t next = 0;
                 const auto chance = [&](int16_t bar, int16_t kind) {
                     const int32_t score = diplomac::Proposal_Score(other, player, bar, kind) - secret;
-                    if (next == 0) next = std::max(relations + LIKELY - (score + 101), 1);
+                    if (next == 0) next = std::max(relations + prudence::ASK_CHANCE - (score + 101), 1);
                     return std::clamp(score + 101, 0, 100);
                 };
                 const int16_t kind = diplomac::alternate_diplomacy != 0 ? 1 : 0;
-                const bool open = !embargo::Blocks_Treaty(player, other);
+                // The diplomacy screen offers trade and research once there is a treaty.
                 const int8_t treaty = me.treaty[other];
-                if (treaty == 0) with.pact = chance(diplomac::PACT_BAR, 0);
-                if (treaty != 0 && open && me.trade_treaty[other] == 0) with.trade = chance(diplomac::TRADE_BAR, kind);
-                if (treaty != 0 && open && me.research_treaty[other] == 0) with.research = chance(diplomac::RESEARCH_BAR, kind);
-                if (treaty == 1 || treaty == 3) {
+                if (treaty == 0 && wanted.pact) with.pact = chance(diplomac::PACT_BAR, 0);
+                if (treaty != 0 && wanted.trade) with.trade = chance(diplomac::TRADE_BAR, kind);
+                if (treaty != 0 && wanted.research) with.research = chance(diplomac::RESEARCH_BAR, kind);
+                if (wanted.alliance) {
                     with.alliance = chance(static_cast<int16_t>(MOX::player[other].broken_treaties_modifier[player] + diplomac::ALLIANCE_BAR), 0);
                     if (relations < diplomac::ALLIANCE_RELATIONS) with.alliance = 0;
                     if (with.trade == 0 && with.research == 0) next = std::max<int32_t>(next, diplomac::ALLIANCE_RELATIONS);
                 }
                 with.next = next;
+                // The biggest treaty first, one proposal a turn.
+                for (const auto& [treaty_kind, yes] : {std::pair{OFFER_ALLIANCE, with.alliance}, std::pair{OFFER_RESEARCH, with.research},
+                         std::pair{OFFER_TRADE, with.trade}, std::pair{OFFER_PACT, with.pact}}) {
+                    if (yes < prudence::ASK_CHANCE || Audience_Turns(player, other) > 0) continue;
+                    with.offer = treaty_kind;
+                    break;
+                }
+            }
+            if (with.peace || with.offer != OFFER_NONE) plan.offers |= 1u << other;
+        }
+        prudence::seat_offers = plan.offers;
+        plan.rival = rivalry::Choice(player);
+        plan.rival_drop = rivalry::Would_Drop(player);
+        // The rivalry goes first: nothing of a rival's is done to the empire any more this turn.
+        if (plan.rival_drop) prudence::seat_offers |= 1u << rivalry::Rival_Of(player);
+        plan.offers = prudence::seat_offers;
+        plan.embargo = embargo::Would_Declare(player);
+        for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+            if (other == player || MOX::player[other].eliminated != 0 || me.contact[other] == 0) continue;
+            s_neighbour_plan& with = plan.with[other];
+            if (espionage::network) {
+                const spy_ops::e_op op = spy_ops::Choose_Operation(player, other, &with.scapegoat);
+                if (op != spy_ops::OP_COUNT) with.operation = op;
             }
             with.embargo_join = embargo::Active(other) && !embargo::Participates(player, other) && embargo::Would_Join(player, other);
             pacts::Would_Sign(player, other, &with.defence);
@@ -632,7 +541,8 @@ namespace mentat {
 
     // The warships in orbit without an order, sent as the computer sends its own. Ships the player does not see leave the copy first; a
     // target at a star the player never visited is not spoken of. Ships that besiege an enemy's colony stay there.
-    std::vector<s_fleet_plan> Fleets_(int16_t player, const advisor::s_directive* directive) {
+    // So are the settling ships in orbit: they land where they are, as COLONIZE::AI_Colonize has them do, or fly where Move_AI sends them.
+    std::vector<s_fleet_plan> Fleets_(int16_t player, const advisor::s_directive* directive, std::vector<s_settler_plan>* settlers) {
         std::vector<s_fleet_plan> plans;
         if (MOX::player[player].ship_speed == 0) return plans;
         if (EVENTS::Event_Check_Hyperspace_Flux() != 0 && MOX::player[player].traits[TRAIT_TRANS_DIMENSIONAL] == 0) return plans;
@@ -641,23 +551,57 @@ namespace mentat {
             const s_colony& colony = MOX::colony[i];
             if (colony.owner >= 0 && colony.planet >= 0 && At_War_With(player, colony.owner)) besieged[MOX::planet[colony.planet].star_index] = true;
         }
-        std::vector<int16_t> free, busy;
+        std::vector<int16_t> free, busy, settling;
         for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
             const s_ship_data& ship = MOX::ship[i];
-            if (ship.owner != player || ship.d.ship_type != SHIP_TYPE_COMBAT || ship.status != SHIP_IN_ORBIT) continue;
-            if (ship.location >= 0 && ship.location < MOX::NUM_STARS) (besieged[ship.location] ? busy : free).push_back(i);
+            if (ship.owner != player || ship.status != SHIP_IN_ORBIT || ship.location < 0 || ship.location >= MOX::NUM_STARS) continue;
+            if (ship.d.ship_type == SHIP_TYPE_COLONY || ship.d.ship_type == SHIP_TYPE_OUTPOST) settling.push_back(i);
+            if (ship.d.ship_type == SHIP_TYPE_COMBAT) (besieged[ship.location] ? busy : free).push_back(i);
         }
-        if (free.empty()) return plans;
+        if (free.empty() && settling.empty()) return plans;
 
         const s_kept_game kept(player);
         Hide_Ships_(player);
         for (const int16_t i : free) MOX::ship[i].mission = 0;
+        for (const int16_t i : settling) MOX::ship[i].mission = 0;
         for (const int16_t i : busy) MOX::ship[i].mission = MISSION_BUSY;
         MOX::player[player].sneak_attack_planet = -1;
-        const game::s_view world = Sit_Down_(player, directive, true);
+        const game::s_view world = Sit_Down_(player, directive);
         const auto ai = std::make_unique<AIDATA::s_state>();
         if (!AIDATA::Compute_AI_Data(ai.get(), &world)) return plans;
         AIMOVE::Move_AI(ai.get(), &world, legacy_world::Player_Id(player));
+
+        COLONIZE::Find_Colonize_Players();
+        std::vector<int16_t> landed;
+        for (const int16_t i : settling) {
+            s_ship_data& ship = MOX::ship[i];
+            s_settler_plan plan{.ship = i, .outpost = ship.d.ship_type == SHIP_TYPE_OUTPOST, .from = kept.ships.copy[i].location};
+            const bool stays = ship.status == SHIP_IN_ORBIT;
+            const int32_t to = stays ? ship.location : SHIPMOVE::Ship_Destination_Star(&ship);
+            if (to < 0 || to >= MOX::NUM_STARS || (stays && MOX::star[to].colonize_player != player)) continue;
+            plan.star = to;
+            plan.turns = stays ? 0 : ship.turns_left;
+            // One ship lands on a planet; the next takes another.
+            for (const int16_t planet : landed) MOX::planet[planet].colony_index = COLONY_TAKEN;
+            const auto star = static_cast<int16_t>(to);
+            plan.planet = plan.outpost ? COLONIZE::Outpost_Planet(player, star) : COLONIZE::Colony_Planet(player, star);
+            for (const int16_t planet : landed) MOX::planet[planet].colony_index = kept.planets.copy[planet].colony_index;
+            if (plan.planet < 0) continue;
+            landed.push_back(static_cast<int16_t>(plan.planet));
+            for (int32_t skip = 0; plan.outpost && MOX::planet[plan.planet].planet_type == PLANET_TYPE_PLANET && skip < MOX::NUM_STARS; ++skip) {
+                int32_t opens = 0;
+                const int32_t planet = prudence::Outpost_Planet_Target(player, ship.x, ship.y, false, skip, &opens);
+                if (planet < 0) break;
+                if (planet != plan.planet) continue;
+                plan.opens = opens;
+                break;
+            }
+            settlers->push_back(plan);
+        }
+        // People before outposts, a landing before a flight.
+        std::stable_sort(settlers->begin(), settlers->end(), [](const s_settler_plan& a, const s_settler_plan& b) {
+            return a.outpost != b.outpost ? b.outpost : a.turns < b.turns;
+        });
 
         for (const int16_t i : free) {
             s_ship_data& ship = MOX::ship[i];
@@ -679,6 +623,16 @@ namespace mentat {
             }
             return std::max(1, sum);
         };
+        const bool tactical = MOX::settings.strategic_combat_flag == 0;
+        // The chance of the player's ships against those met at `star`, who came for the player's colony there, if there is one.
+        const auto hold = [&](const s_fleet_plan& plan, const s_hostile& met, int32_t star) {
+            bool home = false;
+            for (int32_t c = 0; c < MOX::NUM_COLONIES && !home; ++c) {
+                const s_colony& colony = MOX::colony[c];
+                home = colony.owner == player && colony.planet >= 0 && MOX::planet[colony.planet].star_index == star;
+            }
+            return 100 - war_odds::Battle_Percent(met.fleet, tacbattle::Count_Warships(plan.ships.data(), static_cast<int16_t>(plan.ships.size())), tactical, home);
+        };
         std::erase_if(plans, [&](s_fleet_plan& plan) {
             switch (plan.mission) {
                 case FLEET_INTERCEPT: {
@@ -686,6 +640,7 @@ namespace mentat {
                     if (met.strength == 0) return true;  // a neighbour at peace passing by
                     plan.rival = met.owner;
                     plan.percent = met.strength * 100 / ours(plan, met.mask, plan.to);
+                    plan.chance = hold(plan, met, plan.to);
                     return false;
                 }
                 case FLEET_STAGE: {
@@ -694,11 +649,11 @@ namespace mentat {
                         plan.percent = met.strength * 100 / ours(plan, met.mask, plan.from);
                         if (plan.percent <= 100) return true;
                         plan.rival = met.owner;
+                        plan.chance = hold(plan, met, plan.from);
                         plan.mission = FLEET_RETREAT;
                         return false;
                     }
-                    // From one gathering star to another: the computer moves its ships to and fro at no cost, a player clicks.
-                    return !At_War(player) || ((MOX::star[plan.from].is_stagepoint >> player) & 1) != 0;
+                    return false;
                 }
                 case FLEET_ATTACK:
                 case FLEET_RAID:
@@ -730,6 +685,10 @@ namespace mentat {
                         plan.percent = static_cast<int32_t>(percent);
                     }
                     if (best_pops < 0) return true;  // nothing there these ships can beat, by the player's own figures
+                    if (const s_hostile met = Hostile_At_(&world, player, plan.to); met.fleet.ships > 0) {
+                        plan.chance = war_odds::Battle_Percent(tacbattle::Count_Warships(plan.ships.data(), static_cast<int16_t>(plan.ships.size())),
+                            met.fleet, tactical, plan.mission != FLEET_BLOCKADE);
+                    }
                     return false;
                 }
                 case FLEET_EXPLORE: return false;
@@ -744,6 +703,34 @@ namespace mentat {
             return rank(a) != rank(b) ? rank(a) < rank(b) : a.ships.size() > b.ships.size();
         });
         return plans;
+    }
+
+    void Spies_(int16_t player, const advisor::s_directive* directive, s_computer_turn* turn) {
+        const s_kept_game kept(player);
+        const s_kept_array<int16_t> bonuses(spy::spy_bonuses, static_cast<int32_t>(std::size(spy::spy_bonuses)));
+        s_player& me = MOX::player[player];
+        // A computer without spies is given one now and then; and the others' spies, at home and here, are not known.
+        if (std::all_of(std::begin(me.spies), std::end(me.spies), [](int8_t spies) { return (spies & 0x3F) == 0; })) return;
+        Sit_Down_(player, directive);
+        for (int16_t i = 0; i < MAX_PLAYERS; ++i) {
+            if (i != player) std::fill(std::begin(MOX::player[i].spies), std::end(MOX::player[i].spies), int8_t{0});
+        }
+        int16_t contacts = 0;
+        for (int16_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
+            if (MOX::player[i].eliminated != 0) continue;
+            contacts += i != player && me.contact[i] != 0;
+            spy::Compute_Spy_Bonuses(&MOX::player[i], &spy::spy_bonuses[i * 2], &spy::spy_bonuses[i * 2 + 1]);
+            spy::spy_bonuses[i * 2 + 1] += static_cast<int16_t>(espionage::Defense_Bonus(i));
+        }
+        if (contacts > 0) spy::Allocate_AI_Spies(&me, contacts);
+        const s_player& was = kept.players.copy[player];
+        turn->spies_home = me.spies[player] & 0x3F;
+        for (int16_t k = 1; k <= MOX::NUM_PLAYERS && k <= MAX_PLAYERS; ++k) {
+            const auto i = static_cast<int16_t>((player + k) % MOX::NUM_PLAYERS);
+            const s_spy_plan plan{i, was.spies[i] & 0x3F, me.spies[i] & 0x3F, static_cast<uint8_t>(was.spies[i]) >> 6, static_cast<uint8_t>(me.spies[i]) >> 6};
+            const bool mission = i != player && plan.wanted > 0 && plan.mission != plan.mission_now;
+            if (plan.now != plan.wanted || mission) turn->spies.push_back(plan);
+        }
     }
 
     std::vector<s_design_plan> Designs_(int16_t player) {
@@ -779,7 +766,7 @@ namespace mentat {
                 plan.hits[k] = Design_Power(player, d).hits * 100 / d.cost;
                 plan.yield[k] = std::min((lessons::Yield(plan.weapon_class[k], player, rival) + 5) / 10, 100);
             }
-            if (!armed || worth(plan, 1) * 100 < worth(plan, 0) * DESIGN_GAIN || worth(plan, 1) <= worth(plan, 0)) continue;
+            if (!armed || worth(plan, 1) <= worth(plan, 0)) continue;
             const aidesign::s_fit fit = aidesign::Usual_Fit(player);
             for (int16_t i = 0; i < fit.first_count; ++i) {
                 const auto aboard = [&fit, i](const s_ship_design& d) { return struct_::Read_Bit_Field(d.special_device_flags, fit.first[i].id) != 0; };
@@ -795,27 +782,13 @@ namespace mentat {
     }
     } // namespace
 
-    void Peaceful_First(std::vector<newtech::s_tech_choice>* choices) {
-        const auto rank = [](int16_t application) {
-            for (int16_t building = 1; building < BUILDING_COUNT; ++building) {
-                if (TECHDATA::buildings[building].tech_app != static_cast<uint16_t>(application)) continue;
-                const int32_t kind = advisor::Building_Kind(building);
-                return kind == advisor::WEIGHT_DEFENSE ? 2 : kind < 0 ? 1 : 0;
-            }
-            return 1;
-        };
-        std::stable_sort(choices->begin(), choices->end(), [&rank](const newtech::s_tech_choice& a, const newtech::s_tech_choice& b) {
-            return a.weight != b.weight ? a.weight > b.weight : rank(a.application) < rank(b.application);
-        });
-    }
-
-    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites, bool explore) {
-        s_computer_turn turn = Economy_Turn_(player, directive, free_planets, free_sites);
+    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive) {
+        s_computer_turn turn = Play_(player, directive);
         if (!turn.valid) return turn;
-        turn.research_turns = Research_Turns_(MOX::player[player]);
-        turn.research = Research_(player, directive, false, explore);
+        turn.research_turns = prudence::Research_Turns(player, static_cast<uint8_t>(MOX::player[player].current_research_field));
+        turn.research = Research_(player, directive, false);
         turn.designs = Designs_(player);
-        turn.fleets = Fleets_(player, directive);
+        turn.fleets = Fleets_(player, directive, &turn.settlers);
         const auto scouts = std::stable_partition(turn.fleets.begin(), turn.fleets.end(), [](const s_fleet_plan& p) { return p.mission != FLEET_EXPLORE; });
         turn.scouts.assign(std::make_move_iterator(scouts), std::make_move_iterator(turn.fleets.end()));
         turn.fleets.erase(scouts, turn.fleets.end());
@@ -826,10 +799,13 @@ namespace mentat {
         };
         std::stable_sort(turn.scouts.begin(), turn.scouts.end(), [&way](const s_fleet_plan& a, const s_fleet_plan& b) { return way(a) < way(b); });
         turn.diplomacy = Diplomacy_(player, directive);
+        Spies_(player, directive, &turn);
         if (turn.research_turns == 0) {
             turn.research_now = turn.research;
-        } else if (turn.research_turns > SHIP_TURNS) {
-            turn.research_now = Research_(player, directive, true, explore);
+        } else if (turn.research_turns > prudence::LONG_TURNS) {
+            turn.research_now = Research_(player, directive, true);
+            const prudence::s_seat seat(player, 0);
+            turn.research_change = prudence::Enabled(player) && !turn.research_now.empty() && prudence::Worth_Changing(player, turn.research_now[0].field);
         }
         return turn;
     }

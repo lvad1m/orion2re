@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/ai_prudence.h"
 #include "game/mentat.h"
 
 #include <cstdint>
@@ -7,43 +8,35 @@
 
 struct s_player;
 namespace mentat {
-    struct s_fleet_plan;  // mentat_computer.h
+    struct s_computer_turn;  // mentat_computer.h
 }
 
 namespace mentat {
 
-    // M4 (docs/LocalLLM/mentat.md): the economy advice of the human's own colonies and research. Read-only: it reads the
-    // fields the colony and science screens show (production, maintenance, imports, morale, pollution, the build queue,
-    // the research state) and calls only COLCALC::Colony_Can_Build_Product, Colony_Product_Cost and
-    // Colony_Cost_To_Buy_Given_Product (tables and the colony's own fields: no cache, no queue, no draw). The classic
-    // calculations that rebuild colony numbers (Recalculate_Colony, Update_Player_Stats, the build-array builders) are never
-    // called. Appends to `out`; Build_Advice ranks and cuts the list.
-    // `scouts`: the idle warships the computer in the human's seat sends to unexplored stars (s_computer_turn::scouts).
-    // `free_planets` and `free_sites`: the explored planets and outpost sites in the human's reach (from the empire view);
-    // `research_focus`: the advisor's directive focus (advisor::RESEARCH_*), or -1 when the advisor gave no directive.
-    void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, const std::vector<s_fleet_plan>& scouts, std::vector<s_advice>* out);
+    // The settling ships and the scouts of the computer's turn, in words. `free_planets` and `free_sites`: the explored planets and outpost
+    // sites in the human's reach (from the empire view). Appends to `out`; Build_Advice ranks and cuts the list.
+    void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, const s_computer_turn& turn, std::vector<s_advice>* out);
 
-    bool Food_Building_Known(int16_t player);  // the empire knows a building that makes food
-    bool Food_Application(int16_t app);  // opens a building that makes food
-
-    // A ship its best builder makes in more turns than this is no next step (the author's game on turn 10: a colony ship
-    // of 500 production at 3 a turn): Recommend says how long instead, the colonize advice leaves it out.
-    constexpr int32_t SHIP_TURNS = 40;
+    // The figures of the computer's rules (ai_prudence.h), for the reasons the lines give.
+    using prudence::At_War;
+    using prudence::At_War_With;
+    using prudence::Boxed_In;
+    using prudence::BANKRUPTCY_TURNS;
+    using prudence::COMMAND_POINT_BC;
+    using prudence::Fleet_Affordable;
+    using prudence::In_Peace;
+    using prudence::Planets_Covered;
+    using prudence::Queue_Turns;
+    using prudence::Queued_Ship;
+    using prudence::Running_Costs;
+    using prudence::Settler_Ships;
+    using prudence::Trade_Income;
+    using prudence::True_Income;
+    using prudence::Warships_Near_Colonies;
+    constexpr int32_t SHIP_TURNS = prudence::LONG_TURNS;
     // The name of what a queue holds or a build list offers, as the colony screen shows it (the game's own Option_String is not called:
     // it reads the colony screen's handle and waits for a key on an unknown product).
     std::string Product_Name(int16_t player, int16_t product);
-
-    // The ship a queue slot builds. The game makes the ship when it is queued (status 6) and keeps its index in the slot
-    // (COLBLDG, BUILD_QUEUE, the computer's builds alike): the build list's ids (COLONY_PRODUCTION_COLONY_SHIP, a design)
-    // are not what a queue holds (the author's game on turn 12: an outpost ship queued, Recommend counted 0). nullptr for
-    // other items and for a refit (status 4: the ship is out already).
-    const s_ship_data* Queued_Ship(int16_t item);
-
-    // No star the player has not visited lies within its ships' normal range (SHIPMOVE::Star_In_Normal_Range_Of_Player:
-    // from its colonies, an ally's, black holes and wormholes): its ships can explore nothing more. False when no star is
-    // left to visit. At peace and under half the galaxy explored, range research then comes right after food, in Recommend
-    // and in the advice (the author's decision of 09.12.2026).
-    bool Boxed_In(int16_t player);
 
     // The diplomacy screen offers a treaty between the two: a repulsive race, yours or theirs, has only war, peace and
     // surrender there (dip_scrn_main.cpp, Get_Main_Repulsive_Diplomacy_Choices).
@@ -56,93 +49,9 @@ namespace mentat {
     constexpr int32_t MODIFIER_STEP = 10;
     int32_t Audience_Turns(int16_t player, int32_t other);
 
-    // The settled colony that can build a Colony Base for a free planet of its system (the technology, a free planet of the
-    // regular type there, no base built and waiting; the build list offers it while the system's queued bases are fewer than
-    // its free planets, BUILD_QUEUE Colony_Base_Available), the one with the most industry after upkeep; a colony whose trade
-    // the treasury cannot do without trades on, as for a ship. `planet` the system's first free planet, `turns` after its
-    // queue. colony -1: none.
-    struct s_base_site {
-        int32_t colony = -1;
-        int32_t planet = -1;
-        int32_t turns = INT32_MAX;
-    };
-    s_base_site Colony_Base_Site(int16_t player);
-
-    // The production a colony's queue holds before a new item: its items' costs less what is paid of the head (spent and
-    // bought); trade goods and housing never end and leave the queue when an item is added. Below zero when the colony has
-    // production in store and nothing to spend it on: the next item gets it.
-    int32_t Queue_Ahead(s_colony& colony);
-
-    // Turns until the colony completes a new item of that cost, put at the queue's head or at its end; the production in store
-    // counts, as on the game's own screen (COLCALC::Colony_N_Turns_To_Produce). 0 when it makes nothing or the item never ends.
-    int32_t Queue_Turns(s_colony& colony, int32_t cost, bool at_head);
-
-    // The player's settling ships of `ship_type` out (alive) and in its colonies' queues (`product` in a slot, or a ship of
-    // the type made for a queue: Queued_Ship). Recommend and the colonize advice ask for more only while the free worlds
-    // in reach outnumber them.
-    int32_t Settler_Ships(int16_t player, int16_t product, int8_t ship_type);
-
-    // The free planets in reach the player's settlers already take: colony ships out and queued (Settler_Ships), Colony
-    // Bases queued or built and waiting (COLONIZE settles a free planet of the base's system with one), and outpost ships
-    // beyond the free outpost sites (an outpost holds a planet too: the author's decision of 17.12.2026). Recommend and
-    // the colonize advice ask for more only while the free planets outnumber them.
-    int32_t Planets_Covered(int16_t player, int32_t free_sites);
-
-    // The free planet in reach (advisor::Free_World_In_Reach, the regular type) for an outpost ship when the colony ship
-    // takes too long (the author's decision of 17.12.2026): the one whose outpost brings the most unexplored stars within
-    // the ships' normal range (SHIPMOVE::Star_In_Range_Of_Player_Aux1: ship_range parsecs of 30 map units from a star of
-    // the empire, outposts included; black holes block), then the nearest to the map point (x, y). With
-    // `skip_base_systems`, not a planet of a system where a settled colony can build a Colony Base (the base takes it).
-    // The first `skip` planets of that order are passed over: the outpost ships out or queued for planets take them
-    // (the author's game on turns 59-61: with an outpost ship queued for Galos I the next line named Galos I again).
-    // -1 none; `opens` gets the stars.
-    int32_t Outpost_Planet_Target(int16_t player, int32_t x, int32_t y, bool skip_base_systems, int32_t skip, int32_t* opens);
-
-    // The treasury the mentat keeps after a purchase or a hire: 50 BC in peace (no contact with another empire, no
-    // foreign warship near a colony, no deficit), else 100 BC plus five turns of a deficit. The author's decision of
-    // 17.12.2026: their game piled up 154 BC by turn 21 with an outpost ship half built and nothing advised.
-    int32_t Treasury_Reserve(int16_t player);
-    // No empire met that still lives and no foreign warship near a colony of `player` (Warships_Near_Colonies): the
-    // treasury keeps the peace reserve, and the warships may leave home to explore.
-    bool In_Peace(int16_t player);
-    // At war with an empire that still lives.
-    bool At_War(int16_t player);
-    bool At_War_With(int16_t player, int32_t other);
     // The armed combat ship made for the queue item `item` (Queued_Ship); nullptr when the item is no such ship.
     const s_ship_data* Queued_Warship(int16_t item);
 
-    // BC a turn the empire pays besides the income the game shows (surplus_bc), each charged by its own module at the turn's
-    // end: propaganda against war weariness, the leaders' guards, the counterintelligence mode, the pirates' protection.
-    int32_t Running_Costs(int16_t player);
-    // What the treasury really changes by in a turn: surplus_bc less Running_Costs.
-    int32_t True_Income(int16_t player);
-
-    // A command point used over the limit costs a human this many BC a turn (COLCALC, the fleet's maintenance).
-    constexpr int32_t COMMAND_POINT_BC = 10;
-    // What the treasury loses when a colony that makes trade goods takes up a ship: the most such a colony brings a turn.
-    int32_t Builder_Trade(int16_t player);
-    // One more ship of hull size `size` is within the empire's means: it stays within the command points, or the treasury
-    // does not shrink with its upkeep, or enemy warships are at the colonies and nothing else counts. A ship not yet in a
-    // queue (`queued` false) also costs Builder_Trade: its upkeep cannot rest on trade goods (the author's game on turn 212:
-    // an income of +10 with the trade, -6 with the frigate).
-    bool Fleet_Affordable(int16_t player, int32_t size, bool queued);
-
-
-    // The BC a turn the colony's industry after upkeep trades for: at trade goods, and with an empty queue too (COLCALC).
-    int32_t Trade_Income(const s_colony& colony);
-    // The treasury can do without the colony's trade for `turns` turns of building (it does not trade now, or the income
-    // without it leaves the treasury more than BANKRUPTCY_TURNS from empty at the end).
-    bool Can_Spare_Trade(const s_colony& colony, int32_t turns);
-    // What to do before the treasury runs out, the mildest measure that is enough first: trade goods at the colony that earns
-    // the most by them (not in place of a building against hunger or unrest); a warship over the command points scrapped,
-    // unless enemy warships are at the colonies; the tax. The text is mentat.advice.<name>, on screen `screen`.
-    struct s_treasury_fix {
-        const char* name = "bankrupt";
-        const char* screen = "colony";
-        std::vector<std::pair<std::string, std::string>> args;
-        std::vector<s_order> orders;
-    };
-    s_treasury_fix Treasury_Fix(int16_t player);
     // The colony's population limit as the game shows it (COLCALC::Planet_Max_Population_For_Player; reads only).
     // s_colony::max_population is not kept by the engine (the playtest of 07.12.2026: "full (3 of 0)").
     int32_t Colony_Max_Population(const s_colony& colony);

@@ -2,6 +2,7 @@
 
 #include "game/embargo.h"
 
+#include "game/ai_prudence.h"
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/chronicle.h"
@@ -68,8 +69,12 @@ namespace embargo {
             MOX::player[b].research_treaty[a] = 0;
         }
 
+        bool Trades_With_(int16_t player, int16_t other) {
+            return MOX::player[player].trade_treaty[other] != 0 || MOX::player[player].research_treaty[other] != 0;
+        }
+
         // The target `player` would name, `allow_open` admitting a target already under an embargo
-        // that is not the council's (the council may make it binding).
+        // that is not the council's (the council may make it binding). A prudent empire keeps its treaties of trade and research.
         int16_t Candidate_(int16_t player, bool allow_open) {
             if (!Computer_(player)) return -1;
             int16_t worst = -1;
@@ -78,7 +83,8 @@ namespace embargo {
                 if (t == player || !Alive_(t) || MOX::player[player].contact[t] == 0) continue;
                 const s_embargo* e = Record(t);
                 if (Active(t) && (!allow_open || e->by_council != 0)) continue;
-                if (MOX::player[player].treaty[t] == TREATY_ALLIANCE || Advisor_Friendly_(player, t)) continue;
+                if (MOX::player[player].treaty[t] == TREATY_ALLIANCE || Advisor_Friendly_(player, t) || prudence::Provokes(player, t)) continue;
+                if (prudence::Enabled(player) && Trades_With_(player, t)) continue;
                 const int32_t value = opinion::Relations(player, t);
                 if (value > opinion_min || !Bad_Name_(player, t)) continue;
                 if (worst < 0 || value < worst_opinion) {
@@ -192,7 +198,8 @@ namespace embargo {
 
     bool Would_Join(int16_t member, int16_t target) {
         if (!Computer_(member) || !Alive_(target) || member == target) return false;
-        if (MOX::player[member].treaty[target] == TREATY_ALLIANCE || Advisor_Friendly_(member, target)) return false;
+        if (MOX::player[member].treaty[target] == TREATY_ALLIANCE || Advisor_Friendly_(member, target) || prudence::Provokes(member, target)) return false;
+        if (prudence::Enabled(member) && Trades_With_(member, target)) return false;
         const int32_t value = opinion::Relations(member, target);
         if (value > join_opinion) return false;
         return MOX::player[member].trade_treaty[target] == 0 || value <= SPITE;

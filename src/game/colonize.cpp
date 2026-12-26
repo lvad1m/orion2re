@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/advisor_apply.h"
+#include "game/ai_prudence.h"
 #include "game/news.h"
 
 namespace COLONIZE {
@@ -265,6 +266,39 @@ namespace COLONIZE {
         Assign_Colony_Slots(MOX::NUM_COLONIES);
     }
 
+    // The player has a colony or an outpost at the star.
+    static bool Has_Colony_At_(int16_t player_idx, int16_t star) {
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (colony.owner == player_idx && colony.planet >= 0 && MOX::planet[colony.planet].star_index == star) return true;
+        }
+        return false;
+    }
+
+    int16_t Colony_Planet(int16_t player_idx, int16_t star) {
+        uint32_t best_worth = 0;
+        int16_t best = -1;
+        for (const int16_t planet : MOX::star[star].planet_index) {
+            if (planet == -1 || (MOX::planet[planet].colony_index != -1 && !prudence::Can_Settle(player_idx, planet))) continue;
+            const uint32_t worth = AIDATA::Uncolonized_Planet_Worth_To_Player(&game::current, &MOX::planet[planet], &MOX::player[player_idx]) & 0xFFFF;
+            if (best_worth < worth) {
+                best = planet;
+                best_worth = worth;
+            }
+        }
+        return best;
+    }
+
+    int16_t Outpost_Planet(int16_t player_idx, int16_t star) {
+        int16_t held = -1;
+        for (const int16_t planet : MOX::star[star].planet_index) {
+            if (planet == -1 || MOX::planet[planet].colony_index != -1) continue;
+            if (MOX::planet[planet].planet_type != PLANET_TYPE_PLANET) return planet;
+            if (held == -1 && prudence::Enabled(player_idx) && !Has_Colony_At_(player_idx, star)) held = planet;
+        }
+        return held;
+    }
+
     void __cdecl AI_Colonize(int16_t player_idx) {
         for (int16_t i = 0; i < MOX::NUM_STARS; ++i) {
             s_star_data* star = &MOX::star[i];
@@ -278,35 +312,19 @@ namespace COLONIZE {
                     if (colony_base_ptr == nullptr && colony_ship_ptr == nullptr) {
                         done_with_star = true;
                         // Advisor outposts: settle a free asteroid or gas giant with our outpost ship.
-                        s_ship_data* outpost_ship_ptr = advisor::Outpost_Push(static_cast<uint8_t>(player_idx))
+                        s_ship_data* outpost_ship_ptr = prudence::Enabled(player_idx) || advisor::Outpost_Push(static_cast<uint8_t>(player_idx))
                             ? REPORT::Player_Ship_Type_At_Star(player_idx, SHIP_TYPE_OUTPOST, i, 1)
                             : nullptr;
                         if (outpost_ship_ptr != nullptr) {
-                            for (int p = 0; p < 5; ++p) {
-                                const int16_t planet_idx = star->planet_index[p];
-                                if (planet_idx != -1 && MOX::planet[planet_idx].colony_index == -1 &&
-                                    MOX::planet[planet_idx].planet_type != PLANET_TYPE_PLANET) {
-                                    COLONIZE::Make_New_Outpost(planet_idx, player_idx);
-                                    SHIPS::Kill_Ship((int16_t)(outpost_ship_ptr - MOX::ship));
-                                    MAINSCR::Update_Ship_Icons_In_Between_Turns();
-                                    break;
-                                }
+                            const int16_t site = Outpost_Planet(player_idx, i);
+                            if (site != -1) {
+                                COLONIZE::Make_New_Outpost(site, player_idx);
+                                SHIPS::Kill_Ship((int16_t)(outpost_ship_ptr - MOX::ship));
+                                MAINSCR::Update_Ship_Icons_In_Between_Turns();
                             }
                         }
                     } else {
-                        uint32_t best_worth = 0;
-                        int16_t best_planet_idx = -1;
-
-                        for (int p = 0; p < 5; ++p) {
-                            int16_t planet_idx = star->planet_index[p];
-                            if (planet_idx != -1 && MOX::planet[planet_idx].colony_index == -1) {
-                                uint32_t worth = AIDATA::Uncolonized_Planet_Worth_To_Player(&game::current, &MOX::planet[planet_idx], &MOX::player[player_idx]);
-                                if (best_worth < (worth & 0xFFFF)) {
-                                    best_planet_idx = planet_idx;
-                                    best_worth = worth & 0xFFFF;
-                                }
-                            }
-                        }
+                        const int16_t best_planet_idx = Colony_Planet(player_idx, i);
 
                         if (best_planet_idx == -1) {
                             done_with_star = true;

@@ -750,6 +750,7 @@ orion2re_add_unit_test(test_orbital_defense
         src/game/angle.cpp
         src/game/system_summary.cpp
     FAKE_SOURCES
+        tests/fakes/fake_prudence_off.cpp
         tests/fakes/fake_ericnet_runtime.cpp
         tests/fakes/fake_orbital_defense_runtime.cpp
 )
@@ -771,6 +772,7 @@ orion2re_add_unit_test(test_ai_hypertech
     PRODUCTION_SOURCES
         src/game/tech_selection.cpp
     FAKE_SOURCES
+        tests/fakes/fake_prudence_off.cpp
         tests/fakes/fake_ai_hypertech_runtime.cpp
 )
 
@@ -929,6 +931,7 @@ orion2re_add_unit_test(test_colonize
     PRODUCTION_SOURCES
         src/game/colonize.cpp
     FAKE_SOURCES
+        tests/fakes/fake_prudence_off.cpp
         tests/fakes/fake_colonize_runtime.cpp
 )
 
@@ -1644,6 +1647,7 @@ orion2re_add_unit_test(test_savegame
         src/game/spy_bonus.cpp
         src/game/techdata.cpp
     FAKE_SOURCES
+        tests/fakes/fake_prudence_off.cpp
         tests/fakes/fake_config_runtime.cpp
         tests/fakes/fake_config_snapshot_loader.cpp
         tests/fakes/fake_lua_save.cpp

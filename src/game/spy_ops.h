@@ -143,7 +143,7 @@ namespace spy_ops {
     void Turn();
 
     // The computer's choice of `attacker` against `target` now (OP_COUNT: none): for the tests.
-    e_op Choose_Operation(int16_t attacker, int16_t target);
+    e_op Choose_Operation(int16_t attacker, int16_t target, int16_t* third = nullptr);
 
     void Clear();
     bool Empty();

@@ -2,6 +2,7 @@
 
 #include "game/secrets.h"
 
+#include "game/ai_prudence.h"
 #include "game/bill.h"
 #include "game/chronicle.h"
 #include "game/choices.h"
@@ -288,7 +289,9 @@ namespace secrets {
                 }
                 if (!Computer_(s.holder)) continue;  // a human's secret waits for its orders (orders.cpp Run_Secrets)
                 if (s.demanded != 0) continue;  // the owner pays with its council vote: kept for the vote
-                switch (Wanted_Use(s, kompromat[s.holder])) {
+                const uint8_t use = Wanted_Use(s, kompromat[s.holder]);
+                if (use != orders::SECRET_SELL && use != orders::SECRET_SELL_THIRD && prudence::Spares(s.holder, s.owner)) continue;
+                switch (use) {
                     case orders::SECRET_SELL:
                         if (!Sell(i)) Make_Public(i);
                         break;
@@ -324,7 +327,7 @@ namespace secrets {
                 if (!Computer_(a)) continue;
                 // The kompromat rule: before a council session the campaign goes against the nominee `a` opposes.
                 const int16_t nominee = Kompromat_Target(a);
-                if (nominee >= 0 && nominee != a && Alive_(nominee) && Spies_(a, nominee) != 0 && espionage::Points(a, nominee) >= smear_cost) {
+                if (nominee >= 0 && nominee != a && Alive_(nominee) && !prudence::Spares(a, nominee) && Spies_(a, nominee) != 0 && espionage::Points(a, nominee) >= smear_cost) {
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d aims its kompromat at council nominee %d",
                         (int)MOX::stardate, (int)a, (int)nominee);
                     Smear(a, nominee);
@@ -341,6 +344,7 @@ namespace secrets {
 
     bool Smear_Foe(int16_t player, int16_t target) {
         if (player == target || !Alive_(player) || !Alive_(target) || Spies_(player, target) == 0 || espionage::Points(player, target) < smear_cost) return false;
+        if (prudence::Spares(player, target)) return false;
         return MOX::player[player].treaty[target] >= TREATY_FIRST_WAR || rivalry::Rival_Of(player) == target || opinion::Relations(player, target) <= -30;
     }
 

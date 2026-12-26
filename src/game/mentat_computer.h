@@ -8,10 +8,10 @@
 #include "game/mox.h"
 #include "game/newtech.h"
 
-// The turn a computer player would play in the player's place (docs/LocalLLM/mentat.md 12.7; the author's decision of
-// 24.12.2026: the mentat has no rules of its own, it is a layer over the computer that puts the computer's decisions into words,
-// with the reason for each). The computer's own functions run, in the order of a turn, on the game's state; what they changed is
-// read off, and the state is put back. No draw of game_random is used up, nothing of the game changes.
+// The turn a computer player would play in the player's place (docs/LocalLLM/mentat.md 12.7). The mentat decides nothing (the author,
+// 26.12.2026: "a press secretary"): the computer's own functions run, in the order of a turn, on the game's state; what they changed is
+// read off here and put into words elsewhere, with the reason for each; the state is put back. No draw of game_random is used up,
+// nothing of the game changes.
 //
 // Not in it: the computer's gifts (free freighters and refits, bonuses to production, growth, taxes), the game's own dice (the rules
 // throw theirs from a seed of the turn), and what the player cannot see (empires not met, ships on their way unseen).
@@ -41,14 +41,15 @@ namespace mentat {
         // A building: what the turn after it differs by, worked out by the game's own formulas with it built.
         bool measured = false;
         int32_t food = 0, industry = 0, research = 0, bc = 0, morale = 0, population = 0, growth = 0, command = 0;
+        int32_t payback = 0;  // turns after it stands until it has repaid its cost (building_worth.h, by which the computer chose it); 0: not reckoned
     };
     struct s_purchase_plan {
         int32_t colony = -1;
         int32_t price = 0;
         int32_t turns = 0;  // to the end without the purchase
     };
-    // A field to research, and the application to take in it. The computer's weights order them (newtech::Tech_Choices); over them stand
-    // two decisions of the author's: food for an empire that starves, then range for one whose ships reach no unexplored star.
+    // A field to research, and the application to take in it, in the order of prudence::Research_Order: food for an empire that starves,
+    // then range for one whose ships reach no unexplored star, then by the computer's weights.
     enum e_research_rule : uint8_t { RESEARCH_WEIGHT, RESEARCH_FOOD, RESEARCH_BOXED, RESEARCH_HYPER };
     struct s_research_plan {
         int16_t field = 0;
@@ -74,7 +75,7 @@ namespace mentat {
     enum e_fleet_mission : uint8_t {  // s_ship_data::mission as aimove.cpp sets it, but the last
         FLEET_ATTACK = 1,
         FLEET_BLOCKADE = 2,   // too weak for the colony's defences, strong enough for the ships there
-        FLEET_STAGE = 3,      // to the star where the fleet gathers; said in a war only
+        FLEET_STAGE = 3,      // to the star where the fleet gathers
         FLEET_INTERCEPT = 5,  // to a colony of the player's with a hostile fleet at it or on its way there
         FLEET_RAID = 6,       // an attack three times as strong as the defence
         FLEET_EXPLORE = 7,    // to an unexplored star, while nobody is met (s_computer_turn::scouts)
@@ -89,15 +90,36 @@ namespace mentat {
         int32_t rival = -1;    // the owner of what they meet there (at `from` for a retreat); -1: nobody
         int32_t planet = -1;   // an attack, a raid, a blockade: the colony's planet
         int32_t percent = 0;   // the strength they meet in per cent of theirs, as the computer reckons both
+        int32_t chance = -1;   // to win that battle, in per cent (war_odds::Battle_Percent on the warships the player sees); -1: no warship seen
     };
+    // The spies as the computer places them (spy::Allocate_AI_Spies): at an empire, or at home (target: the player).
+    struct s_spy_plan {
+        int16_t target = -1;
+        int32_t now = 0;
+        int32_t wanted = 0;
+        int32_t mission_now = 0;  // 0: theft, 1: sabotage, 2: hiding
+        int32_t mission = 0;
+    };
+    // A settling ship in orbit: it lands on `planet` where it is (star == from), or flies to that planet's star.
+    struct s_settler_plan {
+        int16_t ship = -1;
+        bool outpost = false;
+        int32_t from = -1;  // stars
+        int32_t star = -1;
+        int32_t planet = -1;
+        int32_t turns = 0;
+        int32_t opens = 0;  // an outpost on a planet: the unexplored stars it brings within range
+    };
+    enum e_offer : uint8_t { OFFER_NONE, OFFER_PACT, OFFER_TRADE, OFFER_RESEARCH, OFFER_ALLIANCE };
     // What the computer in the player's seat wants of one neighbour.
     struct s_neighbour_plan {
         // The treaties still to be made and the chance of a yes in per cent, by the rule every computer answers proposals with
-        // (diplomac::Proposal_Score) on what the player knows; 0: held already, not on offer, or against the player's own strategy.
+        // (diplomac::Proposal_Score) on what the player knows; 0: held already, not on offer, or not wanted (npcdiplo::Treaties_Wanted).
         int32_t pact = 0;
         int32_t alliance = 0;
         int32_t trade = 0;
         int32_t research = 0;
+        e_offer offer = OFFER_NONE;  // the one it proposes this turn (prudence::ASK_CHANCE)
         int32_t next = 0;             // the relations from which a yes to the next treaty is likelier than a no; 0: none is left
         bool peace = false;           // at war: it would make peace now
         int32_t quiet = 0;            // at war: the turns without a battle
@@ -108,27 +130,33 @@ namespace mentat {
         bool fleet_unseen = false;    // at war: the player sees no warship of theirs, so the two chances say nothing
         bool unarmed = false;         // at war: the player has no warship against them
         bool embargo_join = false;
+        int16_t operation = -1;       // of the spy network (spy_ops::e_op); -1: none
+        int16_t scapegoat = -1;       // of a false flag
         int16_t defence = -1;         // a defence pact with it, against whom
         int16_t guarantee = -1;       // a guarantee for it, against whom
     };
-    constexpr int32_t LIKELY = 50;  // per cent: a treaty is proposed from this chance on
     struct s_diplomacy_plan {
         int16_t rival = -1;       // to declare the rival
         bool rival_drop = false;  // the present one
         int16_t embargo = -1;     // to put under an embargo
+        uint32_t offers = 0;      // the empires offered peace or a treaty this turn, a bit each
         std::array<s_neighbour_plan, MAX_PLAYERS> with;
     };
     struct s_computer_turn {
         bool valid = false;
         s_diplomacy_plan diplomacy;
+        std::vector<s_spy_plan> spies;       // where the numbers or the mission differ from the player's, home last
+        int32_t spies_home = 0;              // of them all, at home
         std::vector<s_fleet_plan> fleets;    // the most urgent first
         std::vector<s_fleet_plan> scouts;    // FLEET_EXPLORE, the nearest star first
-        std::vector<s_design_plan> designs;  // worth DESIGN_GAIN more (damage times hits for the money) than the player's, the greatest gain first
+        std::vector<s_settler_plan> settlers;
+        std::vector<s_design_plan> designs;  // worth more (damage times hits for the money) than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;
         std::vector<s_queue_plan> queues;
         std::vector<s_job_plan> jobs;
         std::vector<s_research_plan> research;      // the fields to take once the present one is done, the best first
-        std::vector<s_research_plan> research_now;  // the same, were none in work: with no field set, or one that takes over SHIP_TURNS
+        std::vector<s_research_plan> research_now;  // the same, were none in work: with no field set, or one that takes over prudence::LONG_TURNS
+        bool research_change = false;               // the computer leaves the present field for the first of those
         int32_t research_turns = 0;                 // to the end of the present field; 0: none in work, -1: no research points
         // What it counts as missing (AIDATA::s_build_needs), behind the ships, spies and freighters it queues.
         int32_t fleet = 0;
@@ -137,12 +165,6 @@ namespace mentat {
         int32_t spies_wanted = 0;
         int32_t transports_wanted = 0;
     };
-    // `directive`: the strategy the advisor's rules give this empire (advisor::Rules_Directive), or nullptr. `free_planets`, `free_sites`:
-    // the free planets and outpost sites in reach (advisor::s_view_self). The author's decision of 17.12.2026 holds: where a colony
-    // ship takes more than SHIP_TURNS, a Colony Base in the system of a colony, else an outpost ship, takes the planet.
-    // `explore`: at peace, with less than half the galaxy explored.
-    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites, bool explore);
-    // Research choices of one weight are all the same to the computer, which draws among them, while a player is told one name: first
-    // the buildings that bring something each turn, last those of defence. Different weights keep their order.
-    void Peaceful_First(std::vector<newtech::s_tech_choice>* choices);
+    // `directive`: the strategy the advisor's rules give this empire (advisor::Rules_Directive), or nullptr.
+    s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive);
 } // namespace mentat

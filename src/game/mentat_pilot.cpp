@@ -435,7 +435,8 @@ namespace mentat_pilot {
             record << (p > 0 ? "," : "") << "{\"p\":" << p << ",\"alive\":" << (me.eliminated == 0 ? 1 : 0) << ",\"colonies\":" << colonies
                    << ",\"outposts\":" << outposts << ",\"pops\":" << pops << ",\"food\":" << food << ",\"spare\":" << me.surplus_food
                    << ",\"industry\":" << industry << ",\"research\":" << (me.research_produced == 0x7FFF ? 0 : me.research_produced)
-                   << ",\"bc\":" << me.bc << ",\"income\":" << me.surplus_bc << ",\"techs\":" << techs << ",\"warships\":" << warships << ",\"refits\":" << refits
+                   << ",\"bc\":" << me.bc << ",\"income\":" << me.surplus_bc << ",\"techs\":" << techs << ",\"warships\":" << warships
+                   << ",\"tech_cost\":" << me.total_known_tech_cost << ",\"refits\":" << refits
                    << ",\"hungry\":" << hungry << ",\"idle\":" << idle << ",\"trade\":" << trade << ",\"leaders\":" << leaders
                    << ",\"freighters\":" << me.n_freighters << ",\"field\":" << static_cast<int32_t>(static_cast<uint8_t>(me.current_research_field)) << "}";
         }

@@ -2,6 +2,7 @@
 
 #include "game/covenants.h"
 
+#include "game/ai_prudence.h"
 #include "game/bill.h"
 #include "game/chronicle.h"
 #include "game/diplomac.h"
@@ -139,6 +140,7 @@ namespace covenants {
         if (MOX::player[a].treaty[c] == TREATY_ALLIANCE || MOX::player[b].treaty[c] == TREATY_ALLIANCE) return false;
         if (opinion::Relations(a, b) < SIGN_FRIENDSHIP) return false;
         if (opinion::Relations(a, c) > SIGN_HATRED || opinion::Relations(b, c) > SIGN_HATRED) return false;
+        if (prudence::Spares(a, c) || prudence::Spares(b, c)) return false;
         return !Pair_Exists_(a, b, c);
     }
 

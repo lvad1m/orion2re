@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 
+#include "game/ai_prudence.h"
+
 // The mentat: the human's advisor (docs/LocalLLM/mentat.md, stage M1; the author's answers of 28.11.2026: F11 (F9 stays the game's star distances), a summary,
 // no rule numbers, off in a network game). It only reads: it never draws from game_random, never changes the game and
 // writes nothing to a save. Everything it says comes from what the human knows: the empire's own numbers, the message
@@ -52,9 +54,8 @@ namespace mentat {
     constexpr int32_t COUNCIL_FEW_VOTES = 3;        // "a few votes" short of the two thirds, at least
     constexpr int32_t COUNCIL_LOOKAHEAD = 20;       // the summary names a session this close
     constexpr int32_t DEADLINE_TURNS = 3;           // an ultimatum or a prisoner's term this close is critical
-    constexpr int32_t BANKRUPTCY_TURNS = 3;         // the treasury runs out this soon at the present income
     constexpr int32_t WEARINESS_TURNS = 3;          // the next stage of war weariness this soon
-    constexpr int32_t NEAR_UNITS = 45;              // "near a colony": its star and ships up to this far (map units, a parsec)
+    using prudence::NEAR_UNITS;
     constexpr int32_t NEWS_TURNS = 10;              // the first summary names news this old
     constexpr int32_t OPINION_MIN = 5;              // the detailed level names a neighbour's memory this deep or deeper
     constexpr int32_t MAX_LINES = 6;                // the brief summary
@@ -311,10 +312,6 @@ namespace mentat {
     };
     // Builds the summary of `player` at `detail`; reads only, and does not touch the memory.
     void Build_Summary(int16_t player, uint8_t detail, s_summary* out);
-
-    // A foreign armed ship (a monster's too) the player detects near one of its colonies, as the summary's army line
-    // counts them. Reads only.
-    bool Warships_Near_Colonies(int16_t player);
 
     // The memory kept between turns (the figures of the previous summary): treasury, relations, the ranking.
     // Not saved; a load starts it again. Clear forgets it.

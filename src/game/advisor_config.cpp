@@ -17,6 +17,11 @@ namespace advisor {
     bool rules_seen_ships = true;
     bool rules_battle_lessons = true;
     bool rules_devices = true;
+    bool rules_building_worth = true;
+    int32_t building_horizon = 100;
+    int32_t building_worth_scope = 0;
+    bool rules_prudence = true;
+    int32_t prudence_scope = 0;
     bool rules_refits = true;
     bool rules_leaders = true;
     int32_t leader_payback_turns = 30;

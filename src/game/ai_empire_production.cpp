@@ -2,6 +2,7 @@
 
 #include "legacy_world.h"
 #include "game/advisor_apply.h"
+#include "game/ai_prudence.h"
 #include "game/refit_rules.h"
 
 namespace aidudes {
@@ -56,6 +57,9 @@ namespace aidudes {
         bool low_money = (p->bc + p->surplus_bc < p->total_maintenance);
         // Stage 2v advisor hook; false (original behavior) unless the advisor is enabled.
         const bool colonization_push = advisor::Colonization_Push(static_cast<uint8_t>(player_idx));
+        // Nothing is begun that cannot be finished or paid (ai_prudence.h).
+        const bool careful = prudence::Enabled(*legacy_player);
+        const bool fleet_affordable = !careful || prudence::Fleet_Affordable(*legacy_player, 0, false);
 
         int isqrt_val = 0;
         if (low_money || p->bc < 1500) {
@@ -133,10 +137,51 @@ namespace aidudes {
             COLCALC::Do_Player_Colony_Calculations(*legacy_player);
         }
 
+        // `product` goes before the rest of a colony's queue, or in the place of an idle one's placeholder; the colony then needs no other work.
+        const auto put_first = [&](int16_t colony_idx, int16_t product) {
+            s_colony& colony = world->colonies[colony_idx];
+            if (colony.producing[0] != COLONY_PRODUCTION_AI_UNASSIGNED) {
+                for (int k = 6; k > 0; --k) colony.producing[k] = colony.producing[k - 1];
+            }
+            colony.producing[0] = product;
+            for (int32_t j = 0; j < colony_queue_count; ++j) {
+                if (legacy_world::Slot(colony_queue[j]) != (uint32_t)colony_idx) continue;
+                for (int32_t m = j; m + 1 < colony_queue_count; ++m) colony_queue[m] = colony_queue[m + 1];
+                --colony_queue_count;
+                break;
+            }
+        };
+        const auto put_ship_first = [&](int16_t colony_idx, s_ship_design* design) {
+            const auto legacy_colony = legacy_world::Index(legacy_world::Colony_Id(colony_idx));
+            const int16_t ship = legacy_colony ? COLBLDG::Create_Ship_From_Design(*legacy_player, design, *legacy_colony) : (int16_t)-1;
+            if (ship == -1) return;
+            world->ships[ship].status = 6;
+            put_first(colony_idx, COLBLDG::Colony_Production_From_Ship_Index(ship));
+        };
+        // Where a colony ship of `colony_idx` would take too long, what takes a planet sooner is ordered instead, if anything does. True when
+        // the ship is not to be built.
+        const auto settle_sooner = [&](int16_t colony_idx) {
+            if (!careful) return false;
+            const prudence::s_settling instead = prudence::Instead_Of_Colony_Ship(*legacy_player, colony_idx);
+            if (!instead.slow) return false;
+            if (instead.colony < 0) return true;
+            const s_colony& yard = world->colonies[instead.colony];
+            if (yard.producing[6] != COLONY_PRODUCTION_NONE || COLBLDG::Colony_Production_Is_Queued_Ship(yard.producing[0])) return true;
+            if (instead.product == BUILDING_COLONY_BASE) {
+                put_first(static_cast<int16_t>(instead.colony), BUILDING_COLONY_BASE);
+            } else {
+                s_ship_design outpost_ship = {};
+                INITSHIP::Load_Outpost_Ship_Design(*legacy_player, &outpost_ship);
+                put_ship_first(static_cast<int16_t>(instead.colony), &outpost_ship);
+            }
+            needs.settling = instead;
+            return true;
+        };
+
         // Stage 2v: with the advisor's colonization push, an empire without a colony ship starts one
         // at its most productive colony as soon as it knows a target, instead of waiting for an
         // idle colony with industry worth of colony_ship_minimum_industry.
-        if (colonization_push &&
+        if (colonization_push && (!careful || prudence::Settlers_Wanted(*legacy_player)) &&
             needs.colony_ships.current < advisor::Colonization_Push_Ships(static_cast<uint8_t>(player_idx)) &&
             p->tech_applications[TECH_APP_COLONY_SHIP] == TECH_RESEARCH_STATUS_RESEARCHED) {
             int16_t push_colony = -1;
@@ -159,34 +204,10 @@ namespace aidudes {
                 // In a player's place the colony ship does not push out what feeds or settles as well: every push would be taken back.
                 !(AIBUILD::best_play && (world->colonies[push_colony].producing[0] == COLONY_PRODUCTION_FREIGHTERS ||
                                             world->colonies[push_colony].producing[0] == BUILDING_COLONY_BASE)) &&
-                AIMOVE::Best_Uncolonized_Undestined_Planet(ai, world, player_id)) {
+                AIMOVE::Best_Uncolonized_Undestined_Planet(ai, world, player_id) && !settle_sooner(push_colony)) {
                 s_ship_design push_design = {};
                 INITSHIP::Load_Colony_Ship_Design(*legacy_player, &push_design);
-                const auto push_legacy_colony = legacy_world::Index(legacy_world::Colony_Id(push_colony));
-                const int16_t push_ship = push_legacy_colony
-                    ? COLBLDG::Create_Ship_From_Design(*legacy_player, &push_design, *push_legacy_colony)
-                    : (int16_t)-1;
-                if (push_ship != -1) {
-                    world->ships[push_ship].status = 6;
-                    s_colony* pushed = &world->colonies[push_colony];
-                    // An idle colony holds the AI placeholder in slot 0: replace it; otherwise put the
-                    // colony ship in front of the current queue.
-                    if (pushed->producing[0] != COLONY_PRODUCTION_AI_UNASSIGNED) {
-                        for (int k = 6; k > 0; --k) {
-                            pushed->producing[k] = pushed->producing[k - 1];
-                        }
-                    }
-                    pushed->producing[0] = COLBLDG::Colony_Production_From_Ship_Index(push_ship);
-                    for (int32_t j = 0; j < colony_queue_count; ++j) {
-                        if (legacy_world::Slot(colony_queue[j]) == (uint32_t)push_colony) {
-                            for (int32_t m = j; m + 1 < colony_queue_count; ++m) {
-                                colony_queue[m] = colony_queue[m + 1];
-                            }
-                            --colony_queue_count;
-                            break;
-                        }
-                    }
-                }
+                put_ship_first(push_colony, &push_design);
             }
         }
 
@@ -223,29 +244,7 @@ namespace aidudes {
                 world->colonies[outpost_colony].producing[6] == COLONY_PRODUCTION_NONE) {
                 s_ship_design outpost_design = {};
                 INITSHIP::Load_Outpost_Ship_Design(*legacy_player, &outpost_design);
-                const auto outpost_legacy_colony = legacy_world::Index(legacy_world::Colony_Id(outpost_colony));
-                const int16_t outpost_ship = outpost_legacy_colony
-                    ? COLBLDG::Create_Ship_From_Design(*legacy_player, &outpost_design, *outpost_legacy_colony)
-                    : (int16_t)-1;
-                if (outpost_ship != -1) {
-                    world->ships[outpost_ship].status = 6;
-                    s_colony* building = &world->colonies[outpost_colony];
-                    if (building->producing[0] != COLONY_PRODUCTION_AI_UNASSIGNED) {
-                        for (int k = 6; k > 0; --k) {
-                            building->producing[k] = building->producing[k - 1];
-                        }
-                    }
-                    building->producing[0] = COLBLDG::Colony_Production_From_Ship_Index(outpost_ship);
-                    for (int32_t j = 0; j < colony_queue_count; ++j) {
-                        if (legacy_world::Slot(colony_queue[j]) == (uint32_t)outpost_colony) {
-                            for (int32_t m = j; m + 1 < colony_queue_count; ++m) {
-                                colony_queue[m] = colony_queue[m + 1];
-                            }
-                            --colony_queue_count;
-                            break;
-                        }
-                    }
-                }
+                put_ship_first(outpost_colony, &outpost_design);
             }
         }
 
@@ -323,7 +322,8 @@ namespace aidudes {
 
         qsort(colony_queue, (uint32_t)colony_queue_count, sizeof(game::id_colony), aidudes::colony_less_industry_cmp, world->colonies);
 
-        if (AIBUILD::rules.strategic.expansion.enabled &&
+        const bool expand = AIBUILD::rules.strategic.expansion.enabled && (!careful || prudence::Settlers_Wanted(*legacy_player));
+        if (expand &&
             p->tech_applications[TECH_APP_COLONY_BASE] == TECH_RESEARCH_STATUS_RESEARCHED) {
             int i = colony_queue_count;
             while (want_colony_base && i > 0) {
@@ -342,7 +342,7 @@ namespace aidudes {
             }
         }
 
-        if (AIBUILD::rules.strategic.expansion.enabled && want_colony_base &&
+        if (expand && want_colony_base &&
             p->tech_applications[TECH_APP_COLONY_SHIP] == TECH_RESEARCH_STATUS_RESEARCHED) {
             int r = 0;
             if (is_expansionist) {
@@ -360,6 +360,7 @@ namespace aidudes {
                         AIBUILD::Industry_Worth(temp_colony) >=
                             AIBUILD::rules.strategic.expansion.colony_ship_minimum_industry) {
                         if (player_info.colony_deficit + 50 < (int32_t)game_random::Random(100)) {
+                            if (settle_sooner(static_cast<int16_t>(legacy_world::Slot(colony_queue[i])))) break;
                             s_ship_design colony_ship_design = {};
                             INITSHIP::Load_Colony_Ship_Design(*legacy_player, &colony_ship_design);
                             const auto legacy_colony = legacy_world::Index(colony_queue[i]);
@@ -402,7 +403,7 @@ namespace aidudes {
             if (!legacy_colony) return;
 
             int ship_build_weight = 0;
-            if (vs_ships_2 > 0 && !AIBUILD::no_warships && p->ship_range != 0 && p->ship_speed != 0 && !no_range_or_speed) {
+            if (vs_ships_2 > 0 && fleet_affordable && p->ship_range != 0 && p->ship_speed != 0 && !no_range_or_speed) {
                 int strength_0 = needs.combat_strength.total;
                 ship_build_weight = (vs_ships_2 * 1000) / (strength_0 + vs_ships_2);
                 if (war_level > 0) {

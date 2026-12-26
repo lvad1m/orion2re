@@ -2,6 +2,7 @@
 
 #include "game/pacts.h"
 
+#include "game/ai_prudence.h"
 #include "game/advisor.h"
 #include "game/advisor_directive.h"
 #include "game/beliefs.h"
@@ -281,6 +282,7 @@ namespace pacts {
         if (MOX::player[player].contact[partner] == 0 || opinion::Relations(player, partner) < opinion_min) return false;
         if (!Advisor_Allows_(player, partner) || !beliefs::Believes_Faithful(player, partner)) return false;
         *threat = Common_Threat_(player, partner, true);
+        if (*threat >= 0 && prudence::Spares(player, *threat)) *threat = -1;  // it defends the player itself
         return *threat >= 0;
     }
 
@@ -289,6 +291,7 @@ namespace pacts {
         if (!Computer_(player) || opinion::Relations(player, ward) < opinion_min || !Advisor_Allows_(player, ward)) return false;
         if (Guarantee_Check(player, ward, threat) != ANSWER_YES) return false;
         *threat = Threat_To_(player, ward);
+        if (*threat >= 0 && prudence::Provokes(player, *threat)) *threat = -1;  // the guarantee binds the player to fight it
         return *threat >= 0;
     }
 

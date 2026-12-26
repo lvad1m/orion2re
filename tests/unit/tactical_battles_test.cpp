@@ -66,6 +66,10 @@ DOCTEST_TEST_CASE("the battle line carries every number") {
         "battle: stardate 35120, star 12, attacker 2 (5 ships, cost 900) vs defender 3 (4 ships, cost 700), "
         "colony 9, mode tactical, result 1, attacker left 3 ships (cost 520), defender left 0 ships (cost 0), "
         "attacker retreated 1, defender retreated 2, rounds 6");
+    line.attacker_strength = 1200;
+    line.defender_strength = 850;
+    tacbattle::Format_Battle_Line(text, sizeof(text), line);
+    DOCTEST_CHECK(std::string(text).ends_with("rounds 6, strength 1200 vs 850"));
 }
 
 DOCTEST_TEST_CASE("the tactics scope picks the players by index; monsters never") {

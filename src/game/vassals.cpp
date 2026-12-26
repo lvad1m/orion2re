@@ -2,6 +2,7 @@
 
 #include "game/vassals.h"
 
+#include "game/ai_prudence.h"
 #include "game/chronicle.h"
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
@@ -49,7 +50,7 @@ namespace vassals {
         // In danger: at war, or beside a hostile neighbour at least THREAT_STRENGTH_PERCENT as strong.
         bool In_Danger_(int16_t v) {
             for (int16_t w = 0; w < Players_(); ++w) {
-                if (w == v || !Alive_(w) || MOX::player[v].contact[w] == 0) continue;
+                if (w == v || !Alive_(w) || MOX::player[v].contact[w] == 0 || prudence::Spares(v, w)) continue;
                 if (Threatens(At_War_(v, w), opinion::Relations(v, w), Strength_(w, v), Strength_(v, w))) return true;
             }
             return false;
