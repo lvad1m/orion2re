@@ -134,7 +134,7 @@ class _Parser:
         c = self.t[self.i]
         if c in '"\'':
             return self.string()
-        m = re.compile(r'[A-Za-z0-9_$]+').match(self.t, self.i)
+        m = re.compile(r'[A-Za-z_$][A-Za-z0-9_$]*').match(self.t, self.i)  # as the game reads it: a number wants quotes
         if not m:
             self.error('bad key')
         self.i = m.end()

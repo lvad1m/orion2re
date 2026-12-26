@@ -298,10 +298,11 @@ namespace mentat {
                    : std::string(texts::Get("mentat.recommend.ships.fleet_monsters"));
                 std::string why = std::string("mentat.recommend_why.ships.") + name;
                 if (plan.mission == FLEET_INTERCEPT && plan.percent > 100) why += "_weak";
-                if (plan.mission == FLEET_RAID) why += "_easy";
+                if (plan.mission == FLEET_RAID) why += plan.percent > 0 ? "_easy" : "_bare";
+                if (plan.mission == FLEET_BLOCKADE && plan.percent <= 0) why += "_bare";
                 std::vector<s_order> orders;
                 for (const int16_t ship : plan.ships) orders.push_back({.kind = ORDER_FLEET, .product = ship, .target = plan.to});
-                const t_args args = {{"screen", texts::Get("mentat.screen.fleet")}, {"from", Star_Name(plan.from)}, {"to", Star_Name(plan.to)}, {"name", rival},
+                const t_args args = {{"screen", texts::Get("mentat.screen.fleet")}, {"from", Star_Name(plan.from)}, {"to", plan.planet >= 0 ? Planet_Name(plan.planet) : Star_Name(plan.to)}, {"name", rival},
                     {"count", Num_(static_cast<int32_t>(plan.ships.size()))}, {"turns", Num_(plan.turns)}, {"percent", Num_(plan.percent)}};
                 Add(threat ? ADVICE_DEFEND : ADVICE_ECON_WARSHIP, threat ? 0 : USUAL, std::string("mentat.recommend.ships.") + name, args, why, args, std::move(orders));
             }

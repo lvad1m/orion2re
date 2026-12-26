@@ -873,7 +873,11 @@ namespace mentat {
             });
 
         if (areas[AREA_THREATS].empty()) areas[AREA_THREATS].push_back(Threat_None_(view));
-        if (areas[AREA_BUILD].empty()) areas[AREA_BUILD].push_back(None_(AREA_BUILD, "build"));
+        if (areas[AREA_BUILD].empty()) {
+            const bool ship = std::any_of(areas[AREA_SHIPS].begin(), areas[AREA_SHIPS].end(),
+                [](const s_recommendation& line) { return line.text.key.starts_with("mentat.recommend.build."); });
+            areas[AREA_BUILD].push_back(None_(AREA_BUILD, ship ? "build_ship" : "build"));
+        }
         if (areas[AREA_SHIPS].empty()) areas[AREA_SHIPS].push_back(Ships_None_(player, view));
         if (areas[AREA_TREATIES].empty()) areas[AREA_TREATIES].push_back(Treaty_None_(player, view, in.turn.diplomacy));
         if (areas[AREA_SPIES].empty()) areas[AREA_SPIES].push_back(Spies_None_(player, view, in.turn));

@@ -85,6 +85,7 @@ namespace mentat {
         int32_t turns = 0;
         std::vector<int16_t> ships;
         int32_t rival = -1;    // the owner of what they meet there (at `from` for a retreat); -1: nobody
+        int32_t planet = -1;   // an attack, a raid, a blockade: the colony's planet
         int32_t percent = 0;   // the strength they meet in per cent of theirs, as the computer reckons both
     };
     // What the computer in the player's seat wants of one neighbour.

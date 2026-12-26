@@ -299,6 +299,7 @@ namespace mentat {
                 if (unstable) severity += stability::rebellion_threshold - stability_now + 1 + unrest * 5;
                 if (severity <= worst) continue;
                 worst = severity;
+                out->colony = i;
                 const std::string name = Planet_Name(colony.planet);
                 if (unstable && unrest >= stability::UNREST_TURNS) {
                     text = Text_("mentat.alert.secession", {{"star", name}});
@@ -307,8 +308,14 @@ namespace mentat {
                 } else {
                     text = Text_("mentat.alert.rebels", {{"star", name}, {"count", Num_(rebels)}});
                 }
-                why = Text_("mentat.why.unrest", {{"star", name}, {"rebels", Num_(rebels)}, {"stability", Num_(stability_now)},
-                                                     {"turns", Num_(unrest)}, {"limit", Num_(stability::UNREST_TURNS)}});
+                if (unstable) {
+                    why = Text_("mentat.why.unrest", {{"star", name}, {"rebels", Num_(rebels)}, {"stability", Num_(stability_now)},
+                                                         {"turns", Num_(unrest)}, {"limit", Num_(stability::UNREST_TURNS)}});
+                } else {
+                    // invasion::Check_Rebellion, per mille; its lines on the difficulty and on the hardest occupation are left out.
+                    const int32_t chance = rebels * 10 / (colony.buildings[BUILDING_ALIEN_CONTROL_CENTER] != 0 ? 2 : 1) * (colony.occupation_policy == 0 ? 2 : 1);
+                    why = Text_("mentat.why.rebels", {{"star", name}, {"rebels", Num_(rebels)}, {"chance", Num_(std::max(1, (chance + 5) / 10))}});
+                }
             }
             if (worst == 0) return false;
             out->text = text;

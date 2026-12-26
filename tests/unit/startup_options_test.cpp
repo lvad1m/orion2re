@@ -237,7 +237,7 @@ DOCTEST_TEST_CASE("oracle switches are debug-only and validate conflicting modes
              {"-oracle-record=a", "-oracle-difficulty=5"}, {"-oracle-record=a", "-oracle-difficulty=-1"},
              {"-oracle-record=a", "-oracle-players=1"}, {"-oracle-record=a", "-oracle-players=9"}, {"-oracle-replay=a", "-oracle-players=5"},
              {"-oracle-human-save=s"}, {"-oracle-replay=a", "-oracle-human-save=s"},
-             {"-oracle-mentat=1"}, {"-oracle-replay=a", "-oracle-mentat=1"}, {"-oracle-record=a", "-oracle-mentat=2048"}, {"-oracle-record=a", "-oracle-mentat=x"},
+             {"-oracle-mentat=1"}, {"-oracle-replay=a", "-oracle-mentat=1"}, {"-oracle-record=a", "-oracle-mentat=4096"}, {"-oracle-record=a", "-oracle-mentat=x"},
              {"-oracle-record=a", "-ui-script=s"}, {"-oracle-replay=a", "-ui-script=s"}}) {
         DOCTEST_CHECK_FALSE(Parse_(arguments, '-', &options, &error));
         DOCTEST_CHECK_FALSE(error.empty());

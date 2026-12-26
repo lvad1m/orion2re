@@ -204,6 +204,10 @@ int main(int argc, char** argv) {
 #if defined(_WIN32) && !defined(ORION2RE_ASAN_BUILD)
     const bool crash_handler_installed = crash_dump::Install_Windows_Handler();
 #endif
+    // Read before the options are checked: a wrong option of such a run must not open a window either.
+    for (int i = 1; i < argc; ++i) {
+        unattended_run = unattended_run || strstr(argv[i], "oracle-") != nullptr || strstr(argv[i], "ui-script") != nullptr;
+    }
     startup::s_startup_options startup_options;
     std::string startup_error;
     const bool startup_options_valid = startup::Parse_Startup_Options(argc, argv, &startup_options, &startup_error);

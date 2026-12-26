@@ -667,20 +667,32 @@ namespace mentat {
                 case FLEET_RAID:
                 case FLEET_BLOCKADE: {
                     if (((MOX::star[plan.to].visited >> player) & 1) == 0) return true;
-                    int32_t target = -1;
+                    // A star may hold several colonies of the enemy's: the computer weighs each (AIMOVE::Compute_Attack_Worthiness) and
+                    // goes for one its ships can beat. The largest of those is named; a blockade meets the ships there only.
+                    const auto star = legacy_world::Star_Id(plan.to);
+                    const bool nebula = MOX::star[plan.to].in_nebula != 0;
+                    const int32_t eta = std::clamp(plan.turns, 0, static_cast<int32_t>(AIDATA::FORECAST_TURN_COUNT) - 1);
+                    int32_t best_pops = -1;
                     for (int32_t c = 0; c < MOX::NUM_COLONIES; ++c) {
                         const s_colony& colony = MOX::colony[c];
                         if (colony.owner < 0 || colony.planet < 0 || MOX::planet[colony.planet].star_index != plan.to || !At_War_With(player, colony.owner)) continue;
-                        if (target < 0 || colony.n_pops > MOX::colony[target].n_pops) target = c;
+                        int64_t strength = 0;
+                        for (const int16_t i : plan.ships) {
+                            const auto& ship = ai->ships[legacy_world::Ship_Id(i)];
+                            strength += nebula ? ship.strengths_in_nebula[colony.owner] : ship.strengths[colony.owner];
+                        }
+                        int64_t against = ai->stars[star].possible_strengths[colony.owner][player][eta];
+                        if (plan.mission != FLEET_BLOCKADE) {
+                            against += AIPOWER::Colony_Space_Strength_Vs_Player(&world, legacy_world::Colony_Id(static_cast<int16_t>(c)), legacy_world::Player_Id(player));
+                        }
+                        const int64_t percent = against * 100 / std::max<int64_t>(1, strength);
+                        if (percent >= (plan.mission == FLEET_RAID ? 34 : 100) || colony.n_pops <= best_pops) continue;
+                        best_pops = colony.n_pops;
+                        plan.rival = colony.owner;
+                        plan.planet = colony.planet;
+                        plan.percent = static_cast<int32_t>(percent);
                     }
-                    if (target < 0) return true;
-                    plan.rival = MOX::colony[target].owner;
-                    int32_t strength = 0;
-                    for (const int16_t i : plan.ships) strength += ai->ships[legacy_world::Ship_Id(i)].strengths[plan.rival];
-                    const int32_t eta = std::clamp(plan.turns, 0, static_cast<int32_t>(AIDATA::FORECAST_TURN_COUNT) - 1);
-                    const int32_t against = static_cast<int32_t>(ai->stars[legacy_world::Star_Id(plan.to)].possible_strengths[plan.rival][player][eta]) +
-                        AIPOWER::Colony_Space_Strength_Vs_Player(&world, legacy_world::Colony_Id(static_cast<int16_t>(target)), legacy_world::Player_Id(player));
-                    plan.percent = static_cast<int32_t>(static_cast<int64_t>(against) * 100 / std::max(1, strength));
+                    if (best_pops < 0) return true;  // nothing there these ships can beat, by the player's own figures
                     return false;
                 }
                 default: return true;  // settlers and scouts have their own lines

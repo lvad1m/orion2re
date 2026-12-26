@@ -4,6 +4,7 @@
 
 #if defined(ORION2RE_DEBUG_BUILD)
 #include <fstream>
+#include <set>
 
 #include "game/advisor_sources.h"
 #include "game/ai_compat.h"
@@ -31,6 +32,8 @@ namespace mentat_pilot {
         bool direct = false;  // the computer's turn itself in place of the list
         bool rehearsing = false;
         bool ungifted = false;
+        bool reading = false;
+        constexpr int32_t READ_TURNS = 10;
         std::ofstream record;
 
         bool Mine_(int16_t player, int32_t colony) {
@@ -229,11 +232,44 @@ namespace mentat_pilot {
         }
     } // namespace
 
+    // What the mentat would say to a player in this seat: a JSON line a line.
+    static void Read_Out_(int16_t player) {
+        s_player& me = MOX::player[player];
+        const auto objectives = me.objectives;
+        me.objectives = PLAYER_OBJECTIVE_HUMAN;
+        std::set<std::string> now;
+        const auto line = [&](const char* part, int32_t level, int32_t kind, const mentat::s_text& text, const mentat::s_text* why) {
+            const std::string said = mentat::Utf8(text);
+            const std::string reason = why == nullptr || why->key.empty() ? std::string() : mentat::Utf8(*why);
+            const std::string all = part + std::to_string(level) + said + reason;
+            if (!now.insert(all).second) return;  // the summary's advice comes again in the list
+            record << "{\"said\":" << Quote_(part) << ",\"date\":" << MOX::stardate << ",\"player\":" << player << ",\"level\":" << level << ",\"kind\":" << kind
+                   << ",\"key\":" << Quote_(text.key) << ",\"why_key\":" << Quote_(why == nullptr ? std::string() : why->key) << ",\"text\":" << Quote_(said)
+                   << ",\"why\":" << Quote_(reason) << "}\n";
+        };
+        for (const uint8_t level : {mentat::DETAIL_MEDIUM, mentat::DETAIL_DETAILED}) {
+            mentat::s_summary summary;
+            mentat::Build_Summary(player, level, &summary);
+            for (const mentat::s_section& section : summary.sections) {
+                for (const mentat::s_text& text : section.lines) line("summary", level, 0, text, nullptr);
+            }
+            for (const mentat::s_alert& alert : summary.alerts) line("alert", level, alert.kind, alert.text, &alert.why);
+            std::vector<mentat::s_advice> advice;
+            mentat::Build_Advice(player, level, &advice);
+            for (const mentat::s_advice& a : advice) line("advice", level, a.kind, a.text, &a.why);
+            mentat::s_recommendations list;
+            mentat::Build_Recommendations(player, level, &list);
+            for (const mentat::s_recommendation& r : list.lines) line(r.none ? "none" : "step", level, r.area, r.text, &r.why);
+        }
+        me.objectives = objectives;
+    }
+
     void Prepare(uint32_t players, const std::filesystem::path& path) {
         followers = players & 0xFFu;
         direct = (players & 0x100u) != 0;
         rehearsing = (players & 0x200u) != 0;
         ungifted = (players & 0x400u) != 0;
+        reading = (players & 0x800u) != 0;
         record.open(path, std::ios::binary | std::ios::trunc);
         enabled = record.is_open();
     }
@@ -365,6 +401,9 @@ namespace mentat_pilot {
 
     void Write_Turn(int32_t turn) {
         if (!enabled) return;
+        for (int16_t p = 0; reading && turn % READ_TURNS == 0 && p < MOX::NUM_PLAYERS && p < 8; ++p) {
+            if (MOX::player[p].eliminated == 0) Read_Out_(p);
+        }
         record << "{\"turn\":" << turn << ",\"date\":" << MOX::stardate << ",\"empires\":[";
         for (int16_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
             const s_player& me = MOX::player[p];

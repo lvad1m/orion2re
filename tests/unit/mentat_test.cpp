@@ -897,8 +897,9 @@ DOCTEST_TEST_CASE("advice: threats first, a lost war means peace, the reasons in
     DOCTEST_CHECK(mentat::Utf8(defend->text) == "Fleet: you have no free warships to help Sol.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(defend->why), "Near Sol: their strength 2 against your 1 there."));
     DOCTEST_CHECK(mentat::Utf8(peace->text) == "Diplomacy: propose peace to Bbbb.");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "ships lost: yours 4, theirs 0"));
-    DOCTEST_CHECK(mentat::Utf8(unrest->text) == "Colony: calm the colony at Sol I.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "you lose more ships than it does: yours 4, theirs 0"));
+    DOCTEST_CHECK(mentat::Utf8(unrest->text) ==
+        "Colony: do not strip the colony Sol I of its garrison: it holds the rebels down.");
     // The threats are the first lines.
     DOCTEST_REQUIRE(advice.size() >= 3);
     for (size_t i = 0; i < 3; ++i) DOCTEST_CHECK(advice[i].urgency == 0);
@@ -911,6 +912,31 @@ DOCTEST_TEST_CASE("advice: threats first, a lost war means peace, the reasons in
     state.players[0].treaty[1] = 3;
     state.players[1].treaty[0] = 3;
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PEACE) == nullptr);
+}
+
+DOCTEST_TEST_CASE("advice: rebels of a conquered people are told from a colony in unrest") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& colony = state.colonies[0];
+    colony.n_pops = 3;
+    colony.pop[2] = 1 | 0x400;  // a rebel of Bbbb's race
+    colony.occupation_policy = 1;
+    colony.buildings[BUILDING_MARINE_BARRACKS] = 1;
+    std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* rebels = Find_(advice, mentat::ADVICE_UNREST);
+    DOCTEST_REQUIRE(rebels != nullptr);
+    DOCTEST_CHECK(mentat::Utf8(rebels->text) == "Colony: do not strip the colony Sol I of its garrison: it holds the rebels down.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(rebels->why), "Sol I: rebels 1, people of a conquered race. Each turn they rise with a chance of about 1%"));
+    // No garrison, but the barracks are in the queue already.
+    colony.buildings[BUILDING_MARINE_BARRACKS] = 0;
+    colony.producing[1] = BUILDING_MARINE_BARRACKS;
+    colony.occupation_policy = 0;
+    advice = Advice_();
+    rebels = Find_(advice, mentat::ADVICE_UNREST);
+    DOCTEST_REQUIRE(rebels != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(rebels->text), "is in the queue there already: put it first"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(rebels->why), "a chance of about 2%"));
 }
 
 DOCTEST_TEST_CASE("advice: the war is going badly when their fleet in view is stronger") {
@@ -1493,8 +1519,15 @@ DOCTEST_TEST_CASE("tab advice: no network advice where the tab refuses, or far f
     state.players[1].treaty[0] = 3;
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_SABOTAGE));
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_UNREST));
-    // Unrest in the rival you declared.
+    // A rival you have a treaty with: the rivalry is to be dropped, and nothing hostile is said beside that.
     rivalry::Declare(0, 1);
+    DOCTEST_CHECK(Has_Kind_(Advice_(), mentat::ADVICE_RIVAL_DROP));
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_NET_UNREST));
+    // Unrest in the rival you declared.
+    state.players[0].treaty[1] = 0;
+    state.players[1].treaty[0] = 0;
+    state.players[0].relations[1] = -60;
+    state.players[1].relations[0] = -60;
     const std::vector<mentat::s_advice> advice = Advice_();
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_NET_UNREST));
     DOCTEST_CHECK(Has_Text_(Text_Of_(advice, mentat::ADVICE_NET_UNREST), "rival"));
@@ -2150,7 +2183,7 @@ DOCTEST_TEST_CASE("m2d advice: declare the embargo the computer would, with no t
     DOCTEST_REQUIRE(declare != nullptr);
     DOCTEST_CHECK_FALSE(declare->estimate);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(declare->text), "Diplomacy tab: declare an embargo on the empire of Bbbb."));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(declare->why), "bad name and your relations are poor (-60)"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(declare->why), "bad name and you are not on good terms (-60)"));
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_EMBARGO));
     state.players[0].trade_treaty[1] = 1;  // something to lose
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_EMBARGO));
@@ -2263,7 +2296,7 @@ DOCTEST_TEST_CASE("m2d advice: drop the rival where the computer would: a treaty
     DOCTEST_REQUIRE(drop != nullptr);
     DOCTEST_CHECK_FALSE(drop->estimate);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(drop->text), "Diplomacy tab: drop your rivalry with the empire of Bbbb."));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(drop->why), "are good again (20)"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(drop->why), "are no longer hostile (20)"));
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_RIVAL_DROP));
     state.players[0].relations[1] = 0;
     // At peace: the rivalry only sours it.
@@ -2757,7 +2790,7 @@ DOCTEST_TEST_CASE("bankruptcy: the measure that is enough") {
     me.surplus_bc = -9;
     me.command_points = 5;
     me.command_points_used = 6;
-    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "scrap a warship: the fleet uses 6 of 5 command points"));
+    DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_BANKRUPT), "scrap a warship (FLEETS, the ship, SCRAP): the fleet uses 6 of 5 command points"));
     me.command_points = 20;
     sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
     me.tax_rate = 10;
@@ -5086,8 +5119,28 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     advice = Advice_();
     const auto line = std::find_if(advice.begin(), advice.end(), [](const mentat::s_advice& a) { return !a.orders.empty() && a.orders[0].kind == mentat::ORDER_FLEET; });
     DOCTEST_REQUIRE(line != advice.end());
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->text), "Altair (Bbbb)"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->text), "Altair I (Bbbb)"));
     DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->why), "{"));
+    // A larger colony with a fortress at the same star is not the one the computer goes for: the figure told is the weak one's.
+    DOCTEST_CHECK(attack->planet == 1);
+    state.planets[2] = state.planets[1];
+    state.planets[2].colony_index = 2;
+    state.stars[2].planet_index[1] = 2;
+    MOX::planet_count = 3;
+    state.colonies[2] = state.colonies[1];
+    state.colonies[2].planet = 2;
+    state.colonies[2].n_pops = static_cast<uint8_t>(state.colonies[1].n_pops + 1);
+    state.colonies[2].buildings[BUILDING_STAR_FORTRESS] = 1;
+    state.colonies[2].buildings[BUILDING_MISSILE_BASE] = 1;
+    MOX::NUM_COLONIES = 3;
+    fleets = Computed_().fleets;
+    const auto weak = attacks(fleets);
+    DOCTEST_REQUIRE(weak != fleets.end());
+    DOCTEST_CHECK(weak->planet == 1);
+    DOCTEST_CHECK(weak->percent < 100);
+    state.stars[2].planet_index[1] = -1;
+    MOX::NUM_COLONIES = 2;
+    MOX::planet_count = 2;
     // Ships that lie there already go on with it.
     for (int i = 0; i < 2; ++i) warship(i, 0, 2, 6);
     DOCTEST_CHECK(Computed_().fleets.empty());

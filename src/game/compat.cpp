@@ -407,7 +407,16 @@ void Query_Memory_Status(s_memorystatus* memory_status) {
     memory_status->dwAvailVirtual = clamped_total_phys;
 }
 
+bool unattended_run = false;
+
 int Show_Message_Box(void* window_handle, const char* text, const char* caption, bool is_error) {
+    if (unattended_run) {
+        const char* const said = text != nullptr ? text : "";
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "message box: %s", said);
+        fprintf(stderr, "message box: %s\n", said);
+        fflush(stderr);
+        return 1;
+    }
     return SDL_ShowSimpleMessageBox(
         is_error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION,
         caption != nullptr ? caption : "",

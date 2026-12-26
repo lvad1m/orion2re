@@ -127,6 +127,7 @@ namespace mentat {
         uint8_t kind = ALERT_COUNT;
         s_text text;  // the situation, a line
         s_text why;   // the numbers behind it; the panel shows them under the line at every level
+        int32_t colony = -1;  // ALERT_UNREST: the colony
         int32_t star = -1;  // ALERT_FLEET: the colony's star, and the strength of the hostile ships there
         int32_t theirs = 0;
     };

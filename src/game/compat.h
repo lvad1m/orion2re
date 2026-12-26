@@ -67,6 +67,8 @@ bool Resolve_File_Path_Case(const char* path, char* resolved_path, size_t resolv
 void Clear_Directory_Indexes();
 FILE* fopen_case(const char* path, const char* mode);
 void Query_Memory_Status(s_memorystatus* memory_status);
+// A run nobody watches (the turn oracle, the self-play bench, a UI script): a message goes to the log and stderr, no window opens.
+extern bool unattended_run;
 int Show_Message_Box(void* window_handle, const char* text, const char* caption, bool is_error = false);
 
 #if defined(_WIN32)

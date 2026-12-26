@@ -16,6 +16,7 @@
 #include "game/council.h"
 #include "game/covenants.h"
 #include "game/crises.h"
+#include "game/diplomacy_memory.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
 #include "game/events.h"
@@ -126,6 +127,16 @@ namespace mentat {
 
         struct s_builder {
             std::vector<s_advice>* list;
+            uint32_t courted = 0;  // a bit a player: advised to offer it peace or a treaty
+
+            void Court(int16_t other) {
+                courted |= 1U << other;
+            }
+
+            // Nothing hostile is advised against it: it defends us, or the same list proposes it peace or a treaty.
+            bool Spares(const advisor::s_view_contact& c) const {
+                return Defends_Us_(c) || ((courted >> c.player) & 1) != 0;
+            }
 
             void Add(e_advice kind, const char* screen, texts::t_args args, texts::t_args why_args, const char* why_name = nullptr,
                 bool estimate = false, const char* text_name = nullptr) {
@@ -183,6 +194,54 @@ namespace mentat {
             }
         }
 
+        // What calms a colony in unrest: the factors of its stability (stability::Compute) the player can move, the two heaviest named.
+        void Unrest_Advice_(s_builder* b, int16_t player, const s_alert& alert) {
+            const s_player& me = MOX::player[player];
+            const s_colony& colony = MOX::colony[alert.colony];
+            int32_t weariness = 0;
+            int32_t foe = -1;
+            for (int32_t k = 0; k < MOX::NUM_PLAYERS && k < MAX_PLAYERS; ++k) {
+                if (k == player || !At_War_With(player, k)) continue;
+                const int32_t tired = diplomemory::War_Weariness(player, static_cast<int16_t>(k));
+                if (foe < 0 || tired > weariness) {
+                    weariness = tired;
+                    foe = k;
+                }
+            }
+            struct s_cure {
+                const char* key;
+                int32_t weight;
+                texts::t_args args;
+            };
+            const bool rebels = alert.why.key == "mentat.why.rebels";
+            const bool barracks = colony.buildings[BUILDING_MARINE_BARRACKS] != 0 || colony.buildings[BUILDING_ARMOR_BARRACKS] != 0;
+            const auto building = [&](const char* key, int16_t product, int32_t weight) {
+                const bool queued = std::find(std::begin(colony.producing), std::end(colony.producing), product) != std::end(colony.producing);
+                if (colony.buildings[product] != 0 || (!queued && COLCALC::Colony_Can_Build_Product(&MOX::colony[alert.colony], product) != 1)) weight = 0;
+                return s_cure{queued ? "queued" : key, weight, {{"item", Product_Name(player, product)}}};
+            };
+            std::vector<s_cure> cures = {
+                building(rebels ? "garrison" : "barracks", BUILDING_MARINE_BARRACKS, barracks ? 0 : 3),
+                building("control_center", BUILDING_ALIEN_CONTROL_CENTER, rebels ? 2 : 0),
+                {"food", std::min<int32_t>(10, me.food_shortage_duration), {}},
+                {"tax", me.tax_rate / 10, {{"tax", Num_(me.tax_rate)}}},
+                {"deficit", me.surplus_bc < 0 ? 5 : 0, {{"income", Num_(me.surplus_bc)}}},
+                {"war", foe < 0 ? 0 : std::min(10, weariness / 6) + 3, {{"name", foe < 0 ? std::string() : Name_(static_cast<int16_t>(foe))}}},
+            };
+            if (rebels) cures.resize(2);  // a conquered people's rebels go by the garrison only (invasion::Check_Rebellion)
+            std::erase_if(cures, [](const s_cure& cure) { return cure.weight <= 0; });
+            std::stable_sort(cures.begin(), cures.end(), [](const s_cure& x, const s_cure& y) { return x.weight > y.weight; });
+            if (cures.size() > 2) cures.resize(2);
+            texts::t_args args = alert.why.args;  // it names the colony; the alert's own line may count the rebels only
+            std::string list;
+            for (const s_cure& cure : cures) {
+                list += (list.empty() ? "" : "; ") + texts::Expand((std::string("mentat.unrest_cure.") + cure.key).c_str(), cure.args, false);
+            }
+            args.emplace_back("cures", list);
+            b->Add(ADVICE_UNREST, "colony", std::move(args), alert.why.args, rebels ? "unrest_rebels" : nullptr, false,
+                cures.empty() ? rebels ? "unrest_hold" : "unrest_wait" : nullptr);
+        }
+
         void Alert_Advice_(s_builder* b, int16_t player, uint8_t detail_level, const advisor::s_empire_view& view, const s_computer_turn& turn) {
             for (const s_alert& alert : Find_Alerts(player, detail_level)) {
                 switch (alert.kind) {
@@ -200,7 +259,7 @@ namespace mentat {
                         break;
                     }
                     case ALERT_UNREST:
-                        b->Add(ADVICE_UNREST, "colony", alert.text.args, alert.why.args);
+                        Unrest_Advice_(b, player, alert);
                         break;
                     case ALERT_BANKRUPTCY:
                     {
@@ -319,11 +378,12 @@ namespace mentat {
             int32_t turns = 0;
             const char* text = Peace_When_(view.self.player, rival->player, plan, &turns);
             const texts::t_args args = {{"name", name}, {"turns", Num_(turns)}};
+            if (stronger || losses || unrest) b->Court(rival->player);
             if (stronger || losses) {
                 b->Add(ADVICE_PEACE, "diplomacy", args,
                     {{"name", name}, {"theirs", Num_(rival->visible_fleet_strength.value)}, {"mine", Num_(self.fleet_strength)},
                         {"lost", Num_(rival->our_ship_losses.value)}, {"killed", Num_(rival->their_ship_losses.value)}},
-                    "peace_losing", false, text);
+                    stronger ? "peace_losing" : "peace_losses", false, text);
             } else if (unrest) {
                 b->Add(ADVICE_PEACE, "diplomacy", args,
                     {{"unstable", Num_(self.unstable_colonies)}, {"colonies", Num_(settled)}}, "peace_unrest", false, text);
@@ -344,6 +404,7 @@ namespace mentat {
                 const int32_t income = True_Income(view.self.player);
                 int32_t turns = 0;
                 const char* text = Peace_When_(view.self.player, c.player, plan, &turns);
+                b->Court(c.player);
                 b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(c.player)}, {"turns", Num_(turns)}},
                     {{"name", Name_(c.player)}, {"cost", Num_(cost)}, {"loss", Num_(-income)}, {"quiet", Num_(plan.with[c.player].quiet)}},
                     c.in_range == 0 ? "peace_unreachable" : cost > 0 && income < 0 ? "peace_drain" : "peace_quiet", false, text);
@@ -357,7 +418,7 @@ namespace mentat {
             if (target == nullptr) return;
             const std::string name = Name_(target->player);
             const bool war = At_War_(*target);
-            if (Defends_Us_(*target)) return;
+            if (Defends_Us_(*target) || (d.spy_mission == advisor::SPY_SABOTAGE && target->our_spies != 0 && b->Spares(*target))) return;
             if (target->our_spies == 0) {
                 // Spies at home go first; at war or with a rival one of them stays to guard the empire. New ones only when the computer
                 // would train more (`wanted`, the same count its build queues go by).
@@ -391,6 +452,7 @@ namespace mentat {
                 for (const auto& [kind, chance] : {std::pair{ADVICE_ALLIANCE, with.alliance}, std::pair{ADVICE_RESEARCH_TREATY, with.research},
                          std::pair{ADVICE_TRADE, with.trade}, std::pair{ADVICE_PACT, with.pact}}) {
                     if (chance < LIKELY) continue;
+                    b->Court(c.player);
                     b->Add(kind, "diplomacy", {{"name", name}}, {{"name", name}, {"relations", Num_(c.relations.value)}, {"chance", Num_(chance)}});
                     break;
                 }
@@ -399,13 +461,16 @@ namespace mentat {
 
         // Advice on the neighbours' hidden state, detailed only: the empire that remembers the most against you (the view
         // keeps its opinion of you in opinion::Modifier(it, you, reason)), and a war the advisor's reckoning of the council would start.
-        void Estimate_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive) {
+        void Estimate_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive, const s_diplomacy_plan& plan) {
             int32_t worst_value = 0;
             int32_t worst_reason = -1;
             const advisor::s_view_contact* worst = nullptr;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
+                const s_neighbour_plan& with = plan.with[c.player];
+                if (At_War_(c) || std::max({with.pact, with.alliance, with.trade, with.research}) >= LIKELY) continue;
                 for (int32_t r = 0; r < opinion::REASON_RESERVED_30; ++r) {
+                    if (r == opinion::REASON_VIOLATED_HOSPITALITY) continue;  // never fades: nothing to wait for
                     const int32_t value = opinion::Modifier(c.player, player, static_cast<opinion::e_reason>(r));
                     if (value <= -OPINION_MIN && value < worst_value) {
                         worst_value = value;
@@ -421,7 +486,7 @@ namespace mentat {
             }
             if (has_directive && d.posture == advisor::POSTURE_START_NEW_WAR && d.main_rival != advisor::NO_PLAYER) {
                 const advisor::s_view_contact* rival = Find_Contact_(view, d.main_rival);
-                if (rival != nullptr && !At_War_(*rival) && !Defends_Us_(*rival)) {
+                if (rival != nullptr && !At_War_(*rival) && !b->Spares(*rival) && !(plan.rival_drop && rivalry::Rival_Of(player) == d.main_rival)) {
                     b->Add(ADVICE_WAR, "diplomacy", {{"name", Name_(rival->player)}},
                         {{"name", Name_(rival->player)}, {"theirs", Num_(rival->visible_fleet_strength.value)},
                             {"mine", Num_(view.self.fleet_strength)}}, nullptr, true);
@@ -475,7 +540,7 @@ namespace mentat {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
                 const int32_t points = espionage::Points(player, c.player);
-                if (points <= best_points || points + 2 * espionage::Gain_Per_Turn(player, c.player) < espionage::network_cap) continue;
+                if (b->Spares(c) || points <= best_points || points + 2 * espionage::Gain_Per_Turn(player, c.player) < espionage::network_cap) continue;
                 std::vector<std::pair<e_advice, spy_ops::e_op>> tries;
                 if (At_War_(c)) {
                     for (const spy_ops::e_op op : {spy_ops::OP_SABOTAGE_SHIPYARD, spy_ops::OP_SABOTAGE_RESEARCH, spy_ops::OP_SABOTAGE_TRADE,
@@ -534,7 +599,7 @@ namespace mentat {
             const advisor::s_view_contact* target = nullptr;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (Defends_Us_(c) || (c.player != nominee && (target != nullptr || !secrets::Smear_Foe(player, c.player)))) continue;
+                if (b->Spares(c) || (c.player != nominee && (target != nullptr || !secrets::Smear_Foe(player, c.player)))) continue;
                 if (orders::Why_Not(orders::KIND_SMEAR, player, c.player, 0, -1, true) != orders::WHY_OK) continue;
                 target = &c;
                 if (c.player == nominee) break;
@@ -563,7 +628,7 @@ namespace mentat {
                 if (!can(op)) continue;
                 const bool sale = op == orders::SECRET_SELL || op == orders::SECRET_SELL_THIRD;
                 const advisor::s_view_contact* owner = Find_Contact_(view, s.owner);
-                if (!sale && owner != nullptr && Defends_Us_(*owner)) continue;
+                if (!sale && owner != nullptr && b->Spares(*owner)) continue;
                 const std::string stale = texts::Expand("mentat.advice_why.secret_stale",
                     {{"turns", Num_(std::max<int32_t>(1, secrets::SECRET_TURNS - (MOX::stardate - s.learned)))}}, false);
                 const bool bio = s.kind == secrets::KIND_BIOWEAPON;
@@ -651,7 +716,7 @@ namespace mentat {
                 if (threat < 0 || orders::Dip_Why(orders::DIP_GUARANTEE, player, c.player) != orders::DIP_OK) continue;
                 const advisor::s_view_contact* foe = Find_Contact_(view, threat);
                 if (foe == nullptr || Defends_Us_(*foe)) continue;
-                if (c.visible_fleet_strength.value <= 0 || foe->visible_fleet_strength.value <= 0) continue;
+                if (c.visible_fleet_strength.value <= 0 || foe->visible_fleet_strength.value <= 0 || c.visible_fleet_strength.value >= view.self.fleet_strength) continue;
                 if (static_cast<int64_t>(foe->visible_fleet_strength.value) > 2 * static_cast<int64_t>(view.self.fleet_strength)) continue;
                 b->Add(ADVICE_GUARANTEE, "tab_diplomacy", {{"name", Name_(c.player)}, {"threat", Name_(threat)}},
                     {{"name", Name_(c.player)}, {"threat", Name_(threat)}, {"mine", Num_(view.self.fleet_strength)},
@@ -664,7 +729,7 @@ namespace mentat {
         void Embargo_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (!plan.with[c.player].embargo_join || c.trade_treaty.value != 0 || c.research_treaty.value != 0 || Defends_Us_(c)) continue;
+                if (!plan.with[c.player].embargo_join || c.trade_treaty.value != 0 || c.research_treaty.value != 0 || b->Spares(c)) continue;
                 // It holds the embargo against you (opinion::REASON_EMBARGO): not worth it with an empire at peace that is stronger
                 // by Peace_Advice_'s measure or of unseen strength (the author's game on turn 217: the Psilon next door).
                 if (!At_War_(c) && (c.visible_fleet_strength.value <= 0 ||
@@ -713,7 +778,7 @@ namespace mentat {
         // when the target has something to take (an estimate).
         void Pirates_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, bool detailed) {
             const advisor::s_view_contact* c = Find_Contact_(view, world_events::Hire_Target(player));
-            if (c == nullptr || Defends_Us_(*c)) return;
+            if (c == nullptr || b->Spares(*c)) return;
             const std::string name = Name_(c->player);
             const auto add = [&](e_advice kind, int32_t price, const std::string& star, const char* estimate) {
                 b->Add(kind, "tab_diplomacy", {{"name", name}, {"star", star}, {"price", Num_(price)}},
@@ -780,7 +845,7 @@ namespace mentat {
         void Embargo_Declare_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
-                if (c.player != plan.embargo || c.trade_treaty.value != 0 || c.research_treaty.value != 0 || c.pact != 0 || Defends_Us_(c)) continue;
+                if (c.player != plan.embargo || c.trade_treaty.value != 0 || c.research_treaty.value != 0 || c.pact != 0 || b->Spares(c)) continue;
                 if (!At_War_(c) && (c.visible_fleet_strength.value <= 0 ||
                     2 * static_cast<int64_t>(c.visible_fleet_strength.value) > 3 * static_cast<int64_t>(view.self.fleet_strength))) continue;
                 if (orders::Dip_Why(orders::DIP_EMBARGO, player, c.player) != orders::DIP_OK) continue;
@@ -798,6 +863,7 @@ namespace mentat {
                 if (c.our_embargo == 0 || embargo::Record(c.player)->initiator != player) continue;
                 if (!embargo::Would_Lift(c.player, c.relations.value, std::popcount(c.at_war_with))) continue;
                 if (orders::Dip_Why(orders::DIP_EMBARGO_LEAVE, player, c.player) != orders::DIP_OK) continue;
+                b->Court(c.player);
                 b->Add(ADVICE_EMBARGO_LEAVE, "tab_diplomacy", {{"name", Name_(c.player)}}, {{"name", Name_(c.player)}, {"relations", Num_(c.relations.value)}});
                 return;
             }
@@ -825,6 +891,7 @@ namespace mentat {
             if (c == nullptr || orders::Dip_Why(orders::DIP_RIVAL_DROP, player, rival) != orders::DIP_OK) return;
             const std::string name = Name_(rival);
             const bool treaty = c->treaty.value == TREATY_PEACE || c->treaty.value == TREATY_ALLIANCE;
+            b->Court(rival);
             if (treaty || c->relations.value > 0) {
                 b->Add(ADVICE_RIVAL_DROP, "tab_diplomacy", {{"name", name}}, {{"name", name}, {"relations", Num_(c->relations.value)}},
                     treaty ? "rival_drop_peace" : "rival_drop_warm");
@@ -838,6 +905,8 @@ namespace mentat {
             bool has_directive, const s_diplomacy_plan& plan) {
             if (!orders::Human_Acts(player)) return;
             const bool detailed = detail_level >= DETAIL_DETAILED;
+            Rival_Drop_Advice_(b, player, view, d, has_directive, plan);  // these two first: nothing hostile is said beside them
+            Embargo_Leave_Advice_(b, player, view);
             Net_Advice_(b, player, view, d, has_directive);
             Counter_Advice_(b, player);
             Smear_Advice_(b, player, view);
@@ -852,9 +921,7 @@ namespace mentat {
             // M2d
             Clause_Advice_(b, player, view, detailed);
             Embargo_Declare_Advice_(b, player, view, plan);
-            Embargo_Leave_Advice_(b, player, view);
             Vassal_Free_Advice_(b, player, view);
-            Rival_Drop_Advice_(b, player, view, d, has_directive, plan);
         }
     } // namespace
 
@@ -898,7 +965,7 @@ namespace mentat {
         Economy_Advice_(&builder, player, view);
         Turn_Advice(player, in, out);
         Economy_Advice(player, view.self.free_planets_in_reach, view.self.free_outpost_sites_in_reach, out);
-        if (detail_level >= DETAIL_DETAILED) Estimate_Advice_(&builder, player, view, directive, has_directive);
+        if (detail_level >= DETAIL_DETAILED) Estimate_Advice_(&builder, player, view, directive, has_directive, in.turn.diplomacy);
         Action_Advice_(&builder, player, detail_level, view, directive, has_directive, in.turn.diplomacy);
     }
 
