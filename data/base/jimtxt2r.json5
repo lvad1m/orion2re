@@ -1,0 +1,5 @@
+{
+    // Fixes to the Russian translation the game folder brings (JIMTXT2R.LBX). One-based IDs; ▒ is the star's name.
+    // The gift in "Мы хотим ..." and "подарите нам ...", and the heading of the star list: the same words in both cases.
+    "59": "планеты звезды ▒",
+}

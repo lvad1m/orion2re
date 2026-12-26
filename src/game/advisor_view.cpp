@@ -801,9 +801,9 @@ namespace advisor {
             }
             Append_Fact_Line(out, "visible ships", contact.visible_ships);
             Append_Fact_Line(out, "visible fleet strength", contact.visible_fleet_strength);
-            Append_Fact_Line(out, "ships we lost to them", contact.our_ship_losses);
-            Append_Fact_Line(out, "ships they lost to us", contact.their_ship_losses);
-            Append_Fact_Line(out, "colonies we lost to them", contact.our_colony_losses);
+            Append_Fact_Line(out, "ships we lost to them (a frigate counts 2)", contact.our_ship_losses);
+            Append_Fact_Line(out, "ships they lost to us (a frigate counts 2)", contact.their_ship_losses);
+            Append_Fact_Line(out, "colonies we lost to them (a colony counts 10)", contact.our_colony_losses);
             if (contact.techs_known.source != FACT_UNKNOWN) {
                 Append_Fact_Line(out, "technologies known", contact.techs_known);
             }

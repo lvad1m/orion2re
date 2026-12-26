@@ -100,7 +100,7 @@ namespace advisor {
         s_fact visible_fleet_strength;    // same measure as s_view_self::fleet_strength
         s_fact visible_combat_ships;      // detected ships with a combat strength above zero
         s_fact techs_known;               // researched applications; only from our spies there
-        s_fact our_ship_losses;           // ships we lost to them
+        s_fact our_ship_losses;           // ships we lost to them, by size: a frigate 2, a destroyer 4, a cruiser 8
         s_fact their_ship_losses;         // ships they lost to us
         s_fact our_colony_losses;         // colonies we lost to them
         uint8_t our_spies = 0;            // our spies in their empire

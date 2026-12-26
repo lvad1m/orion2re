@@ -146,8 +146,7 @@ namespace mentat {
             const s_player& me = MOX::player[player];
             out->text = wars.size() == 1 ? Text_("mentat.alert.war", {{"name", Name_(other)}})
                                          : Text_("mentat.alert.wars", {{"name", Name_(other)}, {"count", Num_(wars.size() - 1)}});
-            out->why = Text_("mentat.why.war", {{"name", Name_(other)}, {"relations", Num_(me.relations[other])},
-                                                   {"ships", Num_(me.ship_war_losses[other])}, {"colonies", Num_(me.colony_war_losses[other])}});
+            out->why = Text_("mentat.why.war", {{"name", Name_(other)}, {"relations", Num_(me.relations[other])}});
             return true;
         }
 

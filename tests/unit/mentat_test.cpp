@@ -899,7 +899,7 @@ DOCTEST_TEST_CASE("advice: threats first, a lost war means peace, the reasons in
     DOCTEST_CHECK(mentat::Utf8(defend->text) == "Fleet: you have no free warships to help Sol.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(defend->why), "Near Sol: their strength 2 against your 1 there."));
     DOCTEST_CHECK(mentat::Utf8(peace->text) == "Diplomacy: propose peace to Bbbb.");
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "you lose more ships than it does: yours 4, theirs 0"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "you lose more ships than it does; counted in frigates: yours 2, theirs 0"));
     DOCTEST_CHECK(mentat::Utf8(unrest->text) ==
         "Colony: do not strip the colony Sol I of its garrison: it holds the rebels down.");
     // The threats are the first lines.

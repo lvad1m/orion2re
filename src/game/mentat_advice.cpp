@@ -359,6 +359,12 @@ namespace mentat {
         }
 
         // A war going badly (the advisor's directive wants peace, and the human's own numbers agree) -> peace; true when said.
+        // Ships lost in a war are counted by size (combat_lifecycle.cpp: a frigate 2, a destroyer 4, a cruiser 8): four lost
+        // warships read as "12 ships" on the author's screen.
+        int32_t Frigates_(int32_t losses) {
+            return (losses + 1) / 2;
+        }
+
         bool Peace_Losing_(s_builder* b, const advisor::s_empire_view& view, const advisor::s_directive& d, bool has_directive, const s_diplomacy_plan& plan) {
             if (!has_directive || (d.posture != advisor::POSTURE_MAKE_PEACE && d.rule_id != 102)) return false;
             const advisor::s_view_contact* rival = d.main_rival != advisor::NO_PLAYER ? Find_Contact_(view, d.main_rival) : nullptr;
@@ -382,7 +388,7 @@ namespace mentat {
             if (stronger || losses) {
                 b->Add(ADVICE_PEACE, "diplomacy", args,
                     {{"name", name}, {"theirs", Num_(rival->visible_fleet_strength.value)}, {"mine", Num_(self.fleet_strength)},
-                        {"lost", Num_(rival->our_ship_losses.value)}, {"killed", Num_(rival->their_ship_losses.value)}},
+                        {"lost", Num_(Frigates_(rival->our_ship_losses.value))}, {"killed", Num_(Frigates_(rival->their_ship_losses.value))}},
                     stronger ? "peace_losing" : "peace_losses", false, text);
             } else if (unrest) {
                 b->Add(ADVICE_PEACE, "diplomacy", args,
