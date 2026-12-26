@@ -1,5 +1,8 @@
 #include "pch.h"
 
+#include "game/text_language.h"
+#include "game/texts.h"
+
 namespace COLONY {
     int32_t building_cr[170] = {
         316, 492, 225, 461, 153, 428, 96, 401, 50, 379, 10, 361, -21, 348, 406, 461, 316, 430, 242, 404, 182, 381, 130, 363, 88, 346, 53, 333, 480, 430, 391, 403, 317, 381, 255, 362, 204, 348, 158, 334, 121, 322, 539, 403, 454, 382, 380, 363, 319, 348, 264, 335, 219, 322, 180, 312, 587, 382, 505, 363, 434, 348, 372, 334, 318, 323, 271, 312, 232, 303, 629, 364, 549, 349, 479, 335, 419, 323, 367, 314, 318, 303, 277, 295, 666, 351, 586, 336, 517, 324, 459, 313, 409, 304, 360, 295, 320, 288, 316, 430, 242, 404, 182, 381, 130, 363, 88, 346, 53, 333, 391, 403, 317, 381, 255, 362, 204, 348, 158, 334, 121, 322, 454, 382, 380, 363, 319, 348, 264, 335, 219, 322, 180, 312, 505, 363, 434, 348, 372, 334, 318, 323, 271, 312, 232, 303, 549, 349, 479, 335, 419, 323, 367, 314, 318, 323, 277, 295, 586, 336, 517, 324, 517, 313, 409, 304, 360, 295, 320, 288};
@@ -943,9 +946,16 @@ namespace COLONY {
             STRBUILD::Named_Argument("PRODUCT_COST", product_cost),
         };
 
+        // The setting's own caption in the interface language; a template of a mod or the player stays as written.
+        TEXT_FORMAT::s_format turns_row = TEXT_FORMAT::format[TEXT_FORMAT::ROW_PROD];
+        if (text_language::language != text_language::LANGUAGE_EN && strcmp(turns_row.template_text, "$TURNS$ turns") == 0) {
+            const std::string caption = texts::Expand("colony_screen.turns", {{"turns", std::to_string(turns)}}, false);
+            strlcpy(turns_row.template_text, caption.c_str(), sizeof(turns_row.template_text));
+        }
+
         fonts::Set_Font_Style_Shadow_Down(0, &font_color_array);
         TEXT_FORMAT::Print(
-            TEXT_FORMAT::format[TEXT_FORMAT::ROW_PROD],
+            turns_row,
             arguments,
             sizeof(arguments) / sizeof(arguments[0]));
         TEXT_FORMAT::Print(

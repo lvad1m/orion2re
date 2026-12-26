@@ -919,7 +919,7 @@
         leaders: "No leader waits for hire: new ones offer their services at the start of a turn.",
         leaders_no_ships: "{count|leader waits|leaders wait} for hire, all ship leaders, and you have no warship for them.",
         leaders_no_use: "{name} waits for hire for {cost} BC, but the hire would not pay now.",
-        leaders_wait: "{name} waits for hire for {cost} BC and {upkeep} BC a turn (leaves in {turns|turn|turns}); the treasury holds {bc} BC, the income is {income} a turn, and {reserve} BC are kept in reserve: wait.",
+        leaders_wait: "{name} waits for hire for {cost} BC and {upkeep} BC a turn (leaves in {turns|turn|turns}); the treasury holds {bc} BC, it changes by {income} a turn, and {reserve} BC are kept in reserve: wait.",
         leaders_wait_buy: "{name} waits for hire for {cost} BC and {upkeep} BC a turn (leaves in {turns|turn|turns}); the treasury holds {bc} BC, {buy} BC of them go to the purchase advised above, and {reserve} BC are kept in reserve: wait.",
       },
       research: {
@@ -1125,8 +1125,8 @@
         gain_both: "The leader also brings in {money} BC a turn, already counted in that income, and adds {research|research point|research points} a turn.",
         hire_leaving: "{left} BC stay in the treasury, below the reserve of {reserve} BC, but there is peace, and the income of {income} a turn after the upkeep brings the treasury back to the reserve in {refill|turn|turns}; ships and buildings stay paid for.",
         hire_leaving_buy: "After the purchase advised above, {left} BC stay in the treasury, below the reserve of {reserve} BC, but there is peace, and the income of {income} a turn after the upkeep brings the treasury back to the reserve in {refill|turn|turns}; ships and buildings stay paid for.",
-        offer_dear: "The treasury holds {bc} BC, {reserve} BC are kept in reserve and the income is {income} a turn. {outlook}",
-        offer_dear_buy: "The treasury holds {bc} BC, {buy} BC of them go to the purchase advised above, {reserve} BC are kept in reserve and the income is {income} a turn. {outlook}",
+        offer_dear: "The treasury holds {bc} BC, {reserve} BC are kept in reserve and the treasury changes by {income} a turn. {outlook}",
+        offer_dear_buy: "The treasury holds {bc} BC, {buy} BC of them go to the purchase advised above, {reserve} BC are kept in reserve and the treasury changes by {income} a turn. {outlook}",
         wait_soon: "At the present income there is enough money in {ready|turn|turns}, and the leader is still there then.",
         wait_late: "At the present income there is enough money only in {ready|turn|turns}, after the leader has left. The reserve matters more: it keeps buildings and ships when the income falls.",
         wait_income: "The income of {income} BC a turn does not cover the price and the upkeep of {upkeep} BC, and an empty treasury costs buildings and ships.",
@@ -2301,5 +2301,9 @@
     maximum: "Maximum",
     random: "Random",
     post_warp: "Post-warp",
+  },
+  // The colony screen's production box.
+  colony_screen: {
+    turns: "{turns|turn|turns}",
   },
 }
