@@ -607,16 +607,20 @@ namespace mentat {
                     return {line};
                 };
                 const leader_rules::e_answer decision = leader_rules::Answer(player, offered, purse);
-                if (decision == leader_rules::ANSWER_NO_SHIPS) return answer(ORDER_REJECT, "offer_reject", "mentat.recommend_why.leaders.offer_no_ships", {});
+                // The Alkari on turn 169: Sparky for 0 BC, with a technology they do not have, "no warships: reject" and not a word of it.
+                const auto refuse = [&](s_text why) {
+                    if (me.bc >= cost) why = With_Technologies_(player, offered, why, "skip_tech");
+                    return answer(ORDER_REJECT, "offer_reject", why.key, why.args);
+                };
+                if (decision == leader_rules::ANSWER_NO_SHIPS) return refuse({"mentat.recommend_why.leaders.offer_no_ships", {}, {}});
                 if (decision == leader_rules::ANSWER_NO_USE) {
                     const s_text why = No_Use_(player, offered);
                     return answer(ORDER_REJECT, "offer_reject", why.key, why.args);
                 }
                 if (decision == leader_rules::ANSWER_TOO_DEAR) {
-                    return answer(ORDER_REJECT, "offer_reject",
-                        buying > 0 ? "mentat.recommend_why.leaders.offer_dear_buy" : "mentat.recommend_why.leaders.offer_dear",
+                    return refuse({buying > 0 ? "mentat.recommend_why.leaders.offer_dear_buy" : "mentat.recommend_why.leaders.offer_dear",
                         {{"bc", Num_(me.bc)}, {"buy", Num_(buying)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income)},
-                            {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, net, leader_rules::POOL_TURNS))}});
+                            {"outlook", Game(Leader_Outlook_(bc, reserve, true_income, cost, upkeep, net, leader_rules::POOL_TURNS))}}, {}});
                 }
                 const s_text why = Leader_Why_(player, offered, ship ? "hire_ship" : "hire_colony",
                     {{"left", Num_(bc - cost)}, {"reserve", Num_(reserve)}, {"income", Num_(true_income - net)},

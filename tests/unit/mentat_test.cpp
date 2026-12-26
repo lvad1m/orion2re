@@ -4549,6 +4549,10 @@ DOCTEST_TEST_CASE("leader rules: the computer hires and posts by the choice the 
             DOCTEST_CHECK(Has_Text_(why, "Automated Repair Unit"));
             DOCTEST_CHECK(Has_Text_(why, "900 research points, about 75 turns"));
             state.ships[0].owner = 1;
+            // Without a warship the refusal has another reason, the technology is the same (the Alkari on turn 169: Sparky for 0 BC).
+            const std::string no_ships = First_Why_(Recommend_(), mentat::AREA_LEADERS);
+            DOCTEST_CHECK(Has_Text_(no_ships, "A ship leader commands a warship"));
+            DOCTEST_CHECK(Has_Text_(no_ships, "Automated Repair Unit"));
         }
         test::s_saved_value<uint8_t> known{me.tech_applications[REPAIR]};
         me.tech_applications[REPAIR] = TECH_RESEARCH_STATUS_RESEARCHED;
