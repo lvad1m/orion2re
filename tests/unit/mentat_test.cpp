@@ -5456,4 +5456,37 @@ DOCTEST_TEST_CASE("turn: worked out twice it is the same, and the game stays as 
     DOCTEST_REQUIRE(first.jobs.size() == second.jobs.size());
 }
 
+DOCTEST_TEST_CASE("turn: a technology learnt long ago does not throw a player's queue anew") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& sol = state.colonies[0];
+    s_player& me = state.players[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.production[ECON_INDUSTRY] = 10;
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
+    Building_(&state, BUILDING_MARINE_BARRACKS, 60, "Marine Barracks", true);
+    me.tech_applications[TECH_APP_AUTOMATED_FACTORIES] = TECH_RESEARCH_STATUS_RESEARCHED;
+    sol.producing[0] = BUILDING_MARINE_BARRACKS;
+    MOX::settings.game_difficulty = GAME_DIFFICULTY_IMPOSSIBLE;
+    // Only a computer's own turn takes the mark of a new technology off, so on a player it stands for the rest of the game.
+    me.got_new_app = 1;
+    const int32_t date = MOX::stardate;
+    const auto changes = [&] {
+        int32_t count = 0;
+        for (int32_t turn = 0; turn < 20; ++turn) {
+            MOX::stardate = date + turn;
+            for (const mentat::s_queue_plan& plan : Computed_().queues) count += plan.before == BUILDING_MARINE_BARRACKS;
+        }
+        MOX::stardate = date;
+        return count;
+    };
+    me.objectives = PLAYER_OBJECTIVE_HUMAN;
+    DOCTEST_CHECK(changes() == 0);
+    // A computer in its own seat has just learnt it: some of its queues are thrown anew, as in the game.
+    me.objectives = PLAYER_OBJECTIVE_INDUSTRIALIST;
+    DOCTEST_CHECK(changes() > 0);
+}
+
 }

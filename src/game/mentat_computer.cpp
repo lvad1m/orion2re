@@ -234,6 +234,9 @@ namespace mentat {
         if (me.objectives == PLAYER_OBJECTIVE_HUMAN) {
             COLCALC::no_bonus_player = player;
             me.objectives = static_cast<decltype(me.objectives)>(KEN::Race_Objective(me));
+            // Only a computer's own turn takes this mark off (aitech::AI_Tech_Select): on a player it stays from the first technology on,
+            // and the computer in their seat would throw every queue anew each turn (aidudes::Clear_Build_Queues_If_New_Tech).
+            me.got_new_app = 0;
         }
         if (directive != nullptr) {
             advisor::enabled = true;

@@ -1,0 +1,5 @@
+{
+    // Fixes to the Russian translation the game folder brings (ESTRRUSS.LBX). One-based IDs; the arguments keep their order and count.
+    "58": "Колония %s закончила строительство: %s. Оставьте свои распоряжения на дальнейшее строительство.",
+    "210": "Колонизировать планету %s?\n\n",  // "Build colony on %s with": the list below stands alone
+}

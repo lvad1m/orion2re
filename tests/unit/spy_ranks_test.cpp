@@ -79,7 +79,7 @@ DOCTEST_TEST_CASE("the names, descriptions and trained messages come from the te
     text_language::language = text_language::LANGUAGE_RU;
     DOCTEST_CHECK(std::string(spy_ranks::Name(spy_ranks::PRODUCT_COUNTER_AGENT)) == texts::Get("spy_units.counter_agent.name"));
     DOCTEST_CHECK(std::string(texts::Get_Utf8("spy_units.counter_agent.name")) == "Контрразведчик");
-    DOCTEST_CHECK(std::string(texts::Get_Utf8("spy_units.saboteur.trained")) == "На {planet} закончена тренировка нового диверсанта.");
+    DOCTEST_CHECK(std::string(texts::Get_Utf8("spy_units.saboteur.trained")) == "В колонии {planet} закончена тренировка нового диверсанта.");
     DOCTEST_CHECK(std::string(spy_ranks::Name(spy_ranks::PRODUCT_RESIDENT)) != "Resident");
     texts::Reset();
 }
