@@ -718,6 +718,28 @@ DOCTEST_TEST_CASE("kompromat: exposed against a nominee it is a public scandal; 
     DOCTEST_CHECK(opinion::Modifier(1, 3, opinion::REASON_BAD_RUMOURS) == 0);
 }
 
+// The help promises it: a human's exposed smear of a nominee is a scandal too, and the human loses the pacts and reads why.
+DOCTEST_TEST_CASE("kompromat: a human who is caught smearing a nominee pays as a computer does") {
+    s_secrets_scope scope;
+    test::s_game_state state;
+    Kompromat_Setup_(&state, 35101, 105);
+    state.players[3].objectives = PLAYER_OBJECTIVE_HUMAN;
+    state.players[3].treaty[1] = 1;
+    state.players[1].treaty[3] = 1;
+    secrets::kompromat_scandal = true;
+    secrets::scandal_breaks_pacts = true;
+    DOCTEST_REQUIRE(secrets::Kompromat_Target(3) == -1);
+    DOCTEST_CHECK(secrets::Scandal_If_Exposed(3, 0));
+    DOCTEST_CHECK_FALSE(secrets::Scandal_If_Exposed(3, 2));  // no nominee
+    DOCTEST_CHECK_FALSE(secrets::Smear_With_Dice(3, 0, CATASTROPHE));
+    DOCTEST_CHECK(opinion::Modifier(1, 3, opinion::REASON_BAD_RUMOURS) == secrets::SCANDAL_OPINION);
+    DOCTEST_CHECK(opinion::Modifier(2, 3, opinion::REASON_BAD_RUMOURS) == secrets::SCANDAL_OPINION);
+    DOCTEST_CHECK(state.players[3].treaty[1] == 0);
+    DOCTEST_CHECK(state.players[1].treaty[3] == 0);
+    diplodef::next_council_meeting_turn = 200;  // no session near
+    DOCTEST_CHECK_FALSE(secrets::Scandal_If_Exposed(3, 0));
+}
+
 // Iteration 10, «скандал рвёт пакты»: the smearer's non-aggression pacts with computers end, the victim's too.
 DOCTEST_TEST_CASE("kompromat: a scandal ends the smearer's non-aggression pacts, without a war or a stain") {
     s_secrets_scope scope;

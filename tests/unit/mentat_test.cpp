@@ -4183,8 +4183,8 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
     const int32_t ottar_level = OFFICER::Owned_Officer_Level(3);
     state.leaders[3].general_skills = LEADER_GENERAL_SKILL_MEGAWEALTH;
     DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS),
-        ("the income is " + std::to_string(30 - OFFICER::Officer_Maintenance(0, 3)) + " a turn after the upkeep").c_str()));
-    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS), "The leader also brings in 10 BC a turn, already counted in that income."));
+        ("with the upkeep paid the treasury changes by " + std::to_string(30 - OFFICER::Officer_Maintenance(0, 3)) + " a turn").c_str()));
+    DOCTEST_CHECK(Has_Text_(First_Why_(Recommend_(), mentat::AREA_LEADERS), "The leader also brings in 10 BC a turn, already counted in that change."));
     me.surplus_bc = 0;  // the leader pays the upkeep out of their own money
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_LEADERS), "hire Ottar"));
     me.surplus_bc = 20;
@@ -4256,7 +4256,7 @@ DOCTEST_TEST_CASE("recommend leaders: the most skilled leader of the pool that i
         " BC a turn) now: the leader leaves the pool in 2 turns; the Colony Leaders tab, POOL, HIRE, then the leader's portrait.");
     const int32_t income = 20 - ottar_upkeep;
     DOCTEST_CHECK(First_Why_(r, mentat::AREA_LEADERS) == "20 BC stay in the treasury, below the reserve of 50 BC, but there is peace, and "
-        "the income of " + std::to_string(income) + " a turn after the upkeep brings the treasury back to the reserve in " +
+        "it grows by " + std::to_string(income) + " a turn with the upkeep paid and is back to the reserve in " +
         std::to_string((30 + income - 1) / income) + ((30 + income - 1) / income == 1 ? " turn" : " turns") + "; ships and buildings stay paid for.");
     state.leaders[3].eta = 20;  // leaves in 10 turns: the treasury grows first
     DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
@@ -4486,6 +4486,47 @@ DOCTEST_TEST_CASE("leader rules: the computer hires and posts by the choice the 
     state.leaders[3].general_skills = 0;
     advisor::leader_payback_turns = payback;
     DOCTEST_CHECK((leader_rules::Answer(0, 3, rich) == leader_rules::ANSWER_HIRE));
+
+    {
+        // A captain without a skill to pay for, but with a technology the player has not: the computer does not count it (its bench
+        // was not passed), and the mentat names it beside the advice (a new game on turn 48: Sparky's repair unit).
+        test::s_saved_value<s_leader_data> captain{state.leaders[4]};
+        leader(4, 0, leader_rules::FOR_HIRE);
+        state.leaders[4].type = LEADER_TYPE_SHIP;
+        const leader_rules::s_purse fleet = {.bc = 10000, .reserve = 50, .income = 100, .warships = true};
+        DOCTEST_CHECK((leader_rules::Answer(0, 4, fleet) == leader_rules::ANSWER_NO_USE));
+        constexpr int16_t REPAIR = TECH_APP_AUTOMATED_REPAIR_UNIT;
+        state.leaders[4].tech_application[0] = REPAIR;
+        s_tech_app_data& application = TECHDATA::technology_applications[REPAIR];
+        test::s_saved_value<s_tech_app_data> saved_application{application};
+        application.tech_field_id = 1;
+        s_tech_field_data& field = TECHDATA::technology_fields[1];
+        test::s_saved_value<s_tech_field_data> saved_field{field};
+        advisor::leader_payback_turns = 30;
+        field.cost = 900;
+        test::s_saved_value<char*> name{application.name};
+        char repair[] = "Automated Repair Unit";
+        application.name = repair;
+        DOCTEST_CHECK(leader_rules::Technologies(0, 4) == std::vector<int16_t>{REPAIR});
+        DOCTEST_CHECK(leader_rules::Technology_Worth(0, 4) == static_cast<int32_t>(field.cost));
+        DOCTEST_CHECK((leader_rules::Answer(0, 4, fleet) == leader_rules::ANSWER_NO_USE));
+        {
+            test::s_saved_value<int8_t> offered{me.officer_for_hire};
+            test::s_saved_value<int16_t> science{me.research_produced};
+            Armed_Ship_(&state, 0, 0, 0, 100, 100);
+            me.officer_for_hire = 4;
+            me.research_produced = 12;
+            const std::string why = First_Why_(Recommend_(), mentat::AREA_LEADERS);
+            DOCTEST_CHECK(Has_Text_(why, "this one has neither."));
+            DOCTEST_CHECK(Has_Text_(why, "Automated Repair Unit"));
+            DOCTEST_CHECK(Has_Text_(why, "900 research points, about 75 turns"));
+            state.ships[0].owner = 1;
+        }
+        test::s_saved_value<uint8_t> known{me.tech_applications[REPAIR]};
+        me.tech_applications[REPAIR] = TECH_RESEARCH_STATUS_RESEARCHED;
+        DOCTEST_CHECK(leader_rules::Technologies(0, 4).empty());
+        advisor::leader_payback_turns = payback;
+    }
 
     // Too dear: into the pool. The money there: hired from it, and posted to Sol.
     me.bc = cost + 49;
@@ -4770,7 +4811,7 @@ DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what cha
     std::vector<mentat::s_advice> lines = Worded_(turn);
     DOCTEST_CHECK(One_(lines) == "Colony: Sol I: move 2 farmers to the workers and 2 scientists to the workers. | After the move: food 4 instead of 8, "
                                  "industry 15 instead of 3, research 3 instead of 9. A computer player of your race would place them so: everyone is fed, "
-                                 "and research and production grow together.");
+                                 "and the rest are shared between production and research so that neither falls behind.");
     DOCTEST_REQUIRE(lines[0].orders.size() == 2);
     DOCTEST_CHECK(lines[0].orders[0].count == 2);
     DOCTEST_CHECK(lines[0].orders[0].target == 1);

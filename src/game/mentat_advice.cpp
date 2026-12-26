@@ -614,7 +614,9 @@ namespace mentat {
             const bool council = target->player == nominee;
             b->Add(ADVICE_SMEAR, "tab_spy", {{"name", Name_(target->player)}},
                 {{"name", Name_(target->player)}, {"cost", Num_(secrets::smear_cost)}, {"turns", Num_(secrets::KOMPROMAT_TURNS)},
-                    {"foe", council ? std::string() : Foe_(*target)}}, council ? "smear_council" : "smear");
+                    {"foe", council ? std::string() : Foe_(*target)},
+                    {"risk", texts::Expand(secrets::Scandal_If_Exposed(player, target->player) ? "mentat.advice_why.smear_scandal" : "mentat.advice_why.smear_known", {}, false)}},
+                council ? "smear_council" : "smear");
         }
 
         // The first secret you hold, used as the computer would use it (secrets::Wanted_Use). Whether the victim can pay is known at the

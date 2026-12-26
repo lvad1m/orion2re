@@ -96,6 +96,9 @@ namespace secrets {
     // it supports both. No dice, no state. `lookahead`: extra turns the window reaches - the spy operations,
     // which run a turn before the smear, ask with 1 so that the points they keep are there for it.
     int16_t Kompromat_Target(int16_t holder, int32_t lookahead = 0);
+    // A smear of `target` by `attacker`, if exposed now, is a public scandal (kompromat_scandal): the target is the nominee a
+    // computer opposes; for a human, whose reasons nobody asks, either nominee of a session due within KOMPROMAT_TURNS.
+    bool Scandal_If_Exposed(int16_t attacker, int16_t target);
     // The same for any holder: the mentat asks it for the human.
     int16_t Opposed_Nominee(int16_t holder, int32_t lookahead = 0);
 

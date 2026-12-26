@@ -7,6 +7,7 @@
 #include "game/colcalc.h"
 #include "game/officer.h"
 #include "game/refit_rules.h"
+#include "game/techdata.h"
 
 #include <algorithm>
 #include <numeric>
@@ -168,6 +169,29 @@ namespace leader_rules {
             gain.research = points;
         }
         return gain;
+    }
+
+    std::vector<int16_t> Technologies(int16_t player, int16_t index) {
+        // As OFFICER::Give_Leader_Specials_To_Player.
+        std::vector<int16_t> brought;
+        if (index == OFFICER::progression.special_leaders.advanced_government_leader_id) {
+            brought.push_back(COLCALC::Get_Govt_Type_Tech_App(OFFICER::Get_Advanced_Government_Type(player)));
+        } else {
+            const s_leader_data leader = MOX::leaders[index];
+            for (int32_t i = 0; i < 3; ++i) brought.push_back(leader.tech_application[i]);
+        }
+        s_player& me = MOX::player[player];
+        std::erase_if(brought, [&me](int16_t application) { return application == 0 || !COLCALC::Player_May_Get_Tech_App(&me, application); });
+        return brought;
+    }
+
+    int32_t Technology_Worth(int16_t player, int16_t index) {
+        int32_t points = 0;
+        for (const int16_t application : Technologies(player, index)) {
+            const int16_t field = TECHDATA::technology_applications[application].tech_field_id;
+            if (field > TECH_FIELD_INVALID) points += static_cast<int32_t>(TECHDATA::technology_fields[field].cost);
+        }
+        return points;
     }
 
     int32_t Net_Upkeep(int16_t player, int16_t index) {

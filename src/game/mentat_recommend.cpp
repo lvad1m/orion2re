@@ -506,13 +506,34 @@ namespace mentat {
             return lines;
         }
 
+        // `reason` with the technologies the leader hands over, when the player has them not. The computer does not count them in its
+        // choice (leader_rules.h): the player hears of them and decides (a new game on turn 48: Sparky's repair unit, 900 research
+        // points at 12 a turn, went unmentioned beside the advice to turn the captain down).
+        s_text With_Technologies_(int16_t player, int16_t index, s_text reason, const char* name) {
+            const std::vector<int16_t> technologies = leader_rules::Technologies(player, index);
+            if (technologies.empty()) return reason;
+            std::string names;
+            for (const int16_t application : technologies) {
+                names += (names.empty() ? "" : ", ") + std::string(TECHDATA::technology_applications[application].name);
+            }
+            const std::string prefix = "mentat.recommend_why.leaders.";
+            const int32_t points = leader_rules::Technology_Worth(player, index);
+            const int32_t a_turn = std::max<int32_t>(1, MOX::player[player].research_produced);
+            const s_text brings{prefix + name, {{"tech", names}, {"points", Num_(points)}, {"turns", Num_((points + a_turn - 1) / a_turn)}}, {}};
+            return {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game(brings)}}, {}};
+        }
+
         // Why the computer would not pay for a leader (leader_rules::ANSWER_NO_USE).
         s_text No_Use_(int16_t player, int16_t index) {
             const std::string prefix = "mentat.recommend_why.leaders.payback_";
-            if (MOX::leaders[index].type == LEADER_TYPE_SHIP) return {prefix + "ship", {}, {}};
             const int32_t turns = leader_rules::Payback(player, index);
-            if (turns == 0) return {prefix + "never", {{"upkeep", Num_(OFFICER::Officer_Maintenance(player, index))}}, {}};
-            return {prefix + "late", {{"payback", Num_(turns)}, {"limit", Num_(advisor::leader_payback_turns)}}, {}};
+            s_text why{prefix + "late", {{"payback", Num_(turns)}, {"limit", Num_(advisor::leader_payback_turns)}}, {}};
+            if (MOX::leaders[index].type == LEADER_TYPE_SHIP) {
+                why = {prefix + "ship", {}, {}};
+            } else if (turns == 0) {
+                why = {prefix + "never", {{"upkeep", Num_(OFFICER::Officer_Maintenance(player, index))}}, {}};
+            }
+            return With_Technologies_(player, index, why, "skip_tech");
         }
 
         // The reason to hire, with what the leader brings by themselves and when that repays the price.
@@ -532,6 +553,7 @@ namespace mentat {
                 const s_text brings{prefix + name, {{"money", Num_(gain.money)}, {"research", Num_(gain.research)}}, {}};
                 reason = {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game(brings)}}, {}};
             }
+            reason = With_Technologies_(player, index, reason, "gain_tech");
             const int32_t payback = leader_rules::Payback(player, index);
             if (payback == 0) return reason;
             return {prefix + "with_gain", {{"reason", Game(reason)}, {"gain", Game({prefix + "payback", {{"payback", Num_(payback)}}, {}})}}, {}};

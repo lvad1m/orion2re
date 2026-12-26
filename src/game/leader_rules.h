@@ -57,6 +57,11 @@ namespace leader_rules {
     // The upkeep less the money the leader brings: below zero, the hire raises the income.
     int32_t Net_Upkeep(int16_t player, int16_t leader);
 
+    // The technologies the leader hands over on the hire which the player can have and has not, and the research points their
+    // fields cost. For the mentat's words only: counting them in the decision did not pass its bench (mentat.md 12.7, lt).
+    std::vector<int16_t> Technologies(int16_t player, int16_t leader);
+    int32_t Technology_Worth(int16_t player, int16_t leader);
+
     // What the leader adds in a turn, upkeep paid, in hundredths of a unit: the gain above and the skills at the best post.
     int32_t Worth(int16_t player, int16_t leader);
     // In how many turns that repays the price of the hire; 0: never.

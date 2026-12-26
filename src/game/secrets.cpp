@@ -377,6 +377,14 @@ namespace secrets {
         return against1 ? nominees[1] : -1;
     }
 
+    bool Scandal_If_Exposed(int16_t attacker, int16_t target) {
+        if (!kompromat_scandal) return false;
+        if (Computer_(attacker)) return Kompromat_Target(attacker) == target;
+        uint8_t nominees[2];
+        return council_kompromat && council::Session_Due_Within(KOMPROMAT_TURNS) && council::Predict_Nominees(nominees) &&
+            (nominees[0] == target || nominees[1] == target);
+    }
+
     bool Still_True(const s_secret& s) {
         if (s.kind == KIND_NONE || MOX::stardate - s.learned >= SECRET_TURNS) return false;
         if (s.kind == KIND_PLAN) return Plans_(s.owner, s.victim);
@@ -585,13 +593,14 @@ namespace secrets {
             espionage::On_Spy_Caught(target, attacker);
             // «Уотергейт» (iteration 9): an exposed kompromat against a council nominee is a public scandal -
             // every other computer that knows the smearer thinks worse of it (SCANDAL_OPINION, secrets.h).
-            if (kompromat_scandal && Kompromat_Target(attacker) == target) {
+            if (Scandal_If_Exposed(attacker, target)) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d's kompromat against council nominee %d is a public scandal",
                     (int)MOX::stardate, (int)attacker, (int)target);
                 for (int16_t o = 0; o < Players_(); ++o) {
                     if (o == attacker || o == target || !Computer_(o) || MOX::player[o].contact[attacker] == 0) continue;
                     opinion::Add(o, attacker, opinion::REASON_BAD_RUMOURS, SCANDAL_OPINION);
                 }
+                chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.secrets.you_scandal");
                 // Iteration 10, the author's decision of 27.11.2026 (iterations.md, «скандал рвёт пакты»): "все
                 // компьютеры, у которых с ним пакт о ненападении (и жертва тоже), расторгают пакт: договор
                 // возвращается в «нет договора», без объявления войны; расторгнувший не получает ни пятна «нарушил
@@ -603,6 +612,7 @@ namespace secrets {
                         if (MOX::player[o].treaty[attacker] != TREATY_PACT_) continue;
                         MOX::player[o].treaty[attacker] = 0;
                         MOX::player[attacker].treaty[o] = 0;
+                        chronicle::Add(attacker, chronicle::GROUP_YOU, "chronicle.secrets.you_scandal_pact", {{"name", chronicle::Empire(o)}});
                         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "secrets: stardate %d, player %d cancels its non-aggression pact with player %d over the scandal",
                             (int)MOX::stardate, (int)o, (int)attacker);
                     }
