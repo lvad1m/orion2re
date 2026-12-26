@@ -1,6 +1,7 @@
 #pragma once
 
 #include "aidata_state.h"
+#include <vector>
 
 struct s_colony;
 
@@ -41,6 +42,10 @@ namespace aidudes {
      * Refreshes ships under construction so they use the current design template.
      */
     void __cdecl Keep_Ship_Designs_Up_To_Date(s_ai_colony_context* ctx);
+
+    // Puts freighters first in the queue of the colony with the most industry; what that colony has bought is finished this turn and
+    // stays before them. Nothing while a colony builds freighters already.
+    void Queue_Freighters(const std::vector<s_colony*>& colonies);
 
     /**
      * Grants emergency freighters to an AI empire that is short on food logistics.

@@ -3,6 +3,7 @@
 #include "doctest/doctest.h"
 #include "../fixtures/game_state.h"
 #include "../fixtures/texts_fixture.h"
+#include "game/aidudes.h"
 #include "game/battle_lessons.h"
 #include "game/aidata.h"
 #include "game/advisor.h"
@@ -5472,6 +5473,45 @@ DOCTEST_TEST_CASE("turn: worked out twice it is the same, and the game stays as 
     DOCTEST_REQUIRE(first.queues.size() == second.queues.size());
     for (size_t i = 0; i < first.queues.size(); ++i) DOCTEST_CHECK(first.queues[i].product == second.queues[i].product);
     DOCTEST_REQUIRE(first.jobs.size() == second.jobs.size());
+}
+
+DOCTEST_TEST_CASE("freighters: the colony with the most industry builds them, right after what it has bought") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony strong = state.colonies[0], weak = state.colonies[0];
+    strong.production[ECON_INDUSTRY] = 30;
+    weak.production[ECON_INDUSTRY] = 10;
+    for (s_colony* colony : {&strong, &weak}) {
+        colony->bought_outright = 0;
+        for (int16_t& item : colony->producing) item = COLONY_PRODUCTION_NONE;
+    }
+    strong.producing[0] = BUILDING_AUTOMATED_FACTORY;
+    strong.producing[1] = BUILDING_MARINE_BARRACKS;
+    s_colony built = strong, idle = weak;
+    aidudes::Queue_Freighters({&idle, &built});
+    DOCTEST_CHECK(built.producing[0] == COLONY_PRODUCTION_FREIGHTERS);
+    DOCTEST_CHECK(built.producing[1] == BUILDING_AUTOMATED_FACTORY);
+    DOCTEST_CHECK(built.producing[2] == BUILDING_MARINE_BARRACKS);
+    DOCTEST_CHECK(idle.producing[0] == COLONY_PRODUCTION_NONE);
+
+    // Bought: the factory is finished this turn, and the settlement of one colonist does not get the freighters for that.
+    built = strong;
+    built.bought_outright = 20;
+    for (int32_t turn = 0; turn < 2; ++turn) {  // asked twice, ordered once
+        aidudes::Queue_Freighters({&idle, &built});
+        DOCTEST_CHECK(built.producing[0] == BUILDING_AUTOMATED_FACTORY);
+        DOCTEST_CHECK(built.producing[1] == COLONY_PRODUCTION_FREIGHTERS);
+        DOCTEST_CHECK(built.producing[2] == BUILDING_MARINE_BARRACKS);
+        DOCTEST_CHECK(built.producing[3] == COLONY_PRODUCTION_NONE);
+        DOCTEST_CHECK(idle.producing[0] == COLONY_PRODUCTION_NONE);
+    }
+
+    idle.producing[0] = COLONY_PRODUCTION_FREIGHTERS;  // built already
+    built = strong;
+    aidudes::Queue_Freighters({&idle, &built});
+    DOCTEST_CHECK(built.producing[0] == BUILDING_AUTOMATED_FACTORY);
 }
 
 DOCTEST_TEST_CASE("turn: the turns of a building are those the player's own build window counts") {

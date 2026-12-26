@@ -113,20 +113,29 @@ namespace aidudes {
         const s_player* p_ai = ctx->p_ai;
         if (p_ai->tech_applications[TECH_APP_FREIGHTERS] != TECH_RESEARCH_STATUS_RESEARCHED) return;
         if (p_ai->surplus_freighters >= 0 && ai->players[legacy_world::Slot(ctx->i_ai)].build.freighter_groups_wanted <= 0) return;
+        std::vector<s_colony*> colonies;
+        for (const auto& info : ctx->work->colonies) colonies.push_back(&world->colonies[legacy_world::Slot(info.colony_id)]);
+        Queue_Freighters(colonies);
+    }
+
+    void Queue_Freighters(const std::vector<s_colony*>& colonies) {
         s_colony* best = nullptr;
-        for (const auto& info : ctx->work->colonies) {
-            s_colony* colony = &world->colonies[legacy_world::Slot(info.colony_id)];
+        for (s_colony* colony : colonies) {
             if (colony->producing[0] == COLONY_PRODUCTION_FREIGHTERS) return;
-            if (colony->bought_outright != 0 || COLCALC::Colony_Is_Blockaded(colony) || AIBUILD::Industry_Worth(colony) <= 0) continue;
+            if (colony->bought_outright != 0 && colony->producing[1] == COLONY_PRODUCTION_FREIGHTERS) return;
+            if (COLCALC::Colony_Is_Blockaded(colony) || AIBUILD::Industry_Worth(colony) <= 0) continue;
             if (best == nullptr || AIBUILD::Industry_Worth(colony) > AIBUILD::Industry_Worth(best)) best = colony;
         }
         if (best == nullptr) return;
-        const int16_t head = best->producing[0];
-        if (head != COLONY_PRODUCTION_NONE && head != COLONY_PRODUCTION_TRADE_GOODS && head != COLONY_PRODUCTION_AI_TRADE_GOODS &&
-            head != COLONY_PRODUCTION_HOUSING && head != COLONY_PRODUCTION_AI_UNASSIGNED) {
-            for (size_t k = std::size(best->producing) - 1; k > 0; --k) best->producing[k] = best->producing[k - 1];
+        // What is bought is finished this turn, and the freighters come right after it. Given to the next best colony instead, they went
+        // to a settlement of one colonist: fifty turns (the author's settings, a new Bulrathi game, turn 16).
+        const size_t place = best->bought_outright != 0 ? 1 : 0;
+        const int16_t there = best->producing[place];
+        if (there != COLONY_PRODUCTION_NONE && there != COLONY_PRODUCTION_TRADE_GOODS && there != COLONY_PRODUCTION_AI_TRADE_GOODS &&
+            there != COLONY_PRODUCTION_HOUSING && there != COLONY_PRODUCTION_AI_UNASSIGNED) {
+            for (size_t k = std::size(best->producing) - 1; k > place; --k) best->producing[k] = best->producing[k - 1];
         }
-        best->producing[0] = COLONY_PRODUCTION_FREIGHTERS;
+        best->producing[place] = COLONY_PRODUCTION_FREIGHTERS;
     }
 
     void Colony_AI_Steps(AIDATA::s_state* ai, s_ai_colony_context* ctx) {
