@@ -1,0 +1,12 @@
+{
+    // Fixes to the Russian translation the game folder brings (HRSTRNGS.LBX). One-based IDs.
+    // The first planet of a star, "Prime" in English: Урса I, as the planet lists write it, not "Урса Один".
+    "161": "I",
+    // A star, a planet or a ship may follow, and names do not decline: turns, the leader with the title, the place.
+    "281": "Ходов в пути: %d. %s, место службы: %s. Назначить?",
+    "282": "%s, место службы: %s. Назначить?",
+    "283": "%s в пути, место службы: %s. Вернуть в Штаб?",
+    "284": "%s, место службы: %s. Вернуть в Штаб?",
+    "309": "Колониальный корабль уже в пути, цель: %s. Послать еще один?",
+    "310": "Корабль аванпоста уже в пути, цель: %s. Послать еще один?",
+}

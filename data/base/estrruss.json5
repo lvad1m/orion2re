@@ -6,5 +6,7 @@
     "75": "%s%s %s \n%s\nМинералы: %s\nПопуляция (%d/%d)\nВ пути (%s%d)\n%dм %+dм (%d)\n%d/%d +%d",
     "359": "%sПопуляция: %s%d+%d",
     "360": "%sПоп.: %s%d+%d",
+    // The colony screen's title: the name does not decline after a preposition.
+    "98": "%sКолония %s",
     "210": "Колонизировать планету %s?\n\n",  // "Build colony on %s with": the list below stands alone
 }
