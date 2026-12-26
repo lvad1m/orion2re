@@ -65,6 +65,12 @@ namespace mentat {
             return std::max(unmet, -static_cast<int32_t>(MOX::player[player].surplus_food));
         }
 
+        int32_t Settled_Colonies_(int16_t player) {
+            int32_t count = 0;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) count += Settled_(MOX::colony[i], player);
+            return count;
+        }
+
         // What the empire has more or less of with the building of `plan`, in words; *good: something grows.
         std::string Gains_(const s_queue_plan& plan, bool* good) {
             const struct {
@@ -339,11 +345,13 @@ namespace mentat {
                     case COLONY_PRODUCTION_OUTPOST_SHIP: Settlers(plan, in.view->self); return;
                     case COLONY_PRODUCTION_SPY: Queue(plan, ADVICE_ECON_BUILD, plan.product, plan.turns, why + "spy", {}); return;
                     case COLONY_PRODUCTION_TRANSPORT_SHIP: Queue(plan, ADVICE_ECON_WARSHIP, plan.product, plan.turns, why + "transport", {}); return;
-                    case COLONY_PRODUCTION_FREIGHTERS:
-                        Queue(plan, food_short > 0 ? ADVICE_ECON_FOOD : ADVICE_ECON_BUILD, plan.product, plan.turns,
-                            why + (food_short > 0 ? "freighters_short" : "freighters"),
+                    case COLONY_PRODUCTION_FREIGHTERS: {
+                        // Freighters bring food from another colony: the hunger of an only colony is not their reason, the settlers are.
+                        const bool carried = food_short > 0 && Settled_Colonies_(player) > 1;
+                        Queue(plan, carried ? ADVICE_ECON_FOOD : ADVICE_ECON_BUILD, plan.product, plan.turns, why + (carried ? "freighters_short" : "freighters"),
                             {{"deficit", Num_(food_short)}, {"free", Num_(std::max<int32_t>(0, me.surplus_freighters))}});
                         return;
+                    }
                     case COLONY_PRODUCTION_HOUSING:
                         Queue(plan, ADVICE_ECON_IDLE, plan.product, 0, why + "housing",
                             {{"star", Star_(plan.colony)}, {"pops", Num_(colony.n_pops)}, {"max", Num_(Colony_Max_Population(colony))}});

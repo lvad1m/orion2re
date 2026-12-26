@@ -659,6 +659,13 @@ namespace SHIPMOVE {
         MAINSCR::Update_Ship_Icons_In_Between_Turns();
     }
 
+    // A star flare, an EMP or a space storm holds the ship at its star.
+    static bool Held_At_Star(const s_ship_data* ship) {
+        const int16_t star = ship->location;
+        return ship->status == 0 && star >= 0 && star < MAX_STARS &&
+            (world_events::Star_Grounded(star) || wanderers::Star_Grounded(star) || moo_world::Star_Grounded(star));
+    }
+
     /**
      * Applies a prepared movement plan to each ship in the list.
      * @param ship_list Sentinel-terminated ship index list.
@@ -669,6 +676,10 @@ namespace SHIPMOVE {
         int8_t move_status;
         int i = 0;
         int16_t destination_location = destination_star_idx;
+
+        // The plan of a held fleet is all zeros, and zero turns mean "already there" below: the computer orders some moves without
+        // asking whether they are possible, and its ships stood at the other star at once, with the coordinates of the first.
+        if (ship_list[0] != -1 && move_info->moving == 0 && Held_At_Star(&MOX::ship[ship_list[0]])) return;
 
         if (move_info->turns_left == 0) {
             move_status = 0;
@@ -960,9 +971,7 @@ namespace SHIPMOVE {
         std::memset(move_info, 0, sizeof(*move_info));
 
         // A star flare, an EMP or a space storm (new events, off by default): no ship leaves the star.
-        if (first->status == 0 && first->location >= 0 && first->location < MAX_STARS && (world_events::Star_Grounded(first->location) || wanderers::Star_Grounded(first->location) || moo_world::Star_Grounded(first->location))) {
-            return;
-        }
+        if (Held_At_Star(first)) return;
 
         if (MOX::NUM_STARS != target_star_idx && player_idx < MAX_PLAYERS) {
             if (MOX::player[player_idx].traits[TRAIT_TRANS_DIMENSIONAL] == 0) {

@@ -14,6 +14,7 @@ namespace TEST_SHIPMOVE {
     extern std::vector<int16_t> message_players;
     void Reset_();
     void Set_Hyperspace_Flux_(bool active);
+    extern int16_t flared_star;
     int16_t Movement_Speed_();
     bool Navigator_Pointer_Supplied_();
 } // namespace TEST_SHIPMOVE
@@ -337,6 +338,29 @@ DOCTEST_TEST_CASE("extended fuel range rounds odd ranges up") {
 
     DOCTEST_CHECK_FALSE(SHIPMOVE::Star_In_Normal_Range_Of_Player(&MOX::star[1], 0));
     DOCTEST_CHECK(SHIPMOVE::Star_In_Extended_Range_Of_Player(&MOX::star[1], 0));
+}
+
+DOCTEST_TEST_CASE("a fleet held by a star flare stays, whatever it is told") {
+    TEST_SHIPMOVE::Reset_();
+    TEST_SHIPMOVE::flared_star = 0;
+    s_ship_data* ship = &MOX::ship[0];
+    ship->status = 0;
+    ship->location = 0;
+    int16_t ship_list[] = {0, -1};
+    s_ship_move_info move_info;
+    SHIPMOVE::Ships_Try_To_Move_To(ship_list, 1, &move_info);
+    DOCTEST_CHECK(move_info.moving == 0);
+    // The computer does not always ask before it orders: the ship stood at star 1 at once.
+    SHIPMOVE::Make_Ships_Move_To(ship_list, 1, &move_info);
+    DOCTEST_CHECK((int8_t)ship->status == 0);
+    DOCTEST_CHECK((int16_t)ship->location == 0);
+
+    TEST_SHIPMOVE::flared_star = -1;  // the flare is over
+    SHIPMOVE::Ships_Try_To_Move_To(ship_list, 1, &move_info);
+    DOCTEST_CHECK(move_info.moving == 1);
+    SHIPMOVE::Make_Ships_Move_To(ship_list, 1, &move_info);
+    DOCTEST_CHECK((int8_t)ship->status == 2);
+    DOCTEST_CHECK((int16_t)ship->location == SHIP_LOCATION_WORMHOLE_OFFSET + 1);
 }
 
 DOCTEST_TEST_CASE("movement stores the numeric navigator bonus") {

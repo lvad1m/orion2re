@@ -16,6 +16,7 @@ namespace {
 } // namespace
 
 namespace TEST_SHIPMOVE {
+    int16_t flared_star = -1;
     int icon_refresh_count;
     int8_t icon_refresh_ship_status;
     int16_t pooled_officer, killed_officer;
@@ -48,6 +49,7 @@ namespace TEST_SHIPMOVE {
         MOX::PLAYER_NUM = 0;
         MOX::stardate = 35000;
         hyperspace_flux = false;
+        flared_star = -1;
         movement_speed = 0;
         navigator_pointer_supplied = false;
         SHIPMOVE::phase_shifter_speed_multiplier = {1, 1};
@@ -235,8 +237,8 @@ namespace INITSHIP {
 }
 
 namespace world_events {
-    bool Star_Grounded(int16_t) {
-        return false;
+    bool Star_Grounded(int16_t star) {
+        return star == TEST_SHIPMOVE::flared_star;
     }
 }
 

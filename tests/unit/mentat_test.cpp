@@ -4814,10 +4814,15 @@ DOCTEST_TEST_CASE("turn: a purchase with what stays in the treasury; spies, tran
     lines = Worded_(Queue_(freighters));
     DOCTEST_CHECK(Has_Text_(One_(lines), "The empire grows, and a new colony lives on the food brought to it"));
     DOCTEST_CHECK(lines[0].kind == mentat::ADVICE_ECON_BUILD);
+    // The only colony is hungry: nothing can be carried to it, and the settlers on their way stay the reason.
     me.surplus_food = -4;
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(freighters))), "a new colony lives on the food brought to it"));
+    state.colonies[1] = sol;
+    MOX::NUM_COLONIES = 2;
     lines = Worded_(Queue_(freighters));
     DOCTEST_CHECK(Has_Text_(One_(lines), "The colonies are short of food (4), free freighters: 0."));
     DOCTEST_CHECK(lines[0].kind == mentat::ADVICE_ECON_FOOD);
+    MOX::NUM_COLONIES = 1;
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_HOUSING}))), "Sol I has room for people (1 of "));
     // A refit without its ship, or a turn that could not be worked out, has no line.
     DOCTEST_CHECK(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_REFIT})).empty());
