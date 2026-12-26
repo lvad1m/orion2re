@@ -51,6 +51,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <set>
 #include <string>
 
 namespace {
@@ -5514,6 +5515,40 @@ DOCTEST_TEST_CASE("freighters: the colony with the most industry builds them, ri
     DOCTEST_CHECK(built.producing[0] == BUILDING_AUTOMATED_FACTORY);
 }
 
+DOCTEST_TEST_CASE("turn: an idle colony hears of one building for ten turns, not of another every turn") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.production[ECON_INDUSTRY] = 10;
+    for (const int building : {BUILDING_AUTOMATED_FACTORY, BUILDING_MARINE_BARRACKS, BUILDING_BIOSPHERES, BUILDING_HYDROPONIC_FARM, BUILDING_SPACEPORT}) {
+        Building_(&state, building, 60, "Building", true);
+        state.players[0].tech_applications[TECHDATA::buildings[building].tech_app] = TECH_RESEARCH_STATUS_RESEARCHED;
+    }
+    const auto advised = [] {
+        for (const mentat::s_queue_plan& plan : Computed_().queues) {
+            if (plan.colony == 0) return static_cast<int32_t>(plan.product);
+        }
+        return 0;
+    };
+    const int32_t date = MOX::stardate / 10 * 10;
+    const int32_t kept = MOX::stardate;
+    std::set<int32_t> spans;
+    for (int32_t span = 0; span < 12; ++span) {
+        MOX::stardate = date + span * 10;
+        const int32_t first = advised();
+        spans.insert(first);
+        for (int32_t turn = 1; turn < 10; turn += 4) {
+            MOX::stardate = date + span * 10 + turn;
+            DOCTEST_CHECK(advised() == first);
+        }
+    }
+    MOX::stardate = kept;
+    DOCTEST_CHECK(spans.size() > 1);  // still the computer's dice, not its heaviest weight alone
+}
+
 DOCTEST_TEST_CASE("turn: the turns of a building are those the player's own build window counts") {
     s_scope scope;
     s_economy_scope tables;
@@ -5552,7 +5587,7 @@ DOCTEST_TEST_CASE("turn: a technology learnt long ago does not throw a player's 
     const auto changes = [&] {
         int32_t count = 0;
         for (int32_t turn = 0; turn < 20; ++turn) {
-            MOX::stardate = date + turn;
+            MOX::stardate = date + turn * 10;  // the dice of the advice hold for ten turns
             for (const mentat::s_queue_plan& plan : Computed_().queues) count += plan.before == BUILDING_MARINE_BARRACKS;
         }
         MOX::stardate = date;

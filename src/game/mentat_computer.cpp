@@ -219,13 +219,20 @@ namespace mentat {
     } // namespace
 
     namespace {
+    // The dice of the rules, thrown as the computer throws them: a weight is a share of the industry over many turns, and the heaviest
+    // alone would build nothing but spies. The seed holds for ten turns, so that a queue the player has not touched does not hear of
+    // another building every turn (a settlement of one colonist: farms, a factory, biospheres and barracks in five turns); it says
+    // nothing of what the game will draw.
+    constexpr uint32_t DICE_TURNS = 10;
+    void Throw_Dice_(int16_t player) {
+        const uint32_t span = static_cast<uint32_t>(MOX::stardate) / DICE_TURNS;
+        game_random::Set_Random_Seed((span * 8u + static_cast<uint32_t>(player) + 1u) * 2654435761u);
+    }
+
     // The computer sits down in the player's place, on a game that is kept: its dice, the leaning of the race, the strategy.
     game::s_view Sit_Down_(int16_t player, const advisor::s_directive* directive, bool settlers) {
         s_player& me = MOX::player[player];
-        // The dice of the rules, thrown as the computer throws them: a weight is a share of the industry over many turns, and the
-        // heaviest alone would build nothing but spies. The seed is the turn's own: the advice stays the same through the turn, and says
-        // nothing of what the game will draw.
-        game_random::Set_Random_Seed((static_cast<uint32_t>(MOX::stardate) * 8u + static_cast<uint32_t>(player) + 1u) * 2654435761u);
+        Throw_Dice_(player);
         AIPOWER::read_only_strength = true;
         AIBUILD::best_play = true;
         newtech::met_rivals_only = true;
@@ -728,7 +735,7 @@ namespace mentat {
         const lessons::s_fighter_arms arms = {INITSHIP::Best_Point_Defense_Weapon(player), INITSHIP::Best_Bomb_Weapon(player)};
         const s_kept_game kept(player);
         const s_kept_value<int16_t> scout_mark(&MOX::cur_combat_x);
-        game_random::Set_Random_Seed((static_cast<uint32_t>(MOX::stardate) * 8u + static_cast<uint32_t>(player) + 1u) * 2654435761u);
+        Throw_Dice_(player);
         game::current = legacy_world::World();
         INITSHIP::Rebuild_Automatic_Designs(player);
         // Ships of equal price fight as well as their damage times the time they stand.
