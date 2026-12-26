@@ -25,6 +25,7 @@ namespace SHIPMOVE {
     void __cdecl Update_All_Ship_Ranges();
 
     bool __cdecl Star_In_Normal_Range_Of_Player(s_star_data* star, int16_t player_idx);
+    bool Cannot_Leave(const s_ship_data* ship);  // a hyperspace flux, a flare, an EMP or a storm holds it where it is
 
     bool __cdecl Star_In_Extended_Range_Of_Player(s_star_data* star, int16_t player_idx);
 

@@ -666,6 +666,12 @@ namespace SHIPMOVE {
             (world_events::Star_Grounded(star) || wanderers::Star_Grounded(star) || moo_world::Star_Grounded(star));
     }
 
+    bool Cannot_Leave(const s_ship_data* ship) {
+        if (Held_At_Star(ship)) return true;
+        return ship->status != 1 && ship->owner >= 0 && ship->owner < MAX_PLAYERS && MOX::player[ship->owner].traits[TRAIT_TRANS_DIMENSIONAL] == 0 &&
+            EVENTS::Event_Check_Hyperspace_Flux() != 0;
+    }
+
     /**
      * Applies a prepared movement plan to each ship in the list.
      * @param ship_list Sentinel-terminated ship index list.

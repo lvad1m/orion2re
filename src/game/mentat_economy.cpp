@@ -457,6 +457,13 @@ namespace mentat {
             const bool outpost = ship.d.ship_type == SHIP_TYPE_OUTPOST && free_sites > 0;
             const bool outpost_planet = ship.d.ship_type == SHIP_TYPE_OUTPOST && free_sites <= 0 && free_planets > 0;
             if (!outpost && !outpost_planet && !(ship.d.ship_type == SHIP_TYPE_COLONY && free_planets > 0)) continue;
+            // A hyperspace flux or a storm at the star holds the ship: only its own system is left (a new game on turn 71: two frigates
+            // were sent exploring every turn of the flux).
+            const bool held = SHIPMOVE::Cannot_Leave(&ship);
+            const auto reached = [&ship, held](int32_t planet) { return !held || MOX::planet[planet].star_index == ship.location; };
+            bool target = false;
+            for (int32_t p = 0; held && p < world.Planet_Count() && !target; ++p) target = reached(p) && free_world(p, outpost);
+            if (held && !target) continue;
             ++waiting;
             if (outpost_planet) {
                 // Not a planet a Colony Base can take (the base settles its own system with a colony, an outpost ship holds
@@ -465,11 +472,11 @@ namespace mentat {
                 int32_t opens = 0;
                 int32_t planet = Outpost_Planet_Target(player, ship.x, ship.y, true, 0, &opens);
                 if (planet < 0) planet = Outpost_Planet_Target(player, ship.x, ship.y, false, 0, &opens);
-                if (planet >= 0) consider(planet, i, opens);
+                if (planet >= 0 && reached(planet)) consider(planet, i, opens);
                 continue;
             }
             for (int32_t p = 0; p < world.Planet_Count(); ++p) {
-                if (!free_world(p, outpost)) continue;
+                if (!reached(p) || !free_world(p, outpost)) continue;
                 if (outpost) {
                     consider(p, i, 0);
                     continue;
@@ -522,7 +529,7 @@ namespace mentat {
                 s_ship_data& ship = MOX::ship[i];
                 if (ship.owner != player || ship.d.ship_type != SHIP_TYPE_COMBAT) continue;
                 if (ship.status == 0 && ship.location >= 0 && ship.location < MAX_STARS) {  // in orbit at a star
-                    idle.push_back(&ship);
+                    if (!SHIPMOVE::Cannot_Leave(&ship)) idle.push_back(&ship);
                 } else if (ship.status == 1 || ship.status == 2) {  // on its way (shipmove Make_Ships_Move_To)
                     const int16_t to = SHIPMOVE::Ship_Destination_Star(&ship);
                     if (to >= 0 && to < MAX_STARS) heading[to] = true;

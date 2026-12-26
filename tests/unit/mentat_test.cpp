@@ -17,6 +17,7 @@
 #include "game/council.h"
 #include "game/covenants.h"
 #include "game/diplomac.h"
+#include "game/events.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
 #include "game/orders.h"
@@ -2856,6 +2857,15 @@ DOCTEST_TEST_CASE("economy: settling ships idle in orbit") {
     DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND),
         ("send the colony ship to " + mentat::Planet_Name(1) + ", the most valuable of the free planets in reach for your race.").c_str()));
     {
+        // A hyperspace flux: no ship leaves its star, only the settling in its own system is left to advise.
+        test::s_saved_value<s_event_data> flux{EVENTS::event_data[EVENT_HYPERSPACE_FLUX]};
+        EVENTS::event_data[EVENT_HYPERSPACE_FLUX].status = 2;
+        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND));
+        state.ships[0].location = 0;
+        DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(2, 0), mentat::ADVICE_ECON_EXPAND), "lies in the same system"));
+        state.ships[0].location = 1;
+    }
+    {
         // Two planets: the computer's choice, the one of the higher value for the race, whichever lies nearer; none where a
         // monster keeps the star. The reason names what the planet gives.
         const game::s_view world = legacy_world::World();
@@ -4693,6 +4703,15 @@ DOCTEST_TEST_CASE("economy: in peace, ships idle in orbit explore the nearest un
     DOCTEST_CHECK(Line_Of_(advice, mentat::ADVICE_ECON_EXPLORE) ==
         "Fleet: 1 ship waits in orbit while 2 unexplored stars lie in reach: explore the nearest, 5 parsecs east of Sol.");
     DOCTEST_CHECK_FALSE(Has_Text_(Line_Of_(advice, mentat::ADVICE_ECON_EXPLORE), "Near"));
+    {
+        // No ship flies in a hyperspace flux, but for a trans-dimensional race (a new game on turn 71: "explore" every turn of it).
+        test::s_saved_value<s_event_data> flux{EVENTS::event_data[EVENT_HYPERSPACE_FLUX]};
+        EVENTS::event_data[EVENT_HYPERSPACE_FLUX].status = 2;
+        DOCTEST_CHECK_FALSE(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+        me.traits[TRAIT_TRANS_DIMENSIONAL] = 1;
+        DOCTEST_CHECK(Has_Kind_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE));
+        me.traits[TRAIT_TRANS_DIMENSIONAL] = 0;
+    }
     state.stars[2].x = 200;  // up and to the right on the map: north-east
     state.stars[2].y = 0;
     DOCTEST_CHECK(Has_Text_(Line_Of_(Economy_(0, 0), mentat::ADVICE_ECON_EXPLORE), "parsecs north-east of Sol."));
