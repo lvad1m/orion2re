@@ -4880,6 +4880,19 @@ DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what cha
     DOCTEST_CHECK(Has_Text_(One_(lines), "move 1 worker to the farmers. | After the move: food 4 instead of 2, industry 6 instead of 9. The empire is short of food (3)"));
     DOCTEST_CHECK(lines[0].kind == mentat::ADVICE_ECON_FOOD);
     DOCTEST_CHECK(lines[0].urgency == 1);
+    {
+        // Under a blockade no food gets to the colony: its own shortage is the reason, whatever the empire has to spare (the Alkari on
+        // turn 175: "the empire is short of food (4)" beside "3 to spare").
+        test::s_saved_value<uint8_t> blockaded{state.stars[0].blockaded};
+        test::s_saved_value<s_colony> colony{state.colonies[0]};
+        state.players[0].surplus_food = 3;
+        state.stars[0].blockaded = 1;
+        state.colonies[0].maintenance[ECON_FOOD] = 7;
+        state.colonies[0].production[ECON_FOOD] = 3;
+        lines = Worded_(turn);
+        DOCTEST_CHECK(Has_Text_(One_(lines), "An enemy fleet blockades the colony: no food gets there, and it lacks 4 of its own."));
+        DOCTEST_CHECK(lines[0].urgency == 1);
+    }
     // A colony that makes as much as before (its farmers fed another one).
     state.players[0].surplus_food = 0;
     turn.jobs = {{.colony = 0, .hands = {1, 3, 0}, .wanted = {0, 4, 0}}};

@@ -55,12 +55,20 @@ namespace mentat {
             return colony.owner == player && colony.outpost_flag == 0 && colony.n_pops > 0 && colony.planet >= 0 && colony.planet < MAX_PLANETS;
         }
 
+        // The food a colony under a blockade lacks: nothing is carried there, whatever the empire has to spare (the Alkari on turn 175:
+        // Ogeima III starved while the next line named 3 food to spare).
+        int32_t Siege_Hunger_(int32_t colony) {
+            s_colony& c = MOX::colony[colony];
+            return COLCALC::Colony_Is_Blockaded(&c) ? std::max(0, c.maintenance[ECON_FOOD] - c.production[ECON_FOOD]) : 0;
+        }
+
         // The food the empire's colonies lack now: the most of the empire's own shortage and what is not carried where it is needed.
-        int32_t Food_Short_(int16_t player) {
+        // `carried`: only where it could be carried, without the colonies under a blockade.
+        int32_t Food_Short_(int16_t player, bool carried) {
             int32_t unmet = 0;
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
-                if (Settled_(colony, player)) unmet += std::max(0, colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD]);
+                if (Settled_(colony, player) && !(carried && Siege_Hunger_(i) > 0)) unmet += std::max(0, colony.maintenance[ECON_FOOD] - colony.production[ECON_FOOD] - colony.imports[ECON_FOOD]);
             }
             return std::max(unmet, -static_cast<int32_t>(MOX::player[player].surplus_food));
         }
@@ -227,7 +235,9 @@ namespace mentat {
                     }
                 }
                 if (good) {
-                    name = guards ? "gains_defence" : plan.food > 0 && food_short > 0 ? "gains_food" : "gains";
+                    const int32_t siege = Siege_Hunger_(plan.colony);
+                    if (siege > 0) food_short = siege;
+                    name = guards ? "gains_defence" : plan.food > 0 && food_short > 0 ? (siege > 0 ? "gains_siege" : "gains_food") : "gains";
                     why.emplace_back("gains", list);
                     why.emplace_back("deficit", Num_(food_short));
                 }
@@ -399,13 +409,15 @@ namespace mentat {
                     list += (list.empty() ? "" : ", ") +
                             Text_(std::string("mentat.recommend_why.build.") + figure.name, {{"before", Num_(figure.value[0])}, {"after", Num_(figure.value[1])}});
                 }
+                const int32_t siege = Siege_Hunger_(plan.colony);
+                if (siege > 0) food_short = siege;
                 const bool feeds = food_short > 0 && plan.wanted[POP::PROF_FARMER] > plan.hands[POP::PROF_FARMER];
                 const int32_t spare = MOX::player[player].surplus_food;
                 const char* why = "jobs";
                 if (list.empty()) {
                     why = "jobs_same";
                 } else if (feeds) {
-                    why = "jobs_food";
+                    why = siege > 0 ? "jobs_siege" : "jobs_food";
                 } else if (spare > 0 && plan.wanted[POP::PROF_FARMER] < plan.hands[POP::PROF_FARMER]) {
                     why = "jobs_spare";
                 } else if (plan.wanted[POP::PROF_SCIENTIST] > plan.hands[POP::PROF_SCIENTIST] && Goods_(MOX::colony[plan.colony].producing[0])) {
@@ -490,7 +502,7 @@ namespace mentat {
             return head == COLONY_PRODUCTION_TRADE_GOODS && !Can_Spare_Trade(colony, std::clamp(plan.turns, 1, SHIP_TURNS));
         };
         s_lines lines{player, out};
-        const int32_t food_short = Food_Short_(player);
+        const int32_t food_short = Food_Short_(player, true);
         for (const s_fleet_plan& plan : in.turn.fleets) lines.Fleet(plan);
         for (const s_purchase_plan& plan : in.turn.purchases) lines.Purchase(plan);
         for (const s_queue_plan& plan : in.turn.queues) {
@@ -521,7 +533,7 @@ namespace mentat {
         const std::string base = "mentat.recommend_why.research.";
         const std::string tech = Name_Of_(TECHDATA::technology_applications[plan.application].name);
         if (plan.rule == RESEARCH_HYPER) return {base + "hyper", {}, {}};
-        if (plan.rule == RESEARCH_FOOD) return {base + "food", {{"tech", tech}, {"deficit", Num_(Food_Short_(player))}}, {}};
+        if (plan.rule == RESEARCH_FOOD) return {base + "food", {{"tech", tech}, {"deficit", Num_(Food_Short_(player, false))}}, {}};
         if (plan.rule == RESEARCH_BOXED) {
             return {base + "boxed", {{"tech", tech}, {"explored", Num_(in.view->self.stars_explored)}, {"total", Num_(in.view->self.stars_total)}}, {}};
         }
