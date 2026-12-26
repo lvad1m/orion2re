@@ -472,9 +472,15 @@ namespace mentat {
             return {prefix + "where_swap", {{"star", star}, {"other", Leader_Name_(MOX::leaders[post.other])}, {"parts", parts}}, {}};
         }
 
+        // Some skill of a colony leader counts only in the system they govern: the colony skills, and Commando, for its defence.
+        // The others (Diplomat, Famous, Megawealth, Spy Master...) count from the headquarters too, and so does the experience.
+        bool Post_Matters_(const s_leader_data& leader) {
+            return leader.special_skills != 0 || (leader.general_skills & (LEADER_GENERAL_SKILL_COMMANDO | LEADER_GENERAL_SKILL_COMMANDO2)) != 0;
+        }
+
         // Hired leaders idle in the Officers HQ, one line each: the HQ pays them for nothing (the author's game: Gelis, hired on
         // turn 35, sat there to turn 52 while the line spoke only of the pool).
-        std::vector<s_recommendation> Post_Lines_(int16_t player) {
+        std::vector<s_recommendation> Post_Lines_(int16_t player) {  // of those who have something to do at a post
             std::vector<s_recommendation> lines;
             const auto line = [&](int16_t i, const char* name, t_args extra, t_args why, const s_text& where, uint8_t order, int32_t target) {
                 const s_leader_data& leader = MOX::leaders[i];
@@ -499,6 +505,7 @@ namespace mentat {
                     line(p.leader, "post_ship", {{"ship", Design_Name_(MOX::ship[p.ship].d)}}, {{"ships", Num_(p.ships)}}, {}, ORDER_CAPTAIN, p.ship);
                     continue;
                 }
+                if (!Post_Matters_(MOX::leaders[p.leader])) continue;  // the Alkari on turn 162: Garron, a diplomat, "loses the skills in the HQ"
                 t_args extra = {{"star", Star_Name(p.post.star)}};
                 if (p.post.other >= 0) extra.emplace_back("other", Leader_Name_(MOX::leaders[p.post.other]));
                 line(p.leader, p.post.other >= 0 ? "post_swap" : "post_colony", std::move(extra), {}, Post_Why_(p.post), ORDER_GOVERN, p.post.star);
@@ -540,7 +547,8 @@ namespace mentat {
         s_text Leader_Why_(int16_t player, int16_t index, const std::string& key, const t_args& args) {
             const std::string prefix = "mentat.recommend_why.leaders.";
             const leader_rules::s_gain gain = leader_rules::Gain(player, index);
-            s_text reason{prefix + key, args, {}};
+            const bool anywhere = key == "hire_colony" && !Post_Matters_(MOX::leaders[index]);
+            s_text reason{prefix + (anywhere ? "hire_anywhere" : key), args, {}};
             if (MOX::leaders[index].type != LEADER_TYPE_SHIP) {
                 // What the skills do at the best post, when they do something there now.
                 const leader_rules::s_post post = leader_rules::Post_If_Hired(player, index);

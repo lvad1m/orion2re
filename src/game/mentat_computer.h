@@ -101,6 +101,11 @@ namespace mentat {
         bool peace = false;           // at war: it would make peace now
         int32_t quiet = 0;            // at war: the turns without a battle
         int32_t peace_in = 0;         // at war: the turns until they listen to an offer of peace after the last battle
+        int32_t peace_yes = 0;        // at war: the chance of a yes to an offer of peace, by the fleets the player sees
+        int32_t peace_price = 0;      // and the chance that they ask a price for it
+        int32_t peace_wait = 0;       // the turns until one of the two is likely, when both are not; -1: waiting alone does not bring it
+        bool fleet_unseen = false;    // at war: the player sees no warship of theirs, so the two chances say nothing
+        bool unarmed = false;         // at war: the player has no warship against them
         bool embargo_join = false;
         int16_t defence = -1;         // a defence pact with it, against whom
         int16_t guarantee = -1;       // a guarantee for it, against whom

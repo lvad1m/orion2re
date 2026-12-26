@@ -54,6 +54,7 @@ namespace mentat {
         constexpr int32_t TREATY_PACT = 1;
         constexpr int32_t TREATY_ALLIANCE = 2;
         constexpr int32_t TREATY_PEACE = 3;
+        constexpr int32_t PEACE_HOPELESS = 10;  // per cent: below it an answer is not worth naming
         constexpr int32_t TREATY_WAR_FIRST = 4;
         constexpr int32_t TREATY_WAR_LAST = 6;
         constexpr int8_t SHIP_STATUS_ORBIT = 0;  // as events.cpp Ship_Size_Points_At_Star counts
@@ -358,6 +359,33 @@ namespace mentat {
             return battle > closed ? "peace_battle" : closed > 0 ? "peace_later" : nullptr;
         }
 
+        // Peace with `other`, now or when it can be proposed, with the chance of a yes. The Alkari on turn 166: "propose peace", and the
+        // Bulrathi refused without a word of it beforehand. They had warships the Alkari did not see, and the Alkari had none: the
+        // game then counts the Bulrathi fleet 8 times stronger, so the chance by the seen fleets (69 %) would have been a false promise.
+        void Peace_Line_(s_builder* b, int16_t player, int16_t other, const s_diplomacy_plan& plan, texts::t_args why_args, const char* why) {
+            const s_neighbour_plan& with = plan.with[other];
+            int32_t turns = 0;
+            const char* text = Peace_When_(player, other, plan, &turns);
+            if (text != nullptr) {
+                b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(other)}, {"turns", Num_(turns)}}, std::move(why_args), why, false, text);
+                return;
+            }
+            if (with.fleet_unseen) {
+                b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(other)}},
+                    {{"reason", texts::Expand((std::string("mentat.advice_why.") + why).c_str(), why_args, false)},
+                        {"odds", texts::Get(with.unarmed ? "mentat.advice_why.peace_unarmed" : "mentat.advice_why.peace_unseen")}},
+                    "peace_with", with.unarmed, with.unarmed ? "peace_unarmed" : nullptr);
+                return;
+            }
+            const bool deaf = with.peace_yes + with.peace_price < PEACE_HOPELESS;
+            const bool fleet = with.peace_wait < 0;  // waiting does not change their mind
+            const char* odds = deaf ? (fleet ? "mentat.advice_why.peace_fleet" : "mentat.advice_why.peace_deaf") : with.peace_price < PEACE_HOPELESS ? "mentat.advice_why.peace_odds" : "mentat.advice_why.peace_odds_price";
+            b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(other)}, {"turns", Num_(with.peace_wait)}},
+                {{"reason", texts::Expand((std::string("mentat.advice_why.") + why).c_str(), why_args, false)},
+                    {"odds", texts::Expand(odds, {{"yes", Num_(with.peace_yes)}, {"price", Num_(with.peace_price)}}, false)}},
+                "peace_with", deaf, deaf ? (fleet ? "peace_fleet" : "peace_deaf") : nullptr);
+        }
+
         // A war going badly (the advisor's directive wants peace, and the human's own numbers agree) -> peace; true when said.
         // Ships lost in a war are counted by size (combat_lifecycle.cpp: a frigate 2, a destroyer 4, a cruiser 8): four lost
         // warships read as "12 ships" on the author's screen.
@@ -381,18 +409,15 @@ namespace mentat {
             const int32_t settled = std::max<int32_t>(1, self.colonies - self.outposts);
             const bool unrest = self.unstable_colonies > 0 && 3 * self.unstable_colonies >= settled;
             const std::string name = Name_(rival->player);
-            int32_t turns = 0;
-            const char* text = Peace_When_(view.self.player, rival->player, plan, &turns);
-            const texts::t_args args = {{"name", name}, {"turns", Num_(turns)}};
             if (stronger || losses || unrest) b->Court(rival->player);
             if (stronger || losses) {
-                b->Add(ADVICE_PEACE, "diplomacy", args,
+                Peace_Line_(b, view.self.player, rival->player, plan,
                     {{"name", name}, {"theirs", Num_(rival->visible_fleet_strength.value)}, {"mine", Num_(self.fleet_strength)},
                         {"lost", Num_(Frigates_(rival->our_ship_losses.value))}, {"killed", Num_(Frigates_(rival->their_ship_losses.value))}},
-                    stronger ? "peace_losing" : "peace_losses", false, text);
+                    stronger ? "peace_losing" : "peace_losses");
             } else if (unrest) {
-                b->Add(ADVICE_PEACE, "diplomacy", args,
-                    {{"unstable", Num_(self.unstable_colonies)}, {"colonies", Num_(settled)}}, "peace_unrest", false, text);
+                Peace_Line_(b, view.self.player, rival->player, plan,
+                    {{"unstable", Num_(self.unstable_colonies)}, {"colonies", Num_(settled)}}, "peace_unrest");
             } else {
                 return false;
             }
@@ -408,12 +433,10 @@ namespace mentat {
                 if (!At_War_(c) || !plan.with[c.player].peace) continue;
                 const int32_t cost = crises::Weariness_Cost(view.self.player);
                 const int32_t income = True_Income(view.self.player);
-                int32_t turns = 0;
-                const char* text = Peace_When_(view.self.player, c.player, plan, &turns);
                 b->Court(c.player);
-                b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(c.player)}, {"turns", Num_(turns)}},
+                Peace_Line_(b, view.self.player, c.player, plan,
                     {{"name", Name_(c.player)}, {"cost", Num_(cost)}, {"loss", Num_(-income)}, {"quiet", Num_(plan.with[c.player].quiet)}},
-                    c.in_range == 0 ? "peace_unreachable" : cost > 0 && income < 0 ? "peace_drain" : "peace_quiet", false, text);
+                    c.in_range == 0 ? "peace_unreachable" : cost > 0 && income < 0 ? "peace_drain" : "peace_quiet");
                 return;
             }
         }

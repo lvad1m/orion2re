@@ -898,8 +898,10 @@ DOCTEST_TEST_CASE("advice: threats first, a lost war means peace, the reasons in
     // The one warship is there already: nothing is left to send.
     DOCTEST_CHECK(mentat::Utf8(defend->text) == "Fleet: you have no free warships to help Sol.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(defend->why), "Near Sol: their strength 2 against your 1 there."));
-    DOCTEST_CHECK(mentat::Utf8(peace->text) == "Diplomacy: propose peace to Bbbb.");
+    // The ships of this fixture carry no weapons: no fleet on either side.
+    DOCTEST_CHECK(mentat::Utf8(peace->text) == "Diplomacy: Bbbb will most likely refuse peace while you have no warships: build them first.");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "you lose more ships than it does; counted in frigates: yours 2, theirs 0"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "You do not see their fleet now. The stronger it is against yours"));
     DOCTEST_CHECK(mentat::Utf8(unrest->text) ==
         "Colony: do not strip the colony Sol I of its garrison: it holds the rebels down.");
     // The threats are the first lines.
@@ -972,7 +974,33 @@ DOCTEST_TEST_CASE("advice: peace when the computer would make it: a war without 
     const std::vector<mentat::s_advice> advice = Advice_();
     const mentat::s_advice* peace = Find_(advice, mentat::ADVICE_PEACE);
     DOCTEST_REQUIRE(peace != nullptr);
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->text), "propose peace to Bbbb."));
+    // The chance is the one their answer is drawn by (diplomac::Diplomacy_Test), 101 at a score of 0. Their opinion of the player is
+    // not in it: it stands in the bar as well (a secret that would show otherwise).
+    // No warship on either side is seen: their unseen ones would decide it, so no chance is named (the Alkari on turn 166: 69 % by the
+    // seen fleets, and a refusal by one unseen warship against none).
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->text), "Bbbb will most likely refuse peace while you have no warships"));
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "propose peace to Bbbb."));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->why), "so the chance of a yes cannot be told"));
+    Armed_Ship_(&state, 1, 1, 0, 100, 100);  // theirs, in sight
+    const mentat::s_neighbour_plan with = mentat::Computer_Turn(0, nullptr, 0, 0, false).diplomacy.with[1];
+    DOCTEST_CHECK_FALSE(with.fleet_unseen);
+    const int32_t score = diplomac::Proposal_Score(1, 0, diplomac::Peace_Bar(1, 0), 0);
+    DOCTEST_CHECK(with.peace_yes == std::clamp(score + 101, 0, 100));
+    DOCTEST_CHECK(with.peace_yes + with.peace_price == std::clamp(score + 176, 0, 100));
+    state.players[1].relations[0] = -40;
+    DOCTEST_CHECK(mentat::Computer_Turn(0, nullptr, 0, 0, false).diplomacy.with[1].peace_yes == with.peace_yes);
+    state.players[1].relations[0] = 0;
+    // The Alkari on turn 166 were refused without a warning: with no chance the line says so, and when to come back.
+    state.players[1].treaty_modifier[0] = static_cast<int16_t>(-score - 176 - 60);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "Bbbb would refuse peace now: propose it in about 10 turns."));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->why), "they gain more from the war than from peace"));
+    state.players[1].treaty_modifier[0] = 0;
+    // Six warships against one, and no grudge that would pass with the turns.
+    for (int i = 2; i < 7; ++i) Armed_Ship_(&state, i, 1, 0, 100, 100);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "Bbbb would refuse peace now, and waiting does not change that: build warships first."));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->why), "The stronger their fleet against yours, the less they want peace."));
+    for (int i = 0; i < 7; ++i) state.ships[i].status = 5;  // gone
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "your ships do not reach that empire's colonies"));
     // Within reach, but the war's weariness costs BC every turn and the treasury shrinks (the author's game on turn 132).
     state.players[0].within_range[1] = 1;
@@ -4580,6 +4608,11 @@ DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is 
         l.location = -1;
     };
     hired(3, "Gelis", LEADER_TYPE_COLONY);
+    // A diplomat works from the HQ as well: no post to advise (the Alkari on turn 162: Garron "loses the skills in the HQ").
+    state.leaders[3].general_skills = LEADER_GENERAL_SKILL_DIPLOMAT;
+    DOCTEST_CHECK(Area_(Recommend_(), mentat::AREA_LEADERS)[0]->none);
+    // Commando counts for the defence of the system they govern.
+    state.leaders[3].general_skills = LEADER_GENERAL_SKILL_COMMANDO;
     const std::string upkeep = std::to_string(OFFICER::Officer_Maintenance(0, 3));
     mentat::s_recommendations r = Recommend_();
     DOCTEST_CHECK(First_(r, mentat::AREA_LEADERS) == "Leaders: Gelis, a colony leader, idles in the Officers HQ: post them to Sol; the Colony "

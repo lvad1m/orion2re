@@ -3354,22 +3354,8 @@ namespace diplomac {
                 break;
             }
             case 3: {
-                int attacks_out = AIMOVE::Number_Of_Attacks_Underway(&game::current, legacy_world::Player_Id(player_idx), legacy_world::Player_Id(target_idx));
-                int attacks_in = AIMOVE::Number_Of_Attacks_Underway(&game::current, legacy_world::Player_Id(target_idx), legacy_world::Player_Id(player_idx));
-                int16_t war_count_out = Get_War_Count(player_idx, target_idx);
-                int16_t war_count_in = Get_War_Count(target_idx, player_idx);
-                int fleet_cmp = Fleet_Strength_Comparison(player_idx, target_idx);
-                int16_t war_loss_cmp = Total_War_Loss_Comparison(player_idx, target_idx);
-
-                int16_t test_val = (9 - (int16_t)(uint8_t)MOX::player[player_idx].time_since_last_attack[target_idx]) +
-                    ((((attacks_out * 2 + 2 - attacks_in) * 2 - war_count_out) + war_count_in) * 25 +
-                        ((fleet_cmp - 100) / 2) - war_loss_cmp) -
-                    MOX::player[player_idx].broken_treaties_modifier[target_idx] -
-                    MOX::player[player_idx].trust_worthiness[target_idx] +
-                    opinion::Relations(player_idx, target_idx);
-
                 result = Diplomacy_Test(
-                    player_idx, target_idx, test_val, alternate_diplomacy != 0 ? 3 : 0);
+                    player_idx, target_idx, Peace_Bar(player_idx, target_idx), alternate_diplomacy != 0 ? 3 : 0);
 
                 if ((uint8_t)MOX::player[player_idx].time_since_last_attack[target_idx] < PEACE_QUIET_TURNS) {
                     result = 0;
@@ -3558,6 +3544,22 @@ namespace diplomac {
         return (int32_t)game_random::Random((uint32_t)diff_percent);
     }
 
+    int16_t Peace_Bar(int16_t evaluator_idx, int16_t proposer_idx) {
+        const int attacks_out = AIMOVE::Number_Of_Attacks_Underway(&game::current, legacy_world::Player_Id(evaluator_idx), legacy_world::Player_Id(proposer_idx));
+        const int attacks_in = AIMOVE::Number_Of_Attacks_Underway(&game::current, legacy_world::Player_Id(proposer_idx), legacy_world::Player_Id(evaluator_idx));
+        const int16_t war_count_out = Get_War_Count(evaluator_idx, proposer_idx);
+        const int16_t war_count_in = Get_War_Count(proposer_idx, evaluator_idx);
+        const int fleet_cmp = Fleet_Strength_Comparison(evaluator_idx, proposer_idx);
+        const int16_t war_loss_cmp = Total_War_Loss_Comparison(evaluator_idx, proposer_idx);
+        const s_player& evaluator = MOX::player[evaluator_idx];
+        return static_cast<int16_t>((9 - (int16_t)(uint8_t)evaluator.time_since_last_attack[proposer_idx]) +
+            ((((attacks_out * 2 + 2 - attacks_in) * 2 - war_count_out) + war_count_in) * 25 +
+                ((fleet_cmp - 100) / 2) - war_loss_cmp) -
+            evaluator.broken_treaties_modifier[proposer_idx] -
+            evaluator.trust_worthiness[proposer_idx] +
+            opinion::Relations(evaluator_idx, proposer_idx));
+    }
+
     int16_t Proposal_Score(int16_t evaluator_idx, int16_t proposer_idx, int16_t difficulty_mod, int16_t treaty_type) {
         int16_t score = (int16_t)MOX::player[evaluator_idx].broken_treaties_modifier[proposer_idx] +
             (int16_t)opinion::Relations(evaluator_idx, proposer_idx) +
@@ -3638,7 +3640,7 @@ namespace diplomac {
                 break;
         }
 
-        if (score < -75) {
+        if (score < PROPOSAL_NO) {
             return 0;
         }
         if (score < -50) {

@@ -14,6 +14,7 @@
 #include "game/colbldg.h"
 #include "game/colcalc.h"
 #include "game/diplomac.h"
+#include "game/diplomacy_memory.h"
 #include "game/embargo.h"
 #include "game/events.h"
 #include "game/initship.h"
@@ -48,6 +49,8 @@ namespace mentat {
         constexpr int8_t MISSION_BUSY = 4;    // s_ship_data::mission: Compute_AI_Data leaves such ships out of the free ones
         constexpr int32_t JOBS_PERCENT = 10;  // of the empire's colonists: a smaller change of work is not worth the clicks,
         constexpr int32_t RANGE_TURNS = 80;      // range research that takes longer than this does not go before the rest
+        constexpr int32_t PEACE_RECOVERY = 10;   // a turn: what a refusal or the declaration took from the score of a peace comes back
+        constexpr int32_t PEACE_WAIT_MOST = 30;  // turns
         constexpr size_t RESEARCH_MEASURED = 3;  // the fields whose building is measured: each costs two counts of the empire
         constexpr int32_t JOBS_COLONY = 3;    // unless it moves this many in one colony, or the empire is short of food
 
@@ -581,6 +584,21 @@ namespace mentat {
                 with.quiet = static_cast<uint8_t>(me.time_since_last_attack[other]);
                 with.peace = npcdiplo::Peace_Lull(player, other) < with.quiet;
                 with.peace_in = std::max(0, diplomac::PEACE_QUIET_TURNS - static_cast<uint8_t>(MOX::player[other].time_since_last_attack[player]));
+                // Their opinion of the player falls out of the score of a peace, and how weary of the war they are is not known.
+                const bool memory = diplomac::alternate_diplomacy != 0;
+                const int32_t score = diplomac::Proposal_Score(other, player, diplomac::Peace_Bar(other, player), memory ? 3 : 0) -
+                    (memory ? diplomemory::War_Weariness(other, player) : 0);
+                const int32_t heard = score + 101 - diplomac::PROPOSAL_NO;
+                with.peace_yes = std::clamp(score + 101, 0, 100);
+                with.peace_price = std::clamp(heard, 0, 100) - with.peace_yes;
+                with.fleet_unseen = MOX::player[other].total_ship_strength[player] == 0;
+                with.unarmed = me.total_ship_strength[other] == 0;
+                // With the turns only the grudge of the declaration and of the refusals passes, and a turn without a battle counts 1.
+                const s_player& they = MOX::player[other];
+                const int32_t grudge = std::max<int32_t>(0, -(memory ? they.peace_modifier[player] : they.treaty_modifier[player]));
+                while (with.peace_wait >= 0 && heard + std::min(grudge, PEACE_RECOVERY * with.peace_wait) + with.peace_wait < LIKELY) {
+                    with.peace_wait = with.peace_wait < PEACE_WAIT_MOST ? with.peace_wait + 1 : -1;
+                }
             } else if (Treaties_Possible(player, other) && !Wary_Of_(directive, other)) {
                 const int32_t relations = me.relations[other];
                 // Their secret opinion of the player and their strategy are not known.

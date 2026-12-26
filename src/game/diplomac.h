@@ -130,6 +130,8 @@ namespace diplomac {
     constexpr int16_t RESEARCH_BAR = 40;
     constexpr int16_t PEACE_QUIET_TURNS = 10;  // no peace sooner after a battle
     int16_t Proposal_Score(int16_t evaluator_idx, int16_t proposer_idx, int16_t difficulty_mod, int16_t treaty_type);
+    int16_t Peace_Bar(int16_t evaluator_idx, int16_t proposer_idx);  // the bar an offer of peace has to clear: how well the war goes for them
+    constexpr int16_t PROPOSAL_NO = -75;       // Diplomacy_Test: a score below this is a refusal, from 0 on a yes, between them a price
 
     /**
      * Scores a diplomacy proposal and returns the AI response band.
