@@ -536,11 +536,16 @@ namespace mentat {
     s_text Design_Text(int16_t player, const s_design_plan& plan) {
         std::string parts;
         const auto part = [&parts](const std::string& name) { parts += (parts.empty() ? "" : ", ") + name; };
+        // Mounts of one weapon that differ in the arc or the refinements are one item; the number stands after the name, which then
+        // needs no case or plural in any language.
+        std::vector<std::pair<int32_t, int32_t>> weapons;
         for (const s_ship_weapons& mount : plan.design.ship_weapon) {
             if (mount.type <= WEAPON_NO_WEAPONS || mount.type >= WEAPON_COUNT || mount.count <= 0) continue;
-            const s_tech_weapon_data& weapon = TECHDATA::weapons[mount.type];
-            part(Num_(mount.count) + " " + Name_Of_(mount.count == 1 ? weapon.name : weapon.name_plural));
+            const auto same = std::find_if(weapons.begin(), weapons.end(), [&mount](const auto& seen) { return seen.first == mount.type; });
+            if (same != weapons.end()) same->second += mount.count;
+            else weapons.emplace_back(mount.type, mount.count);
         }
+        for (const auto& [type, count] : weapons) part(Name_Of_(TECHDATA::weapons[type].name) + (count > 1 ? " x" + Num_(count) : ""));
         for (int32_t i = 1; i < SPECIAL_COUNT; ++i) {
             if ((plan.design.special_device_flags[i >> 3] >> (i & 7)) & 1) part(Name_Of_(TECHDATA::specials[i].name));
         }

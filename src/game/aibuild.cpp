@@ -1095,7 +1095,29 @@ namespace AIBUILD {
     }
 
     bool best_play = false;
+    uint32_t steady_dice = 0;
     bool no_warships = false;
+
+    // A draw by weight in which every candidate runs a race of its own: the time -ln(u) / weight, u the candidate's own die.
+    static std::optional<uint32_t> Steady_Choice(const uint16_t* weights, uint32_t count, uint32_t colony_idx) {
+        std::optional<uint32_t> first;
+        double best = 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            if (weights[i] == 0) continue;
+            uint64_t mix = (static_cast<uint64_t>(steady_dice) << 32) | (colony_idx << 8) | i;  // splitmix64
+            mix += 0x9E3779B97F4A7C15ull;
+            mix = (mix ^ (mix >> 30)) * 0xBF58476D1CE4E5B9ull;
+            mix = (mix ^ (mix >> 27)) * 0x94D049BB133111EBull;
+            mix ^= mix >> 31;
+            const double u = (static_cast<double>(mix >> 12) + 0.5) / 4503599627370496.0;  // 2^52
+            const double time = -std::log(u) / weights[i];
+            if (!first || time < best) {
+                first = i;
+                best = time;
+            }
+        }
+        return first;
+    }
 
     void __cdecl Assign_Colony_New_Building(AIDATA::s_state* ai, const game::s_view* world, game::id_colony colony_idx, s_colony* colony) {
         const auto legacy_colony = legacy_world::Index(colony_idx);
@@ -1149,7 +1171,8 @@ namespace AIBUILD {
             weights[i] = (uint16_t)evaluated_weights[i];
         }
 
-        auto choice = RUSS::Choose_Weighted_Index_U16(weights, AUTOBUILD_CANDIDATE_COUNT);
+        auto choice = steady_dice != 0 ? Steady_Choice(weights, AUTOBUILD_CANDIDATE_COUNT, static_cast<uint32_t>(*legacy_colony))
+                                       : RUSS::Choose_Weighted_Index_U16(weights, AUTOBUILD_CANDIDATE_COUNT);
 
         if (!choice || *choice < BUILDING_COUNT) {
             int16_t product = choice ? (int16_t)*choice : COLONY_PRODUCTION_NONE;

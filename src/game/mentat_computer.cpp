@@ -103,6 +103,7 @@ namespace mentat {
             s_kept_value<bool> advised{&advisor::enabled};
             s_kept_value<bool> read_only{&AIPOWER::read_only_strength};
             s_kept_value<bool> best_play{&AIBUILD::best_play};
+            s_kept_value<uint32_t> steady_dice{&AIBUILD::steady_dice};
             s_kept_value<bool> no_warships{&AIBUILD::no_warships};
             s_kept_value<bool> met_only{&newtech::met_rivals_only};
             s_kept_value<bool> own_output{&newtech::research_uses_own_output};
@@ -226,7 +227,9 @@ namespace mentat {
     constexpr uint32_t DICE_TURNS = 10;
     void Throw_Dice_(int16_t player) {
         const uint32_t span = static_cast<uint32_t>(MOX::stardate) / DICE_TURNS;
-        game_random::Set_Random_Seed((span * 8u + static_cast<uint32_t>(player) + 1u) * 2654435761u);
+        const uint32_t seed = (span * 8u + static_cast<uint32_t>(player) + 1u) * 2654435761u;
+        game_random::Set_Random_Seed(seed);
+        AIBUILD::steady_dice = seed | 1u;
     }
 
     // The computer sits down in the player's place, on a game that is kept: its dice, the leaning of the race, the strategy.

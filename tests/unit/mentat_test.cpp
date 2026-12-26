@@ -5363,7 +5363,16 @@ DOCTEST_TEST_CASE("turn: a new ship design, its parts and what the battles say f
     plan.battles = 7;
     text_language::language = text_language::LANGUAGE_EN;
     std::string why = mentat::Utf8(mentat::Design_Why(plan));
-    DOCTEST_CHECK(Has_Text_(mentat::Utf8(mentat::Design_Text(0, plan)), "hold Alt and type AD, and the computer redoes them all. Instead of Cruiser you get a ship with: 4 "));
+    // The number stands after the name; the same weapon in two mounts (another arc) is one item.
+    static char beam[] = "Laser Cannon";
+    TECHDATA::weapons[2].name = beam;
+    plan.design.ship_weapon[1] = plan.design.ship_weapon[0];
+    plan.design.ship_weapon[1].count = 3;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(mentat::Design_Text(0, plan)),
+        "hold Alt and type AD, and the computer redoes them all. Instead of Cruiser you get a ship with: Laser Cannon x7"));
+    plan.design.ship_weapon[0].count = 1;
+    plan.design.ship_weapon[1].count = 0;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(mentat::Design_Text(0, plan)), "you get a ship with: Laser Cannon."));
     DOCTEST_CHECK(Has_Text_(why, "In your battles so far (7) beams did 15% of the damage they could, missiles 38%."));
     DOCTEST_CHECK(Has_Text_(why, "it should do 80 damage in a battle, your present design 30."));
     DOCTEST_CHECK(Has_Text_(why, "Its armour and hull for the same price: 240 points, now 90."));
@@ -5550,8 +5559,24 @@ DOCTEST_TEST_CASE("turn: an idle colony hears of one building for ten turns, not
             DOCTEST_CHECK(advised() == first);
         }
     }
-    MOX::stardate = kept;
     DOCTEST_CHECK(spans.size() > 1);  // still the computer's dice, not its heaviest weight alone
+    // One more building to choose from takes the advice only to itself: each building keeps a die of its own.
+    uint8_t& known = state.players[0].tech_applications[TECHDATA::buildings[BUILDING_BIOSPHERES].tech_app];
+    const uint8_t researched = known;
+    int32_t taken = 0;
+    for (int32_t span = 0; span < 40; ++span) {
+        MOX::stardate = date + span * 10;
+        known = 0;
+        const int32_t without = advised();
+        known = researched;
+        const int32_t with = advised();
+        DOCTEST_CAPTURE(without);
+        DOCTEST_CAPTURE(with);
+        taken += with == BUILDING_BIOSPHERES;
+        DOCTEST_CHECK((with == without || with == BUILDING_BIOSPHERES));
+    }
+    MOX::stardate = kept;
+    DOCTEST_CHECK(taken > 0);
 }
 
 DOCTEST_TEST_CASE("turn: the turns of a building are those the player's own build window counts") {
