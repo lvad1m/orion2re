@@ -6,6 +6,7 @@
 
 #include "game/advisor_directive.h"
 #include "game/mox.h"
+#include "game/newtech.h"
 
 // The turn a computer player would play in the player's place (docs/LocalLLM/mentat.md 12.7; the author's decision of
 // 24.12.2026: the mentat has no rules of its own, it is a layer over the computer that puts the computer's decisions into words,
@@ -134,4 +135,7 @@ namespace mentat {
     // ship takes more than SHIP_TURNS, a Colony Base in the system of a colony, else an outpost ship, takes the planet.
     // `explore`: at peace, with less than half the galaxy explored.
     s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites, bool explore);
+    // Research choices of one weight are all the same to the computer, which draws among them, while a player is told one name: first
+    // the buildings that bring something each turn, last those of defence. Different weights keep their order.
+    void Peaceful_First(std::vector<newtech::s_tech_choice>* choices);
 } // namespace mentat

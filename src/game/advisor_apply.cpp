@@ -418,28 +418,29 @@ namespace advisor {
             return (directive != nullptr && Is_Active(directive, game::current.Stardate())) ? directive : nullptr;
         }
 
-        int32_t Building_Kind_(int16_t building) {
-            switch (building) {
-                case BUILDING_ARMOR_BARRACKS: case BUILDING_ARTEMIS_SYSTEM_NET: case BUILDING_BATTLESTATION:
-                case BUILDING_MARINE_BARRACKS: case BUILDING_BARRIER_SHIELD: case BUILDING_FLUX_SHIELD:
-                case BUILDING_MISSILE_BASE: case BUILDING_GROUND_BATTERIES: case BUILDING_RADIATION_SHIELD:
-                case BUILDING_STAR_BASE: case BUILDING_STAR_FORTRESS: case BUILDING_STELLAR_CONVERTER:
-                case BUILDING_WARP_INTERDICTOR: case BUILDING_FIGHTER_GARRISON:
-                    return WEIGHT_DEFENSE;
-                case BUILDING_AUTOMATED_FACTORY: case BUILDING_DEEP_CORE_MINE: case BUILDING_CURRENCY_EXCHANGE:
-                case BUILDING_ROBOTIC_FACTORY: case BUILDING_ROBO_MINER_PLANT: case BUILDING_SPACEPORT:
-                case BUILDING_STOCK_EXCHANGE: case BUILDING_RECYCLOTRON:
-                    return WEIGHT_ECONOMY;
-                case BUILDING_FOOD_REPLICATORS: case BUILDING_HYDROPONIC_FARM: case BUILDING_SOIL_ENRICHMENT:
-                case BUILDING_SUBTERRANEAN_FARMS: case BUILDING_WEATHER_CONTROLLER:
-                    return WEIGHT_FOOD;
-                case BUILDING_ASTRO_UNIVERSITY: case BUILDING_AUTOLAB: case BUILDING_GALACTIC_CYBERNET:
-                case BUILDING_SUPERCOMPUTER: case BUILDING_RESEARCH_LAB:
-                    return WEIGHT_RESEARCH;
-                default: return -1;
-            }
-        }
     } // namespace
+
+    int32_t Building_Kind(int16_t building) {
+        switch (building) {
+            case BUILDING_ARMOR_BARRACKS: case BUILDING_ARTEMIS_SYSTEM_NET: case BUILDING_BATTLESTATION:
+            case BUILDING_MARINE_BARRACKS: case BUILDING_BARRIER_SHIELD: case BUILDING_FLUX_SHIELD:
+            case BUILDING_MISSILE_BASE: case BUILDING_GROUND_BATTERIES: case BUILDING_RADIATION_SHIELD:
+            case BUILDING_STAR_BASE: case BUILDING_STAR_FORTRESS: case BUILDING_STELLAR_CONVERTER:
+            case BUILDING_WARP_INTERDICTOR: case BUILDING_FIGHTER_GARRISON:
+                return WEIGHT_DEFENSE;
+            case BUILDING_AUTOMATED_FACTORY: case BUILDING_DEEP_CORE_MINE: case BUILDING_CURRENCY_EXCHANGE:
+            case BUILDING_ROBOTIC_FACTORY: case BUILDING_ROBO_MINER_PLANT: case BUILDING_SPACEPORT:
+            case BUILDING_STOCK_EXCHANGE: case BUILDING_RECYCLOTRON:
+                return WEIGHT_ECONOMY;
+            case BUILDING_FOOD_REPLICATORS: case BUILDING_HYDROPONIC_FARM: case BUILDING_SOIL_ENRICHMENT:
+            case BUILDING_SUBTERRANEAN_FARMS: case BUILDING_WEATHER_CONTROLLER:
+                return WEIGHT_FOOD;
+            case BUILDING_ASTRO_UNIVERSITY: case BUILDING_AUTOLAB: case BUILDING_GALACTIC_CYBERNET:
+            case BUILDING_SUPERCOMPUTER: case BUILDING_RESEARCH_LAB:
+                return WEIGHT_RESEARCH;
+            default: return -1;
+        }
+    }
 
     int32_t Weight_Level(uint8_t player, uint8_t weight) {
         const s_directive* directive = Steered_Directive_(player);
@@ -447,7 +448,7 @@ namespace advisor {
     }
 
     int32_t Building_Weight_Percent(uint8_t player, int16_t building) {
-        const int32_t kind = Building_Kind_(building);
+        const int32_t kind = Building_Kind(building);
         if (kind < 0) return 100;
         switch (Weight_Level(player, static_cast<uint8_t>(kind))) {
             case LEVEL_LOW: return 60;

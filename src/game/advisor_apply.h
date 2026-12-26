@@ -182,6 +182,8 @@ namespace advisor {
     // The directive's weight for the kind of `building` (defence, economy, food, research) as a percent
     // of the classic autobuild weight: LOW 60, HIGH 150, MAX 200, otherwise 100.
     int32_t Building_Weight_Percent(uint8_t player, int16_t building);
+    // That kind: WEIGHT_DEFENSE, _ECONOMY, _FOOD, _RESEARCH, or -1.
+    int32_t Building_Kind(int16_t building);
     // War goals (tier 6, README.md 5.4; rules_war_goals): the worth of `owner`'s colonies as targets
     // for `player`, in percent: the directive's main rival 150, an empire it is told to fight 125,
     // otherwise 100.

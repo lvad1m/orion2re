@@ -429,6 +429,7 @@ namespace mentat {
         std::vector<s_research_plan> plans;
         const bool boxed = explore && Boxed_In(player);
         const bool hungry = MOX::player[player].surplus_food < 0 && !Food_Building_Known(player);
+        const bool peace = In_Peace(player);
         const s_kept_game kept(player);
         s_player& me = MOX::player[player];
         Sit_Down_(player, directive, true);
@@ -442,7 +443,9 @@ namespace mentat {
             COLCALC::Advance_Player_Field(&me, current, false);
             me.research_accumulated = 0;
         }
-        for (const newtech::s_tech_choice& choice : newtech::Tech_Choices(player)) {
+        std::vector<newtech::s_tech_choice> choices = newtech::Tech_Choices(player);
+        if (peace) Peaceful_First(&choices);
+        for (const newtech::s_tech_choice& choice : choices) {
             if (std::any_of(plans.begin(), plans.end(), [&choice](const s_research_plan& plan) { return plan.field == choice.field; })) continue;
             plans.push_back({.field = choice.field, .application = choice.application});
         }
@@ -759,6 +762,20 @@ namespace mentat {
         return plans;
     }
     } // namespace
+
+    void Peaceful_First(std::vector<newtech::s_tech_choice>* choices) {
+        const auto rank = [](int16_t application) {
+            for (int16_t building = 1; building < BUILDING_COUNT; ++building) {
+                if (TECHDATA::buildings[building].tech_app != static_cast<uint16_t>(application)) continue;
+                const int32_t kind = advisor::Building_Kind(building);
+                return kind == advisor::WEIGHT_DEFENSE ? 2 : kind < 0 ? 1 : 0;
+            }
+            return 1;
+        };
+        std::stable_sort(choices->begin(), choices->end(), [&rank](const newtech::s_tech_choice& a, const newtech::s_tech_choice& b) {
+            return a.weight != b.weight ? a.weight > b.weight : rank(a.application) < rank(b.application);
+        });
+    }
 
     s_computer_turn Computer_Turn(int16_t player, const advisor::s_directive* directive, int32_t free_planets, int32_t free_sites, bool explore) {
         s_computer_turn turn = Economy_Turn_(player, directive, free_planets, free_sites);

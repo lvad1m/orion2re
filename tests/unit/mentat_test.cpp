@@ -3376,6 +3376,24 @@ DOCTEST_TEST_CASE("recommend: research - the field in work, what comes after it,
     DOCTEST_CHECK(Has_Text_(First_(r, mentat::AREA_RESEARCH), "Field Now is in progress"));
 }
 
+DOCTEST_TEST_CASE("research: among equal weights what brings something goes first and defence last; other weights keep their order") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    // The author's save: Fighter Garrison, Soil Enrichment and Spaceport of one weight, and the first by number was told.
+    Building_(&state, BUILDING_FIGHTER_GARRISON, 60, "Fighter Garrison", false, TECH_FIELD_OPTRONICS);
+    Building_(&state, BUILDING_SPACEPORT, 80, "Spaceport", false, TECH_FIELD_OPTRONICS);
+    const int16_t garrison = 100 + BUILDING_FIGHTER_GARRISON;
+    const int16_t spaceport = 100 + BUILDING_SPACEPORT;
+    std::vector<newtech::s_tech_choice> choices = {
+        {TECH_APP_ROBO_MINERS, 1, 2000}, {garrison, 2, 1348}, {TECH_APP_SPACE_ACADEMY, 4, 1348}, {spaceport, 2, 1348}, {TECH_APP_RESEARCH_LABORATORY, 3, 500}};
+    mentat::Peaceful_First(&choices);
+    std::vector<int16_t> order;
+    for (const newtech::s_tech_choice& choice : choices) order.push_back(choice.application);
+    DOCTEST_CHECK(order == std::vector<int16_t>{TECH_APP_ROBO_MINERS, spaceport, TECH_APP_SPACE_ACADEMY, garrison, TECH_APP_RESEARCH_LABORATORY});
+}
+
 DOCTEST_TEST_CASE("research: the levels of empires not met do not count for the player; no draw, nothing left behind") {
     s_scope scope;
     s_recommend_scope tables;
