@@ -453,6 +453,10 @@ namespace mentat {
                     why = "jobs_spare";
                 } else if (plan.wanted[POP::PROF_SCIENTIST] > plan.hands[POP::PROF_SCIENTIST] && Goods_(MOX::colony[plan.colony].producing[0])) {
                     why = "jobs_trade";
+                } else if (food_short > 0) {
+                    // Somebody goes hungry: "everyone is fed" would be a lie (a new Human game on turn 13).
+                    const bool fed = plan.food[1] >= static_cast<uint8_t>(MOX::colony[plan.colony].maintenance[ECON_FOOD]);
+                    why = fed && siege <= 0 && MOX::player[player].n_freighters == 0 ? "jobs_carry" : "jobs_short";
                 }
                 Add(feeds ? ADVICE_ECON_FOOD : ADVICE_ECON_JOBS, feeds ? URGENT : USUAL, "mentat.recommend.build.jobs",
                     {{"star", Star_(plan.colony)}, {"moves", moves}}, std::string("mentat.recommend_why.build.") + why,

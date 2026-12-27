@@ -1094,6 +1094,8 @@
         jobs: "After the move: {figures}. A computer player of your race would place them so: everyone is fed, and the rest are shared between production and research so that neither falls behind.",
         jobs_food: "After the move: {figures}. The empire is short of food ({deficit}), and without this people die of hunger.",
         jobs_siege: "After the move: {figures}. An enemy fleet blockades the colony: no food gets there, and it lacks {deficit} of its own. Without this people die of hunger.",
+        jobs_short: "After the move: {figures}. A computer player of your race would place them so: food is short ({deficit}), but it would put no more farmers here either, and the rest are shared between production and research.",
+        jobs_carry: "After the move: {figures}. One more farmer here would not help: other colonies lack food ({deficit}), and there is no freighter to carry it. The rest are shared between production and research so that neither falls behind.",
         jobs_spare: "After the move: {figures}. The empire has more food than it eats ({surplus} to spare): these hands do more good at other work.",
         jobs_trade: "After the move: {figures}. The colony builds nothing but trade goods, and there research is worth more than the coins.",
         blocked: "{blocker} never finishes: while it heads the queue, nothing behind it is built.",

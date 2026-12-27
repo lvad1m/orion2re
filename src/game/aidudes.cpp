@@ -105,6 +105,20 @@ namespace aidudes {
         work.complete = true;
     }
 
+    // One food takes one freighter. Without any Assign_Additional_Unblockaded_Farmers adds farmers only where the hunger is: a colony on a
+    // barren planet has no fields, the fertile one grows just what it eats, and with no food waiting the game counts no freighter as
+    // missing, so that hunger never ends. It takes a colony that can grow more than it eats. With freighters at work a hunger lasts one turn
+    // (median of 1262, nine of ten end within four), less than a new fleet takes to build: none is ordered for it.
+    bool Freighters_Short(const s_player& empire, int32_t groups_wanted, const std::vector<s_colony*>& colonies) {
+        if (empire.surplus_freighters < 0 || groups_wanted > 0) return true;
+        if (empire.n_freighters > 0 || empire.surplus_food >= 0) return false;
+        return std::any_of(colonies.begin(), colonies.end(), [](const s_colony* colony) {
+            const auto farmers = std::count_if(colony->pop, colony->pop + colony->n_pops, [](uint32_t pop) { return POP::Is_Farmer(pop); });
+            return colony->food2_per_farmer > 0 && farmers < colony->n_pops && !COLCALC::Colony_Is_Blockaded(const_cast<s_colony*>(colony)) &&
+                colony->production[ECON_FOOD] >= static_cast<uint8_t>(colony->maintenance[ECON_FOOD]);
+        });
+    }
+
     // An empire that gets no free freighters (Freighter_Cheat) orders them itself: while the food some colony lacks cannot be carried,
     // or a colony ship on its way will leave none over (Compute_Freighter_Need), and none are being built, the colony with the
     // most industry builds them first. Without it the computer starves its first colony for fifty turns (bench author2, 24.12.2026:
@@ -113,9 +127,9 @@ namespace aidudes {
         const auto* world = ctx->world;
         const s_player* p_ai = ctx->p_ai;
         if (p_ai->tech_applications[TECH_APP_FREIGHTERS] != TECH_RESEARCH_STATUS_RESEARCHED) return;
-        if (p_ai->surplus_freighters >= 0 && ai->players[legacy_world::Slot(ctx->i_ai)].build.freighter_groups_wanted <= 0) return;
         std::vector<s_colony*> colonies;
         for (const auto& info : ctx->work->colonies) colonies.push_back(&world->colonies[legacy_world::Slot(info.colony_id)]);
+        if (!Freighters_Short(*p_ai, ai->players[legacy_world::Slot(ctx->i_ai)].build.freighter_groups_wanted, colonies)) return;
         Queue_Freighters(colonies);
     }
 

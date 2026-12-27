@@ -4998,6 +4998,17 @@ DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what cha
         DOCTEST_CHECK(Has_Text_(One_(lines), "An enemy fleet blockades the colony: no food gets there, and it lacks 4 of its own."));
         DOCTEST_CHECK(lines[0].urgency == 1);
     }
+    {
+        // Another colony starves and more farmers would not help it: the reason does not say that everyone is fed.
+        test::s_saved_value<int16_t> fleet{state.players[0].n_freighters};
+        state.players[0].surplus_food = -1;
+        state.colonies[0].maintenance[ECON_FOOD] = state.colonies[0].production[ECON_FOOD] = 4;
+        turn.jobs = {{.colony = 0, .hands = {2, 1, 3}, .wanted = {2, 3, 1}, .food = {4, 4}, .industry = {3, 9}, .research = {9, 3}}};
+        state.players[0].n_freighters = 0;
+        DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "One more farmer here would not help: other colonies lack food (1), and there is no freighter to carry it."));
+        state.players[0].n_freighters = 5;
+        DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "food is short (1), but it would put no more farmers here either"));
+    }
     // Hands that change places and bring the same are no news.
     state.players[0].surplus_food = 0;
     turn.jobs = {{.colony = 0, .hands = {1, 3, 0}, .wanted = {0, 4, 0}}};
@@ -5774,6 +5785,35 @@ DOCTEST_TEST_CASE("freighters: the colony with the most industry builds them, ri
         DOCTEST_CHECK(built.producing[3] == COLONY_PRODUCTION_NONE);
         DOCTEST_CHECK(idle.producing[0] == COLONY_PRODUCTION_NONE);
     }
+
+    // They are missing when food waits for them, when settlers are on their way, and when a colony starves, the empire has none at all and
+    // another colony could grow the food.
+    s_player& me = state.players[0];
+    s_colony fertile = strong, barren = weak;
+    Hands_(&state, 0, 1, 2, 0);
+    std::copy(std::begin(state.colonies[0].pop), std::end(state.colonies[0].pop), std::begin(fertile.pop));
+    fertile.n_pops = 3;
+    fertile.food2_per_farmer = 4;
+    fertile.production[ECON_FOOD] = fertile.maintenance[ECON_FOOD] = 3;
+    barren.food2_per_farmer = 0;
+    barren.production[ECON_FOOD] = 0;
+    barren.maintenance[ECON_FOOD] = 1;
+    const std::vector<s_colony*> both{&fertile, &barren}, alone{&barren};
+    me.surplus_food = 0;
+    me.surplus_freighters = 0;
+    me.n_freighters = 0;
+    DOCTEST_CHECK_FALSE(aidudes::Freighters_Short(me, 0, both));
+    DOCTEST_CHECK(aidudes::Freighters_Short(me, 1, alone));
+    me.surplus_food = -1;
+    DOCTEST_CHECK(aidudes::Freighters_Short(me, 0, both));
+    DOCTEST_CHECK_FALSE(aidudes::Freighters_Short(me, 0, alone));  // nobody to bring it food
+    fertile.n_pops = 1;                                            // farmers all: it grows no more
+    DOCTEST_CHECK_FALSE(aidudes::Freighters_Short(me, 0, both));
+    fertile.n_pops = 3;
+    me.n_freighters = 5;
+    DOCTEST_CHECK_FALSE(aidudes::Freighters_Short(me, 0, both));
+    me.surplus_freighters = -1;
+    DOCTEST_CHECK(aidudes::Freighters_Short(me, 0, alone));
 
     idle.producing[0] = COLONY_PRODUCTION_FREIGHTERS;  // built already
     built = strong;

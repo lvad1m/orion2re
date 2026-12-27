@@ -1094,6 +1094,8 @@
         jobs: "Après ce changement: {figures}. Un joueur informatique de votre race les placerait ainsi: tous sont nourris, et les autres se partagent entre production et recherche pour qu'aucune des deux ne prenne de retard.",
         jobs_food: "Après ce changement: {figures}. L'empire manque de nourriture ({deficit}): sans cela des habitants mourront de faim.",
         jobs_siege: "Après ce changement: {figures}. Une flotte ennemie bloque la colonie: aucune nourriture n'y arrive, et la sienne ne suffit pas (il manque {deficit}). Sans cela des habitants mourront de faim.",
+        jobs_short: "Après ce changement: {figures}. Un joueur informatique de votre race les placerait ainsi: la nourriture manque ({deficit}), mais lui non plus n'affecterait pas plus de fermiers ici, et les autres se partagent entre production et recherche.",
+        jobs_carry: "Après ce changement: {figures}. Un fermier de plus n'aiderait pas ici: d'autres colonies manquent de nourriture ({deficit}), et il n'y a aucun cargo pour l'y porter. Les autres se partagent entre production et recherche pour qu'aucune des deux ne prenne de retard.",
         jobs_spare: "Après ce changement: {figures}. L'empire a plus de nourriture qu'il n'en mange ({surplus} en trop): ces bras sont plus utiles ailleurs.",
         jobs_trade: "Après ce changement: {figures}. La colonie ne construit rien, elle commerce, et la recherche y vaut plus que cet argent.",
         blocked: "L'élément {blocker} ne se termine jamais: tant qu'il est en tête de la file, rien derrière lui n'est construit.",

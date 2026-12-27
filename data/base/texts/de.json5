@@ -1094,6 +1094,8 @@
         jobs: "Nach der Umstellung: {figures}. So würde ein Computerspieler Ihrer Rasse sie einsetzen: Alle sind ernährt, und die übrigen teilen sich so auf Produktion und Forschung auf, dass keines von beiden zurückbleibt.",
         jobs_food: "Nach der Umstellung: {figures}. Dem Imperium fehlt Nahrung ({deficit}): Ohne diesen Schritt verhungern Menschen.",
         jobs_siege: "Nach der Umstellung: {figures}. Eine fremde Flotte blockiert die Kolonie: Nahrung kommt nicht durch, und die eigene reicht nicht ({deficit} fehlen). Ohne diesen Schritt verhungern Menschen.",
+        jobs_short: "Nach der Umstellung: {figures}. So würde ein Computerspieler Ihrer Rasse sie einsetzen: Nahrung fehlt ({deficit}), doch mehr Farmer würde auch er hier nicht einsetzen, und die übrigen teilen sich auf Produktion und Forschung auf.",
+        jobs_carry: "Nach der Umstellung: {figures}. Ein weiterer Farmer hilft hier nicht: Anderen Kolonien fehlt Nahrung ({deficit}), und es gibt keinen Frachter, der sie bringt. Die übrigen teilen sich so auf Produktion und Forschung auf, dass keines von beiden zurückbleibt.",
         jobs_spare: "Nach der Umstellung: {figures}. Das Imperium hat mehr Nahrung, als es verbraucht ({surplus} übrig): Diese Hände nützen anderswo mehr.",
         jobs_trade: "Nach der Umstellung: {figures}. Die Kolonie baut nichts, sie handelt nur, und Forschung ist hier mehr wert als dieses Geld.",
         blocked: "Der Posten {blocker} wird nie fertig: Solange er die Bauliste anführt, wird nichts dahinter gebaut.",

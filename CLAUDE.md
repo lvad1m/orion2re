@@ -4,6 +4,14 @@
 
 - **Design before code.** Gameplay and AI work (see `docs/LocalLLM/`) is agreed in the design
   documents first; no implementation starts until the user says so.
+- **Calculate first, run games second** (author's rule, 27.12.2026). Any logic or decision - a
+  rule of the AI engine, a threshold, a balance change - is first worked out as a formula from the
+  game's own code (what a colonist eats, what a freighter carries and costs, how long a building
+  takes), exact where the rules are exact, a probability where information is hidden. Then it is
+  checked against the games already recorded in `out/advisor-work/benches`. Only then is it coded,
+  and new games are run once, as the exam, with the condition written down beforehand. Never look
+  for a rule or a number by trying variants in games. If a run contradicts the formula, find the
+  term the formula missed before running anything again.
 - **Commit only when asked.** `CONTRIBUTING.md` requires disclosing AI involvement — say so in
   commit messages and PR descriptions.
 - **Push only to the fork, never to the original.** `origin` = the user's fork
