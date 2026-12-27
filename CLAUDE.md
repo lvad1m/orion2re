@@ -12,6 +12,11 @@
   and new games are run once, as the exam, with the condition written down beforehand. Never look
   for a rule or a number by trying variants in games. If a run contradicts the formula, find the
   term the formula missed before running anything again.
+  **A run confirms or refutes a formula, or gives the data for a better one - nothing else** (author,
+  same day). So the condition of an exam is the formula's own prediction with the sampling error of
+  the bench, both computed before the games, not a number carried over from an earlier run. A measure
+  no formula foretells may be reported, but it decides nothing. When the predicted gain is smaller
+  than the bench can see, no games are run: the formula decides.
 - **Commit only when asked.** `CONTRIBUTING.md` requires disclosing AI involvement — say so in
   commit messages and PR descriptions.
 - **Push only to the fork, never to the original.** `origin` = the user's fork
