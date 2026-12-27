@@ -276,12 +276,13 @@ namespace COLONIZE {
         return false;
     }
 
-    int16_t Colony_Planet(int16_t player_idx, int16_t star) {
+    int16_t Colony_Planet(int16_t player_idx, int16_t star, std::span<const int16_t> taken) {
         const bool by_worth = colony_worth::Enabled(player_idx);
         uint32_t best_worth = 0;
         int16_t best = -1;
         for (const int16_t planet : MOX::star[star].planet_index) {
             if (planet == -1 || (MOX::planet[planet].colony_index != -1 && !prudence::Can_Settle(player_idx, planet))) continue;
+            if (std::find(taken.begin(), taken.end(), planet) != taken.end()) continue;
             const uint32_t worth = by_worth ? static_cast<uint32_t>(colony_worth::Of_Planet(player_idx, planet))
                 : AIDATA::Uncolonized_Planet_Worth_To_Player(&game::current, &MOX::planet[planet], &MOX::player[player_idx]) & 0xFFFF;
             if (best_worth < worth) {
@@ -292,10 +293,10 @@ namespace COLONIZE {
         return best;
     }
 
-    int16_t Outpost_Planet(int16_t player_idx, int16_t star) {
+    int16_t Outpost_Planet(int16_t player_idx, int16_t star, std::span<const int16_t> taken) {
         int16_t held = -1;
         for (const int16_t planet : MOX::star[star].planet_index) {
-            if (planet == -1 || MOX::planet[planet].colony_index != -1) continue;
+            if (planet == -1 || MOX::planet[planet].colony_index != -1 || std::find(taken.begin(), taken.end(), planet) != taken.end()) continue;
             if (MOX::planet[planet].planet_type != PLANET_TYPE_PLANET) return planet;
             if (held == -1 && prudence::Enabled(player_idx) && !Has_Colony_At_(player_idx, star)) held = planet;
         }

@@ -4623,6 +4623,44 @@ DOCTEST_TEST_CASE("economy: the computer in the player's seat lands and sends th
     plans = Computed_().settlers;
     DOCTEST_REQUIRE(plans.size() == 2);
     DOCTEST_CHECK(plans[0].planet != plans[1].planet);
+    // Two colony ships at a star with two free worlds: each lands on one of its own, and the planets are free again afterwards.
+    {
+        const auto planets = state.planets;
+        const s_star_data sun = state.stars[0];
+        for (const int16_t planet : {3, 4}) {
+            state.planets[planet] = state.planets[0];
+            state.planets[planet].colony_index = -1;
+            state.planets[planet].planet_type = PLANET_TYPE_PLANET;
+            state.planets[planet].climate = PLANET_CLIMATE_TERRAN;
+            state.planets[planet].gravity_class = PLANET_GRAVITY_NORMAL_G;
+            state.planets[planet].food_per_farmer = 4;
+            state.planets[planet].size = PLANET_SIZE_HUGE;
+            state.stars[0].planet_index[planet - 2] = planet;
+        }
+        MOX::planet_count = 5;
+        for (const int ship : {0, 1}) state.ships[ship].d.ship_type = SHIP_TYPE_COLONY;
+        plans = Computed_().settlers;
+        DOCTEST_REQUIRE(plans.size() == 2);
+        DOCTEST_CHECK(std::min(plans[0].planet, plans[1].planet) == 3);
+        DOCTEST_CHECK(std::max(plans[0].planet, plans[1].planet) == 4);
+        // Worlds at a star the player has not explored are not known, nor what guards them: no ship is sent there.
+        state.stars[0].planet_index[1] = state.stars[0].planet_index[2] = -1;
+        state.planets[3].star_index = state.planets[4].star_index = 1;
+        state.stars[1].planet_index[1] = 3;
+        state.stars[1].planet_index[2] = 4;
+        plans = Computed_().settlers;
+        DOCTEST_REQUIRE(!plans.empty());
+        DOCTEST_CHECK(plans[0].star == 1);
+        state.stars[1].visited = 0;
+        DOCTEST_CHECK(Computed_().settlers.empty());
+        state.stars[1].visited = 1;
+        state.stars[1].planet_index[1] = state.stars[1].planet_index[2] = -1;
+        for (const int planet : {3, 4}) DOCTEST_CHECK(MOX::planet[planet].colony_index == -1);
+        MOX::planet_count = 3;
+        state.planets = planets;
+        state.stars[0] = sun;
+        for (const int ship : {0, 1}) state.ships[ship].d.ship_type = SHIP_TYPE_OUTPOST;
+    }
     state.ships[1].status = 5;
     // A site in the ship's own system is settled at once.
     state.planets[3] = state.planets[1];
@@ -4837,6 +4875,41 @@ DOCTEST_TEST_CASE("turn: trade goods - in the way of a building, needed by the t
     me.surplus_bc = -3;
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(goods))), "move Trade Goods to the head of the queue (now "));
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(goods))), "trade goods bring 5 BC and keep the empire out of debt"));
+    // It takes the ship out for good: so does the line, or the next one would have the goods out of the ship's way again.
+    const mentat::s_queue_plan dropped{.colony = 0, .before = COLONY_PRODUCTION_SPY, .product = COLONY_PRODUCTION_TRADE_GOODS, .dropped = mentat::DROP_MONEY};
+    lines = Worded_(Queue_(dropped));
+    DOCTEST_CHECK(Has_Text_(One_(lines), "Colony: Sol I: take "));
+    DOCTEST_CHECK(Has_Text_(One_(lines), " out of the queue (click it twice in the build list) and add Trade Goods."));
+    DOCTEST_CHECK(Has_Text_(One_(lines), "does not cover even one turn of the empire's upkeep"));
+    DOCTEST_CHECK(Has_Text_(One_(lines), "trade goods bring 5 BC and keep the empire out of debt"));
+    DOCTEST_CHECK(lines[0].orders[0].kind == mentat::ORDER_BUILD_INSTEAD);
+    // What stood behind it is next, and nothing need be added.
+    sol.producing[1] = BUILDING_SPACEPORT;
+    const mentat::s_queue_plan next{.colony = 0, .before = COLONY_PRODUCTION_SPY, .product = BUILDING_SPACEPORT, .cost = 80, .turns = 8, .dropped = mentat::DROP_SIEGE};
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(next))), "out of the queue (click it twice in the build list): Spaceport is next."));
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(next))), "Foreign ships are at the colony Sol I or on their way there"));
+}
+
+DOCTEST_TEST_CASE("turn: a poor treasury takes the ship out of the queue, and the advice of the next look does not turn round") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    s_colony& sol = state.colonies[0];
+    s_player& me = state.players[0];
+    Hands_(&state, 0, 6, 12, 4);
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.producing[0] = COLONY_PRODUCTION_SPY;
+    me.bc = -400;
+    const std::vector<mentat::s_queue_plan> queues = Computed_().queues;
+    DOCTEST_REQUIRE(queues.size() == 1);
+    DOCTEST_CHECK(queues[0].before == COLONY_PRODUCTION_SPY);
+    DOCTEST_CHECK(queues[0].dropped == mentat::DROP_MONEY);
+    // Carried out, the queue is as the computer wants it.
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.producing[0] = queues[0].product;
+    for (const mentat::s_queue_plan& plan : Computed_().queues) DOCTEST_CHECK(plan.product == queues[0].product);
 }
 
 DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what changes") {
@@ -5148,8 +5221,12 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     warship(1, 0, 1, 6);
     warship(2, 1, 0, 4);
     const std::vector<s_ship_data> ships(MOX::ship, MOX::ship + MOX::NUM_SHIPS);
-    // At peace the neighbour's ship at Sol is no concern.
-    for (const mentat::s_fleet_plan& plan : Computed_().fleets) DOCTEST_CHECK(plan.mission != mentat::FLEET_INTERCEPT);
+    // At peace the computer keeps an eye on the neighbour's ship at Sol: no battle is spoken of.
+    for (const mentat::s_fleet_plan& plan : Computed_().fleets) {
+        DOCTEST_CHECK(plan.mission == mentat::FLEET_WATCH);
+        DOCTEST_CHECK(plan.rival == 1);
+        DOCTEST_CHECK(plan.chance == -1);
+    }
     War_(&state, 0, 1);
     std::vector<mentat::s_fleet_plan> fleets = Computed_().fleets;
     DOCTEST_REQUIRE(!fleets.empty());
@@ -5265,6 +5342,30 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     // Ships that lie there already go on with it.
     for (int i = 0; i < 2; ++i) warship(i, 0, 2, 6);
     DOCTEST_CHECK(Computed_().fleets.empty());
+    // Troops at Vega follow them when the computer would attack there (AIMOVE::Compute_Attack_Worthiness). A colony that makes nothing is
+    // blockaded only: the troops stay with the reserve.
+    warship(3, 0, 1, 0);
+    MOX::ship[3].d.ship_type = SHIP_TYPE_TRANSPORT;
+    for (const mentat::s_fleet_plan& plan : Computed_().fleets) DOCTEST_CHECK(plan.mission == mentat::FLEET_LAND_STAGE);
+    state.colonies[1].production[ECON_INDUSTRY] = 40;
+    fleets = Computed_().fleets;
+    DOCTEST_REQUIRE(fleets.size() == 1);
+    DOCTEST_CHECK(fleets[0].mission == mentat::FLEET_LAND);
+    DOCTEST_CHECK(fleets[0].ships == std::vector<int16_t>{3});
+    DOCTEST_CHECK(fleets[0].to == 2);
+    DOCTEST_CHECK(fleets[0].planet == 1);
+    DOCTEST_CHECK(fleets[0].rival == 1);
+    DOCTEST_CHECK(MOX::ship[3].status == 0);
+    advice = Advice_();
+    const auto troops = std::find_if(advice.begin(), advice.end(), [](const mentat::s_advice& a) { return a.text.key == "mentat.recommend.ships.fleet_land"; });
+    DOCTEST_REQUIRE(troops != advice.end());
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(troops->text), "send 1 transport with troops from Vega to Altair I (Bbbb)"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(troops->why), "the troops take the colony"));
+    DOCTEST_REQUIRE(troops->orders.size() == 1);
+    DOCTEST_CHECK(troops->orders[0].product == 3);
+    DOCTEST_CHECK(troops->orders[0].target == 2);
+    MOX::ship[3].status = 5;
+    state.colonies[1].production[ECON_INDUSTRY] = 0;
     // At peace nobody is attacked: ships apart gather at the point the computer keeps, and stay there.
     for (int i = 0; i < 2; ++i) warship(i, 0, 1, 6);
     me.treaty[1] = state.players[1].treaty[0] = 3;
@@ -5865,6 +5966,10 @@ DOCTEST_TEST_CASE("colony worth: a planet by what its colony will yield, a settl
     DOCTEST_CHECK(small > 0);
     DOCTEST_CHECK(huge > small);
     DOCTEST_CHECK(memcmp(&before, &sol, sizeof(sol)) == 0);
+    // The best planet of the star, and the next one once a ship before took it.
+    DOCTEST_CHECK(COLONIZE::Colony_Planet(1, 0) == 2);
+    DOCTEST_CHECK(COLONIZE::Colony_Planet(1, 0, std::vector<int16_t>{2}) == 1);
+    DOCTEST_CHECK(COLONIZE::Colony_Planet(1, 0, std::vector<int16_t>{2, 1}) == -1);
     const int32_t soon = colony_worth::Repaid_In(1, 2, 100), later = colony_worth::Repaid_In(1, 2, 300);
     DOCTEST_CHECK(soon > 0);
     DOCTEST_CHECK(later > soon);
@@ -6037,6 +6142,7 @@ namespace {
             switch (order.kind) {
                 case mentat::ORDER_BUILD:
                 case mentat::ORDER_BUILD_FIRST:
+                case mentat::ORDER_BUILD_INSTEAD:
                 case mentat::ORDER_REFIT:
                 case mentat::ORDER_UNBLOCK: DOCTEST_CHECK(queue_of(order)); break;
                 case mentat::ORDER_BUY:
@@ -6050,6 +6156,12 @@ namespace {
                     }));
                     break;
                 case mentat::ORDER_FLEET: DOCTEST_CHECK(flight_of(order)); break;
+                case mentat::ORDER_GARRISON:
+                    DOCTEST_CHECK(std::any_of(turn.fleets.begin(), turn.fleets.end(), [&order](const mentat::s_fleet_plan& plan) {
+                        return plan.mission == mentat::FLEET_GARRISON && MOX::planet[plan.planet].colony_index == order.colony &&
+                            std::find(plan.ships.begin(), plan.ships.end(), order.product) != plan.ships.end();
+                    }));
+                    break;
                 case mentat::ORDER_RESEARCH:
                     DOCTEST_REQUIRE_FALSE(turn.research_now.empty());
                     DOCTEST_CHECK(order.target == turn.research_now[0].field);
@@ -6082,7 +6194,9 @@ namespace {
             for (const mentat::s_fleet_plan& plan : *plans) {
                 for (const int16_t ship : plan.ships) {
                     ++acts;
-                    DOCTEST_CHECK(told([&plan, ship](const mentat::s_order& o) { return o.kind == mentat::ORDER_FLEET && o.product == ship && o.target == plan.to; }));
+                    DOCTEST_CHECK(told([&plan, ship](const mentat::s_order& o) {
+                        return o.product == ship && (o.kind == mentat::ORDER_GARRISON || (o.kind == mentat::ORDER_FLEET && o.target == plan.to));
+                    }));
                 }
             }
         }

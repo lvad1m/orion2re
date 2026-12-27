@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <span>
 
 namespace COLONIZE {
     extern uint8_t first_pop_to_production;
@@ -27,8 +28,8 @@ namespace COLONIZE {
     void __cdecl AI_Colonize(int16_t player_idx);
 
     // Where the computer lands a colony ship (or a base) and an outpost ship at the star; -1: nowhere. Read only.
-    int16_t Colony_Planet(int16_t player_idx, int16_t star);
-    int16_t Outpost_Planet(int16_t player_idx, int16_t star);
+    int16_t Colony_Planet(int16_t player_idx, int16_t star, std::span<const int16_t> taken = {});
+    int16_t Outpost_Planet(int16_t player_idx, int16_t star, std::span<const int16_t> taken = {});
 
     // Creates a new colony for the specified player on the target planet.
     void __cdecl Make_New_Colony(int16_t planet_idx, int16_t player_idx);

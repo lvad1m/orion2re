@@ -188,8 +188,18 @@ namespace mentat {
 
             // The line of a queue with the reason `why`: the item goes to the head, or into a queue that holds nothing.
             void Queue(const s_queue_plan& plan, e_advice kind, int16_t product, int32_t turns, const std::string& why, t_args why_args) {
-                const int16_t head = MOX::colony[plan.colony].producing[0];
+                const s_colony& colony = MOX::colony[plan.colony];
+                const int16_t head = colony.producing[0];
                 const bool empty = head == COLONY_PRODUCTION_NONE || Goods_(head);
+                if (plan.dropped != DROP_NONE && !empty) {
+                    const std::string item = Product_Name(player, head);
+                    Add(kind, USUAL, std::string("mentat.recommend.build.") + (colony.producing[1] == product ? "drop" : "instead"),
+                        {{"star", Star_(plan.colony)}, {"head", item}, {"item", Product_Name(player, product)}},
+                        plan.dropped == DROP_MONEY ? "mentat.recommend_why.build.drop_money" : "mentat.recommend_why.build.drop_siege",
+                        {{"star", Star_(plan.colony)}, {"head", item}, {"why", Text_(why, why_args)}},
+                        {{.kind = ORDER_BUILD_INSTEAD, .colony = plan.colony, .product = product}});
+                    return;
+                }
                 const std::string key = std::string("mentat.recommend.build.") + (empty ? "add" : "first") + (turns > 0 ? "" : "_plain");
                 t_args args = {{"star", Star_(plan.colony)}, {"item", Product_Name(player, product)}, {"turns", Num_(turns)}};
                 if (!empty) args.emplace_back("head", Product_Name(player, head));
@@ -308,6 +318,10 @@ namespace mentat {
                     case FLEET_STAGE: name = "fleet_stage"; break;
                     case FLEET_INTERCEPT: name = "fleet_intercept"; break;
                     case FLEET_RETREAT: name = "fleet_retreat"; break;
+                    case FLEET_LAND: name = "fleet_land"; break;
+                    case FLEET_LAND_STAGE: name = "fleet_land_stage"; break;
+                    case FLEET_GARRISON: name = "fleet_garrison"; break;
+                    case FLEET_WATCH: name = "fleet_watch"; break;
                 }
                 if (name == nullptr || plan.ships.empty()) return;
                 const bool threat = plan.mission == FLEET_INTERCEPT || plan.mission == FLEET_RETREAT;
@@ -320,7 +334,15 @@ namespace mentat {
                 if (plan.mission == FLEET_RAID) why += plan.percent > 0 ? "_easy" : "_bare";
                 if (plan.mission == FLEET_BLOCKADE && plan.percent <= 0) why += "_bare";
                 std::vector<s_order> orders;
-                for (const int16_t ship : plan.ships) orders.push_back({.kind = ORDER_FLEET, .product = ship, .target = plan.to});
+                const bool garrison = plan.mission == FLEET_GARRISON;
+                if (garrison && plan.planet < 0) return;
+                for (const int16_t ship : plan.ships) {
+                    if (garrison) {
+                        orders.push_back({.kind = ORDER_GARRISON, .colony = MOX::planet[plan.planet].colony_index, .product = ship});
+                    } else {
+                        orders.push_back({.kind = ORDER_FLEET, .product = ship, .target = plan.to});
+                    }
+                }
                 const t_args args = {{"screen", texts::Get("mentat.screen.fleet")}, {"from", Star_Name(plan.from)}, {"to", plan.planet >= 0 ? Planet_Name(plan.planet) : Star_Name(plan.to)}, {"name", rival},
                     {"count", Num_(static_cast<int32_t>(plan.ships.size()))}, {"turns", Num_(plan.turns)}, {"percent", Num_(plan.percent)},
                     {"odds", plan.chance < 0 ? std::string() : " " + Text_(plan.mission == FLEET_RETREAT ? "mentat.recommend_why.ships.fleet_odds_stay"

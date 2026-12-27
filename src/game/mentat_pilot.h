@@ -7,8 +7,8 @@
 
 // The mentat's follower on the self-play bench (docs/LocalLLM/mentat.md 12, F4; the author's word of 24.12.2026: rules from the
 // game's formulas, tried in automatic games). An empire chosen by `oracle-mentat` stays a computer player, but its colonies,
-// purchases, research and leaders are run by the mentat's "Recommend" list and by nothing else, through the operations a
-// player's clicks make. Ships, diplomacy, spies and war stay with the computer. Debug builds and `oracle-record` only: a
+// purchases, research, leaders and ships are run by the mentat's "Recommend" list and by nothing else, through the operations a
+// player's clicks make. Diplomacy, spies and war stay with the computer, and so does the landing of settlers. Debug builds and `oracle-record` only: a
 // player's game, its saves and the draws from game_random never change.
 namespace mentat_pilot {
 #if defined(ORION2RE_DEBUG_BUILD)
@@ -16,6 +16,8 @@ namespace mentat_pilot {
     // the record, a JSON line an order carried out and a JSON line a turn.
     void Prepare(uint32_t players, const std::filesystem::path& path);
     bool Follows(int32_t player);
+    // Its ships fly by the words alone (AIMOVE::Move_All_AI passes it over): not with bit 8, the computer's turn itself in place of the list.
+    bool Sails_By_Words(int32_t player);
     // Bit 9 of `players`: the computer's turn is worked out for the empire and dropped (mentat_computer.h). The game must come out the
     // same as without it, to the last byte.
     void Rehearse(int16_t player);
@@ -32,6 +34,7 @@ namespace mentat_pilot {
     void Write_Turn(int32_t turn);
 #else
     inline bool Follows(int32_t) { return false; }
+    inline bool Sails_By_Words(int32_t) { return false; }
     inline void Play_Economy(int16_t) {}
     inline void Rehearse(int16_t) {}
     inline bool Ungifted(int32_t) { return false; }

@@ -27,10 +27,14 @@ namespace mentat {
         int32_t research[2] = {};
     };
     // What the computer puts at the head of a queue: a building, a COLONY_PRODUCTION_* of the build list or a ship design.
+    // It takes the head out for good (AIBUILD::Assign_Empire_Building) when the treasury does not cover a turn of upkeep, or the colony
+    // is besieged: what is built there for elsewhere.
+    enum e_drop : uint8_t { DROP_NONE, DROP_MONEY, DROP_SIEGE };
     struct s_queue_plan {
         int32_t colony = -1;
         int16_t before = -1;  // the head now, -1 for an empty queue
         int16_t product = -1;
+        e_drop dropped = DROP_NONE;  // `before` leaves the queue
         int32_t cost = 0;
         int32_t turns = 0;    // at the colony's industry after upkeep, as the computer places the colonists
         int32_t planet = -1;  // COLONY_BASE, OUTPOST_SHIP in a colony ship's place: the planet it is for
@@ -82,6 +86,10 @@ namespace mentat {
         FLEET_RAID = 6,       // an attack three times as strong as the defence
         FLEET_EXPLORE = 7,    // to an unexplored star, while nobody is met (s_computer_turn::scouts)
         FLEET_RETREAT = 9,    // FLEET_STAGE away from a stronger fleet
+        FLEET_LAND = 10,      // transports with troops, to an enemy's colony where the warships are or go (AIMOVE::Move_Transports)
+        FLEET_LAND_STAGE = 11,  // ... to the star where they wait for such an attack
+        FLEET_GARRISON = 12,    // ... down to the player's colony where they are (invasion::Unload_Transports)
+        FLEET_WATCH = 13,       // FLEET_INTERCEPT of ships the player is not at war with
     };
     struct s_fleet_plan {
         e_fleet_mission mission = FLEET_STAGE;

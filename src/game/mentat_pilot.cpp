@@ -10,6 +10,7 @@
 #include "game/ai_compat.h"
 #include "game/aibuild.h"
 #include "game/build_queue.h"
+#include "game/invasion.h"
 #include "game/colbldg.h"
 #include "game/mentat_advice.h"
 #include "game/mentat_computer.h"
@@ -69,7 +70,11 @@ namespace mentat_pilot {
                 return n;
             };
             const bool trade = order.product == COLONY_PRODUCTION_TRADE_GOODS || order.product == COLONY_PRODUCTION_HOUSING;
-            if (trade && order.kind == mentat::ORDER_BUILD) {
+            if (order.kind == mentat::ORDER_BUILD_INSTEAD) {
+                COLBLDG::Delete_From_Colony_Queue(static_cast<int16_t>(index), 0);
+                if (colony.producing[0] == order.product) return true;
+            }
+            if (trade && order.kind != mentat::ORDER_BUILD_FIRST) {
                 const int32_t before = length();
                 const uint8_t list[] = {BUILD_QUEUE::INSTRUCTION_APPEND, item, BUILD_QUEUE::INSTRUCTION_END};
                 return BUILD_QUEUE::Apply_List(static_cast<int16_t>(index), list) && length() > before;
@@ -77,7 +82,8 @@ namespace mentat_pilot {
             const uint8_t clear[] = {BUILD_QUEUE::INSTRUCTION_CLEAR_CONTINUOUS, BUILD_QUEUE::INSTRUCTION_END};
             if (!BUILD_QUEUE::Apply_List(static_cast<int16_t>(index), clear)) return false;
             const int32_t before = length();
-            if (order.kind == mentat::ORDER_BUILD_FIRST) {  // in the queue already, behind the head: moved up
+            const bool first = order.kind == mentat::ORDER_BUILD_FIRST || order.kind == mentat::ORDER_BUILD_INSTEAD;
+            if (first) {  // in the queue already, behind the head: moved up
                 int32_t slot = 0;
                 while (slot < before && colony.producing[slot] != order.product) ++slot;
                 if (slot > 0 && slot < before) {
@@ -86,7 +92,7 @@ namespace mentat_pilot {
                     return true;
                 }
             }
-            const uint8_t place = order.kind == mentat::ORDER_BUILD_FIRST ? BUILD_QUEUE::INSTRUCTION_PREPEND : BUILD_QUEUE::INSTRUCTION_APPEND;
+            const uint8_t place = first ? BUILD_QUEUE::INSTRUCTION_PREPEND : BUILD_QUEUE::INSTRUCTION_APPEND;
             const uint8_t list[] = {place, item, BUILD_QUEUE::INSTRUCTION_END};
             if (!BUILD_QUEUE::Apply_List(static_cast<int16_t>(index), list) || length() <= before) return false;
             if (order.kind == mentat::ORDER_BUILD_AFTER) {
@@ -278,6 +284,10 @@ namespace mentat_pilot {
         return !ungifted && enabled && player >= 0 && player < MAX_PLAYERS && ((followers >> player) & 1u) != 0;
     }
 
+    bool Sails_By_Words(int32_t player) {
+        return !direct && Follows(player);
+    }
+
     bool Ungifted(int32_t player) {
         return enabled && ungifted && player >= 0 && player < 8 && (followers & (1u << player)) != 0;
     }
@@ -293,6 +303,7 @@ namespace mentat_pilot {
             case mentat::ORDER_BUILD:
             case mentat::ORDER_BUILD_FIRST:
             case mentat::ORDER_BUILD_AFTER:
+            case mentat::ORDER_BUILD_INSTEAD:
                 done = Mine_(player, order.colony) && Build_(order.colony, order);
                 break;
             case mentat::ORDER_REFIT:
@@ -305,6 +316,14 @@ namespace mentat_pilot {
                 s_ship_move_info info;
                 ai_compat::Evaluate_Fleet_Move(ships, target, &info);
                 done = info.moving != 0 && ai_compat::Order_Fleet_Move(ships, target, &info);
+                break;
+            }
+            case mentat::ORDER_GARRISON: {
+                if (!Mine_(player, order.colony) || order.product < 0 || order.product >= MOX::NUM_SHIPS) break;
+                int16_t ship = static_cast<int16_t>(order.product);
+                const s_ship_data& troops = MOX::ship[ship];
+                if (troops.owner != player || troops.status != 0 || troops.location != MOX::planet[MOX::colony[order.colony].planet].star_index) break;
+                done = invasion::Unload_Transports(&MOX::colony[order.colony], &ship, 1) == 1;
                 break;
             }
             case mentat::ORDER_UNBLOCK: {
@@ -438,6 +457,8 @@ namespace mentat_pilot {
                    << ",\"bc\":" << me.bc << ",\"income\":" << me.surplus_bc << ",\"techs\":" << techs << ",\"warships\":" << warships
                    << ",\"tech_cost\":" << me.total_known_tech_cost << ",\"refits\":" << refits
                    << ",\"hungry\":" << hungry << ",\"idle\":" << idle << ",\"trade\":" << trade << ",\"leaders\":" << leaders
+                   << ",\"upkeep\":[" << me.maintenance[0] << "," << me.maintenance[1] << "," << me.maintenance[2] << "," << me.maintenance[3]
+                   << "," << me.maintenance[4] << "," << me.maintenance[5] << "],\"command\":[" << me.command_points_used << "," << me.command_points << "]"
                    << ",\"freighters\":" << me.n_freighters << ",\"field\":" << static_cast<int32_t>(static_cast<uint8_t>(me.current_research_field)) << "}";
         }
         record << "],\"colonies\":[";

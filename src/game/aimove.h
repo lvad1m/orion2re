@@ -141,6 +141,9 @@ namespace AIMOVE {
     bool Dispatch_Escorted_Colony_Ship(AIDATA::s_state* ai, s_ai_movement_context* ctx, std::vector<id_ship>* colony_ships, id_star star_idx, int16_t max_turns);
 
     void __cdecl Move_Transports(AIDATA::s_state* ai, s_ai_movement_context* ctx);
+    // The same for an empire whose `warships` carry no mission, as a human's never do: what the computer would do with them at the star
+    // where they lie or arrive (Compute_Attack_Worthiness) is their errand, and the transports follow it.
+    void Move_Transports_After(AIDATA::s_state* ai, const game::s_view* world, id_player player_id, std::span<const id_ship> warships);
 
     void __cdecl Move_To_Stage_Points(AIDATA::s_state* ai, s_ai_movement_context* ctx);
 

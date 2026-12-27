@@ -3,12 +3,15 @@
 #include "game/advisor_apply.h"
 #include "game/ai_prudence.h"
 #include "game/colony_worth.h"
+#include "game/mentat_pilot.h"
 #include "game/war_odds.h"
 #include "game/opinion.h"
 #include "game/pacts.h"
 #include "ai_compat.h"
 
 #include "legacy_world.h"
+
+#include <map>
 
 namespace AIMOVE {
     std::optional<uint32_t> First_Threat_Turn(const std::array<int32_t, AIDATA::FORECAST_TURN_COUNT>* first, const std::array<int32_t, AIDATA::FORECAST_TURN_COUNT>* second, uint32_t from) {
@@ -36,7 +39,7 @@ namespace AIMOVE {
         for (int16_t i = 0; i < world->Player_Count(); ++i) {
             s_player& plr = world->players[i];
 
-            if (plr.objectives != PLAYER_OBJECTIVE_HUMAN && plr.ship_speed != 0) {
+            if (plr.objectives != PLAYER_OBJECTIVE_HUMAN && plr.ship_speed != 0 && !mentat_pilot::Sails_By_Words(i)) {
                 if (plr.traits[TRAIT_TRANS_DIMENSIONAL] != 0 || EVENTS::Event_Check_Hyperspace_Flux() == 0) {
                     Move_AI(ai, world, legacy_world::Player_Id(i));
                 }
@@ -914,6 +917,42 @@ namespace AIMOVE {
             6;
     }
 
+    void Move_Transports_After(AIDATA::s_state* ai, const game::s_view* world, id_player player_id, std::span<const id_ship> warships) {
+        const uint32_t player_idx = legacy_world::Slot(player_id);
+        s_ai_movement_context context{player_id, &world->players[player_idx], &ai->players[player_idx].movement, world};
+        struct s_fleet {
+            std::vector<id_ship> ships;
+            uint8_t eta = 0;
+        };
+        std::map<uint32_t, s_fleet> fleets;  // by star
+        for (const id_ship id : warships) {
+            s_ship_data* ship = &world->ships[legacy_world::Slot(id)];
+            const auto location = legacy_world::Read_Ship_Location(ship);
+            if (!location || legacy_world::Slot(location->star_id) >= static_cast<uint32_t>(world->Star_Count())) continue;
+            s_fleet& fleet = fleets[legacy_world::Slot(location->star_id)];
+            fleet.ships.push_back(id);
+            if (location->kind != e_ship_location::at_star) fleet.eta = std::max(fleet.eta, static_cast<uint8_t>(ship->turns_left));
+        }
+        for (const auto& [star, fleet] : fleets) {
+            if (fleet.eta >= FORECAST_TURN_COUNT) continue;
+            int8_t errand = 0;
+            uint16_t most = 0;
+            for (int16_t i = 0; i < world->Colony_Count(); ++i) {
+                const s_colony& colony = world->colonies[i];
+                if (colony.owner == -1 || world->planets[colony.planet].star_index != static_cast<int16_t>(star)) continue;
+                if (!AI_May_Attack_Player(world, player_id, legacy_world::Player_Id(colony.owner))) continue;
+                int8_t mission = 0;
+                uint8_t flees = 0;
+                const uint16_t score = Compute_Attack_Worthiness(ai, &context, legacy_world::Colony_Id(i), fleet.ships, fleet.eta, &mission, &flees, nullptr, 0);
+                if (score <= most) continue;
+                most = score;
+                errand = mission;
+            }
+            for (const id_ship id : fleet.ships) world->ships[legacy_world::Slot(id)].mission = errand;
+        }
+        Move_Transports(ai, &context);
+    }
+
     void __cdecl Move_Transports(AIDATA::s_state* ai, s_ai_movement_context* ctx) {
         const auto* world = ctx->world;
         const uint32_t i_ai = legacy_world::Slot(ctx->player_idx);
@@ -1728,6 +1767,7 @@ namespace AIMOVE {
         std::vector<uint8_t> visited_stars(world->Star_Count(), 0);
         std::vector<int8_t> mission_array(world->Colony_Count());
         std::vector<uint16_t> scores(world->Colony_Count(), 0);
+        std::vector<int32_t> defences(world->Colony_Count(), 0);
         std::vector<id_ship> ship_list;
 
         // Initialize copy of target_info
@@ -1764,6 +1804,7 @@ namespace AIMOVE {
                             if (move_info.moving != 0 && (uint8_t)move_info.turns_left < FORECAST_TURN_COUNT) {
                                 uint16_t score = Compute_Attack_Worthiness(ai, ctx, legacy_world::Colony_Id(i), ship_list, (uint8_t)move_info.turns_left, &mission_array[i], &visited_stars[target_star], filtered_attack, min_pop);
                                 scores[i] = score;
+                                defences[i] = ctx->work->defence_percent;
 
                                 if (score != 0) {
                                     int8_t mission = mission_array[i];
@@ -1839,6 +1880,7 @@ namespace AIMOVE {
             for (auto ship = ship_list.rbegin(); ship != ship_list.rend(); ++ship) {
                 world->ships[legacy_world::Slot(*ship)].mission = best_mission;
             }
+            ctx->work->sorties.push_back({star_id, static_cast<int32_t>(best_colony_idx), best_mission, defences[best_colony_idx]});
         }
     }
 
@@ -2077,6 +2119,10 @@ namespace AIMOVE {
             uint32_t colony_worth = Enemy_Colony_Worth_To_Player(ai, world, colony_id, ctx->player_idx);
             uint32_t defending_space = possible_space_strength + (AIPOWER::Colony_Space_Strength_Vs_Player(world, colony_id, ctx->player_idx) & 0xFFFF);
             const bool undefended = defending_space == 0;
+            const auto percent = [strength = std::max<uint64_t>(1, total_space_strength)](uint64_t against) {
+                return static_cast<int32_t>(std::min<uint64_t>(INT32_MAX, against * 100 / strength));
+            };
+            ctx->work->defence_percent = percent(defending_space);
             uint32_t defending_ground = AIPOWER::Colony_Ground_Strength_Vs_Player(world, colony_id, ctx->player_idx) & 0xFFFF;
 
             uint32_t attack_space = total_space_strength + hostility_bonus;
@@ -2159,6 +2205,7 @@ namespace AIMOVE {
                 }
             } else {
                 *out_attack_type = 2;
+                ctx->work->defence_percent = percent(possible_space_strength);
                 if (possible_space_strength * 3 < total_space_strength) {
                     total_space_strength = 3;
                     possible_space_strength = 1;

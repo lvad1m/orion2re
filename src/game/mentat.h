@@ -236,7 +236,9 @@ namespace mentat {
         ORDER_JOBS = 14,         // colony: `count` colonists from the work `product` to the work `target` (POP::PROF_*)
         ORDER_REFIT = 15,       // colony: the ship `product` to the player's design `target`, at the head of the queue
         ORDER_FLEET = 16,       // the ship `product` to the star `target`
-        ORDER_COUNT = 17,
+        ORDER_BUILD_INSTEAD = 17,  // colony: the head out of the queue, `product` in its place
+        ORDER_GARRISON = 18,    // colony: the troops of the transport `product` land there
+        ORDER_COUNT = 19,
     };
     struct s_order {
         uint8_t kind = ORDER_NONE;

@@ -347,8 +347,19 @@ namespace AIDATA {
         std::unordered_map<id_star, s_interception_star_work> stars;
     };
 
+    // An attack sent off this turn as the computer weighed it (AIMOVE::Find_Best_Attack_From_Star): the colony it chose, the kind as in
+    // s_ship_data::mission (1 an attack, 2 a blockade, 6 a raid) and the defence met there in per cent of the fleet's strength.
+    struct s_sortie {
+        id_star from;
+        int32_t colony = -1;
+        int8_t mission = 0;
+        int32_t defence_percent = 0;
+    };
+
     struct s_movement_workspace {
         std::vector<s_colonization_candidate> colonizable;
+        std::vector<s_sortie> sorties;
+        int32_t defence_percent = 0;  // of the colony Compute_Attack_Worthiness weighed last
         std::unordered_map<id_star, std::array<int8_t, FORECAST_TURN_COUNT>> flee_stars;
         std::unordered_map<id_star, id_player> nonplayer_here;
         s_interception_workspace interception;

@@ -268,6 +268,8 @@ namespace prudence {
     bool Can_Settle(int16_t player, int32_t planet) {
         const s_planet_data& p = MOX::planet[planet];
         if (p.planet_type != PLANET_TYPE_PLANET) return false;
+        // A human knows neither the planets nor the guard of a star nobody of theirs has seen: the ship waits for the scouts.
+        if (player == seated && ((MOX::star[p.star_index].visited >> (player & 0x1F)) & 1) == 0) return false;
         if (p.colony_index == -1) return true;
         const s_colony& colony = MOX::colony[p.colony_index];
         return colony.owner == player && colony.outpost_flag != 0 && Enabled(player);
