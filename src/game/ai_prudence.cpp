@@ -265,11 +265,14 @@ namespace prudence {
         return Settler_Ships(player, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY) + bases + std::max(0, outposts - free_sites);
     }
 
+    bool Star_Known(int16_t player, int32_t star) {
+        return player != seated || ((MOX::star[star].visited >> (player & 0x1F)) & 1) != 0;
+    }
+
     bool Can_Settle(int16_t player, int32_t planet) {
         const s_planet_data& p = MOX::planet[planet];
         if (p.planet_type != PLANET_TYPE_PLANET) return false;
-        // A human knows neither the planets nor the guard of a star nobody of theirs has seen: the ship waits for the scouts.
-        if (player == seated && ((MOX::star[p.star_index].visited >> (player & 0x1F)) & 1) == 0) return false;
+        if (!Star_Known(player, p.star_index)) return false;
         if (p.colony_index == -1) return true;
         const s_colony& colony = MOX::colony[p.colony_index];
         return colony.owner == player && colony.outpost_flag != 0 && Enabled(player);
@@ -316,6 +319,23 @@ namespace prudence {
             best_net = net;
         }
         return best;
+    }
+
+    bool Colony_Ship_Waits(int16_t player, int32_t star) {
+        if (player < 0 || player != seated || !Enabled(player) || !Base_System_(player, static_cast<int16_t>(star))) return false;
+        const s_player& me = MOX::player[player];
+        for (int32_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+            if (other != player && me.contact[other] != 0) return false;
+        }
+        const bool scouts = std::any_of(MOX::ship, MOX::ship + MOX::NUM_SHIPS, [player](const s_ship_data& ship) {
+            return ship.owner == player && ship.d.ship_type == SHIP_TYPE_COMBAT && ship.status >= 0 && ship.status <= 2;
+        });
+        for (int32_t i = 0; scouts && i < MOX::NUM_STARS; ++i) {
+            s_star_data& there = MOX::star[i];
+            if (there.spectral_class == STAR_CLASS_BLACK_HOLE || ((there.visited >> (player & 0x1F)) & 1) != 0) continue;
+            if (SHIPMOVE::Star_In_Normal_Range_Of_Player(&there, player)) return true;
+        }
+        return false;
     }
 
     int32_t Outpost_Planet_Target(int16_t player, int32_t x, int32_t y, bool skip_base_systems, int32_t skip, int32_t* opens) {

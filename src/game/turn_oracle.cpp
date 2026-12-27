@@ -62,6 +62,9 @@ namespace turn_oracle {
             MOX::settings = settings;
             MOX::stardate = metadata.stardate;
             MOX::game_type = metadata.game_type;
+            // As FILEDEF does after a load: a settling ship that lands on the first turn needs its colony's slot, or it is lost for nothing. The
+            // recorded games of the original were played without, so only where an empire plays by the mentat.
+            if (mentat_pilot::Anyone_Follows()) COLONIZE::Restore_Colony_Slot_Reservations();
             SHIPMOVE::Allocate_New_Ship_Slots();
             RUSS::all_ai_game = 1;
             BILL::Cache_Player_Scientist_Anim();

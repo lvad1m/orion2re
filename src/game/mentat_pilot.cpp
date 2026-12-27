@@ -284,8 +284,18 @@ namespace mentat_pilot {
         return !ungifted && enabled && player >= 0 && player < MAX_PLAYERS && ((followers >> player) & 1u) != 0;
     }
 
+    bool Anyone_Follows() {
+        return enabled && followers != 0;
+    }
+
     bool Sails_By_Words(int32_t player) {
         return !direct && Follows(player);
+    }
+
+    static std::set<std::pair<int32_t, int32_t>> landings;  // empire, star: this turn
+
+    bool Keeps_Ship(int32_t player, int32_t star) {
+        return Sails_By_Words(player) && !landings.contains({player, star});
     }
 
     bool Ungifted(int32_t player) {
@@ -312,6 +322,11 @@ namespace mentat_pilot {
             case mentat::ORDER_FLEET: {
                 if (order.product < 0 || order.product >= MOX::NUM_SHIPS || order.target < 0 || order.target >= MOX::NUM_STARS || MOX::ship[order.product].owner != player) break;
                 const std::array<game::id_ship, 1> ships{legacy_world::Ship_Id(static_cast<int16_t>(order.product))};
+                const s_ship_data& sent = MOX::ship[order.product];
+                if (sent.status == 0 && sent.location == order.target && sent.d.ship_type != SHIP_TYPE_COMBAT) {  // the colonize button
+                    done = landings.insert({player, order.target}).second;
+                    break;
+                }
                 const game::id_star target = legacy_world::Star_Id(static_cast<int16_t>(order.target));
                 s_ship_move_info info;
                 ai_compat::Evaluate_Fleet_Move(ships, target, &info);
@@ -380,6 +395,7 @@ namespace mentat_pilot {
 
     void Play_Economy(int16_t player) {
         std::vector<mentat::s_order> refused;
+        std::erase_if(landings, [player](const auto& landing) { return landing.first == player; });
         for (int32_t pass = 0; pass < PASSES; ++pass) {
             mentat::s_recommendations list;
             mentat::Build_Recommendations(player, mentat::DETAIL_DETAILED, &list);

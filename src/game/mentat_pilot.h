@@ -16,8 +16,11 @@ namespace mentat_pilot {
     // the record, a JSON line an order carried out and a JSON line a turn.
     void Prepare(uint32_t players, const std::filesystem::path& path);
     bool Follows(int32_t player);
+    bool Anyone_Follows();
     // Its ships fly by the words alone (AIMOVE::Move_All_AI passes it over): not with bit 8, the computer's turn itself in place of the list.
     bool Sails_By_Words(int32_t player);
+    // The words did not have its settling ship at the star land this turn (COLONIZE::AI_Colonize).
+    bool Keeps_Ship(int32_t player, int32_t star);
     // Bit 9 of `players`: the computer's turn is worked out for the empire and dropped (mentat_computer.h). The game must come out the
     // same as without it, to the last byte.
     void Rehearse(int16_t player);
@@ -34,7 +37,9 @@ namespace mentat_pilot {
     void Write_Turn(int32_t turn);
 #else
     inline bool Follows(int32_t) { return false; }
+    inline bool Anyone_Follows() { return false; }
     inline bool Sails_By_Words(int32_t) { return false; }
+    inline bool Keeps_Ship(int32_t, int32_t) { return false; }
     inline void Play_Economy(int16_t) {}
     inline void Rehearse(int16_t) {}
     inline bool Ungifted(int32_t) { return false; }

@@ -563,7 +563,7 @@ namespace mentat {
     // target at a star the player never visited is not spoken of. Ships that besiege an enemy's colony stay there.
     // So are the settling ships in orbit: they land where they are, as COLONIZE::AI_Colonize has them do, or fly where Move_AI sends them.
     // The transports go last: they follow the warships, those of the player's that besiege an enemy or are on their way to one as well.
-    std::vector<s_fleet_plan> Fleets_(int16_t player, const advisor::s_directive* directive, std::vector<s_settler_plan>* settlers) {
+    std::vector<s_fleet_plan> Fleets_(int16_t player, const advisor::s_directive* directive, s_computer_turn* turn) {
         std::vector<s_fleet_plan> plans;
         if (MOX::player[player].ship_speed == 0) return plans;
         if (EVENTS::Event_Check_Hyperspace_Flux() != 0 && MOX::player[player].traits[TRAIT_TRANS_DIMENSIONAL] == 0) return plans;
@@ -596,7 +596,12 @@ namespace mentat {
         const game::s_view world = Sit_Down_(player, directive);
         const auto ai = std::make_unique<AIDATA::s_state>();
         if (!AIDATA::Compute_AI_Data(ai.get(), &world)) return plans;
+        // An empire the player has not met reaches no star the player would know of.
+        uint8_t met_players = static_cast<uint8_t>(1u << player);
+        for (int32_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) met_players |= MOX::player[player].contact[i] != 0 ? 1u << i : 0u;
+        for (int16_t i = 0; i < MOX::NUM_STARS; ++i) ai->stars[legacy_world::Star_Id(i)].in_extended_range &= met_players;
         for (const int16_t i : troops) MOX::ship[i].status = SHIP_GONE;  // their turn comes after the warships'
+        COLONIZE::Find_Colonize_Players();  // the player may have moved ships since the turn began
         AIMOVE::Move_AI(ai.get(), &world, legacy_world::Player_Id(player));
         for (const int16_t i : troops) MOX::ship[i].status = SHIP_IN_ORBIT;
         if (!troops.empty()) AIMOVE::Move_Transports_After(ai.get(), &world, legacy_world::Player_Id(player), attackers);
@@ -608,13 +613,21 @@ namespace mentat {
             s_settler_plan plan{.ship = i, .outpost = ship.d.ship_type == SHIP_TYPE_OUTPOST, .from = kept.ships.copy[i].location};
             const bool stays = ship.status == SHIP_IN_ORBIT;
             const int32_t to = stays ? ship.location : SHIPMOVE::Ship_Destination_Star(&ship);
-            if (to < 0 || to >= MOX::NUM_STARS || (stays && MOX::star[to].colonize_player != player)) continue;
+            if (to < 0 || to >= MOX::NUM_STARS) continue;
+            const int32_t waited = turn->settler_waits;
+            if (stays && !plan.outpost) turn->settler_waits = to;
+            if (stays && MOX::star[to].colonize_player != player) continue;
+            if (stays && !plan.outpost && prudence::Colony_Ship_Waits(player, to)) {
+                turn->settler_scouts = true;
+                continue;
+            }
             plan.star = to;
             plan.turns = stays ? 0 : ship.turns_left;
             // One ship lands on a planet; the next takes another.
             const auto star = static_cast<int16_t>(to);
             plan.planet = plan.outpost ? COLONIZE::Outpost_Planet(player, star, landed) : COLONIZE::Colony_Planet(player, star, landed);
             if (plan.planet < 0) continue;
+            turn->settler_waits = waited;
             landed.push_back(static_cast<int16_t>(plan.planet));
             for (int32_t skip = 0; plan.outpost && MOX::planet[plan.planet].planet_type == PLANET_TYPE_PLANET && skip < MOX::NUM_STARS; ++skip) {
                 int32_t opens = 0;
@@ -624,10 +637,10 @@ namespace mentat {
                 plan.opens = opens;
                 break;
             }
-            settlers->push_back(plan);
+            turn->settlers.push_back(plan);
         }
         // People before outposts, a landing before a flight.
-        std::stable_sort(settlers->begin(), settlers->end(), [](const s_settler_plan& a, const s_settler_plan& b) {
+        std::stable_sort(turn->settlers.begin(), turn->settlers.end(), [](const s_settler_plan& a, const s_settler_plan& b) {
             return a.outpost != b.outpost ? b.outpost : a.turns < b.turns;
         });
 
@@ -706,6 +719,7 @@ namespace mentat {
                     }
                     return false;
                 }
+                case FLEET_ESCORT:
                 case FLEET_EXPLORE: return false;
                 default: return true;
             }
@@ -738,7 +752,7 @@ namespace mentat {
             if (!landed) plan->turns = std::max<int32_t>(plan->turns, ship.turns_left);
         }
         const auto rank = [](const s_fleet_plan& plan) {
-            constexpr e_fleet_mission ORDER[] = {FLEET_INTERCEPT, FLEET_RETREAT, FLEET_RAID, FLEET_ATTACK, FLEET_LAND, FLEET_GARRISON, FLEET_BLOCKADE, FLEET_WATCH, FLEET_STAGE, FLEET_LAND_STAGE};
+            constexpr e_fleet_mission ORDER[] = {FLEET_INTERCEPT, FLEET_RETREAT, FLEET_RAID, FLEET_ATTACK, FLEET_LAND, FLEET_GARRISON, FLEET_BLOCKADE, FLEET_WATCH, FLEET_ESCORT, FLEET_STAGE, FLEET_LAND_STAGE};
             return std::find(std::begin(ORDER), std::end(ORDER), plan.mission) - std::begin(ORDER);
         };
         std::stable_sort(plans.begin(), plans.end(), [&rank](const s_fleet_plan& a, const s_fleet_plan& b) {
@@ -830,7 +844,7 @@ namespace mentat {
         turn.research_turns = prudence::Research_Turns(player, static_cast<uint8_t>(MOX::player[player].current_research_field));
         turn.research = Research_(player, directive, false);
         turn.designs = Designs_(player);
-        turn.fleets = Fleets_(player, directive, &turn.settlers);
+        turn.fleets = Fleets_(player, directive, &turn);
         const auto scouts = std::stable_partition(turn.fleets.begin(), turn.fleets.end(), [](const s_fleet_plan& p) { return p.mission != FLEET_EXPLORE; });
         turn.scouts.assign(std::make_move_iterator(scouts), std::make_move_iterator(turn.fleets.end()));
         turn.fleets.erase(scouts, turn.fleets.end());

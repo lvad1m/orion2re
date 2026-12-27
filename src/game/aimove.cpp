@@ -366,7 +366,7 @@ namespace AIMOVE {
                 int16_t star_idx = planet->star_index;
                 uint8_t star_range_mask = ai->stars[legacy_world::Star_Id(star_idx)].in_extended_range;
 
-                if (((1u << ((uint8_t)i_ai & 0x1F)) & (uint32_t)star_range_mask) != 0) {
+                if (((1u << ((uint8_t)i_ai & 0x1F)) & (uint32_t)star_range_mask) != 0 && !prudence::Colony_Ship_Waits(static_cast<int16_t>(i_ai), star_idx)) {
                     const int32_t value = by_worth ? static_cast<int32_t>(std::min(65535.0, colony_worth::Of_Planet(static_cast<int16_t>(i_ai), static_cast<int32_t>(i))))
                         : held ? AIDATA::Uncolonized_Planet_Worth_To_Player(world, planet, ctx->player)
                                : ai->planets[legacy_world::Planet_Id(i)].contextual_values[i_ai];
@@ -1345,6 +1345,20 @@ namespace AIMOVE {
             if (my_colony_ships.empty()) return;
             int16_t star_idx = world->planets[legacy_world::Slot(planets->back().planet_id)].star_index;
 
+            // A ship that is at the star already needs neither a flight nor an escort: COLONIZE::AI_Colonize lands it this turn. The original
+            // sends no ship without an escort to a star in another empire's reach, and so sent the one that was there away again.
+            if (colony_worth::Enabled(static_cast<int16_t>(i_ai)) && world->stars[star_idx].colonize_player == static_cast<int32_t>(i_ai)) {
+                const auto there = std::find_if(my_colony_ships.begin(), my_colony_ships.end(), [&](id_ship id) {
+                    const s_ship_data& ship = world->ships[legacy_world::Slot(id)];
+                    return ship.status == 0 && legacy_world::Orbit_Star(&ship) == legacy_world::Star_Id(star_idx);
+                });
+                if (there != my_colony_ships.end()) {
+                    my_colony_ships.erase(there);
+                    planets->pop_back();
+                    continue;
+                }
+            }
+
             if ((~((1 << i_ai)) & ai->stars[legacy_world::Star_Id(star_idx)].in_extended_range) == 0 &&
                 !ai->stars[legacy_world::Star_Id(star_idx)].neighborhood.per_player[i_ai].other_player_arrivals &&
                 !AIMOVE::Star_Has_Monster(world, legacy_world::Star_Id(star_idx))) {
@@ -1382,7 +1396,7 @@ namespace AIMOVE {
                 s_star_data* star = &world->stars[i];
                 if (((star->is_stagepoint >> i_ai) & 1) != 0 &&
                     ((star->blockaded >> i_ai) & 1) == 0) {
-                    if (star_added[i] == 0) {
+                    if (star_added[i] == 0 && prudence::Star_Known(static_cast<int16_t>(i_ai), i)) {
                         candidate_stars[num_candidates++] = legacy_world::Star_Id(i);
                         star_added[i] = 1;
                     }
@@ -1390,6 +1404,8 @@ namespace AIMOVE {
             }
 
             for (uint32_t i = 0; i < my_colony_ships.size(); i++) {
+                const auto orbit = legacy_world::Orbit_Star(&world->ships[legacy_world::Slot(my_colony_ships[i])]);
+                if (orbit && prudence::Colony_Ship_Waits(static_cast<int16_t>(i_ai), static_cast<int32_t>(legacy_world::Slot(*orbit)))) continue;
                 ai_compat::Shuffle_Stars({candidate_stars.data(), (size_t)num_candidates});
 
                 s_candidate_sort_context sort{&ai->stars, ctx->player_idx, (int16_t)world->Player_Count()};

@@ -126,6 +126,12 @@ namespace mentat {
             }
         }
 
+        // A colony ship the computer keeps in orbit: for want of a free planet the player knows of, or until the scouts are done.
+        if (turn.settler_waits >= 0 && (turn.settler_scouts || free_planets == 0)) {
+            Add_(out, ADVICE_ECON_EXPAND, 3, "fleet", "expand_wait", {{"star", Star_Name(turn.settler_waits)}}, {},
+                free_planets == 0 ? "expand_wait" : "expand_wait_scouts");
+        }
+
         // Exploration: where the computer in the human's seat sends the idle warships while nobody is met (AIMOVE::Move_To_Unexplored_Stars:
         // the nearest star first, none with an enemy at it). The line says where the star lies from the ship's star, in parsecs and a
         // compass point: the map shows an unexplored star with no name.

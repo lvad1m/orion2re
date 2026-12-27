@@ -110,9 +110,14 @@ namespace prudence {
     // The free planets the settlers already take: colony ships out and queued, Colony Bases queued or built and waiting, and outpost ships
     // beyond the `free_sites` (an outpost holds a planet too).
     int32_t Planets_Covered(int16_t player, int32_t free_sites);
+    // The computer in a human's seat knows neither the planets nor the guard of a star none of the human's ships has seen; a rival knows all.
+    bool Star_Known(int16_t player, int32_t star);
     // A colony ship may take the planet: a free one, or one the empire holds with an outpost already (the computers of the original leave
     // such an outpost as it is for good).
     bool Can_Settle(int16_t player, int32_t planet);
+    // The computer in a human's seat knows only the explored stars. While its warships still explore (nobody met, an unexplored star within
+    // their normal range), a colony ship is not spent on a planet of `star` that a Colony Base would settle for less.
+    bool Colony_Ship_Waits(int16_t player, int32_t star);
     // Such a planet waits for a settler still to be built.
     bool Settlers_Wanted(int16_t player);
     // The settled colony that can build a Colony Base for a free planet of its system, the one with the most industry after upkeep; a colony

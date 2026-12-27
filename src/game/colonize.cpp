@@ -3,6 +3,7 @@
 #include "game/advisor_apply.h"
 #include "game/ai_prudence.h"
 #include "game/colony_worth.h"
+#include "game/mentat_pilot.h"
 #include "game/news.h"
 
 namespace COLONIZE {
@@ -311,12 +312,13 @@ namespace COLONIZE {
             while (!done_with_star) {
                 if (star->colonize_player == player_idx) {
                     s_colony* colony_base_ptr = REPORT::Player_Colony_Base_At_Star(player_idx, i);
-                    s_ship_data* colony_ship_ptr = REPORT::Player_Ship_Type_At_Star(player_idx, SHIP_TYPE_COLONY, i, 1);
+                    const bool kept = mentat_pilot::Keeps_Ship(player_idx, i);
+                    s_ship_data* colony_ship_ptr = kept ? nullptr : REPORT::Player_Ship_Type_At_Star(player_idx, SHIP_TYPE_COLONY, i, 1);
 
                     if (colony_base_ptr == nullptr && colony_ship_ptr == nullptr) {
                         done_with_star = true;
                         // Advisor outposts: settle a free asteroid or gas giant with our outpost ship.
-                        s_ship_data* outpost_ship_ptr = prudence::Enabled(player_idx) || colony_worth::Enabled(player_idx) || advisor::Outpost_Push(static_cast<uint8_t>(player_idx))
+                        s_ship_data* outpost_ship_ptr = kept ? nullptr : prudence::Enabled(player_idx) || colony_worth::Enabled(player_idx) || advisor::Outpost_Push(static_cast<uint8_t>(player_idx))
                             ? REPORT::Player_Ship_Type_At_Star(player_idx, SHIP_TYPE_OUTPOST, i, 1)
                             : nullptr;
                         if (outpost_ship_ptr != nullptr) {

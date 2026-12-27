@@ -82,6 +82,7 @@ namespace mentat {
         FLEET_ATTACK = 1,
         FLEET_BLOCKADE = 2,   // too weak for the colony's defences, strong enough for the ships there
         FLEET_STAGE = 3,      // to the star where the fleet gathers
+        FLEET_ESCORT = 4,     // along with a colony ship, to a star other empires reach too (AIMOVE::Dispatch_Escorted_Colony_Ship)
         FLEET_INTERCEPT = 5,  // to a colony of the player's with a hostile fleet at it or on its way there
         FLEET_RAID = 6,       // an attack three times as strong as the defence
         FLEET_EXPLORE = 7,    // to an unexplored star, while nobody is met (s_computer_turn::scouts)
@@ -160,6 +161,8 @@ namespace mentat {
         std::vector<s_fleet_plan> fleets;    // the most urgent first
         std::vector<s_fleet_plan> scouts;    // FLEET_EXPLORE, the nearest star first
         std::vector<s_settler_plan> settlers;
+        int32_t settler_waits = -1;          // the star where the computer leaves a colony ship in orbit
+        bool settler_scouts = false;         // ... until the scouts are done (prudence::Colony_Ship_Waits)
         std::vector<s_design_plan> designs;  // worth more (damage times hits for the money) than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;
         std::vector<s_queue_plan> queues;

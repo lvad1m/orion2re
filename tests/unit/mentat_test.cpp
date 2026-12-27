@@ -4639,6 +4639,24 @@ DOCTEST_TEST_CASE("economy: the computer in the player's seat lands and sends th
         }
         MOX::planet_count = 5;
         for (const int ship : {0, 1}) state.ships[ship].d.ship_type = SHIP_TYPE_COLONY;
+        // While a warship can still explore a star in reach, the ship is not spent on a world a Colony Base would settle.
+        {
+            TECHDATA::buildings[BUILDING_COLONY_BASE].cost = 200;
+            const uint8_t base = me.tech_applications[TECHDATA::buildings[BUILDING_COLONY_BASE].tech_app];
+            me.tech_applications[TECHDATA::buildings[BUILDING_COLONY_BASE].tech_app] = TECH_RESEARCH_STATUS_RESEARCHED;
+            state.stars[2].visited = 0;
+            Ship_(&state, 2, 0, 0, 100, 100);
+            mentat::s_computer_turn turn = Computed_();
+            DOCTEST_CHECK(turn.settlers.empty());
+            DOCTEST_CHECK(turn.settler_waits == 0);
+            DOCTEST_CHECK(turn.settler_scouts);
+            state.stars[2].visited = 1;
+            turn = Computed_();
+            DOCTEST_CHECK(turn.settlers.size() == 2);
+            DOCTEST_CHECK_FALSE(turn.settler_scouts);
+            me.tech_applications[TECHDATA::buildings[BUILDING_COLONY_BASE].tech_app] = base;
+            state.ships[2].status = 5;
+        }
         plans = Computed_().settlers;
         DOCTEST_REQUIRE(plans.size() == 2);
         DOCTEST_CHECK(std::min(plans[0].planet, plans[1].planet) == 3);
@@ -4653,7 +4671,38 @@ DOCTEST_TEST_CASE("economy: the computer in the player's seat lands and sends th
         DOCTEST_CHECK(plans[0].star == 1);
         state.stars[1].visited = 0;
         DOCTEST_CHECK(Computed_().settlers.empty());
+        DOCTEST_CHECK(Computed_().settler_waits == 0);
+        DOCTEST_CHECK(Has_Text_(Line_Of_(Advice_(), mentat::ADVICE_ECON_EXPAND), "keep the colony ship at Sol for now."));
         state.stars[1].visited = 1;
+        DOCTEST_CHECK(Computed_().settler_waits == -1);
+        {
+            // At the star already, it stays and lands, though another empire reaches the star too and no warship is there for an escort.
+            state.ships[1].status = 5;
+            state.ships[0].location = 1;
+            state.ships[0].x = state.stars[1].x;
+            state.players[1].ship_range = 2;  // reaches the ship's star and not Sol, where the next free world would draw the ship
+            state.stars[1].planet_index[2] = -1;
+            state.planets[4].star_index = 0;
+            state.stars[0].planet_index[2] = 4;
+            me.contact[1] = 1;
+            const s_colony neighbour = state.colonies[1];
+            const int16_t colonies = MOX::NUM_COLONIES;
+            MOX::NUM_COLONIES = std::max<int16_t>(colonies, 2);
+            state.colonies[1].owner = 1;
+            state.colonies[1].planet = 2;
+            plans = Computed_().settlers;
+            DOCTEST_REQUIRE(plans.size() == 1);
+            DOCTEST_CHECK(plans[0].from == 1);
+            DOCTEST_CHECK(plans[0].star == 1);
+            DOCTEST_CHECK(plans[0].turns == 0);
+            state.colonies[1] = neighbour;
+            MOX::NUM_COLONIES = colonies;
+            state.stars[0].planet_index[2] = -1;
+            me.contact[1] = 0;
+            state.ships[0].location = 0;
+            state.ships[0].x = state.stars[0].x;
+            state.ships[1].status = 0;
+        }
         state.stars[1].planet_index[1] = state.stars[1].planet_index[2] = -1;
         for (const int planet : {3, 4}) DOCTEST_CHECK(MOX::planet[planet].colony_index == -1);
         MOX::planet_count = 3;

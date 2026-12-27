@@ -322,6 +322,7 @@ namespace mentat {
                     case FLEET_LAND_STAGE: name = "fleet_land_stage"; break;
                     case FLEET_GARRISON: name = "fleet_garrison"; break;
                     case FLEET_WATCH: name = "fleet_watch"; break;
+                    case FLEET_ESCORT: name = "fleet_escort"; break;
                 }
                 if (name == nullptr || plan.ships.empty()) return;
                 const bool threat = plan.mission == FLEET_INTERCEPT || plan.mission == FLEET_RETREAT;
