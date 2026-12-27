@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/ui_script.h"
 #include "video_scan_bounds.h"
 
 namespace video {
@@ -410,6 +411,9 @@ namespace video {
         if (g_window_focus_state != 0 || platform::k_keep_rendering_when_unfocused) {
             palette::Refresh_Palette();
             mouse::Enable_Mouse();
+#if defined(ORION2RE_DEBUG_BUILD)
+            ui_script::On_Game_Frame();
+#endif
             debug_overlay::Build_Game_Frame();
 
             // Snapshot the completed Off page before any legacy stencil restore

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "game/ai_prudence.h"
+#include "game/newtech.h"
 
 // What a field of research is worth to the economy, reckoned in the units of building_worth.h (docs/LocalLLM/mentat.md 12.10, approved by
 // the author on 27.12.2026).
@@ -30,6 +31,7 @@ namespace research_worth {
     std::vector<s_field> Fields(int16_t player);
     // The computer's dice named `drawn`: when it serves the economy, the application of the best field instead.
     int16_t Instead_Of(int16_t player, int16_t drawn);
-    // The same for the order the dice go by (prudence::Research_Order): the places of the economy's fields are taken by the best of them.
-    void Arrange(int16_t player, std::vector<prudence::s_choice>* order);
+    // The same for the order the dice go by (prudence::Research_Order), likeliest first: the draw falls on the economy as often as all its
+    // applications weigh together, and then the best field is taken; a weapon stands by its own weight. The needs keep their places.
+    void Arrange(int16_t player, const std::vector<newtech::s_tech_choice>& choices, std::vector<prudence::s_choice>* order);
 } // namespace research_worth

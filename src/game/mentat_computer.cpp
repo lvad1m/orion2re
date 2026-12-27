@@ -28,6 +28,7 @@
 #include "game/mentat_economy.h"
 #include "game/mentat_turn.h"
 #include "game/refit_rules.h"
+#include "game/research_worth.h"
 #include "game/mox.h"
 #include "game/newtech.h"
 #include "game/npcdiplo.h"
@@ -410,7 +411,11 @@ namespace mentat {
                 plans.push_back({.field = TECHDATA::technology_applications[app].tech_field_id, .application = app, .rule = RESEARCH_HYPER});
             }
         }
-        for (s_research_plan& plan : plans) plan.turns = prudence::Research_Turns(player, plan.field);
+        const std::vector<research_worth::s_field> fields = research_worth::Enabled(player) ? research_worth::Fields(player) : std::vector<research_worth::s_field>();
+        for (s_research_plan& plan : plans) {
+            plan.turns = prudence::Research_Turns(player, plan.field);
+            plan.most = !fields.empty() && fields[0].field == plan.field;
+        }
         for (size_t i = 0; i < plans.size() && i < RESEARCH_MEASURED; ++i) Measure_Building_(player, &plans[i]);
         return plans;
     }

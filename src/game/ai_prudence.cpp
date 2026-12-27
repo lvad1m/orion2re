@@ -467,7 +467,7 @@ namespace prudence {
             if (std::any_of(order.begin(), order.end(), [&choice](const s_choice& s) { return s.field == choice.field; })) continue;
             order.push_back({choice.application, choice.field, NEED_NONE});
         }
-        if (research_worth::Enabled(player)) research_worth::Arrange(player, &order);
+        if (research_worth::Enabled(player)) research_worth::Arrange(player, choices, &order);
         return order;
     }
 

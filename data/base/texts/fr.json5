@@ -1006,6 +1006,7 @@
       research: {
         change: "{current} prend {more|tour|tours} de plus. {reason} Les points de recherche accumulés sont conservés, et vous pourrez revenir à {current} quand votre science aura progressé.",
         first: "{gives} Des domaines ouverts, c'est celui qui rapporte le plus par tour de recherche: {turns|tour|tours}.",
+        usual: "{gives} Un joueur ordinateur de votre race choisirait sans doute ce domaine maintenant: {turns|tour|tours} de recherche.",
         also: "{gives} {turns|tour|tours} de recherche.",
         plain: "{gives}",
         food: "Les colonies manquent de nourriture ({deficit}) et vous ne connaissez encore aucun bâtiment pour cela: {tech} en produit.",

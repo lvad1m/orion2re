@@ -315,7 +315,9 @@ namespace aidudes {
                     }
                 }
 
-                auto choice = RUSS::Choose_Weighted_Index_U8(weights, BUILDING_COUNT + 1);
+                const std::vector<uint16_t> steady(weights, weights + BUILDING_COUNT + 1);
+                auto choice = AIBUILD::steady_dice != 0 ? AIBUILD::Steady_Choice(steady.data(), BUILDING_COUNT + 1, colony_idx)
+                                                        : RUSS::Choose_Weighted_Index_U8(weights, BUILDING_COUNT + 1);
                 if (!choice || *choice < BUILDING_COUNT) {
                     const auto legacy_colony = legacy_world::Index(current_info->colony_id);
                     if (!legacy_colony) continue;

@@ -34,6 +34,9 @@ namespace ui_script {
     bool Is_Enabled();
     // Main thread, from the window event pump: pushes the next input events. True when a frame should be presented.
     bool Step(SDL_Window* window);
+    // Game thread, between two frames: writes the mentat's text. The mentat reckons on the live game and puts it back, so on the main
+    // thread the game could draw, or save, the state it stood in halfway (a treasury less the price of a leader only advised).
+    void On_Game_Frame();
     // Main thread, after the frame is drawn and before it is presented: saves a requested screenshot.
     void On_Present(SDL_Renderer* renderer);
 #endif

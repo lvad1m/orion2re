@@ -1006,6 +1006,7 @@
       research: {
         change: "{current} dauert {more|Spielzug|Spielzüge} länger. {reason} Die gesammelten Forschungspunkte bleiben erhalten, und zu {current} können Sie zurückkehren, sobald Ihre Forschung gewachsen ist.",
         first: "{gives} Von den jetzt offenen Gebieten bringt dieses am meisten pro Spielzug Forschung: {turns|Spielzug|Spielzüge}.",
+        usual: "{gives} Ein Computerspieler Ihrer Rasse würde jetzt am ehesten dieses Gebiet nehmen: {turns|Spielzug|Spielzüge} Forschung.",
         also: "{gives} {turns|Spielzug|Spielzüge} Forschung.",
         plain: "{gives}",
         food: "Den Kolonien fehlt Nahrung ({deficit}), und Sie kennen noch kein Gebäude dafür: {tech} schafft welche.",

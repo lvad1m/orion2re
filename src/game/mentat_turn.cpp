@@ -507,7 +507,7 @@ namespace mentat {
         const std::string gives = good ? Text_(base + "gives_building", {{"star", Star_(plan.building.colony)}, {"gains", gains}})
                                        : std::string(texts::Get((base + "gives_" + Gives_(plan.application)).c_str()));
         if (plan.turns <= 0) return {base + "plain", {{"gives", gives}}, {}};
-        return {base + (first ? "first" : "also"), {{"gives", gives}, {"turns", Num_(plan.turns)}}, {}};
+        return {base + (!first ? "also" : plan.most ? "first" : "usual"), {{"gives", gives}, {"turns", Num_(plan.turns)}}, {}};
     }
 
     s_text Design_Text(int16_t player, const s_design_plan& plan) {

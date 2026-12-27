@@ -12,6 +12,7 @@
 #include "game/text_language.h"
 
 #if defined(ORION2RE_DEBUG_BUILD)
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -62,6 +63,12 @@ namespace ui_script {
         float drag_y = 0.0f;
         int32_t drag_step = 0;
         std::string pending_shot;
+        // The mentat's text is asked for on the main thread and written on the game's: its file is set before the asking.
+        constexpr int MENTAT_IDLE = 0, MENTAT_ASKED = 1, MENTAT_WRITING = 2;
+        constexpr Uint64 MENTAT_WAIT_MS = 15000;  // a turn being reckoned draws no frame
+        std::atomic<int> mentat_state{MENTAT_IDLE};
+        std::string mentat_file;
+        Uint64 mentat_deadline = 0;
         bool finished_logged = false;
         int32_t clicked_date = 0;    // the stardate at the last click
         Uint64 date_deadline = 0;    // a waitdate in progress ends here at the latest; 0 none
@@ -283,6 +290,13 @@ namespace ui_script {
         if (!pending_shot.empty()) return true;  // keep presenting until On_Present saves it
         const Uint64 now = SDL_GetTicks();
         if (now < resume_at) return false;
+        if (mentat_state != MENTAT_IDLE) {  // until On_Game_Frame has written it
+            int asked = MENTAT_ASKED;
+            if (now >= mentat_deadline && mentat_state.compare_exchange_strong(asked, MENTAT_IDLE)) {
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "ui-script: no frame of the game to write the mentat's text in");
+            }
+            return false;
+        }
         if (date_deadline != 0) {
             const bool passed = MOX::stardate != clicked_date;
             if (!passed && now < date_deadline) return false;
@@ -403,8 +417,10 @@ namespace ui_script {
                 date_deadline = now + (Uint64)step.a;
                 return false;
             case MENTAT:
-                Write_Mentat_(step.text);
-                return false;
+                mentat_file = step.text;
+                mentat_deadline = now + MENTAT_WAIT_MS;
+                mentat_state = MENTAT_ASKED;
+                return true;
             case COPY: {
                 std::error_code code;
                 std::filesystem::copy_file(step.from, step.text, std::filesystem::copy_options::overwrite_existing, code);
@@ -421,6 +437,13 @@ namespace ui_script {
             }
         }
         return false;
+    }
+
+    void On_Game_Frame() {
+        int asked = MENTAT_ASKED;
+        if (!enabled || !mentat_state.compare_exchange_strong(asked, MENTAT_WRITING)) return;
+        Write_Mentat_(mentat_file);
+        mentat_state = MENTAT_IDLE;
     }
 
     void On_Present(SDL_Renderer* renderer) {

@@ -3189,8 +3189,9 @@ DOCTEST_TEST_CASE("recommend: research - the computer's weights order the fields
             TECHDATA::technology_fields[turn.research[i].field].name + ").";
     };
     DOCTEST_CHECK(First_(r, mentat::AREA_RESEARCH) == "Science: choose " + named(0));
+    DOCTEST_CHECK_FALSE(turn.research[0].most);  // the dice's own likeliest, not the formula's: the reason does not call it the most useful
     DOCTEST_CHECK(Has_Text_(First_Why_(r, mentat::AREA_RESEARCH),
-        ("Of the fields open now it gives the most for each turn of research: " + std::to_string(turn.research[0].turns) + " turns.").c_str()));
+        ("A computer player of your race would most likely take this now: " + std::to_string(turn.research[0].turns) + " turns of research.").c_str()));
     DOCTEST_CHECK(Area_(r, mentat::AREA_RESEARCH)[0]->urgent);
     DOCTEST_REQUIRE(Area_(r, mentat::AREA_RESEARCH).size() == 2);
     DOCTEST_CHECK(mentat::Utf8(Area_(r, mentat::AREA_RESEARCH)[1]->text) == "Science: also fitting: " + named(1));
@@ -5935,6 +5936,16 @@ DOCTEST_TEST_CASE("research worth: the field that adds most to the colonies, the
     DOCTEST_CHECK(me.tech_applications[100 + BUILDING_AUTOMATED_FACTORY] == known);
     DOCTEST_CHECK(research_worth::Instead_Of(0, 100 + BUILDING_ROBO_MINER_PLANT) == 100 + BUILDING_AUTOMATED_FACTORY);
     DOCTEST_CHECK(research_worth::Instead_Of(0, 1) == 1);  // nothing of the economy: the dice keep it
+    // The draw falls on the economy as often as its applications weigh together (15 + 15), not one by one, against a gun of 20.
+    std::vector<prudence::s_choice> order = {{9, 9, prudence::NEED_RANGE}, {1, 1, prudence::NEED_NONE}, {100 + BUILDING_ROBO_MINER_PLANT, 8, prudence::NEED_NONE},
+        {100 + BUILDING_AUTOMATED_FACTORY, 7, prudence::NEED_NONE}};
+    const auto weigh = [&order](uint32_t economy, uint32_t gun) {
+        std::vector<prudence::s_choice> arranged = order;
+        research_worth::Arrange(0, {{1, 1, gun}, {100 + BUILDING_ROBO_MINER_PLANT, 8, economy}, {100 + BUILDING_AUTOMATED_FACTORY, 7, economy}}, &arranged);
+        return std::vector<int16_t>{arranged[0].field, arranged[1].field, arranged[2].field, arranged[3].field};
+    };
+    DOCTEST_CHECK(weigh(15, 20) == std::vector<int16_t>{9, 7, 1, 8});
+    DOCTEST_CHECK(weigh(5, 20) == std::vector<int16_t>{9, 1, 7, 8});
 }
 
 DOCTEST_TEST_CASE("turn: the turns of a building are those the player's own build window counts") {

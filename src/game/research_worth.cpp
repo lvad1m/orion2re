@@ -36,6 +36,14 @@ namespace research_worth {
         return building_worth::Of_Technology(player, application, Building_Of_(application));
     }
 
+    namespace {
+        // The dice name it for the economy: a building of the economy, whatever it would add now, or anything else that adds to it.
+        bool Economy_(int16_t player, int16_t application) {
+            if (application <= 0 || application >= TECH_APP_BIOLOGY) return false;
+            return Building_Of_(application) != BUILDING_NO_BUILDING || Of_Application(player, application) > 0;
+        }
+    } // namespace
+
     std::vector<s_field> Fields(int16_t player) {
         std::vector<s_field> fields;
         const s_player& me = MOX::player[player];
@@ -69,8 +77,7 @@ namespace research_worth {
     }
 
     int16_t Instead_Of(int16_t player, int16_t drawn) {
-        if (drawn <= 0 || drawn >= TECH_APP_BIOLOGY) return drawn;
-        if (Building_Of_(drawn) == BUILDING_NO_BUILDING && Of_Application(player, drawn) <= 0) return drawn;
+        if (!Economy_(player, drawn)) return drawn;
         const std::vector<s_field> fields = Fields(player);
         if (fields.empty()) return drawn;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "research: stardate %d, player %d, drawn %d, taken %d, field %d, gives %.0f, turns %d", (int)MOX::stardate,
@@ -78,23 +85,33 @@ namespace research_worth {
         return fields[0].application;
     }
 
-    void Arrange(int16_t player, std::vector<prudence::s_choice>* order) {
+    void Arrange(int16_t player, const std::vector<newtech::s_tech_choice>& choices, std::vector<prudence::s_choice>* order) {
         const std::vector<s_field> fields = Fields(player);
-        size_t next = 0;
+        std::vector<newtech::s_tech_choice> economy, others;
+        for (const newtech::s_tech_choice& choice : choices) (Economy_(player, choice.application) ? economy : others).push_back(choice);
+
         std::vector<prudence::s_choice> arranged;
+        const auto open = [&arranged](int16_t field) {
+            return std::none_of(arranged.begin(), arranged.end(), [field](const prudence::s_choice& c) { return c.field == field; });
+        };
         for (const prudence::s_choice& choice : *order) {
-            const bool economy = choice.need == prudence::NEED_NONE &&
-                std::any_of(fields.begin(), fields.end(), [&choice](const s_field& f) { return f.field == choice.field; });
-            if (!economy) {
-                arranged.push_back(choice);
-                continue;
+            if (choice.need != prudence::NEED_NONE) arranged.push_back(choice);
+        }
+        for (;;) {
+            const auto best = std::find_if(fields.begin(), fields.end(), [&open](const s_field& f) { return open(f.field); });
+            const auto other = std::find_if(others.begin(), others.end(), [&open](const newtech::s_tech_choice& c) { return open(c.field); });
+            uint64_t weight = 0;
+            for (const newtech::s_tech_choice& choice : economy) weight += open(choice.field) ? choice.weight : 0;
+            if (best != fields.end() && (other == others.end() || weight >= other->weight)) {
+                arranged.push_back({best->application, best->field, prudence::NEED_NONE});
+            } else if (other != others.end()) {
+                arranged.push_back({other->application, other->field, prudence::NEED_NONE});
+            } else {
+                break;
             }
-            // A field already taken by a need of the empire stays there.
-            while (next < fields.size() && std::any_of(order->begin(), order->end(), [&](const prudence::s_choice& c) {
-                return c.need != prudence::NEED_NONE && c.field == fields[next].field;
-            })) ++next;
-            if (next < fields.size()) arranged.push_back({fields[next].application, fields[next].field, prudence::NEED_NONE});
-            ++next;
+        }
+        for (const prudence::s_choice& choice : *order) {  // the economy's fields that would add nothing now
+            if (open(choice.field)) arranged.push_back(choice);
         }
         *order = std::move(arranged);
     }

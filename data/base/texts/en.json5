@@ -1006,6 +1006,7 @@
       research: {
         change: "{current} takes {more|turn|turns} more. {reason} The research points gathered so far are kept, and you can come back to {current} once your science has grown.",
         first: "{gives} Of the fields open now it gives the most for each turn of research: {turns|turn|turns}.",
+        usual: "{gives} A computer player of your race would most likely take this now: {turns|turn|turns} of research.",
         also: "{gives} {turns|turn|turns} of research.",
         plain: "{gives}",
         food: "The colonies are short of food ({deficit}), and you know no building for it yet: {tech} makes some.",

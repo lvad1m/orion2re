@@ -1101,7 +1101,7 @@ namespace AIBUILD {
     uint32_t steady_dice = 0;
 
     // A draw by weight in which every candidate runs a race of its own: the time -ln(u) / weight, u the candidate's own die.
-    static std::optional<uint32_t> Steady_Choice(const uint16_t* weights, uint32_t count, uint32_t colony_idx) {
+    std::optional<uint32_t> Steady_Choice(const uint16_t* weights, uint32_t count, uint32_t colony_idx) {
         std::optional<uint32_t> first;
         double best = 0;
         for (uint32_t i = 0; i < count; ++i) {

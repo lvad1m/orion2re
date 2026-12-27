@@ -57,6 +57,7 @@ namespace mentat {
         int16_t application = 0;
         int32_t turns = -1;     // the science screen's estimate; -1: no research points
         e_research_rule rule = RESEARCH_WEIGHT;
+        bool most = false;      // the field of the economy that gives most for each turn of research (research_worth.h)
         s_queue_plan building;  // the building it opens, measured in the colony with the most people that lacks it; product -1: none
     };
     // A design of the player's that the computer would make otherwise: the game's own command AD (build screen) rebuilds the designs with

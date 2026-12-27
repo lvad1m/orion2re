@@ -143,6 +143,7 @@ namespace AIBUILD {
     // Not 0: every building has a die of its own at every colony, thrown from this number, so a weight that moves a little (the
     // treasury, a new colonist) seldom changes the choice; the chances stay those of the weights. 0: the game's dice.
     extern uint32_t steady_dice;
+    std::optional<uint32_t> Steady_Choice(const uint16_t* weights, uint32_t count, uint32_t colony_idx);  // the draw with those dice
     void __cdecl Assign_Colony_New_Building(AIDATA::s_state* ai, const game::s_view* world, game::id_colony colony_id, struct s_colony* colony);
 
     /** Returns whether a colony contains foreign population from a treaty partner.
