@@ -972,6 +972,9 @@
         fleet_monsters: "Weltraummonster",
         outpost_planet: "{screen}: Bauen Sie ein Außenpostenschiff in der Kolonie {star} ({cost} Produktion) für den freien Planeten {world}.",
         outpost_planet_opens: "{screen}: Bauen Sie ein Außenpostenschiff in der Kolonie {star} ({cost} Produktion) für den freien Planeten {world}: Ein Außenposten dort bringt {stars|unerforschten Stern|unerforschte Sterne} in die Reichweite Ihrer Schiffe.",
+        colony_planet: "{screen}: Bauen Sie ein Kolonieschiff in der Kolonie {star} ({cost} Produktion) für den freien Planeten {world}.",
+        outpost_site: "{screen}: Bauen Sie ein Außenpostenschiff in der Kolonie {star} ({cost} Produktion); sein Platz ist {world}.",
+        outpost_site_opens: "{screen}: Bauen Sie ein Außenpostenschiff in der Kolonie {star} ({cost} Produktion); sein Platz ist {world}: Von dort liegen {stars|unerforschter Stern|unerforschte Sterne} in Reichweite Ihrer Schiffe.",
       },
       leaders: {
         hire: "{screen}: Werben Sie {name}, {kind}, für {cost} MC an ({upkeep} MC pro Spielzug); {path}.",
@@ -1105,6 +1108,8 @@
         fleet_odds_stay: "Bleiben sie, liegt die Siegchance bei etwa {chance}%, nach Preis und Zahl der sichtbaren Schiffe.",
         base_own: "{item} besiedelt in {turns|Spielzug|Spielzügen} einen freien Planeten des eigenen Systems, ohne Schiff. Jede Kolonie bringt Produktion, Forschung und Stimmen.",
         outpost_planet: "Ein Kolonieschiff bräuchte {ship_turns|Spielzug|Spielzüge}; ein Außenpostenschiff besetzt den Planeten in {turns|Spielzug|Spielzügen}, und ein Kolonieschiff kann später Kolonisten zu Ihrem eigenen Außenposten bringen.",
+        repaid: "Fertig in {turns|Spielzug|Spielzügen}; nach der Landung bringt die Kolonie die Kosten in etwa {repaid|Spielzug|Spielzügen} wieder ein: mehr als jedes Gebäude, das hier jetzt begonnen werden könnte. Jede Kolonie bringt außerdem Stimmen.",
+        outpost_worth: "Fertig in {turns|Spielzug|Spielzügen}. Der Außenposten vergrößert die Reichweite Ihrer Schiffe, erschließt neue Plätze für Kolonien und sichert Ihnen diesen: mehr als jedes Gebäude, das hier jetzt begonnen werden könnte.",
         none: "Sie sind mit niemandem im Krieg. Freie Planeten in Reichweite: {planets}, Standorte für Außenposten: {sites}, Siedlungsschiffe unterwegs oder in einer Warteschlange: {ships}. Erforschte Sterne: {explored} von {total}.",
         none_war: "Freie Planeten in Reichweite: {planets}, Standorte für Außenposten: {sites}, Siedlungsschiffe unterwegs oder in einer Warteschlange: {ships}. Erforschte Sterne: {explored} von {total}.",
         none_planets: "Freie Planeten sind in Reichweite ({planets}), doch was die Kolonien jetzt bauen, nützt ihnen zuerst mehr: So würde ein Computerspieler Ihrer Rasse entscheiden.",

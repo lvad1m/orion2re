@@ -9,6 +9,7 @@
 #include "game/orders.h"
 #include "game/pacts.h"
 #include "game/texts.h"
+#include "game/war_odds.h"
 
 #include <algorithm>
 #include <climits>
@@ -119,7 +120,7 @@ namespace ultimatums {
                     (int)MOX::stardate, (int)d, (int)v);
                 return true;
             }
-            if (!Computer_(d) || diplomemory::Too_Weary_For_New_War(d) || MOX::player[d].treaty[v] == TREATY_ALLIANCE) return false;
+            if (!Computer_(d) || diplomemory::Too_Weary_For_New_War(d) || MOX::player[d].treaty[v] == TREATY_ALLIANCE || war_odds::Holds_Back(d, v)) return false;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "ultimatums: stardate %d, player %d declares a lawful war on player %d for its unmet ultimatum",
                 (int)MOX::stardate, (int)d, (int)v);
             diplomac::Declare_War(d, v);  // Break_Treaties and On_Sneak_Attack see the cause (Has_Cause) and charge less

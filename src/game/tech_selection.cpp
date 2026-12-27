@@ -3,6 +3,7 @@
 #include "legacy_world.h"
 
 #include "game/ai_prudence.h"
+#include "game/research_worth.h"
 #include "game/tech.h"
 
 namespace aitech {
@@ -42,10 +43,16 @@ namespace aitech {
 
     void __cdecl AI_Tech_Select(const game::s_view* world, s_player* player) {
         bool needs_new_tech = false;
+        const uint32_t player_idx = (uint32_t)(player - world->players);
+        const bool by_worth = research_worth::Enabled(static_cast<int16_t>(player_idx));
+        // A technology got elsewhere (stolen, traded, found) is no reason to leave a field half done, unless it is the one in work.
+        const uint8_t in_work = (uint8_t)player->current_research_application;
+        const bool other_app = by_worth && player->research_breakthrough == 0 && in_work > 0 && in_work < TECH_APP_COUNT &&
+            player->tech_applications[in_work] == TECH_RESEARCH_STATUS_AVAILABLE;
 
         // Check if current field research is completed or if a new app was recently acquired
         if (player->tech_fields[(uint8_t)player->current_research_field] == 3 ||
-            player->got_new_app != 0 ||
+            (player->got_new_app != 0 && !other_app) ||
             player->research_breakthrough != 0) {
             needs_new_tech = true;
         }
@@ -53,7 +60,6 @@ namespace aitech {
         player->got_new_app = 0;
 
         // A prudent empire takes what it needs before what the weights say, and leaves a field without an end in sight.
-        const uint32_t player_idx = (uint32_t)(player - world->players);
         const bool careful = prudence::Enabled(static_cast<int16_t>(player_idx));
         int16_t first = 0;
         if (careful && needs_new_tech) {
@@ -68,7 +74,11 @@ namespace aitech {
         }
 
         if (needs_new_tech) {
-            int16_t app_id = first != 0 ? first : Choose_AI_Tech_Application(&rules, legacy_world::Player_Id(player_idx), player);
+            int16_t app_id = first;
+            if (first == 0) {
+                app_id = Choose_AI_Tech_Application(&rules, legacy_world::Player_Id(player_idx), player);
+                if (by_worth) app_id = research_worth::Instead_Of(static_cast<int16_t>(player_idx), app_id);
+            }
 
             player->current_research_application = (int8_t)app_id;
 

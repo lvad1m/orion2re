@@ -10,12 +10,34 @@
 #include "game/aibuild.h"
 
 namespace building_worth {
-    namespace {
-        struct s_rates {
-            double research = 0;
-            double food = 0;
-        };
+    // One food costs the industry of the colonist who grows it, in the colony where that is cheapest. While the empire has food to
+    // spare and nobody farms, more of it is only sold, two for a BC.
+    s_rates Rates(int16_t player) {
+        const s_player& me = MOX::player[player];
+        s_rates rates;
+        rates.research = me.do_not_research != 0 ? 0 : RESEARCH_RATE;
+        rates.food = FOOD_MOST;
+        bool farmers = false;
+        for (int16_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops == 0) continue;
+            for (int32_t k = 0; k < colony.n_pops && !farmers; ++k) farmers = POP::Is_Farmer(POP::Load(&colony.pop[k]));
+            if (colony.food2_per_farmer != 0) {
+                rates.food = std::min(rates.food, 2.0 * std::max<int32_t>(1, colony.industry_per_worker) / colony.food2_per_farmer);
+            }
+        }
+        if (!farmers && me.surplus_food > 0) rates.food = MONEY_RATE / 2;
+        return rates;
+    }
 
+    double Discount(double turns) { return std::exp(-turns / std::max(1, advisor::building_horizon)); }
+
+    double Growth(double people, int32_t most, double times, double more) {
+        if (people <= 0 || people >= most) return 0;
+        return (std::sqrt(people * (most - people) * COLCALC::growth_formula_factor / most) * times + more) / 1000.0;
+    }
+
+    namespace {
         double Net_(const s_colony& colony, int32_t kind) {
             return static_cast<double>(colony.production[kind]) - static_cast<uint8_t>(colony.maintenance[kind]);
         }
@@ -23,26 +45,6 @@ namespace building_worth {
         double Value_(const s_colony& colony, const s_rates& rates) {
             return Net_(colony, ECON_INDUSTRY) + rates.research * colony.production[ECON_RESEARCH] + MONEY_RATE * Net_(colony, ECON_BC) +
                 rates.food * Net_(colony, ECON_FOOD);
-        }
-
-        // One food costs the industry of the colonist who grows it, in the colony where that is cheapest. While the empire has food to
-        // spare and nobody farms, more of it is only sold, two for a BC.
-        s_rates Rates_(int16_t player) {
-            const s_player& me = MOX::player[player];
-            s_rates rates;
-            rates.research = me.do_not_research != 0 ? 0 : RESEARCH_RATE;
-            rates.food = FOOD_MOST;
-            bool farmers = false;
-            for (int16_t i = 0; i < MOX::NUM_COLONIES; ++i) {
-                const s_colony& colony = MOX::colony[i];
-                if (colony.owner != player || colony.outpost_flag != 0 || colony.n_pops == 0) continue;
-                for (int32_t k = 0; k < colony.n_pops && !farmers; ++k) farmers = POP::Is_Farmer(POP::Load(&colony.pop[k]));
-                if (colony.food2_per_farmer != 0) {
-                    rates.food = std::min(rates.food, 2.0 * std::max<int32_t>(1, colony.industry_per_worker) / colony.food2_per_farmer);
-                }
-            }
-            if (!farmers && me.surplus_food > 0) rates.food = MONEY_RATE / 2;
-            return rates;
         }
 
         // The colony and its planet as they were, whatever is tried on them.
@@ -98,21 +100,16 @@ namespace building_worth {
             return COLCALC::Planet_Max_Population_For_Player(&MOX::planet[colony.planet], colony.owner);
         }
 
-        // Colonists a turn by the game's growth formula (COLCALC::Colony_Pop_Grows), times what race, leaders and technology make of it.
-        double Growth_(double people, int32_t most, double times, double more) {
-            if (people <= 0 || people >= most) return 0;
-            return (std::sqrt(people * (most - people) * COLCALC::growth_formula_factor / most) * times + more) / 1000.0;
-        }
-
-        // The colonist-turns `building` brings within the horizon: the same colony grown twice.
+        // The colonist-turns `building` brings, as of today: the same colony grown twice.
         double Colonists_(int32_t people, int32_t most, int32_t most_then, double times, double more, int32_t turns) {
-            double without = people, with = people, sum = 0;
-            for (int32_t turn = 0; turn < advisor::building_horizon; ++turn) {
+            double without = people, with = people, sum = 0, weight = 1;
+            const double fades = Discount(1);
+            for (int32_t turn = 0; turn < 3 * advisor::building_horizon; ++turn, weight *= fades) {
                 const bool stands = turn >= turns;
-                without = std::min<double>(std::max<double>(most, without), without + Growth_(without, most, times, 0));
+                without = std::min<double>(std::max<double>(most, without), without + Growth(without, most, times, 0));
                 const int32_t limit = stands ? most_then : most;
-                with = std::min<double>(std::max<double>(limit, with), with + Growth_(with, limit, times, stands ? more : 0));
-                sum += with - without;
+                with = std::min<double>(std::max<double>(limit, with), with + Growth(with, limit, times, stands ? more : 0));
+                sum += (with - without) * weight;
             }
             return sum;
         }
@@ -151,7 +148,7 @@ namespace building_worth {
             // Growth as it goes now, against the bare formula: what race, leaders and technology make of it.
             int32_t grows = 0;
             for (const int16_t part : colony->pop_growth) grows += part;
-            const double bare = Growth_(colony->n_pops, most, 1, 0) * 1000;
+            const double bare = Growth(colony->n_pops, most, 1, 0) * 1000;
             const double times = bare > 0 && grows > 0 ? std::clamp(grows / bare, 0.25, 4.0) : 1.0;
 
             const double colonist = Colonist_(colony, rates);
@@ -167,20 +164,22 @@ namespace building_worth {
             const double more = building == BUILDING_CLONING_CENTER ? COLCALC::cloning_center_growth_bonus : 0;
             if (most_then != most || more > 0) out.colonists = Colonists_(colony->n_pops, most, most_then, times, more, out.turns);
 
-            const int32_t stands = std::max(0, advisor::building_horizon - out.turns);
+            const double stands = advisor::building_horizon * Discount(out.turns);
             const double total = out.gain * stands + out.colonists * colonist;
             out.worth = total / cost;
-            if (total > 0 && stands > 0) out.payback = std::max(1, static_cast<int32_t>(std::ceil(cost * stands / total)));
+            if (total > 0) out.payback = static_cast<int32_t>(std::clamp(std::ceil(cost * stands / total), 1.0, 999.0));
             return out;
         }
     } // namespace
 
-    bool Enabled(int16_t player) {
-        if (!advisor::enabled || !advisor::rules_building_worth || player < 0 || player >= MAX_PLAYERS) return false;
+    bool Seated(int16_t player, bool rule, int32_t scope) {
+        if (!advisor::enabled || !rule || player < 0 || player >= MAX_PLAYERS) return false;
         if (AIBUILD::best_play) return true;  // the computer in the player's seat (mentat_computer.cpp)
         if (((advisor::active_players >> player) & 1) == 0 || MOX::player[player].objectives == PLAYER_OBJECTIVE_HUMAN) return false;
-        return advisor::building_worth_scope == 0 || (player % 2 == 0) == (advisor::building_worth_scope == 1);
+        return scope == 0 || (player % 2 == 0) == (scope == 1);
     }
+
+    bool Enabled(int16_t player) { return Seated(player, advisor::rules_building_worth, advisor::building_worth_scope); }
 
     bool Of_Economy(int16_t building) {
         switch (building) {
@@ -197,23 +196,63 @@ namespace building_worth {
         }
     }
 
-    s_worth Reckon(s_colony* colony, int16_t building) { return Reckon_(colony, building, Rates_(colony->owner)); }
+    s_worth Reckon(s_colony* colony, int16_t building) { return Reckon_(colony, building, Rates(colony->owner)); }
+
+    double Of_Technology(int16_t player, int16_t application, int16_t building) {
+        s_player& me = MOX::player[player];
+        auto& known = me.tech_applications[application];
+        const auto was = known;
+        const s_rates rates = Rates(player);
+        double sum = 0;
+        for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            s_colony* colony = &MOX::colony[i];
+            if (colony->owner != player || colony->outpost_flag != 0 || colony->n_pops == 0) continue;
+            if (building != BUILDING_NO_BUILDING) {
+                known = TECH_RESEARCH_STATUS_RESEARCHED;
+                const bool can = COLCALC::Colony_Can_Build_Product(colony, building) == 1;
+                if (can) sum += std::max(0.0, Reckon_(colony, building, rates).worth - 1) * std::max(1, COLCALC::Colony_Product_Cost(colony, building));
+                known = was;
+                continue;
+            }
+            s_kept kept(colony);
+            colony->producing[0] = COLONY_PRODUCTION_NONE;
+            COLCALC::Pre_Import_Computing(colony);
+            const double without = Value_(*colony, rates);
+            const int32_t most = Most_People_(*colony);
+            const double colonist = Colonist_(colony, rates);
+            known = TECH_RESEARCH_STATUS_RESEARCHED;
+            COLCALC::Pre_Import_Computing(colony);
+            sum += (Value_(*colony, rates) - without) * advisor::building_horizon;
+            const int32_t most_then = Most_People_(*colony);
+            if (most_then > most) sum += Colonists_(colony->n_pops, most, most_then, 1, 0, 0) * colonist;
+            known = was;
+        }
+        return std::max(0.0, sum);
+    }
+
+    double Makes(int16_t player, const s_colony& colony) { return std::max(0.0, Value_(colony, Rates(player))); }
+
+    s_best Best(s_colony* colony, const uint16_t* can_build) {
+        const s_rates rates = Rates(colony->owner);
+        s_best best;
+        best.worth = 1;  // what is worth no more than its cost is not built
+        for (int16_t building = BUILDING_NO_BUILDING + 1; building < BUILDING_COUNT; ++building) {
+            if (!Of_Economy(building)) continue;
+            if (can_build != nullptr ? can_build[building] == 0 : COLCALC::Colony_Can_Build_Product(colony, building) != 1) continue;
+            const s_worth reckoned = Reckon_(colony, building, rates);
+            const double worth = reckoned.worth * advisor::Building_Weight_Percent(static_cast<uint8_t>(colony->owner), building) / 100;
+            if (worth <= best.worth) continue;
+            best = {building, worth, reckoned};
+        }
+        return best;
+    }
 
     int16_t Instead_Of(int16_t drawn, s_colony* colony, const uint16_t* can_build) {
         if (!Of_Economy(drawn)) return drawn;
-        const s_rates rates = Rates_(colony->owner);
-        int16_t best = COLCALC::Colony_Can_Build_Product(colony, COLONY_PRODUCTION_TRADE_GOODS) == 1 ? COLONY_PRODUCTION_TRADE_GOODS : drawn;
-        s_worth of_best;
-        double most = 1;  // what is worth no more than its cost is not built
-        for (int16_t building = BUILDING_NO_BUILDING + 1; building < BUILDING_COUNT; ++building) {
-            if (can_build[building] == 0 || !Of_Economy(building)) continue;
-            const s_worth reckoned = Reckon_(colony, building, rates);
-            const double worth = reckoned.worth * advisor::Building_Weight_Percent(static_cast<uint8_t>(colony->owner), building) / 100;
-            if (worth <= most) continue;
-            most = worth;
-            best = building;
-            of_best = reckoned;
-        }
+        const s_best chosen = Best(colony, can_build);
+        const s_worth& of_best = chosen.of;
+        const int16_t best = chosen.building != BUILDING_NO_BUILDING ? chosen.building
+            : COLCALC::Colony_Can_Build_Product(colony, COLONY_PRODUCTION_TRADE_GOODS) == 1 ? COLONY_PRODUCTION_TRADE_GOODS : drawn;
         if (!AIBUILD::best_play) {  // for the benches: what was promised, to hold against what came of it
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "worth: stardate %d, player %d, colony %d, drawn %d, built %d, worth %.2f, turns %d, industry %d, "
                 "research %d, food %d, money %d, colonist-turns %.0f", (int)MOX::stardate, (int)colony->owner, (int)(colony - MOX::colony), (int)drawn,

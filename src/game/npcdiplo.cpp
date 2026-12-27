@@ -8,6 +8,7 @@
 #include "game/npcdiplo.h"
 #include "game/ai_prudence.h"
 #include "game/rivalry.h"
+#include "game/war_odds.h"
 
 namespace npcdiplo {
     s_npcdiplo_tech target_tech[TECH_APP_COUNT];
@@ -183,6 +184,8 @@ namespace npcdiplo {
                 reason[j] = 0;
             }
 
+            const bool by_worth = war_odds::Wars_By_Worth(static_cast<int16_t>(i));
+
             // Case 1: Ruthless Aggression
             if (p_source.personality == PLAYER_PERSONALITY_ERRATIC) {
                 for (int j = 0; j < MOX::NUM_PLAYERS; ++j) {
@@ -289,8 +292,11 @@ namespace npcdiplo {
                         decision[j] == 0 && p_source.peace_duration[j] < 1 &&
                         (int)MOX::stardate % MOX::NUM_PLAYERS == j) {
                         int personality_idx = diplomac::Get_Player_Diplomacy_Personality(i, j);
+                        const int roll = game_random::Random(200);
                         int threshold = diplodef::personality_relation_modifiers[personality_idx] * 3 +
-                            game_random::Random(200) + (MOX::settings.game_difficulty + 5) * 25;
+                            roll + (MOX::settings.game_difficulty + 5) * 25;
+                        // What stands against a war besides its odds (war_odds.h), in the same units: treaties and the advisor's attitude.
+                        int bonds = threshold;
 
                         int8_t t = p_source.treaty[j];
                         if (t == 1)
@@ -309,6 +315,7 @@ namespace npcdiplo {
                         // Advisor (stage 2d): hostile lowers the bar for war, friendly raises it.
                         threshold += 2 * advisor::Attitude_Bias(static_cast<uint8_t>(i), static_cast<uint8_t>(j));
 
+                        bonds = threshold - bonds;
                         for (int k = 0; k < MOX::NUM_PLAYERS; ++k) {
                             if (k != i && k != j && !MOX::player[k].eliminated &&
                                 MOX::player[k].objectives == PLAYER_OBJECTIVE_HUMAN && MOX::player[k].within_range[j] == 1) {
@@ -319,7 +326,9 @@ namespace npcdiplo {
                             }
                         }
 
-                        if (diplomac::Fleet_Strength_Comparison(i, j) >= threshold) {
+                        // By worth: the better the expected outcome, the sooner; a treaty of 100 stands against 10 points of the odds.
+                        if (by_worth ? 10 * war_odds::War_Points(static_cast<int16_t>(i), static_cast<int16_t>(j)) >= roll + bonds
+                                     : diplomac::Fleet_Strength_Comparison(i, j) >= threshold) {
                             decision[j] = 1;
                             reason[j] = 23 /* CALCULATED_ATTACK */;
                         }
@@ -340,6 +349,15 @@ namespace npcdiplo {
                         }
                     }
                 }
+            }
+
+            // Whatever the pretext, a war against the odds waits.
+            for (int j = 0; by_worth && j < MOX::NUM_PLAYERS; ++j) {
+                if (j == i || (decision[j] != 1 && decision[j] != 2)) continue;
+                const int32_t points = war_odds::War_Points(static_cast<int16_t>(i), static_cast<int16_t>(j));
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "war worth: stardate %d, player %d against %d, reason %d, points %d: %s", (int)MOX::stardate, i, j,
+                    (int)reason[j], (int)points, points > 0 ? "now" : "waits");
+                if (points <= 0) decision[j] = 0;
             }
 
             // Diplomacy memory: a war-weary empire starts no new wars.

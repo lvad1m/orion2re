@@ -10388,8 +10388,8 @@
 
     rules_building_worth: {
       title: "Advisor builds by what repays",
-      description: "Advised computer empires choose the next building of the economy (food, industry, research, money, morale, people) by its worth instead of the original's fixed scores: what the colony gains a turn with it, by the game's own calculation, times the turns it will stand within building_horizon, for each unit of its cost. When no such building repays its cost the colony makes trade goods. The dice go on choosing between the economy and the rest (defence, barracks, housing) as before. The mentat's advice on queues follows the same rule.",
-      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. One unit of research counts as half a unit of industry, one BC as half, food by the work of the colonist who grows it.",
+      description: "Advised computer empires choose the next building of the economy (food, industry, research, money, morale, people) by its worth instead of the original's fixed scores: what the colony gains a turn with it, by the game's own calculation, as of today (building_horizon), for each unit of its cost. When no such building repays its cost the colony makes trade goods. The dice go on choosing between the economy and the rest (defence, barracks, housing) as before. The mentat's advice on queues follows the same rule.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. One unit of research counts as 0.65 of a unit of industry, one BC as half, food by the work of the colonist who grows it.",
       examples: ["advisor rules_building_worth = false;"],
       group: "gameplay",
       namespace: "advisor",
@@ -10402,15 +10402,15 @@
     },
 
     building_horizon: {
-      title: "Turns ahead a building is weighed over",
-      description: "Under advisor rules_building_worth a building is worth what it brings within this many turns, the turns it takes to build among them.",
-      remarks: "Effective only while advisor enabled and advisor rules_building_worth are true.",
+      title: "Turns of its gain a lasting gain is worth",
+      description: "Under the advisor's rules by worth a gain of one unit a turn for good counts as this many units today: an economy grows by about 1.3 % a turn, and what comes later is worth less by as much.",
+      remarks: "Effective only while advisor enabled and one of the rules by worth are true.",
       examples: ["advisor building_horizon = 60;"],
       group: "gameplay",
       namespace: "advisor",
       type: "int32",
       constraints: { min: 10, max: 400 },
-      default: 100,
+      default: 77,
       bind_root: {
         header: "game/advisor.h",
         symbol: "advisor::building_horizon",
@@ -10430,6 +10430,82 @@
       bind_root: {
         header: "game/advisor.h",
         symbol: "advisor::building_worth_scope",
+      },
+    },
+
+    rules_colony_worth: {
+      title: "Advisor settles by what a colony repays",
+      description: "Advised computer empires weigh a settler against the buildings of the idle colony that would build it, by the same worth: what the new colony yields from its landing on, as of today, for each unit of the cost of a Colony Base, a colony ship or an outpost ship. An outpost is worth the planets and unexplored stars it brings within reach. Replaces the original's dice, by which an empire settles the more rarely the further it is behind. At war one settler is built at a time.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players.",
+      examples: ["advisor rules_colony_worth = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_colony_worth",
+      },
+    },
+
+    rules_research_worth: {
+      title: "Advisor researches the economy by what it adds",
+      description: "When the dice of an advised computer empire name a technology of the economy, the field that adds most to the colonies it has is taken instead, less what the buildings cost, for each turn of research; weapons and the rest go by the dice as before. A technology got elsewhere no longer makes the empire leave a field half done.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players.",
+      examples: ["advisor rules_research_worth = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_research_worth",
+      },
+    },
+
+    rules_war_worth: {
+      title: "Advisor begins wars by their expected outcome",
+      description: "An advised computer empire begins a war, whatever the pretext, only when its chance to gain colonies is clearly above its chance to lose them (20 points; 10 for a warlike race, 30 for a peaceful one), by fleets, technology and population as the history graph shows them. Against an empire about to win the council it always may.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. The duties of an alliance, a guarantee or an overlord are kept whatever the odds.",
+      examples: ["advisor rules_war_worth = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_war_worth",
+      },
+    },
+
+    rules_attack_worth: {
+      title: "Advisor attacks by what a sortie wins and risks",
+      description: "Ships of an advised computer empire attack a colony when what the attack is expected to win (the chance of victory, times the chance that the colony changes hands, times what the colony makes) is more than the ships it may cost. Replaces the fixed margins of strength; of the enemy's ships that could come in time half are expected.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players.",
+      examples: ["advisor rules_attack_worth = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_attack_worth",
+      },
+    },
+
+    worth_scope: {
+      title: "Which empires go by worth",
+      description: "For benches, of advisor rules_colony_worth, rules_research_worth, rules_war_worth and rules_attack_worth: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      remarks: "Effective only while one of those rules is true.",
+      examples: ["advisor worth_scope = 1;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::worth_scope",
       },
     },
 

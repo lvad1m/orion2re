@@ -136,6 +136,7 @@ namespace prudence {
         int16_t product = -1;
         int32_t planet = -1;     // for which planet
         int32_t opens = 0;       // the unexplored stars an outpost there brings within range
+        int32_t repaid = 0;      // turns from its landing until the colony has given back its cost, 0: not reckoned
     };
     s_settling Instead_Of_Colony_Ship(int16_t player, int32_t colony);
 

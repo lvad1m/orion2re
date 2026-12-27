@@ -544,6 +544,10 @@ namespace launcher {
             Line_(&out, std::string("advisor rules_leaders = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_building_worth = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_prudence = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_colony_worth = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_research_worth = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_war_worth = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_attack_worth = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_race = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_balance = ") + Bool_(m.diplomacy) + ";");
             Line_(&out, std::string("advisor rules_doctrine = ") + Bool_(m.diplomacy) + ";");

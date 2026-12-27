@@ -972,6 +972,9 @@
         fleet_monsters: "space monsters",
         outpost_planet: "{screen}: build an outpost ship in the colony {star} ({cost} production) for the free planet {world}.",
         outpost_planet_opens: "{screen}: build an outpost ship in the colony {star} ({cost} production) for the free planet {world}: an outpost there brings {stars|unexplored star|unexplored stars} within your ships' range.",
+        colony_planet: "{screen}: build a colony ship in the colony {star} ({cost} production) for the free planet {world}.",
+        outpost_site: "{screen}: build an outpost ship in the colony {star} ({cost} production); its place is {world}.",
+        outpost_site_opens: "{screen}: build an outpost ship in the colony {star} ({cost} production); its place is {world}: from there {stars|unexplored star|unexplored stars} will be within your ships' range.",
       },
       leaders: {
         hire: "{screen}: hire {name}, a {kind}, for {cost} BC ({upkeep} BC a turn); {path}.",
@@ -1105,6 +1108,8 @@
         fleet_odds_stay: "If they stay, the chance to win is about {chance}%, going by the cost and number of the ships in sight.",
         base_own: "{item} settles a free planet of its own system in {turns|turn|turns}, with no ship. Every colony adds production, research and votes.",
         outpost_planet: "A colony ship would take {ship_turns|turn|turns}; an outpost ship holds the planet in {turns|turn|turns}, and a colony ship can bring colonists to your own outpost later.",
+        repaid: "Ready in {turns|turn|turns}; once it lands, the colony gives back the cost in about {repaid|turn|turns}: better than any building this colony could start now. Every colony adds votes as well.",
+        outpost_worth: "Ready in {turns|turn|turns}. The outpost extends the range of your ships, brings new places for colonies within reach and keeps this one for you: better than any building this colony could start now.",
         none: "You are at war with no one. Free planets in reach: {planets}, outpost sites: {sites}, settling ships of yours out or in a queue: {ships}. Stars explored: {explored} of {total}.",
         none_war: "Free planets in reach: {planets}, outpost sites: {sites}, settling ships of yours out or in a queue: {ships}. Stars explored: {explored} of {total}.",
         none_planets: "There are free planets in reach ({planets}), but what the colonies build now is worth more to them first: a computer player of your race would decide so.",

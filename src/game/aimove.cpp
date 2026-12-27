@@ -2,6 +2,8 @@
 
 #include "game/advisor_apply.h"
 #include "game/ai_prudence.h"
+#include "game/colony_worth.h"
+#include "game/war_odds.h"
 #include "game/opinion.h"
 #include "game/pacts.h"
 #include "ai_compat.h"
@@ -346,6 +348,7 @@ namespace AIMOVE {
         const auto* world = ctx->world;
         const uint32_t i_ai = legacy_world::Slot(ctx->player_idx);
         candidates->clear();
+        const bool by_worth = colony_worth::Enabled(static_cast<int16_t>(i_ai));
         s_planet_data* planet = world->planets;
         s_planet_data* end = planet + world->Planet_Count();
         uint32_t i = 0;
@@ -361,8 +364,9 @@ namespace AIMOVE {
                 uint8_t star_range_mask = ai->stars[legacy_world::Star_Id(star_idx)].in_extended_range;
 
                 if (((1u << ((uint8_t)i_ai & 0x1F)) & (uint32_t)star_range_mask) != 0) {
-                    const int32_t value = held ? AIDATA::Uncolonized_Planet_Worth_To_Player(world, planet, ctx->player)
-                                               : ai->planets[legacy_world::Planet_Id(i)].contextual_values[i_ai];
+                    const int32_t value = by_worth ? static_cast<int32_t>(std::min(65535.0, colony_worth::Of_Planet(static_cast<int16_t>(i_ai), static_cast<int32_t>(i))))
+                        : held ? AIDATA::Uncolonized_Planet_Worth_To_Player(world, planet, ctx->player)
+                               : ai->planets[legacy_world::Planet_Id(i)].contextual_values[i_ai];
                     candidates->push_back({legacy_world::Planet_Id(i), (int32_t)(uint16_t)value});
                 }
             }
@@ -1197,7 +1201,8 @@ namespace AIMOVE {
         const auto* world = ctx->world;
         const uint32_t i_ai = legacy_world::Slot(ctx->player_idx);
         const bool careful = prudence::Enabled(static_cast<int16_t>(i_ai));
-        if (!careful && !advisor::Outpost_Push(static_cast<uint8_t>(i_ai))) return;
+        const bool by_worth = colony_worth::Enabled(static_cast<int16_t>(i_ai));
+        if (!careful && !by_worth && !advisor::Outpost_Push(static_cast<uint8_t>(i_ai))) return;
 
         std::vector<uint8_t> targeted(world->Star_Count(), 0);
         for (int16_t s = 0; s < world->Ship_Count(); ++s) {
@@ -1215,19 +1220,26 @@ namespace AIMOVE {
                 continue;
             }
             const int16_t here = ship->location;
+            bool site_here = false;
             if (here >= 0 && here < world->Star_Count() && COLONIZE::Star_N_Outpostable_Planets(&world->stars[here]) > 0) {
-                bool site_here = false;
                 for (int p = 0; p < 5; ++p) {
                     const int16_t planet_idx = world->stars[here].planet_index[p];
                     site_here = site_here || (planet_idx != -1 && world->planets[planet_idx].colony_index == -1 &&
                                                  world->planets[planet_idx].planet_type != PLANET_TYPE_PLANET);
                 }
-                if (site_here) continue;  // AI_Colonize settles it this turn
+                if (site_here && !by_worth) continue;  // AI_Colonize settles it this turn
             }
 
-            int16_t best = -1;
+            int16_t best = -1;  // by_worth: -1 also when nothing in reach is worth the outpost any more
+            int16_t farthest = -1;
             int64_t best_distance = -1;
-            for (int16_t star = 0; star < world->Star_Count(); ++star) {
+            if (by_worth) {
+                const int32_t planet = colony_worth::Outpost_Site((int16_t)i_ai, here, targeted);
+                if (planet >= 0) best = world->planets[planet].star_index;
+                if (best < 0 ? site_here : best == here) continue;  // AI_Colonize settles it this turn
+            }
+            // Nothing in reach is worth the outpost any more: a ship already built still stands best where the range grows most.
+            for (int16_t star = 0; star < world->Star_Count() && best < 0; ++star) {
                 if (targeted[star] || ((ai->stars[legacy_world::Star_Id(star)].in_range >> i_ai) & 1) == 0 ||
                     ((world->stars[star].visited >> i_ai) & 1) == 0) {
                     continue;
@@ -1242,9 +1254,10 @@ namespace AIMOVE {
                 const int64_t nearest = Distance_From_Colonies(world, star, (int16_t)i_ai);
                 if (nearest > best_distance) {
                     best_distance = nearest;
-                    best = star;
+                    farthest = star;
                 }
             }
+            if (best < 0) best = farthest;
             for (int32_t skip = 0; careful && best < 0 && skip < world->Star_Count(); ++skip) {
                 int32_t planet = prudence::Outpost_Planet_Target((int16_t)i_ai, ship->x, ship->y, true, skip, nullptr);
                 if (planet < 0) planet = prudence::Outpost_Planet_Target((int16_t)i_ai, ship->x, ship->y, false, skip, nullptr);
@@ -2036,7 +2049,24 @@ namespace AIMOVE {
 
         possible_space_strength += added_strength;
 
-        if (total_bomb_strength + total_space_strength == 0 || (total_space_strength * 3 < possible_space_strength * 4)) {
+        // By worth (war_odds.h): every enemy ship that could be here by then is counted at each of their stars at once, so half of those not
+        // here now are expected; the sortie is made when what it wins outweighs what it may lose.
+        const bool by_worth = war_odds::Attacks_By_Worth(static_cast<int16_t>(i_ai));
+        double sortie = 0;
+        double prize = 0;
+        if (by_worth) {
+            const uint32_t here = std::min<uint32_t>(possible_space_strength, ai->stars[legacy_world::Star_Id(star_idx)].possible_strengths[owner][i_ai][0]);
+            possible_space_strength = here + (possible_space_strength - here) / 2;
+            double cost = 0;
+            for (const id_ship ship_id : ships) cost += world->ships[legacy_world::Slot(ship_id)].d.cost;
+            const uint32_t held = possible_space_strength + (AIPOWER::Colony_Space_Strength_Vs_Player(world, colony_id, ctx->player_idx) & 0xFFFF);
+            prize = colony_worth::Of_Enemy(static_cast<int16_t>(i_ai), *colony);
+            sortie = war_odds::Sortie(total_space_strength, held, cost, prize,
+                world->settings->strategic_combat_flag == 0);
+        }
+
+        if (total_bomb_strength + total_space_strength == 0 ||
+            (by_worth ? total_space_strength < possible_space_strength : total_space_strength * 3 < possible_space_strength * 4)) {
             *out_flee = 1;
             if (eta < FORECAST_TURN_COUNT) {
                 for (int i = eta; i < FORECAST_TURN_COUNT; ++i) {
@@ -2060,7 +2090,7 @@ namespace AIMOVE {
             // Rule 408: none in a joint war on a would-be winner (the coalition shares the losses).
             const uint64_t margin = static_cast<uint64_t>(advisor::Attack_Margin_Percent_Vs(
                 static_cast<uint8_t>(legacy_world::Slot(ctx->player_idx)), static_cast<uint8_t>(owner)));
-            if (margin > 100 && static_cast<uint64_t>(attack_space) * 100 < static_cast<uint64_t>(defending_space) * margin) {
+            if (by_worth ? sortie <= 0 : margin > 100 && static_cast<uint64_t>(attack_space) * 100 < static_cast<uint64_t>(defending_space) * margin) {
                 success = false;
             }
 
@@ -2098,7 +2128,10 @@ namespace AIMOVE {
                 int32_t reachable = N_Enemy_Stars_Reachable(world, ctx->player_idx, owner, legacy_world::Star_Id(star_idx));
                 uint32_t reachable_sq = special::isqrt(reachable * 100);
 
-                uint32_t attack_strength = (colony_worth * total_space_strength) / defending_space;
+                // By worth: the original's figure for a prize nobody defends, less the part the risk takes.
+                uint32_t attack_strength = by_worth
+                    ? static_cast<uint32_t>(std::max(1.0, 3.0 * colony_worth * std::min(1.0, sortie / std::max(1.0, war_odds::CHANGES_HANDS * prize))))
+                    : (colony_worth * total_space_strength) / defending_space;
                 attack_strength = (attack_strength * total_bomb_strength) / defending_ground;
 
                 attack_worthiness = (reachable_sq * attack_strength) / 10;

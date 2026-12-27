@@ -972,6 +972,9 @@
         fleet_monsters: "monstres de l'espace",
         outpost_planet: "{screen}: construisez un vaisseau avant-poste dans la colonie {star} ({cost} de production) pour la planète libre {world}.",
         outpost_planet_opens: "{screen}: construisez un vaisseau avant-poste dans la colonie {star} ({cost} de production) pour la planète libre {world}: un avant-poste là-bas met {stars|étoile inexplorée|étoiles inexplorées} à portée de vos vaisseaux.",
+        colony_planet: "{screen}: construisez un vaisseau colonial dans la colonie {star} ({cost} de production) pour la planète libre {world}.",
+        outpost_site: "{screen}: construisez un vaisseau avant-poste dans la colonie {star} ({cost} de production); sa place est {world}.",
+        outpost_site_opens: "{screen}: construisez un vaisseau avant-poste dans la colonie {star} ({cost} de production); sa place est {world}: de là, vos vaisseaux auront {stars|étoile inexplorée|étoiles inexplorées} à portée.",
       },
       leaders: {
         hire: "{screen}: engagez {name}, {kind}, pour {cost} BC ({upkeep} BC par tour); {path}.",
@@ -1105,6 +1108,8 @@
         fleet_odds_stay: "S'ils restent, la chance de gagner est d'environ {chance}%, d'après le prix et le nombre des vaisseaux visibles.",
         base_own: "{item} colonise une planète libre de son propre système en {turns|tour|tours}, sans vaisseau. Chaque colonie apporte production, recherche et voix.",
         outpost_planet: "Un vaisseau colonial demanderait {ship_turns|tour|tours}; un vaisseau avant-poste occupe la planète en {turns|tour|tours}, et un vaisseau colonial pourra plus tard amener des colons sur votre propre avant-poste.",
+        repaid: "Prêt en {turns|tour|tours}; une fois installée, la colonie rembourse son coût en {repaid|tour|tours} environ: mieux que tout bâtiment que cette colonie pourrait commencer maintenant. Chaque colonie apporte aussi des voix.",
+        outpost_worth: "Prêt en {turns|tour|tours}. L'avant-poste augmente la portée de vos vaisseaux, ouvre de nouvelles places pour des colonies et vous garde celle-ci: mieux que tout bâtiment que cette colonie pourrait commencer maintenant.",
         none: "Vous n'êtes en guerre avec personne. Planètes libres à portée: {planets}, sites d'avant-postes: {sites}, vaisseaux de colonisation en route ou dans une file: {ships}. Etoiles explorées: {explored} sur {total}.",
         none_war: "Planètes libres à portée: {planets}, sites d'avant-postes: {sites}, vaisseaux de colonisation en route ou dans une file: {ships}. Etoiles explorées: {explored} sur {total}.",
         none_planets: "Il y a des planètes libres à portée ({planets}), mais ce que les colonies construisent leur rapporte d'abord davantage: un joueur informatique de votre race en déciderait ainsi.",

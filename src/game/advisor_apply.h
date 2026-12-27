@@ -112,6 +112,8 @@ namespace advisor {
     inline constexpr int32_t COALITION_MAX_PERCENT = 400;
     inline constexpr int32_t COALITION_TARGET_PERCENT = 200;
     int32_t Coalition_Percent(uint8_t player, uint8_t target);
+    // Rule 408 calls the empire to war on `target`, which is about to win the council alone.
+    bool Against_Winner(uint8_t player, uint8_t target);
     int32_t Attack_Margin_Percent_Vs(uint8_t player, uint8_t target);
     int32_t Coalition_Worthiness_Percent(uint8_t player, uint8_t target);
 
@@ -183,6 +185,8 @@ namespace advisor {
     // advised computer empire as a level 0 (KEEP) .. 4 (MAX), for the production rules' extension
     // metrics (METRIC_EXTENSION_1 + weight); 0 without a directive.
     int32_t Weight_Level(uint8_t player, uint8_t weight);
+    // The same as a multiplier of a worth, in percent: 60, 100, 150, 200.
+    int32_t Weight_Percent(uint8_t player, uint8_t weight);
     // The directive's weight for the kind of `building` (defence, economy, food, research) as a percent
     // of the classic autobuild weight: LOW 60, HIGH 150, MAX 200, otherwise 100.
     int32_t Building_Weight_Percent(uint8_t player, int16_t building);

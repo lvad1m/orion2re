@@ -17,6 +17,7 @@
 #include "game/mox.h"
 #include "game/newtech.h"
 #include "game/pacts.h"
+#include "game/research_worth.h"
 #include "game/shipmove.h"
 #include "game/shipstak.h"
 #include "game/struct.h"
@@ -466,6 +467,7 @@ namespace prudence {
             if (std::any_of(order.begin(), order.end(), [&choice](const s_choice& s) { return s.field == choice.field; })) continue;
             order.push_back({choice.application, choice.field, NEED_NONE});
         }
+        if (research_worth::Enabled(player)) research_worth::Arrange(player, &order);
         return order;
     }
 

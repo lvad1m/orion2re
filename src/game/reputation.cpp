@@ -10,6 +10,7 @@
 #include "game/opinion.h"
 #include "game/pacts.h"
 #include "game/random.h"
+#include "game/war_odds.h"
 
 #include <algorithm>
 
@@ -79,7 +80,7 @@ namespace reputation {
                 for (int16_t v = 0; v < Players_(); ++v) {
                     if (v == a || !Alive_(v) || MOX::player[a].treaty[v] >= TREATY_FIRST_WAR || MOX::player[a].contact[v] == 0) continue;
                     if (Guest_Window_(a, v) == nullptr) continue;
-                    if (static_cast<int32_t>(game_random::Random(1000)) > RED_WEDDING_PER_MILLE) continue;
+                    if (static_cast<int32_t>(game_random::Random(1000)) > RED_WEDDING_PER_MILLE || war_odds::Holds_Back(a, v)) continue;
                     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "reputation: stardate %d, player %d turns on its guest, player %d",
                         (int)MOX::stardate, (int)a, (int)v);
                     diplomac::Declare_War(a, v);

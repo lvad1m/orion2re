@@ -328,10 +328,13 @@ namespace mentat {
                     } else if (COLBLDG::Colony_Production_Is_Ship_Design(plan.product)) {
                         plan.design = hulls[MOX::ship[COLBLDG::Colony_Production_Ship_Index(is.producing[0])].d.size];
                     }
-                    if (plan.colony == needs.settling.colony && plan.product == needs.settling.product) {
-                        plan.planet = needs.settling.planet;
-                        plan.ship_turns = std::max(0, needs.settling.ship_turns);
-                        plan.opens = needs.settling.opens;
+                    const auto settling = std::find_if(needs.settling.begin(), needs.settling.end(),
+                        [&plan](const prudence::s_settling& s) { return s.colony == plan.colony && s.product == plan.product; });
+                    if (settling != needs.settling.end()) {
+                        plan.planet = settling->planet;
+                        plan.ship_turns = std::max(0, settling->ship_turns);
+                        plan.opens = settling->opens;
+                        plan.repaid = settling->repaid;
                     } else if (plan.product == BUILDING_COLONY_BASE) {
                         plan.planet = COLONIZE::Colony_Planet(player, MOX::planet[is.planet].star_index);
                     }

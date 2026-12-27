@@ -2,6 +2,7 @@
 
 #include "game/advisor_apply.h"
 #include "game/ai_prudence.h"
+#include "game/colony_worth.h"
 #include "game/news.h"
 
 namespace COLONIZE {
@@ -276,11 +277,13 @@ namespace COLONIZE {
     }
 
     int16_t Colony_Planet(int16_t player_idx, int16_t star) {
+        const bool by_worth = colony_worth::Enabled(player_idx);
         uint32_t best_worth = 0;
         int16_t best = -1;
         for (const int16_t planet : MOX::star[star].planet_index) {
             if (planet == -1 || (MOX::planet[planet].colony_index != -1 && !prudence::Can_Settle(player_idx, planet))) continue;
-            const uint32_t worth = AIDATA::Uncolonized_Planet_Worth_To_Player(&game::current, &MOX::planet[planet], &MOX::player[player_idx]) & 0xFFFF;
+            const uint32_t worth = by_worth ? static_cast<uint32_t>(colony_worth::Of_Planet(player_idx, planet))
+                : AIDATA::Uncolonized_Planet_Worth_To_Player(&game::current, &MOX::planet[planet], &MOX::player[player_idx]) & 0xFFFF;
             if (best_worth < worth) {
                 best = planet;
                 best_worth = worth;
@@ -312,7 +315,7 @@ namespace COLONIZE {
                     if (colony_base_ptr == nullptr && colony_ship_ptr == nullptr) {
                         done_with_star = true;
                         // Advisor outposts: settle a free asteroid or gas giant with our outpost ship.
-                        s_ship_data* outpost_ship_ptr = prudence::Enabled(player_idx) || advisor::Outpost_Push(static_cast<uint8_t>(player_idx))
+                        s_ship_data* outpost_ship_ptr = prudence::Enabled(player_idx) || colony_worth::Enabled(player_idx) || advisor::Outpost_Push(static_cast<uint8_t>(player_idx))
                             ? REPORT::Player_Ship_Type_At_Star(player_idx, SHIP_TYPE_OUTPOST, i, 1)
                             : nullptr;
                         if (outpost_ship_ptr != nullptr) {

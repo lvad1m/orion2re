@@ -35,6 +35,7 @@ namespace mentat {
         int32_t turns = 0;    // at the colony's industry after upkeep, as the computer places the colonists
         int32_t planet = -1;  // COLONY_BASE, OUTPOST_SHIP in a colony ship's place: the planet it is for
         int32_t ship_turns = 0;  // ... and the turns of that colony ship, 0 when it was no choice
+        int32_t repaid = 0;      // turns from its landing until the colony has given back its cost, 0: not reckoned
         int32_t opens = 0;       // ... and the unexplored stars an outpost there brings within range
         int32_t ship = -1;       // REFIT: the ship, and the player's design it is rebuilt to
         int32_t design = -1;

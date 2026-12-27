@@ -21,6 +21,7 @@
 #include "game/stability.h"
 #include "game/techdata.h"
 #include "game/texts.h"
+#include "game/war_odds.h"
 #include "game/world_events.h"
 
 #include <algorithm>
@@ -371,7 +372,7 @@ namespace moo_world {
                     target = h;
                 }
             }
-            if (target < 0) return false;
+            if (target < 0 || war_odds::Holds_Back(supporter, target)) return false;
             r.extra = 1;
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d declares war on player %d, which holds %d former colonies of fallen player %d, for the pretender",
                 (int)MOX::stardate, (int)supporter, (int)target, (int)most, (int)dead);

@@ -312,8 +312,9 @@ namespace AIDATA {
         s_build_quantity spies;
         s_colony_ship_need colony_ships;
         s_combat_strength_need combat_strength;
-        // What was put in the place of a colony ship that takes too long (prudence::Instead_Of_Colony_Ship); colony -1: nothing.
-        prudence::s_settling settling;
+        // The settlers ordered this turn with their reasons: by their worth (colony_worth::Orders), or in the place of a colony ship that
+        // takes too long (prudence::Instead_Of_Colony_Ship).
+        std::vector<prudence::s_settling> settling;
     };
 
     struct s_refit_candidate {

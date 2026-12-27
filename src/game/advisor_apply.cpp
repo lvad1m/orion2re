@@ -269,6 +269,20 @@ namespace advisor {
         }
     } // namespace
 
+    bool Against_Winner(uint8_t player, uint8_t target) {
+        if (!enabled || !Phase(PHASE_PART_COALITION) || player >= MAX_PLAYERS || target >= MAX_PLAYERS || player == target) return false;
+        const s_directive* directive = Get_Directive(player);
+        if (directive == nullptr || !Is_Active(directive, game::current.Stardate()) || directive->main_rival != target ||
+            directive->attitude[target] != ATTITUDE_WAR) {
+            return false;
+        }
+        int64_t people = 0;  // the council votes by population; two fifths of it alone call the coalition (rule 408)
+        for (int32_t k = 0; k < std::min<int32_t>(game::current.Player_Count(), MAX_PLAYERS); ++k) {
+            if (game::current.players[k].eliminated == 0) people += game::current.players[k].total_pop;
+        }
+        return 5 * static_cast<int64_t>(game::current.players[target].total_pop) >= 2 * people;
+    }
+
     int32_t Coalition_Percent(uint8_t player, uint8_t target) {
         if (!Joint_War_(player, target)) return 100;
         const int32_t players = std::min<int32_t>(game::current.Player_Count(), MAX_PLAYERS);
@@ -449,8 +463,11 @@ namespace advisor {
 
     int32_t Building_Weight_Percent(uint8_t player, int16_t building) {
         const int32_t kind = Building_Kind(building);
-        if (kind < 0) return 100;
-        switch (Weight_Level(player, static_cast<uint8_t>(kind))) {
+        return kind < 0 ? 100 : Weight_Percent(player, static_cast<uint8_t>(kind));
+    }
+
+    int32_t Weight_Percent(uint8_t player, uint8_t weight) {
+        switch (Weight_Level(player, weight)) {
             case LEVEL_LOW: return 60;
             case LEVEL_HIGH: return 150;
             case LEVEL_MAX: return 200;

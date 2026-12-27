@@ -335,11 +335,15 @@ namespace mentat {
                 const std::vector<s_order> orders = {{.kind = ORDER_BUILD_FIRST, .colony = plan.colony, .product = plan.product}};
                 if (plan.product == BUILDING_COLONY_BASE && plan.planet >= 0) {
                     Add(ADVICE_COLONIZE, USUAL, text + "base", {{"item", item}, {"star", star}, {"cost", Num_(plan.cost)}, {"world", Planet_Name(plan.planet)}},
-                        why + (plan.ship_turns > 0 ? "base" : "base_own"), {{"ship_turns", Num_(plan.ship_turns)}, {"item", item}, {"turns", Num_(plan.turns)}}, orders);
+                        why + (plan.repaid > 0 ? "repaid" : plan.ship_turns > 0 ? "base" : "base_own"),
+                        {{"ship_turns", Num_(plan.ship_turns)}, {"item", item}, {"turns", Num_(plan.turns)}, {"repaid", Num_(plan.repaid)}}, orders);
                 } else if (plan.product == COLONY_PRODUCTION_OUTPOST_SHIP && plan.planet >= 0) {
                     t_args args = {{"star", star}, {"cost", Num_(plan.cost)}, {"world", Planet_Name(plan.planet)}, {"stars", Num_(plan.opens)}};
-                    Add(ADVICE_COLONIZE, USUAL, text + (plan.opens > 0 ? "outpost_planet_opens" : "outpost_planet"), std::move(args),
-                        why + "outpost_planet", {{"ship_turns", Num_(plan.ship_turns)}, {"turns", Num_(plan.turns)}}, orders);
+                    Add(ADVICE_COLONIZE, USUAL, text + (plan.ship_turns > 0 ? "outpost_planet" : "outpost_site") + (plan.opens > 0 ? "_opens" : ""), std::move(args),
+                        why + (plan.ship_turns > 0 ? "outpost_planet" : "outpost_worth"), {{"ship_turns", Num_(plan.ship_turns)}, {"turns", Num_(plan.turns)}}, orders);
+                } else if (plan.product == COLONY_PRODUCTION_COLONY_SHIP && plan.planet >= 0 && plan.repaid > 0) {
+                    Add(ADVICE_COLONIZE, USUAL, text + "colony_planet", {{"star", star}, {"cost", Num_(plan.cost)}, {"world", Planet_Name(plan.planet)}},
+                        why + "repaid", {{"turns", Num_(plan.turns)}, {"repaid", Num_(plan.repaid)}}, orders);
                 } else {
                     const bool colony = plan.product != COLONY_PRODUCTION_OUTPOST_SHIP;
                     Queue(plan, ADVICE_COLONIZE, plan.product, plan.turns, why + (colony ? "colony" : "outpost"),

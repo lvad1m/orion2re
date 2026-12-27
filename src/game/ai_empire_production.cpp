@@ -3,6 +3,8 @@
 #include "legacy_world.h"
 #include "game/advisor_apply.h"
 #include "game/ai_prudence.h"
+#include "game/building_worth.h"
+#include "game/colony_worth.h"
 #include "game/refit_rules.h"
 
 namespace aidudes {
@@ -174,14 +176,37 @@ namespace aidudes {
                 INITSHIP::Load_Outpost_Ship_Design(*legacy_player, &outpost_ship);
                 put_ship_first(static_cast<int16_t>(instead.colony), &outpost_ship);
             }
-            needs.settling = instead;
+            needs.settling.push_back(instead);
             return true;
         };
+
+        // By worth (colony_worth.h): every idle colony weighs the settlers against its own buildings. The push, the outposts and the dice
+        // below are the ways without that rule.
+        const bool by_worth = colony_worth::Enabled(*legacy_player);
+        needs.settling.clear();
+        if (by_worth && !low_money) {
+            std::vector<int32_t> yards;
+            for (int32_t j = 0; j < colony_queue_count; ++j) {
+                const int32_t yard = static_cast<int32_t>(legacy_world::Slot(colony_queue[j]));
+                if (!COLCALC::Colony_Is_Blockaded(&world->colonies[yard]) && !ai->colonies[colony_queue[j]].other_player_arrivals) yards.push_back(yard);
+            }
+            for (const colony_worth::s_order& order : colony_worth::Orders(*legacy_player, yards, p->ship_range != 0 && p->ship_speed != 0, war_level > 0)) {
+                if (order.product == BUILDING_COLONY_BASE) {
+                    put_first(static_cast<int16_t>(order.colony), BUILDING_COLONY_BASE);
+                } else {
+                    s_ship_design settler = {};
+                    if (order.product == COLONY_PRODUCTION_COLONY_SHIP) INITSHIP::Load_Colony_Ship_Design(*legacy_player, &settler);
+                    else INITSHIP::Load_Outpost_Ship_Design(*legacy_player, &settler);
+                    put_ship_first(static_cast<int16_t>(order.colony), &settler);
+                }
+                needs.settling.push_back({.colony = order.colony, .product = order.product, .planet = order.planet, .opens = order.opens, .repaid = order.repaid});
+            }
+        }
 
         // Stage 2v: with the advisor's colonization push, an empire without a colony ship starts one
         // at its most productive colony as soon as it knows a target, instead of waiting for an
         // idle colony with industry worth of colony_ship_minimum_industry.
-        if (colonization_push && (!careful || prudence::Settlers_Wanted(*legacy_player)) &&
+        if (colonization_push && !by_worth && (!careful || prudence::Settlers_Wanted(*legacy_player)) &&
             needs.colony_ships.current < advisor::Colonization_Push_Ships(static_cast<uint8_t>(player_idx)) &&
             p->tech_applications[TECH_APP_COLONY_SHIP] == TECH_RESEARCH_STATUS_RESEARCHED) {
             int16_t push_colony = -1;
@@ -212,7 +237,7 @@ namespace aidudes {
         }
 
         // Advisor outposts: one outpost ship at a time while a free asteroid or gas giant is in reach.
-        if (advisor::Outpost_Push(static_cast<uint8_t>(player_idx))) {
+        if (!by_worth && advisor::Outpost_Push(static_cast<uint8_t>(player_idx))) {
             bool outpost_ship_exists = false;
             for (int16_t si = 0; si < world->Ship_Count() && !outpost_ship_exists; ++si) {
                 const s_ship_data& ship = world->ships[si];
@@ -313,7 +338,7 @@ namespace aidudes {
                     int rand_val = game_random::Random(700);
                     int adjusted_rand = rand_val + 100 + (is_expansionist ? 0 : 100);
 
-                    if (adjusted_rand < (isqrt_val + 64) * val) {
+                    if (!by_worth && adjusted_rand < (isqrt_val + 64) * val) {
                         want_colony_base = true;
                     }
                 }

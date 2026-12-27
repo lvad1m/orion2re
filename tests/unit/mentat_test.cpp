@@ -6,6 +6,8 @@
 #include "game/aidudes.h"
 #include "game/battle_lessons.h"
 #include "game/building_worth.h"
+#include "game/colony_worth.h"
+#include "game/research_worth.h"
 #include "game/war_odds.h"
 #include "game/aidata.h"
 #include "game/aimove.h"
@@ -4951,6 +4953,15 @@ DOCTEST_TEST_CASE("turn: a colony ship, or what takes the planet sooner - a Colo
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "for the free planet Sol II: an outpost there brings 2 unexplored stars within your ships' range. | A colony ship would take 84 turns"));
     plan.opens = 0;
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "(100 production) for the free planet Sol II. |"));
+    // By worth (12.10): what the settler gives back, and when.
+    plan = {.colony = 0, .product = BUILDING_COLONY_BASE, .cost = 200, .turns = 10, .planet = 1, .repaid = 40};
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "| Ready in 10 turns; once it lands, the colony gives back the cost in about 40 turns: better than any building"));
+    plan = {.colony = 0, .product = COLONY_PRODUCTION_COLONY_SHIP, .cost = 500, .turns = 25, .planet = 1, .repaid = 60};
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "build a colony ship in the colony Sol I (500 production) for the free planet Sol II. | Ready in 25 turns;"));
+    plan = {.colony = 0, .product = COLONY_PRODUCTION_OUTPOST_SHIP, .cost = 100, .turns = 17, .planet = 1, .opens = 2};
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "its place is Sol II: from there 2 unexplored stars will be within your ships' range. | Ready in 17 turns."));
+    plan.opens = 0;
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "its place is Sol II. | Ready in 17 turns. The outpost extends the range"));
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_OUTPOST_SHIP, .cost = 100, .turns = 17}))), "Outpost sites in reach: 0"));
 }
 
@@ -5231,7 +5242,7 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     DOCTEST_REQUIRE(line != advice.end());
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->text), "Altair I (Bbbb)"));
     DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(line->why), "{"));
-    // A larger colony with a fortress at the same star is not the one the computer goes for: the figure told is the weak one's.
+    // A like colony with a fortress at the same star is not the one the computer goes for: the figure told is the weak one's.
     DOCTEST_CHECK(attack->planet == 1);
     state.planets[2] = state.planets[1];
     state.planets[2].colony_index = 2;
@@ -5239,7 +5250,6 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     MOX::planet_count = 3;
     state.colonies[2] = state.colonies[1];
     state.colonies[2].planet = 2;
-    state.colonies[2].n_pops = static_cast<uint8_t>(state.colonies[1].n_pops + 1);
     state.colonies[2].buildings[BUILDING_STAR_FORTRESS] = 1;
     state.colonies[2].buildings[BUILDING_MISSILE_BASE] = 1;
     MOX::NUM_COLONIES = 3;
@@ -5776,6 +5786,155 @@ DOCTEST_TEST_CASE("odds: battles and wars by the recorded games") {
     const war_odds::s_war weak = war_odds::War_Percent({50, 50, 50}, {150, 120, 100});
     DOCTEST_CHECK(weak.gain < even.gain);
     DOCTEST_CHECK(weak.lose > even.lose);
+}
+
+DOCTEST_TEST_CASE("war worth: a war is begun when it is expected to pay, and against a council winner always") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    test::s_saved_value<bool> advised{advisor::enabled};
+    test::s_saved_value<bool> rule{advisor::rules_war_worth};
+    advisor::enabled = true;
+    s_player& attacker = state.players[1];
+    s_player& target = state.players[2];
+    const auto graph = [](s_player& p, int32_t value) {
+        for (int8_t* history : {p.fleet_history, p.tech_history, p.population_history}) std::fill_n(history, std::size(p.fleet_history), static_cast<int8_t>(value));
+    };
+    graph(attacker, 60);
+    graph(target, 60);
+    // Even forces: 21 in 100 gain, 12 lose; the bar is 20 points, 10 for a warlike race.
+    const int32_t even = war_odds::War_Points(1, 2);
+    DOCTEST_CHECK(even < 0);
+    DOCTEST_CHECK(war_odds::Holds_Back(1, 2));
+    graph(attacker, 200);
+    graph(target, 20);
+    DOCTEST_CHECK(war_odds::War_Points(1, 2) > 0);
+    DOCTEST_CHECK_FALSE(war_odds::Holds_Back(1, 2));
+    DOCTEST_CHECK(war_odds::War_Points(2, 1) < even);
+    advisor::rules_war_worth = false;
+    DOCTEST_CHECK_FALSE(war_odds::Holds_Back(2, 1));
+    advisor::rules_war_worth = true;
+    DOCTEST_CHECK_FALSE(war_odds::Holds_Back(0, 1));  // a human decides alone
+}
+
+DOCTEST_TEST_CASE("attack worth: what a sortie wins against what it risks") {
+    using war_odds::Sortie;
+    const double prize = 3000;
+    DOCTEST_CHECK(Sortie(100, 0, 500, prize, true) > 0.9 * war_odds::CHANGES_HANDS * prize);  // nobody defends it
+    DOCTEST_CHECK(Sortie(300, 100, 500, prize, true) > Sortie(150, 100, 500, prize, true));
+    DOCTEST_CHECK(Sortie(150, 100, 500, prize, true) > 0);
+    DOCTEST_CHECK(Sortie(150, 100, 5000, prize, true) < 0);  // a fleet that costs more than it can win stays
+    DOCTEST_CHECK(Sortie(150, 100, 500, 100, true) < 0);
+    DOCTEST_CHECK(Sortie(0, 100, 500, prize, true) == -500);
+}
+
+DOCTEST_TEST_CASE("colony worth: a planet by what its colony will yield, a settler against the buildings") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    test::s_saved_value<bool> advised{advisor::enabled};
+    advisor::enabled = true;
+    MOX::NUM_STARS = 1;
+    s_star_data& star = state.stars[0];
+    star.visited = 0xFF;
+    star.wormhole_star_id = -1;
+    for (int k = 0; k < 5; ++k) star.planet_index[k] = static_cast<int16_t>(k < 3 ? k : -1);
+    MOX::planet_count = 3;
+    for (int k = 1; k < 3; ++k) {
+        state.planets[k] = state.planets[0];
+        state.planets[k].star_index = 0;
+        state.planets[k].colony_index = -1;
+        state.planets[k].planet_type = PLANET_TYPE_PLANET;
+    }
+    for (int k = 0; k < 3; ++k) {
+        state.planets[k].climate = PLANET_CLIMATE_TERRAN;
+        state.planets[k].gravity_class = PLANET_GRAVITY_NORMAL_G;
+        state.planets[k].food_per_farmer = 4;
+    }
+    state.planets[1].size = PLANET_SIZE_SMALL;
+    state.planets[2].size = PLANET_SIZE_HUGE;
+    Hands_(&state, 0, 3, 5, 4);
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.owner = 1;
+    for (int i = 0; i < sol.n_pops; ++i) POP::Set_Race(&sol.pop[i], 1);
+    const s_colony before = sol;
+    const double small = colony_worth::Of_Planet(1, 1), huge = colony_worth::Of_Planet(1, 2);
+    DOCTEST_CHECK(small > 0);
+    DOCTEST_CHECK(huge > small);
+    DOCTEST_CHECK(memcmp(&before, &sol, sizeof(sol)) == 0);
+    const int32_t soon = colony_worth::Repaid_In(1, 2, 100), later = colony_worth::Repaid_In(1, 2, 300);
+    DOCTEST_CHECK(soon > 0);
+    DOCTEST_CHECK(later > soon);
+    DOCTEST_CHECK(colony_worth::Repaid_In(1, 2, 1000000) == 0);
+
+    Building_(&state, BUILDING_COLONY_BASE, 200, "Colony Base", false);
+    state.players[1].tech_applications[TECHDATA::buildings[BUILDING_COLONY_BASE].tech_app] = TECH_RESEARCH_STATUS_RESEARCHED;
+    sol.production[ECON_INDUSTRY] = 20;
+    sol.maintenance[ECON_INDUSTRY] = 0;
+    std::vector<colony_worth::s_order> orders = colony_worth::Orders(1, {0}, false, false);
+    DOCTEST_REQUIRE(orders.size() == 1);
+    DOCTEST_CHECK(orders[0].product == BUILDING_COLONY_BASE);
+    DOCTEST_CHECK(orders[0].planet == 2);
+    DOCTEST_CHECK(orders[0].turns == 10);
+    DOCTEST_CHECK(orders[0].worth > orders[0].instead);
+    DOCTEST_CHECK(orders[0].repaid > 0);
+    DOCTEST_CHECK(memcmp(&before.producing, &sol.producing, sizeof(sol.producing)) == 0);
+    TECHDATA::buildings[BUILDING_COLONY_BASE].cost = 30000;  // more than the colony will ever give back
+    DOCTEST_CHECK(colony_worth::Orders(1, {0}, false, false).empty());
+    TECHDATA::buildings[BUILDING_COLONY_BASE].cost = 200;
+    // At war the second settler waits for the first.
+    sol.producing[1] = BUILDING_COLONY_BASE;
+    DOCTEST_CHECK(colony_worth::Orders(1, {0}, false, true).empty());
+
+    DOCTEST_CHECK_FALSE(colony_worth::Enabled(0));
+    DOCTEST_CHECK(colony_worth::Enabled(1));
+    test::s_saved_value<int32_t> seats{advisor::worth_scope};
+    advisor::worth_scope = 1;
+    DOCTEST_CHECK_FALSE(colony_worth::Enabled(1));
+    DOCTEST_CHECK_FALSE(research_worth::Enabled(1));
+    DOCTEST_CHECK(research_worth::Enabled(2));
+}
+
+DOCTEST_TEST_CASE("research worth: the field that adds most to the colonies, the dice keep the weapons") {
+    s_scope scope;
+    s_recommend_scope recommend;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    s_player& me = state.players[0];
+    Hands_(&state, 0, 3, 5, 4);
+    for (int f = 1; f < TECH_FIELD_COUNT; ++f) if (me.tech_fields[f] == 2) me.tech_fields[f] = 0;
+    for (auto& status : me.tech_applications) status = 0;
+    for (s_tech_building_data& building : TECHDATA::buildings) building.tech_app = 0;  // only the two below
+    for (uint8_t& building : state.colonies[0].buildings) building = 0;
+    const auto offer = [&](int field, int building, int cost, int production) {
+        Building_(&state, building, production, "Building", false, field);
+        s_tech_field_data& data = TECHDATA::technology_fields[field];
+        for (auto& app : data.tech) app = 0;
+        data.tech[0] = static_cast<std::remove_reference_t<decltype(data.tech[0])>>(100 + building);
+        data.cost = static_cast<decltype(data.cost)>(cost);
+        me.tech_fields[field] = 2;
+    };
+    test::s_saved_value<decltype(COLCALC::production_worker_bonus.robo_miner_plant)> miner{COLCALC::production_worker_bonus.robo_miner_plant};
+    COLCALC::production_worker_bonus.robo_miner_plant = 4;
+    offer(7, BUILDING_AUTOMATED_FACTORY, 100, 60);
+    offer(8, BUILDING_ROBO_MINER_PLANT, 4000, 60);
+    me.research_produced = 20;
+    const auto known = me.tech_applications[100 + BUILDING_AUTOMATED_FACTORY];
+    const std::vector<research_worth::s_field> fields = research_worth::Fields(0);
+    DOCTEST_CHECK(research_worth::Of_Application(0, 100 + BUILDING_AUTOMATED_FACTORY) > 0);
+    DOCTEST_CHECK(research_worth::Of_Application(0, 100 + BUILDING_ROBO_MINER_PLANT) > 0);
+    DOCTEST_CHECK(prudence::Research_Turns(0, 7) > 0);
+    DOCTEST_CHECK(prudence::Research_Turns(0, 8) > 0);
+    DOCTEST_REQUIRE(fields.size() == 2);
+    DOCTEST_CHECK(fields[0].field == 7);  // the same kind of gain, forty times sooner
+    DOCTEST_CHECK(fields[0].turns < fields[1].turns);
+    DOCTEST_CHECK(fields[0].worth > fields[1].worth);
+    DOCTEST_CHECK(me.tech_applications[100 + BUILDING_AUTOMATED_FACTORY] == known);
+    DOCTEST_CHECK(research_worth::Instead_Of(0, 100 + BUILDING_ROBO_MINER_PLANT) == 100 + BUILDING_AUTOMATED_FACTORY);
+    DOCTEST_CHECK(research_worth::Instead_Of(0, 1) == 1);  // nothing of the economy: the dice keep it
 }
 
 DOCTEST_TEST_CASE("turn: the turns of a building are those the player's own build window counts") {
