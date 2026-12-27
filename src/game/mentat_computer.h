@@ -121,6 +121,11 @@ namespace mentat {
         int32_t turns = 0;
         int32_t opens = 0;  // an outpost on a planet: the unexplored stars it brings within range
     };
+    // A colony base that is built and waits for a planet of its system: the one the computer settles (COLONIZE::Colony_Planet).
+    struct s_base_plan {
+        int16_t colony = -1;
+        int32_t planet = -1;
+    };
     enum e_offer : uint8_t { OFFER_NONE, OFFER_PACT, OFFER_TRADE, OFFER_RESEARCH, OFFER_ALLIANCE };
     // What the computer in the player's seat wants of one neighbour.
     struct s_neighbour_plan {
@@ -161,6 +166,7 @@ namespace mentat {
         int32_t spies_home = 0;              // of them all, at home
         std::vector<s_fleet_plan> fleets;    // the most urgent first
         std::vector<s_fleet_plan> scouts;    // FLEET_EXPLORE, the nearest star first
+        std::vector<s_base_plan> bases;
         std::vector<s_settler_plan> settlers;
         int32_t settler_waits = -1;          // the star where the computer leaves a colony ship in orbit
         bool settler_scouts = false;         // ... until the scouts are done (prudence::Colony_Ship_Waits)

@@ -562,6 +562,27 @@ namespace mentat {
         return plan;
     }
 
+    // The game asks for the planet of a finished base in the turn's own windows; the computer lands it at once (COLONIZE::AI_Colonize).
+    std::vector<s_base_plan> Bases_(int16_t player, const advisor::s_directive* directive) {
+        std::vector<int16_t> built;
+        for (int16_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+            const s_colony& colony = MOX::colony[i];
+            if (colony.owner == player && colony.planet >= 0 && colony.buildings[BUILDING_COLONY_BASE] != 0) built.push_back(i);
+        }
+        std::vector<s_base_plan> plans;
+        if (built.empty()) return plans;
+        const s_kept_game kept(player);
+        Sit_Down_(player, directive);
+        std::vector<int16_t> taken;
+        for (const int16_t i : built) {
+            const int16_t planet = COLONIZE::Colony_Planet(player, MOX::planet[MOX::colony[i].planet].star_index, taken);
+            if (planet < 0) continue;
+            taken.push_back(planet);
+            plans.push_back({i, planet});
+        }
+        return plans;
+    }
+
     // The warships in orbit without an order, sent as the computer sends its own. Ships the player does not see leave the copy first; a
     // target at a star the player never visited is not spoken of. Ships that besiege an enemy's colony stay there.
     // So are the settling ships in orbit: they land where they are, as COLONIZE::AI_Colonize has them do, or fly where Move_AI sends them.
@@ -610,7 +631,8 @@ namespace mentat {
         if (!troops.empty()) AIMOVE::Move_Transports_After(ai.get(), &world, legacy_world::Player_Id(player), attackers);
 
         COLONIZE::Find_Colonize_Players();
-        std::vector<int16_t> landed;
+        std::vector<int16_t> landed;  // the bases first, as the computer does
+        for (const s_base_plan& base : turn->bases) landed.push_back(static_cast<int16_t>(base.planet));
         for (const int16_t i : settling) {
             s_ship_data& ship = MOX::ship[i];
             s_settler_plan plan{.ship = i, .outpost = ship.d.ship_type == SHIP_TYPE_OUTPOST, .from = kept.ships.copy[i].location};
@@ -847,6 +869,7 @@ namespace mentat {
         turn.research_turns = prudence::Research_Turns(player, static_cast<uint8_t>(MOX::player[player].current_research_field));
         turn.research = Research_(player, directive, false);
         turn.designs = Designs_(player);
+        turn.bases = Bases_(player, directive);
         turn.fleets = Fleets_(player, directive, &turn);
         const auto scouts = std::stable_partition(turn.fleets.begin(), turn.fleets.end(), [](const s_fleet_plan& p) { return p.mission != FLEET_EXPLORE; });
         turn.scouts.assign(std::make_move_iterator(scouts), std::make_move_iterator(turn.fleets.end()));

@@ -420,7 +420,9 @@ namespace AIMOVE {
                         }
                     }
 
-                    if (!found) {
+                    // Planets that wait for the scouts are missing from the list for the colony ships alone: the base has its planet. Without
+                    // this a half-built base gave way to trade goods every turn (the author's settings, a new Human game, turns 43-53).
+                    if (!found && !prudence::Colony_Ship_Waits(static_cast<int16_t>(i_ai), colony_star_idx)) {
                         colony->producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
                     }
                 }

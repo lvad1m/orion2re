@@ -5,6 +5,7 @@
 
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/colonize.h"
 #include "game/diplomac.h"
 #include "game/geo.h"
 #include "game/mentat_computer.h"
@@ -101,8 +102,30 @@ namespace mentat {
         }
     }
 
+    namespace {
+        // What a free world gives the player's race: the figures of the game's own window "Colonize planet ...?".
+        t_args World_Args_(int16_t player, int32_t index, int32_t planets) {
+            s_planet_data& planet = MOX::planet[index];
+            s_potential_colony_info info = {};
+            COLCALC::Compute_Potential_Colony_Info(&MOX::player[player], &planet, &info);
+            char food[16];
+            COLCALC::Format_Food2(static_cast<uint16_t>(info.food), food, sizeof(food));
+            return {{"world", Planet_Name(index)}, {"planets", Num_(planets)}, {"pop", Num_(COLCALC::Planet_Max_Population_For_Player(&planet, player))},
+                {"ore", Num_(info.industry)}, {"food", food}};
+        }
+    } // namespace
+
     void Economy_Advice(int16_t player, int32_t free_planets, int32_t free_sites, const s_computer_turn& turn, std::vector<s_advice>* out) {
         if (out == nullptr || player < 0 || player >= MAX_PLAYERS || MOX::player == nullptr) return;
+
+        // A finished colony base: the game's window asks for its planet and names no planet but the one under the mouse.
+        for (const s_base_plan& plan : turn.bases) {
+            s_planet_data& planet = MOX::planet[plan.planet];
+            const int32_t choice = COLONIZE::Star_N_Colonizable_Planets_For_Player(&MOX::star[planet.star_index], player);
+            Add_(out, ADVICE_ECON_EXPAND, 1, "colony", "expand_base", {{"world", Planet_Name(plan.planet)}, {"star", Star_Name(planet.star_index)}},
+                World_Args_(player, plan.planet, choice),
+                choice > 1 ? "expand_base" : "expand_base_only");
+        }
 
         // Expansion: the settling ships in orbit, each where the computer lands or sends it. A world in the system where the ship stands is
         // settled from the fleet window (FLEETPOP outpost_btn_active, colonize_btn_active): the turn-start dialog, once closed, is not shown
@@ -119,9 +142,7 @@ namespace mentat {
                     here || !site ? "expand" : free_sites > 1 ? "expand_site" : "expand_site_only", std::move(orders));
             } else {
                 Add_(out, ADVICE_ECON_EXPAND, 2, "fleet", here ? "expand_here_colony" : "expand_best", std::move(args),
-                    {{"world", Planet_Name(plan.planet)}, {"planets", Num_(free_planets)},
-                        {"pop", Num_(COLCALC::Planet_Max_Population_For_Player(&planet, player))},
-                        {"ore", Num_(COLCALC::minerals_per_mine[planet.mineral_class])}, {"food", Num_(planet.food_per_farmer)}},
+                    World_Args_(player, plan.planet, free_planets),
                     free_planets > 1 ? "expand_best" : "expand_only", std::move(orders));
             }
         }

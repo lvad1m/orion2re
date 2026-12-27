@@ -4661,6 +4661,14 @@ DOCTEST_TEST_CASE("economy: the computer in the player's seat lands and sends th
             DOCTEST_CHECK(turn.settlers.empty());
             DOCTEST_CHECK(turn.settler_waits == 0);
             DOCTEST_CHECK(turn.settler_scouts);
+            // The base in work keeps its planet meanwhile: it is not thrown out for trade goods.
+            const s_colony yard = state.colonies[0];
+            for (auto& item : state.colonies[0].producing) item = COLONY_PRODUCTION_NONE;
+            state.colonies[0].producing[0] = BUILDING_COLONY_BASE;
+            turn = Computed_();
+            DOCTEST_CHECK(turn.settler_scouts);
+            DOCTEST_CHECK(std::none_of(turn.queues.begin(), turn.queues.end(), [](const mentat::s_queue_plan& q) { return q.colony == 0; }));
+            state.colonies[0] = yard;
             state.stars[2].visited = 1;
             turn = Computed_();
             DOCTEST_CHECK(turn.settlers.size() == 2);
@@ -4672,6 +4680,26 @@ DOCTEST_TEST_CASE("economy: the computer in the player's seat lands and sends th
         DOCTEST_REQUIRE(plans.size() == 2);
         DOCTEST_CHECK(std::min(plans[0].planet, plans[1].planet) == 3);
         DOCTEST_CHECK(std::max(plans[0].planet, plans[1].planet) == 4);
+        // A finished Colony Base goes before the ship: the game's window asks for its planet, the computer has the one of most worth.
+        {
+            state.ships[1].status = 5;
+            state.planets[3].size = PLANET_SIZE_TINY;
+            state.colonies[0].buildings[BUILDING_COLONY_BASE] = 1;
+            const mentat::s_computer_turn turn = Computed_();
+            DOCTEST_CHECK(state.colonies[0].buildings[BUILDING_COLONY_BASE] == 1);
+            DOCTEST_REQUIRE(turn.bases.size() == 1);
+            DOCTEST_CHECK(turn.bases[0].colony == 0);
+            DOCTEST_CHECK(turn.bases[0].planet == 4);
+            DOCTEST_REQUIRE(turn.settlers.size() == 1);
+            DOCTEST_CHECK(turn.settlers[0].planet == 3);
+            const std::string line = Line_Of_(Advice_(), mentat::ADVICE_ECON_EXPAND);
+            DOCTEST_CHECK(Has_Text_(line, "the Colony Base at Sol is ready"));
+            DOCTEST_CHECK(Has_Text_(line, ("click " + mentat::Planet_Name(4)).c_str()));
+            state.colonies[0].buildings[BUILDING_COLONY_BASE] = 0;
+            DOCTEST_CHECK(Computed_().bases.empty());
+            state.planets[3].size = PLANET_SIZE_HUGE;
+            state.ships[1].status = 0;
+        }
         // Worlds at a star the player has not explored are not known, nor what guards them: no ship is sent there.
         state.stars[0].planet_index[1] = state.stars[0].planet_index[2] = -1;
         state.planets[3].star_index = state.planets[4].star_index = 1;
