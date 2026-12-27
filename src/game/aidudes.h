@@ -104,6 +104,12 @@ namespace aidudes {
     /**
      * Balances empire-wide worker and scientist assignments across unblockaded colonies.
      */
+    // The next free colonist goes to research while research * research_mult < industry * industry_mult of the empire, else to industry.
+    struct s_hands_balance {
+        int industry_mult;
+        int research_mult;
+    };
+    s_hands_balance Hands_Balance(const s_player& empire);
     void __cdecl Assign_Additional_Research_Industry(s_ai_colony_context* ctx);
 
     void __cdecl Grab_Scientist(const game::s_view* world, AIDATA::s_colony_assignment* colony);

@@ -358,7 +358,8 @@ namespace mentat {
             const char* odds = deaf ? (fleet ? "mentat.advice_why.peace_fleet" : "mentat.advice_why.peace_deaf") : with.peace_price < PEACE_HOPELESS ? "mentat.advice_why.peace_odds" : "mentat.advice_why.peace_odds_price";
             b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(other)}, {"turns", Num_(with.peace_wait)}},
                 {{"reason", texts::Expand((std::string("mentat.advice_why.") + why).c_str(), why_args, false)},
-                    {"odds", texts::Expand(odds, {{"yes", Num_(with.peace_yes)}, {"price", Num_(with.peace_price)}}, false)}},
+                    {"odds", texts::Expand(odds, {{"yes", Num_(with.peace_yes)}, {"price", Num_(with.peace_price)}}, false) +
+                            (with.attacking ? std::string(" ") + texts::Get("mentat.advice_why.peace_attack") : "")}},
                 "peace_with", deaf, deaf ? (fleet ? "peace_fleet" : "peace_deaf") : nullptr);
         }
 

@@ -140,6 +140,7 @@ namespace mentat {
         int32_t peace_wait = 0;       // the turns until one of the two is likely, when both are not; -1: waiting alone does not bring it
         bool fleet_unseen = false;    // at war: the player sees no warship of theirs, so the two chances say nothing
         bool unarmed = false;         // at war: the player has no warship against them
+        bool attacking = false;       // at war: their ships in sight fly to a colony of the player's or lie there (diplomac::Peace_Bar)
         bool embargo_join = false;
         int16_t operation = -1;       // of the spy network (spy_ops::e_op); -1: none
         int16_t scapegoat = -1;       // of a false flag
@@ -167,6 +168,7 @@ namespace mentat {
         std::vector<s_purchase_plan> purchases;
         std::vector<s_queue_plan> queues;
         std::vector<s_job_plan> jobs;
+        int32_t industry_for_10_research = 0;  // aidudes::Hands_Balance of the empire; 0: it wants no more research
         std::vector<s_research_plan> research;      // the fields to take once the present one is done, the best first
         std::vector<s_research_plan> research_now;  // the same, were none in work: with no field set, or one that takes over prudence::LONG_TURNS
         bool research_change = false;               // the computer leaves the present field for the first of those

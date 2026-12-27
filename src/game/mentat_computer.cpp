@@ -367,6 +367,8 @@ namespace mentat {
             }
             turn.jobs.push_back(jobs);
         }
+        const aidudes::s_hands_balance balance = aidudes::Hands_Balance(me);
+        if (balance.industry_mult > 0) turn.industry_for_10_research = (10 * balance.research_mult + balance.industry_mult / 2) / balance.industry_mult;
 
         for (s_queue_plan& plan : turn.queues) {
             if (!COLBLDG::Colony_Production_Is_Building(plan.product) || plan.product == BUILDING_COLONY_BASE) continue;
@@ -498,6 +500,7 @@ namespace mentat {
                 with.peace_price = std::clamp(heard, 0, 100) - with.peace_yes;
                 with.fleet_unseen = MOX::player[other].total_ship_strength[player] == 0;
                 with.unarmed = me.total_ship_strength[other] == 0;
+                with.attacking = AIMOVE::Number_Of_Attacks_Underway(&world, legacy_world::Player_Id(other), legacy_world::Player_Id(player)) > 0;
                 // With the turns only the grudge of the declaration and of the refusals passes, and a turn without a battle counts 1.
                 const s_player& they = MOX::player[other];
                 const int32_t grudge = std::max<int32_t>(0, -(memory ? they.peace_modifier[player] : they.treaty_modifier[player]));

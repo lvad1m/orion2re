@@ -413,7 +413,7 @@ namespace mentat {
                 }
             }
 
-            void Jobs(const s_job_plan& plan, int32_t food_short) {
+            void Jobs(const s_job_plan& plan, int32_t food_short, int32_t industry_for_10_research) {
                 static constexpr const char* WORK[] = {"farmers", "workers", "scientists"};
                 std::vector<s_order> orders;
                 std::string moves;
@@ -458,9 +458,12 @@ namespace mentat {
                     const bool fed = plan.food[1] >= static_cast<uint8_t>(MOX::colony[plan.colony].maintenance[ECON_FOOD]);
                     why = fed && siege <= 0 && MOX::player[player].n_freighters == 0 ? "jobs_carry" : "jobs_short";
                 }
+                const s_player& me = MOX::player[player];
+                const std::string share = Text_(std::string("mentat.recommend_why.build.") + (industry_for_10_research > 0 ? "jobs_share" : "jobs_share_done"),
+                    {{"ratio", Num_(industry_for_10_research)}, {"research", Num_(me.research_produced)}, {"industry", Num_(me.industry_produced)}});
                 Add(feeds ? ADVICE_ECON_FOOD : ADVICE_ECON_JOBS, feeds ? URGENT : USUAL, "mentat.recommend.build.jobs",
                     {{"star", Star_(plan.colony)}, {"moves", moves}}, std::string("mentat.recommend_why.build.") + why,
-                    {{"figures", list}, {"deficit", Num_(food_short)}, {"surplus", Num_(spare)}}, std::move(orders));
+                    {{"figures", list}, {"deficit", Num_(food_short)}, {"surplus", Num_(spare)}, {"share", share}}, std::move(orders));
             }
         };
     } // namespace
@@ -501,7 +504,7 @@ namespace mentat {
         for (const s_queue_plan& plan : in.turn.queues) {
             if (!lines.Blocked(plan)) lines.Product(plan, in, food_short);
         }
-        for (const s_job_plan& plan : in.turn.jobs) lines.Jobs(plan, food_short);
+        for (const s_job_plan& plan : in.turn.jobs) lines.Jobs(plan, food_short, in.turn.industry_for_10_research);
         const s_research_plan* change = Research_Change(in.turn);
         const int32_t points = MOX::player[player].research_produced;
         if (change != nullptr) {

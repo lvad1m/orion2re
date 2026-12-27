@@ -429,6 +429,24 @@ namespace aidudes {
         }
     }
 
+    s_hands_balance Hands_Balance(const s_player& empire) {
+        s_hands_balance balance{10, 18};
+        if (empire.surplus_bc < 0) {
+            balance.research_mult = 18 + (int)special::isqrt((uint32_t)-empire.surplus_bc);
+        }
+
+        if (empire.do_not_research == 0) {
+            if (empire.objectives == PLAYER_OBJECTIVE_TECHNOLOGIST) {
+                balance.industry_mult = 12;
+            } else if (empire.objectives == PLAYER_OBJECTIVE_INDUSTRIALIST) {
+                balance.research_mult += 2;
+            }
+        } else {
+            balance.industry_mult = 0;
+        }
+        return balance;
+    }
+
     void __cdecl Assign_Additional_Research_Industry(s_ai_colony_context* ctx) {
         const auto legacy_player = legacy_world::Index(ctx->i_ai);
         if (!legacy_player) return;
@@ -436,22 +454,7 @@ namespace aidudes {
         const auto* p_ai = ctx->p_ai;
         auto* our_unblockaded = ctx->work->colonies.data() + ctx->work->blockaded_count;
         const uint32_t n_our_unblockaded = (uint32_t)ctx->work->colonies.size() - ctx->work->blockaded_count;
-        int industry_mult = 10;
-        int research_mult = 18;
-
-        if (p_ai->surplus_bc < 0) {
-            research_mult = 18 + (int)special::isqrt((uint32_t)-p_ai->surplus_bc);
-        }
-
-        if (p_ai->do_not_research == 0) {
-            if (p_ai->objectives == PLAYER_OBJECTIVE_TECHNOLOGIST) {
-                industry_mult = 12;
-            } else if (p_ai->objectives == PLAYER_OBJECTIVE_INDUSTRIALIST) {
-                research_mult += 2;
-            }
-        } else {
-            industry_mult = 0;
-        }
+        const auto [industry_mult, research_mult] = Hands_Balance(*p_ai);
 
         COLCALC::Do_Player_Colony_Calculations(*legacy_player);
 

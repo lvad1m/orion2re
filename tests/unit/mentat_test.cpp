@@ -1027,6 +1027,17 @@ DOCTEST_TEST_CASE("advice: peace when the computer would make it: a war without 
     state.players[1].relations[0] = -40;
     DOCTEST_CHECK(mentat::Computer_Turn(0, nullptr).diplomacy.with[1].peace_yes == with.peace_yes);
     state.players[1].relations[0] = 0;
+    {
+        // Their ship at a colony of the player's takes 100 points from the chance: the line says why (the Alkari on turn 200: 100 %, then 0 %).
+        const char* attack = "Their ships are flying to a colony of yours or lie there";
+        test::s_saved_value<uint8_t> colony{state.stars[0].has_colony};
+        state.stars[0].has_colony = 0;
+        const int32_t calm = diplomac::Peace_Bar(1, 0);
+        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->why), attack));
+        state.stars[0].has_colony = 1;
+        DOCTEST_CHECK(diplomac::Peace_Bar(1, 0) == calm + 100);
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->why), attack));
+    }
     // The Alkari on turn 166 were refused without a warning: with no chance the line says so, and when to come back.
     state.players[1].treaty_modifier[0] = static_cast<int16_t>(-score - 176 - 60);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "Bbbb would refuse peace now: propose it in about 10 turns."));
@@ -4969,10 +4980,15 @@ DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what cha
     state.colonies[0].producing[0] = BUILDING_SPACEPORT;
     mentat::s_computer_turn turn;
     turn.jobs = {{.colony = 0, .hands = {4, 1, 3}, .wanted = {2, 5, 1}, .food = {8, 4}, .industry = {3, 15}, .research = {9, 3}}};
+    turn.industry_for_10_research = 18;
+    state.players[0].research_produced = 24;
+    state.players[0].industry_produced = 9;
     std::vector<mentat::s_advice> lines = Worded_(turn);
     DOCTEST_CHECK(One_(lines) == "Colony: Sol I: move 2 farmers to the workers and 2 scientists to the workers. | After the move: food 4 instead of 8, "
-                                 "industry 15 instead of 3, research 3 instead of 9. A computer player of your race would place them so: everyone is fed, "
-                                 "and the rest are shared between production and research so that neither falls behind.");
+                                 "industry 15 instead of 3, research 3 instead of 9. Everyone is fed. A computer player of your race shares the rest so "
+                                 "that the empire has about 18 production for 10 research; now it has 24 research and 9 production.");
+    turn.industry_for_10_research = 0;
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "Everyone is fed. More research would bring next to nothing"));
     DOCTEST_REQUIRE(lines[0].orders.size() == 2);
     DOCTEST_CHECK(lines[0].orders[0].count == 2);
     DOCTEST_CHECK(lines[0].orders[0].target == 1);
@@ -5007,7 +5023,7 @@ DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what cha
         state.players[0].n_freighters = 0;
         DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "One more farmer here would not help: other colonies lack food (1), and there is no freighter to carry it."));
         state.players[0].n_freighters = 5;
-        DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "food is short (1), but it would put no more farmers here either"));
+        DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "Food is short (1), but this colony needs no more farmers."));
     }
     // Hands that change places and bring the same are no news.
     state.players[0].surplus_food = 0;
