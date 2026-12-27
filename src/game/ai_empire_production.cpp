@@ -5,6 +5,7 @@
 #include "game/ai_prudence.h"
 #include "game/building_worth.h"
 #include "game/colony_worth.h"
+#include "game/fleet_worth.h"
 #include "game/refit_rules.h"
 
 namespace aidudes {
@@ -405,6 +406,7 @@ namespace aidudes {
             }
         }
 
+        const bool fleet_by_worth = fleet_worth::Enabled(*legacy_player) && !low_money && p->ship_range != 0 && p->ship_speed != 0;
         while (colony_queue_count > 0) {
             int prev_count = colony_queue_count;
             int i = colony_queue_count - 1;
@@ -523,8 +525,17 @@ namespace aidudes {
                 choice_weights[weight_idx] = (uint32_t)allocation_weights[weight_idx];
             }
 
+            bool warship_for_worth = false;
             while (true) {
                 auto random_choice = RUSS::Choose_Weighted_Index_U32(choice_weights, AIBUILD::STRATEGIC_ALLOCATION_CANDIDATE_COUNT);
+
+                // By worth (fleet_worth.h): where the dice leave the colony to its buildings, a warship that is worth more than the best of
+                // them comes first.
+                if ((!random_choice || *random_choice == AIBUILD::ALLOCATION_DEFER) && !warship_for_worth && fleet_by_worth && !no_range_or_speed &&
+                    fleet_worth::Before_Buildings(*legacy_player, temp_colony, needs.ship_sizes.target_ship_size, war_level)) {
+                    warship_for_worth = true;
+                    random_choice = AIBUILD::ALLOCATION_COMBAT_SHIPS;
+                }
 
                 if (!random_choice || *random_choice == AIBUILD::ALLOCATION_DEFER) {
                     colony_queue_count--;
@@ -552,7 +563,7 @@ namespace aidudes {
                                 ship_weights[SHIP_SIZE_MEDIUM] = 16;
                                 ship_weights[SHIP_SIZE_SMALL] = 1;
 
-                                if (temp_colony->buildings[BUILDING_STAR_FORTRESS] == 0) {
+                                if (!warship_for_worth && temp_colony->buildings[BUILDING_STAR_FORTRESS] == 0) {
                                     if (p->tech_applications[TECH_APP_STAR_FORTRESS] == TECH_RESEARCH_STATUS_RESEARCHED &&
                                         COLCALC::Colony_Product_Cost(world->colonies, BUILDING_STAR_FORTRESS) <= (war_level * 2 + 31) * ind_worth) {
                                         star_fortress_candidate = true;
@@ -568,7 +579,7 @@ namespace aidudes {
                                 }
 
                                 // ORION95 0047ca47 skips all station candidates when a Fortress exists.
-                                if (temp_colony->buildings[BUILDING_STAR_FORTRESS] == 0 &&
+                                if (!warship_for_worth && temp_colony->buildings[BUILDING_STAR_FORTRESS] == 0 &&
                                     temp_colony->buildings[BUILDING_BATTLESTATION] == 0) {
                                     if (p->tech_applications[TECH_APP_BATTLESTATION] == TECH_RESEARCH_STATUS_RESEARCHED &&
                                         COLCALC::Colony_Product_Cost(world->colonies, BUILDING_BATTLESTATION) <= cost_threshold_1) {

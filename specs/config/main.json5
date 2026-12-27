@@ -10493,9 +10493,24 @@
       },
     },
 
+    rules_fleet_worth: {
+      title: "Advisor builds warships by what they are worth",
+      description: "A colony of an advised computer empire that the dice leave to its buildings builds a warship first when that is worth more than its best building: what a warship adds to the economy by the recorded games (0.03 % for every turn the game has lasted, at most 4.5 %), less the cost of command points over the limit. The ships built because rivals are stronger or a war is on stay with the original rule.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players.",
+      examples: ["advisor rules_fleet_worth = true;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: false,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_fleet_worth",
+      },
+    },
+
     worth_scope: {
       title: "Which empires go by worth",
-      description: "For benches, of advisor rules_colony_worth, rules_research_worth, rules_war_worth and rules_attack_worth: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      description: "For benches, of advisor rules_colony_worth, rules_research_worth, rules_war_worth, rules_attack_worth and rules_fleet_worth: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
       remarks: "Effective only while one of those rules is true.",
       examples: ["advisor worth_scope = 1;"],
       group: "gameplay",

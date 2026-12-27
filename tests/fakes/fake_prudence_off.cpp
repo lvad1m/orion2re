@@ -2,6 +2,7 @@
 
 #include "game/ai_prudence.h"
 #include "game/colony_worth.h"
+#include "game/fleet_worth.h"
 #include "game/research_worth.h"
 
 // The rules of prudence and those by worth switched off, for the tests that link a part of the computer without the rest of the game.
@@ -23,6 +24,11 @@ namespace colony_worth {
     double Of_Planet(int16_t, int32_t) { return 0; }
     std::vector<s_order> Orders(int16_t, std::vector<int32_t>, bool, bool) { return {}; }
 } // namespace colony_worth
+
+namespace fleet_worth {
+    bool Enabled(int16_t) { return false; }
+    bool Before_Buildings(int16_t, s_colony*, int32_t, int32_t) { return false; }
+} // namespace fleet_worth
 
 namespace research_worth {
     bool Enabled(int16_t) { return false; }

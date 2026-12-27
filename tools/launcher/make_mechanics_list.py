@@ -46,6 +46,7 @@ UNPROVEN = {
     ("advisor", "rules_research_worth"),
     ("advisor", "rules_war_worth"),
     ("advisor", "rules_attack_worth"),
+    ("advisor", "rules_fleet_worth"),
 }
 
 

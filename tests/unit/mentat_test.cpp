@@ -7,6 +7,7 @@
 #include "game/battle_lessons.h"
 #include "game/building_worth.h"
 #include "game/colony_worth.h"
+#include "game/fleet_worth.h"
 #include "game/research_worth.h"
 #include "game/war_odds.h"
 #include "game/aidata.h"
@@ -6071,6 +6072,51 @@ DOCTEST_TEST_CASE("attack worth: what a sortie wins against what it risks") {
     DOCTEST_CHECK(Sortie(150, 100, 5000, prize, true) < 0);  // a fleet that costs more than it can win stays
     DOCTEST_CHECK(Sortie(150, 100, 500, 100, true) < 0);
     DOCTEST_CHECK(Sortie(0, 100, 500, prize, true) == -500);
+}
+
+DOCTEST_TEST_CASE("fleet worth: a warship by what it adds to the economy, within the command points") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    DOCTEST_CHECK(fleet_worth::Share(0) == 0);
+    DOCTEST_CHECK(fleet_worth::Share(100) == doctest::Approx(0.03));
+    DOCTEST_CHECK(fleet_worth::Share(400) == doctest::Approx(0.045));  // no later states were measured
+    // The table of mentat.md 12.13: about turn 100 an economy of 64, a ship of 65; at once, within the limit.
+    DOCTEST_CHECK(fleet_worth::Of(0.03, 64, 65, 0, 0) == doctest::Approx(0.03 * 64 * advisor::building_horizon / 65));
+    DOCTEST_CHECK(fleet_worth::Of(0.03, 64, 65, 20, 0) < fleet_worth::Of(0.03, 64, 65, 5, 0));
+    DOCTEST_CHECK(fleet_worth::Of(0.03, 64, 65, 0, 1) < 0);  // 10 BC a turn for one point over it is more than the ship brings
+    DOCTEST_CHECK(fleet_worth::Of(0.03, 64, 0, 0, 0) == 0);
+
+    s_player& me = state.players[0];
+    s_colony& sol = state.colonies[0];
+    sol.production[ECON_INDUSTRY] = 40;
+    sol.maintenance[ECON_INDUSTRY] = 0;
+    sol.production[ECON_RESEARCH] = 20;
+    DOCTEST_CHECK(fleet_worth::Economy(0) >= 40 + 0.65 * 20 - 0.001);
+    me.ship_designs[SHIP_SIZE_MEDIUM].cost = 80;
+    test::s_saved_value<decltype(MOX::stardate)> date{MOX::stardate};
+    MOX::stardate = 35100;
+    const int32_t used = fleet_worth::Command_Used(0);
+    me.command_points = static_cast<decltype(me.command_points)>(used + 10);
+    const double free = fleet_worth::Of_Ship(0, sol, SHIP_SIZE_MEDIUM);
+    DOCTEST_CHECK(free == doctest::Approx(fleet_worth::Of(0.03, fleet_worth::Economy(0), 80, 2, 0)));
+    DOCTEST_CHECK(free > 1);
+    DOCTEST_CHECK(fleet_worth::Before_Buildings(0, &sol, SHIP_SIZE_MEDIUM, 0));  // nothing in the colony's list repays its cost
+    me.command_points = static_cast<decltype(me.command_points)>(used);
+    DOCTEST_CHECK(fleet_worth::Of_Ship(0, sol, SHIP_SIZE_MEDIUM) < 0);
+    DOCTEST_CHECK_FALSE(fleet_worth::Before_Buildings(0, &sol, SHIP_SIZE_MEDIUM, 0));
+    me.ship_designs[SHIP_SIZE_MEDIUM].cost = 0;
+    DOCTEST_CHECK(fleet_worth::Of_Ship(0, sol, SHIP_SIZE_MEDIUM) == 0);
+
+    DOCTEST_CHECK_FALSE(fleet_worth::Enabled(1));  // off until an exam proves it
+    test::s_saved_value<bool> advised{advisor::enabled};
+    test::s_saved_value<bool> rule{advisor::rules_fleet_worth};
+    advisor::enabled = advisor::rules_fleet_worth = true;
+    DOCTEST_CHECK(fleet_worth::Enabled(1));
+    test::s_saved_value<int32_t> seats{advisor::worth_scope};
+    advisor::worth_scope = 1;
+    DOCTEST_CHECK_FALSE(fleet_worth::Enabled(1));
 }
 
 DOCTEST_TEST_CASE("colony worth: a planet by what its colony will yield, a settler against the buildings") {
