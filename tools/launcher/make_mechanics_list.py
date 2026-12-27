@@ -32,16 +32,20 @@ HANDLED = {
     ("advisor", "rules_leaders"),
     ("advisor", "rules_building_worth"),
     ("advisor", "rules_prudence"),
-    ("advisor", "rules_colony_worth"),
-    ("advisor", "rules_research_worth"),
-    ("advisor", "rules_war_worth"),
-    ("advisor", "rules_attack_worth"),
     ("advisor", "rules_race"),
     ("advisor", "rules_balance"),
     ("advisor", "rules_doctrine"),
     ("advisor", "rules_phases"),
     ("ai", "research_uses_own_output"),
     ("diplomacy", "memory"),
+}
+
+# Rules of the AI that no exam has proved yet (docs/LocalLLM/mentat.md 12.10): off, for benches, not offered to the player.
+UNPROVEN = {
+    ("advisor", "rules_colony_worth"),
+    ("advisor", "rules_research_worth"),
+    ("advisor", "rules_war_worth"),
+    ("advisor", "rules_attack_worth"),
 }
 
 
@@ -103,7 +107,7 @@ def main():
     skipped_true = []
     for p in added:
         ns = p.get("namespace")
-        if p.get("type") != "bool" or (ns, p["name"]) in HANDLED:
+        if p.get("type") != "bool" or (ns, p["name"]) in HANDLED | UNPROVEN:
             continue
         if p.get("default") != "false":
             skipped_true.append(f"{ns} {p['name']}")

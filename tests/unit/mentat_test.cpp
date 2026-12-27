@@ -5455,7 +5455,11 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     // blockaded only: the troops stay with the reserve.
     warship(3, 0, 1, 0);
     MOX::ship[3].d.ship_type = SHIP_TYPE_TRANSPORT;
-    for (const mentat::s_fleet_plan& plan : Computed_().fleets) DOCTEST_CHECK(plan.mission == mentat::FLEET_LAND_STAGE);
+    {
+        test::s_saved_value<bool> sorties{advisor::rules_attack_worth};
+        advisor::rules_attack_worth = true;
+        for (const mentat::s_fleet_plan& plan : Computed_().fleets) DOCTEST_CHECK(plan.mission == mentat::FLEET_LAND_STAGE);
+    }
     state.colonies[1].production[ECON_INDUSTRY] = 40;
     fleets = Computed_().fleets;
     DOCTEST_REQUIRE(fleets.size() == 1);
@@ -6035,6 +6039,7 @@ DOCTEST_TEST_CASE("war worth: a war is begun when it is expected to pay, and aga
     test::s_saved_value<bool> advised{advisor::enabled};
     test::s_saved_value<bool> rule{advisor::rules_war_worth};
     advisor::enabled = true;
+    advisor::rules_war_worth = true;
     s_player& attacker = state.players[1];
     s_player& target = state.players[2];
     const auto graph = [](s_player& p, int32_t value) {
@@ -6132,6 +6137,10 @@ DOCTEST_TEST_CASE("colony worth: a planet by what its colony will yield, a settl
     sol.producing[1] = BUILDING_COLONY_BASE;
     DOCTEST_CHECK(colony_worth::Orders(1, {0}, false, true).empty());
 
+    DOCTEST_CHECK_FALSE(colony_worth::Enabled(1));  // off unless asked for (exam of 27.12.2026)
+    test::s_saved_value<bool> settles{advisor::rules_colony_worth};
+    test::s_saved_value<bool> researches{advisor::rules_research_worth};
+    advisor::rules_colony_worth = advisor::rules_research_worth = true;
     DOCTEST_CHECK_FALSE(colony_worth::Enabled(0));
     DOCTEST_CHECK(colony_worth::Enabled(1));
     test::s_saved_value<int32_t> seats{advisor::worth_scope};

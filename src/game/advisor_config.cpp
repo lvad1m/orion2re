@@ -20,10 +20,10 @@ namespace advisor {
     bool rules_building_worth = true;
     int32_t building_horizon = 77;
     int32_t building_worth_scope = 0;
-    bool rules_colony_worth = true;
-    bool rules_research_worth = true;
-    bool rules_war_worth = true;
-    bool rules_attack_worth = true;
+    bool rules_colony_worth = false;
+    bool rules_research_worth = false;
+    bool rules_war_worth = false;
+    bool rules_attack_worth = false;
     int32_t worth_scope = 0;
     bool rules_prudence = true;
     int32_t prudence_scope = 0;

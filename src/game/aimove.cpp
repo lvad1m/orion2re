@@ -1348,8 +1348,9 @@ namespace AIMOVE {
             int16_t star_idx = world->planets[legacy_world::Slot(planets->back().planet_id)].star_index;
 
             // A ship that is at the star already needs neither a flight nor an escort: COLONIZE::AI_Colonize lands it this turn. The original
-            // sends no ship without an escort to a star in another empire's reach, and so sent the one that was there away again.
-            if (colony_worth::Enabled(static_cast<int16_t>(i_ai)) && world->stars[star_idx].colonize_player == static_cast<int32_t>(i_ai)) {
+            // sends no ship without an escort to a star in another empire's reach, and so sent the one that was there away again. In the
+            // player's seat this holds whatever the rules: the advice would send the ship back and forth.
+            if ((AIBUILD::best_play || colony_worth::Enabled(static_cast<int16_t>(i_ai))) && world->stars[star_idx].colonize_player == static_cast<int32_t>(i_ai)) {
                 const auto there = std::find_if(my_colony_ships.begin(), my_colony_ships.end(), [&](id_ship id) {
                     const s_ship_data& ship = world->ships[legacy_world::Slot(id)];
                     return ship.status == 0 && legacy_world::Orbit_Star(&ship) == legacy_world::Star_Id(star_idx);
