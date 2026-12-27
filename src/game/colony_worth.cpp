@@ -275,7 +275,11 @@ namespace colony_worth {
 
     bool Enabled(int16_t player) { return building_worth::Seated(player, advisor::rules_colony_worth, advisor::worth_scope); }
 
-    double Of_Planet(int16_t player, int32_t planet) { return Held_(player, planet, building_worth::Rates(player)); }
+    // Nobody lives in an asteroid field or on a gas giant (AIDATA::Uncolonized_Planet_Worth_To_Player gives them 0 as well): a colony ship
+    // or a base would land there when the figures of the giant are the best of the system.
+    double Of_Planet(int16_t player, int32_t planet) {
+        return MOX::planet[planet].planet_type == PLANET_TYPE_PLANET ? Held_(player, planet, building_worth::Rates(player)) : 0;
+    }
 
     double Of_Enemy(int16_t player, const s_colony& colony) {
         const building_worth::s_rates rates = building_worth::Rates(player);

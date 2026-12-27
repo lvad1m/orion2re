@@ -4695,6 +4695,11 @@ DOCTEST_TEST_CASE("economy: the computer in the player's seat lands and sends th
             const std::string line = Line_Of_(Advice_(), mentat::ADVICE_ECON_EXPAND);
             DOCTEST_CHECK(Has_Text_(line, "the Colony Base at Sol is ready"));
             DOCTEST_CHECK(Has_Text_(line, ("click " + mentat::Planet_Name(4)).c_str()));
+            // A gas giant holds no colony, whatever its size gives by the formula (the Human game, turn 74: Sol V, a giant).
+            state.planets[4].planet_type = PLANET_TYPE_GAS_GIANT;
+            DOCTEST_REQUIRE(Computed_().bases.size() == 1);
+            DOCTEST_CHECK(Computed_().bases[0].planet == 3);
+            state.planets[4].planet_type = PLANET_TYPE_PLANET;
             state.colonies[0].buildings[BUILDING_COLONY_BASE] = 0;
             DOCTEST_CHECK(Computed_().bases.empty());
             state.planets[3].size = PLANET_SIZE_HUGE;
