@@ -6,6 +6,7 @@
 #include "game/chronicle.h"
 #include "game/bill.h"
 #include "game/crises.h"
+#include "game/race_taste.h"
 #include "game/random.h"
 #include "game/techdata.h"
 
@@ -142,7 +143,9 @@ namespace news {
         const int s = item.subject;
         const int o = item.object;
         switch (item.kind) {
-            case KIND_WAR: return head + Format_("player %d declared war on player %d", s, o);
+            case KIND_WAR:
+                return head + Format_("player %d declared war on player %d", s, o) +
+                    (item.value > 0 ? std::string(" (") + race_taste::Name(static_cast<race_taste::e_foe>(item.value)) + ")" : std::string());
             case KIND_PEACE: return head + Format_("player %d and player %d made peace", s, o);
             case KIND_ALLIANCE: return head + Format_("player %d and player %d formed an alliance", s, o);
             case KIND_COLONY_TAKEN: return head + Format_("player %d took colony %d from player %d by invasion", s, item.value, o);

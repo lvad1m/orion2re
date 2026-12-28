@@ -21,7 +21,9 @@ namespace war_odds {
         int32_t lose = 0;  // ... has lost more; otherwise the borders stand
     };
     s_power Graph(int16_t player);
-    s_war War_Percent(const s_power& declarer, const s_power& target);
+    // `refitted`: by the 12,961 wars of the games of 27 and 28.12.2026, whose computers settle, research and attack by worth. The first fit
+    // promised too much of a great lead: 55 in 100 where 31 gained. On maps not seen by either the new one errs less (12.14).
+    s_war War_Percent(const s_power& declarer, const s_power& target, bool refitted);
 
     // `advisor rules_war_worth` is on for this empire.
     bool Wars_By_Worth(int16_t player);
@@ -29,8 +31,24 @@ namespace war_odds {
     // chance to gain is 20 points above the chance to lose.
     constexpr int32_t WAR_BAR = 20;
     constexpr int32_t WAR_BAR_RACE = 10;  // less for a warlike race, more for a peaceful one
+    // Of the refitted chances (`advisor rules_war_age`): the economy of 55,107 empires that declared a war, 50 turns later, against others in the
+    // same state and with as weak a neighbour. Up to turn 100 a war pays from 16 points on; later it is no loss from 2 points and a proven
+    // gain from 10 (+11 %, error 4).
+    constexpr int32_t WAR_BAR_YOUNG = 16;
+    constexpr int32_t WAR_BAR_OLD = 10;
+    constexpr int32_t YOUNG_TURN = 70;
+    constexpr int32_t OLD_TURN = 110;
+    constexpr int32_t WAR_BAR_RACE_REFITTED = 5;
+    // No race and no leader goes lower: a war begun before turn 110 at 5 to 10 points cost 4.5 % of the economy (error 1.8), at 10 to 16 nothing
+    // (+0.8 %, error 1.6); later one is no loss from 2 points on.
+    constexpr int32_t WAR_BAR_LEAST = 2;
+    int32_t War_Bar(int32_t turn);
+    // `advisor rules_war_age` is on for this empire.
+    bool Refitted(int16_t player);
     // gain - lose - the bar, in points: above 0 the war is worth it now. Against an empire about to win the council it always is.
     int32_t War_Points(int16_t declarer, int16_t target);
+    // gain - lose, by the odds this empire goes by.
+    int32_t War_Worth(int16_t declarer, int16_t target);
     // The computer empire does not start this war now: it goes by the odds, and they are against it.
     bool Holds_Back(int16_t declarer, int16_t target);
 

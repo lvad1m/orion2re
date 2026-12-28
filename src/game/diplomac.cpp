@@ -14,6 +14,7 @@
 #include "game/embargo.h"
 #include "game/resolutions.h"
 #include "game/pacts.h"
+#include "game/race_taste.h"
 #include "game/rivalry.h"
 #include "game/ultimatums.h"
 
@@ -1215,8 +1216,9 @@ namespace diplomac {
 
             // Opinion modifiers (off by default): the enemies of each side remember the help.
             opinion::On_War_Started(player_idx, target_idx);
-            news::Add(news::KIND_WAR, player_idx, target_idx, 0);  // the news ring (off by default)
-            crises::On_War_Declared(declarer, declarer == player_idx ? target_idx : player_idx);  // war weariness by who attacked (off by default)
+            const int16_t victim = declarer == player_idx ? target_idx : player_idx;
+            news::Add(news::KIND_WAR, player_idx, target_idx, race_taste::Motive(declarer, victim));  // the news ring (off by default)
+            crises::On_War_Declared(declarer, victim);  // war weariness by who attacked (off by default)
         }
     }
     } // namespace

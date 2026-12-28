@@ -8,6 +8,7 @@
 #include "game/npcdiplo.h"
 #include "game/ai_prudence.h"
 #include "game/rivalry.h"
+#include "game/race_taste.h"
 #include "game/war_odds.h"
 
 namespace npcdiplo {
@@ -156,6 +157,25 @@ namespace npcdiplo {
         }
     }
 
+    int32_t War_Bonds(int16_t player_idx, int16_t target_idx) {
+        const s_player& p = MOX::player[player_idx];
+        int32_t bonds = 0;
+        if (p.treaty[target_idx] == 1)
+            bonds += 50;
+        else if (p.treaty[target_idx] == 2)
+            bonds += 100;
+        else if (p.treaty[target_idx] == 3)
+            bonds += 200;
+        if (p.trade_treaty[target_idx]) bonds += 50;
+        if (p.research_treaty[target_idx]) bonds += 50;
+        if (p.tribute_treaty[target_idx] == 1)
+            bonds += 50;
+        else if (p.tribute_treaty[target_idx] == 2)
+            bonds += 100;
+        // Advisor (stage 2d): hostile lowers the bar for war, friendly raises it.
+        return bonds + 2 * advisor::Attitude_Bias(static_cast<uint8_t>(player_idx), static_cast<uint8_t>(target_idx));
+    }
+
     void __cdecl NPC_Declarations_Of_War() {
         int16_t decision[MAX_PLAYERS];
         int16_t reason[MAX_PLAYERS];
@@ -185,6 +205,7 @@ namespace npcdiplo {
             }
 
             const bool by_worth = war_odds::Wars_By_Worth(static_cast<int16_t>(i));
+            uint32_t spared = 0;  // the empires cases 6 and 8 leave to others
 
             // Case 1: Ruthless Aggression
             if (p_source.personality == PLAYER_PERSONALITY_ERRATIC) {
@@ -278,6 +299,7 @@ namespace npcdiplo {
                         if (k != i && k != j && p_other.objectives == PLAYER_OBJECTIVE_HUMAN && !p_other.eliminated) {
                             if (p_other.treaty[j] >= 4) {
                                 decision[j] = 0;
+                                spared |= 1u << j;
                             }
                         }
                     }
@@ -296,26 +318,8 @@ namespace npcdiplo {
                         int threshold = diplodef::personality_relation_modifiers[personality_idx] * 3 +
                             roll + (MOX::settings.game_difficulty + 5) * 25;
                         // What stands against a war besides its odds (war_odds.h), in the same units: treaties and the advisor's attitude.
-                        int bonds = threshold;
-
-                        int8_t t = p_source.treaty[j];
-                        if (t == 1)
-                            threshold += 50;
-                        else if (t == 2)
-                            threshold += 100;
-                        else if (t == 3)
-                            threshold += 200;
-
-                        if (p_source.trade_treaty[j]) threshold += 50;
-                        if (p_source.research_treaty[j]) threshold += 50;
-                        if (p_source.tribute_treaty[j] == 1)
-                            threshold += 50;
-                        else if (p_source.tribute_treaty[j] == 2)
-                            threshold += 100;
-                        // Advisor (stage 2d): hostile lowers the bar for war, friendly raises it.
-                        threshold += 2 * advisor::Attitude_Bias(static_cast<uint8_t>(i), static_cast<uint8_t>(j));
-
-                        bonds = threshold - bonds;
+                        const int32_t bonds = War_Bonds(static_cast<int16_t>(i), static_cast<int16_t>(j));
+                        threshold += bonds;
                         for (int k = 0; k < MOX::NUM_PLAYERS; ++k) {
                             if (k != i && k != j && !MOX::player[k].eliminated &&
                                 MOX::player[k].objectives == PLAYER_OBJECTIVE_HUMAN && MOX::player[k].within_range[j] == 1) {
@@ -344,6 +348,7 @@ namespace npcdiplo {
                             if (k != i && k != j && !MOX::player[k].eliminated && MOX::player[k].objectives != PLAYER_OBJECTIVE_HUMAN) {
                                 if (MOX::player[k].treaty[j] >= 4) {
                                     decision[j] = 0;
+                                    spared |= 1u << j;
                                 }
                             }
                         }
@@ -396,8 +401,15 @@ namespace npcdiplo {
                             if (MOX::player[j].objectives == PLAYER_OBJECTIVE_HUMAN) {
                                 diplomac::Change_Relations(-10000, j, i, reason[j], 0, 0);
                             }
-                            diplomac::Declare_War(i, j);
-                            pacts::On_Aggression(static_cast<int16_t>(i), static_cast<int16_t>(j));
+                            const int16_t foe = by_worth ? race_taste::Foe(static_cast<int16_t>(i), static_cast<int16_t>(j), spared) : static_cast<int16_t>(j);
+                            if (by_worth) {  // for the benches
+                                const int16_t from = static_cast<int16_t>(i);
+                                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "war choice: stardate %d, player %d, race %d, taste %d, foe %d for %d, liked %d, worth %d for %d",
+                                    (int)MOX::stardate, i, (int)p_source.race, (int)race_taste::Taste(from), (int)foe, j, (int)race_taste::Liked_Percent(from, foe),
+                                    (int)war_odds::War_Worth(from, foe), (int)war_odds::War_Worth(from, static_cast<int16_t>(j)));
+                            }
+                            diplomac::Declare_War(i, foe);
+                            pacts::On_Aggression(static_cast<int16_t>(i), foe);
                             break;
                         }
                     }

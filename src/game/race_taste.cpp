@@ -1,0 +1,178 @@
+#include "pch.h"
+
+#include "game/race_taste.h"
+
+#include <algorithm>
+#include <optional>
+
+#include "game/advisor.h"
+#include "game/advisor_apply.h"
+#include "game/building_worth.h"
+#include "game/geo.h"
+#include "game/npcdiplo.h"
+#include "game/war_odds.h"
+
+namespace race_taste {
+    namespace {
+        constexpr int8_t TREATY_ALLIANCE = 2;
+        constexpr int8_t AT_WAR = 4;  // and above
+
+        bool Seen_(int16_t player, const s_colony& colony) {
+            return ((MOX::star[MOX::planet[colony.planet].star_index].visited >> player) & 1) != 0;
+        }
+
+        // How much `player` likes to fight `target`; nothing: there is no such reason.
+        std::optional<int32_t> Liking_(int16_t player, int16_t target, e_foe taste) {
+            const s_player& me = MOX::player[player];
+            switch (taste) {
+                case FOE_NEAREST: {
+                    std::optional<int32_t> near;
+                    for (int32_t a = 0; a < MOX::NUM_COLONIES; ++a) {
+                        if (MOX::colony[a].owner != player) continue;
+                        for (int32_t b = 0; b < MOX::NUM_COLONIES; ++b) {
+                            if (MOX::colony[b].owner != target || !Seen_(player, MOX::colony[b])) continue;
+                            const int32_t closer = -GEO::Parsecs_Between_Stars(MOX::planet[MOX::colony[a].planet].star_index,
+                                MOX::planet[MOX::colony[b].planet].star_index);
+                            near = std::max(near.value_or(closer), closer);
+                        }
+                    }
+                    return near;
+                }
+                case FOE_STRONGEST: return war_odds::Graph(target).fleet;
+                case FOE_WEAKEST: return -war_odds::Graph(target).fleet;
+                case FOE_LEARNED: return war_odds::Graph(target).technology;
+                case FOE_PEOPLED: return war_odds::Graph(target).people;
+                case FOE_SETTLED: {
+                    int32_t settled = 0;
+                    for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                        const s_colony& colony = MOX::colony[i];
+                        settled += colony.owner == target && colony.outpost_flag == 0 && Seen_(player, colony);
+                    }
+                    if (settled == 0) return std::nullopt;
+                    return settled;
+                }
+                case FOE_FAITHLESS:
+                    if (me.broken_treaties_modifier[target] >= 0) return std::nullopt;
+                    return -me.broken_treaties_modifier[target];
+                case FOE_EMBROILED:
+                case FOE_OF_ALLY: {
+                    int32_t wars = 0;
+                    for (int32_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+                        if (other == player || other == target || MOX::player[other].eliminated != 0) continue;
+                        if (taste == FOE_OF_ALLY && me.treaty[other] != TREATY_ALLIANCE) continue;
+                        wars += MOX::player[target].treaty[other] >= AT_WAR;
+                    }
+                    if (wars == 0) return std::nullopt;
+                    return wars;
+                }
+                case FOE_SUREST: return war_odds::War_Worth(player, target);
+                default: return std::nullopt;
+            }
+        }
+    } // namespace
+
+    bool Enabled(int16_t player) { return building_worth::On_Trial(player, advisor::rules_race_taste, building_worth::TRIAL_TASTE); }
+
+    e_foe Taste(int16_t player) {
+        switch (MOX::player[player].race) {
+            case STOCK_RACE_ALKARI: return FOE_FAITHLESS;
+            case STOCK_RACE_BULRATHI:
+            case STOCK_RACE_KLACKON: return FOE_NEAREST;
+            case STOCK_RACE_DARLOK: return FOE_EMBROILED;
+            case STOCK_RACE_ELERIAN:
+            case STOCK_RACE_HUMAN: return FOE_PEOPLED;
+            case STOCK_RACE_MEKLAR: return FOE_SUREST;
+            case STOCK_RACE_MRRSHAN: return FOE_STRONGEST;
+            case STOCK_RACE_PSILON: return FOE_LEARNED;
+            case STOCK_RACE_SAKKRA: return FOE_SETTLED;
+            case STOCK_RACE_SILICOID: return FOE_WEAKEST;
+            case STOCK_RACE_TRILARIAN: return FOE_OF_ALLY;
+            default: return FOE_ANY;
+        }
+    }
+
+    int16_t Foe(int16_t player, int16_t chosen, uint32_t spared) {
+        const e_foe taste = Taste(player);
+        if (!Enabled(player) || taste == FOE_ANY || advisor::Against_Winner(static_cast<uint8_t>(player), static_cast<uint8_t>(chosen))) return chosen;
+        const s_player& me = MOX::player[player];
+        // The bar decides whether a war pays; what it brings goes by the odds themselves (the economy 50 turns later: 0.975 of them, 12.14).
+        int32_t worth[MAX_PLAYERS] = {};
+        int32_t best = 0;
+        for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+            if (other == player) continue;
+            if (other != chosen) {
+                const s_player& them = MOX::player[other];
+                if (((spared >> other) & 1) != 0 || them.eliminated != 0 || them.objectives == PLAYER_OBJECTIVE_HUMAN || me.contact[other] != 1 ||
+                    me.within_range[other] != 1 || me.peace_duration[other] >= 1 || me.treaty[other] >= AT_WAR) {
+                    continue;
+                }
+            }
+            // A treaty of 100 stands against 10 of the points (npcdiplo::NPC_Declarations_Of_War).
+            const int32_t bonds = npcdiplo::War_Bonds(player, other) / 10;
+            if (war_odds::War_Points(player, other) - bonds <= 0) continue;
+            worth[other] = std::max(0, war_odds::War_Worth(player, other) - bonds / (war_odds::Refitted(player) ? 2 : 1));
+            best = std::max(best, worth[other]);
+        }
+        int16_t foe = chosen;
+        std::optional<int32_t> liked;
+        for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+            if (worth[other] <= 0 || 3 * worth[other] < 2 * best) continue;
+            const std::optional<int32_t> liking = Liking_(player, other, taste);
+            if (!liking || (liked && (*liking < *liked || (*liking == *liked && worth[other] <= worth[foe])))) continue;
+            foe = other;
+            liked = liking;
+        }
+        return foe;
+    }
+
+    e_foe Motive(int16_t declarer, int16_t target) {
+        if (declarer < 0 || declarer >= MAX_PLAYERS || target < 0 || target >= MAX_PLAYERS || !Enabled(declarer)) return FOE_ANY;
+        const e_foe taste = Taste(declarer);
+        if (taste == FOE_ANY || taste == FOE_SUREST) return FOE_ANY;
+        const std::optional<int32_t> liking = Liking_(declarer, target, taste);
+        if (!liking) return FOE_ANY;
+        for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+            if (other == declarer || other == target || MOX::player[other].eliminated != 0 || MOX::player[declarer].contact[other] == 0) continue;
+            const std::optional<int32_t> theirs = Liking_(declarer, other, taste);
+            if (theirs && *theirs > *liking) return FOE_ANY;
+        }
+        return taste;
+    }
+
+    int32_t Liked_Percent(int16_t player, int16_t target) {
+        const e_foe taste = Taste(player);
+        const std::optional<int32_t> liking = Liking_(player, target, taste);
+        int32_t others = 0, halves = 0;
+        for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+            if (other == player || other == target || MOX::player[other].eliminated != 0 || MOX::player[player].contact[other] == 0) continue;
+            const std::optional<int32_t> theirs = Liking_(player, other, taste);
+            ++others;
+            halves += liking > theirs ? 2 : liking == theirs ? 1 : 0;  // no reason at all ranks below any
+        }
+        return taste == FOE_ANY || others == 0 ? -1 : 50 * halves / others;
+    }
+
+    const char* Name(e_foe foe) {
+        constexpr const char* NAMES[FOE_COUNT] = {"", "surest", "nearest", "strongest", "weakest", "learned", "peopled", "settled", "faithless",
+            "embroiled", "of_ally"};
+        return foe < FOE_COUNT ? NAMES[foe] : "";
+    }
+
+    int32_t Temper(int16_t player) {
+        if (!Enabled(player)) return 0;
+        switch (MOX::player[player].personality) {
+            case PLAYER_PERSONALITY_AGGRESSIVE:
+            case PLAYER_PERSONALITY_RUTHLESS:
+            case PLAYER_PERSONALITY_XENOPHOBIC: return TEMPER;
+            case PLAYER_PERSONALITY_PACIFIST: return -TEMPER;
+            default: return 0;
+        }
+    }
+
+    double Warship_Share(int16_t player) {
+        const uint8_t race = MOX::player[player].race;
+        return (race == STOCK_RACE_ALKARI || race == STOCK_RACE_BULRATHI || race == STOCK_RACE_MRRSHAN) && Enabled(player) ? FAVOURITE : 1;
+    }
+
+    double Defence_Share(int16_t player) { return MOX::player[player].race == STOCK_RACE_SILICOID && Enabled(player) ? FAVOURITE : 1; }
+} // namespace race_taste

@@ -315,7 +315,14 @@ namespace AIDATA {
         // The settlers ordered this turn with their reasons: by their worth (colony_worth::Orders), or in the place of a colony ship that
         // takes too long (prudence::Instead_Of_Colony_Ship).
         std::vector<prudence::s_settling> settling;
+        struct s_waiting {
+            int32_t colony;
+            int16_t defence;   // drawn for the colony
+            int16_t building;  // built before it, being worth more (defence_worth.h)
+        };
+        std::vector<s_waiting> defences_waiting;
         std::vector<int32_t> warships_by_worth;  // the colonies that build one because it is worth more than their buildings (fleet_worth.h)
+        std::vector<int32_t> warships_by_taste;  // ... because it is worth nearly as much and their race likes warships (race_taste.h)
     };
 
     struct s_refit_candidate {

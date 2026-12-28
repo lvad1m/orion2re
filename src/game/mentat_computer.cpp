@@ -37,12 +37,14 @@
 #include "game/pacts.h"
 #include "game/pop.h"
 #include "game/random.h"
+#include "game/race_taste.h"
 #include "game/rivalry.h"
 #include "game/shipmove.h"
 #include "game/shipstak.h"
 #include "game/spy.h"
 #include "game/spy_ops.h"
 #include "game/building_worth.h"
+#include "game/defence_worth.h"
 #include "game/fleet_worth.h"
 #include "game/war_odds.h"
 
@@ -341,9 +343,15 @@ namespace mentat {
                         plan.design = hulls[MOX::ship[plan.ship].d.size];
                     } else if (COLBLDG::Colony_Production_Is_Ship_Design(plan.product)) {
                         plan.design = hulls[MOX::ship[COLBLDG::Colony_Production_Ship_Index(is.producing[0])].d.size];
-                        if (std::find(needs.warships_by_worth.begin(), needs.warships_by_worth.end(), i) != needs.warships_by_worth.end()) {
+                        plan.taste = std::find(needs.warships_by_taste.begin(), needs.warships_by_taste.end(), i) != needs.warships_by_taste.end();
+                        if (plan.taste || std::find(needs.warships_by_worth.begin(), needs.warships_by_worth.end(), i) != needs.warships_by_worth.end()) {
                             plan.adds = std::max(1, static_cast<int32_t>(std::lround(100 * fleet_worth::Share(MOX::stardate - 35000))));
                         }
+                    }
+                    for (const AIDATA::s_build_needs::s_waiting& w : needs.defences_waiting) {
+                        if (w.colony != i || w.building != plan.product) continue;
+                        plan.defence = w.defence;
+                        plan.defence_cut = defence_worth::Cut_Percent(was, w.defence);
                     }
                     const auto settling = std::find_if(needs.settling.begin(), needs.settling.end(),
                         [&plan](const prudence::s_settling& s) { return s.colony == plan.colony && s.product == plan.product; });
@@ -548,6 +556,11 @@ namespace mentat {
         prudence::seat_offers = plan.offers;
         plan.rival = rivalry::Choice(player);
         plan.rival_drop = rivalry::Would_Drop(player);
+        if (const advisor::s_directive* directive = advisor::Get_Directive(static_cast<uint8_t>(player));
+            directive != nullptr && directive->posture == advisor::POSTURE_START_NEW_WAR && directive->main_rival < MAX_PLAYERS) {
+            plan.foe = race_taste::Foe(player, directive->main_rival, 0);
+            if (plan.foe != directive->main_rival) plan.foe_taste = race_taste::Taste(player);
+        }
         // The rivalry goes first: nothing of a rival's is done to the empire any more this turn.
         if (plan.rival_drop) prudence::seat_offers |= 1u << rivalry::Rival_Of(player);
         plan.offers = prudence::seat_offers;

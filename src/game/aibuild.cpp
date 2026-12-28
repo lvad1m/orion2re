@@ -5,6 +5,7 @@
 #include "game/advisor_directive.h"
 #include "game/ai_prudence.h"
 #include "game/building_worth.h"
+#include "game/defence_worth.h"
 
 namespace AIBUILD {
 
@@ -1181,7 +1182,12 @@ namespace AIBUILD {
 
         if (!choice || *choice < BUILDING_COUNT) {
             int16_t product = choice ? (int16_t)*choice : COLONY_PRODUCTION_NONE;
-            if (reckoned && choice) product = building_worth::Instead_Of(product, colony, can_build);
+            if (reckoned && choice) {
+                product = building_worth::Instead_Of(product, colony, can_build, ai->colonies[colony_idx].other_player_arrivals);
+                if (product != static_cast<int16_t>(*choice) && defence_worth::Measured(*colony, static_cast<int16_t>(*choice))) {
+                    ai->players[colony->owner].build.defences_waiting.push_back({*legacy_colony, static_cast<int16_t>(*choice), product});
+                }
+            }
             COLBLDG::Delete_Prod_From_Colony_Queue(*legacy_colony, product);
             colony->producing[0] = product;
         } else if (*choice == BUILDING_COUNT) {

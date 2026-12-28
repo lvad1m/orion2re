@@ -342,7 +342,7 @@ namespace aidudes {
                         colony->producing[0] = COLONY_PRODUCTION_NONE;
                         uint16_t can_build[BUILDING_COUNT] = {};
                         AIBUILD::Find_Buildable_Buildings(colony, can_build);
-                        colony->producing[0] = building_worth::Instead_Of(drawn, colony, can_build);
+                        colony->producing[0] = building_worth::Instead_Of(drawn, colony, can_build, false);
                     }
                 }
             }

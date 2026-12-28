@@ -26,6 +26,9 @@ namespace npcdiplo {
     /// Compares technology entries by descending value for qsort.
     int __cdecl reverse_compare_tech(const void* a, const void* b);
 
+    /// What stands against a war besides its odds: treaties and the advisor's attitude, in the units of NPC_Declarations_Of_War's threshold.
+    int32_t War_Bonds(int16_t player_idx, int16_t target_idx);
+
     /// Clears the cached last-proposal turn for both players in a diplomacy pair.
     /// @param player_id_1 First player in the pair.
     /// @param player_id_2 Second player in the pair.

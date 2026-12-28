@@ -8,6 +8,7 @@
 #include "game/advisor.h"
 #include "game/advisor_apply.h"
 #include "game/aibuild.h"
+#include "game/defence_worth.h"
 
 namespace building_worth {
     // One food costs the industry of the colonist who grows it, in the colony where that is cheapest. While the empire has food to
@@ -179,6 +180,10 @@ namespace building_worth {
         return scope == 0 || (player % 2 == 0) == (scope == 1);
     }
 
+    bool On_Trial(int16_t player, bool rule, e_trial which) {
+        return Seated(player, rule, 0) && (AIBUILD::best_play || advisor::trial_scope == 0 || ((advisor::trial_scope >> (8 * which + player)) & 1) != 0);
+    }
+
     bool Enabled(int16_t player) { return Seated(player, advisor::rules_building_worth, advisor::building_worth_scope); }
 
     bool Of_Economy(int16_t building) {
@@ -247,8 +252,11 @@ namespace building_worth {
         return best;
     }
 
-    int16_t Instead_Of(int16_t drawn, s_colony* colony, const uint16_t* can_build) {
-        if (!Of_Economy(drawn)) return drawn;
+    int16_t Instead_Of(int16_t drawn, s_colony* colony, const uint16_t* can_build, bool arrivals) {
+        if (!Of_Economy(drawn)) {
+            const int16_t sooner = defence_worth::Sooner(colony, drawn, can_build, arrivals);
+            return sooner != BUILDING_NO_BUILDING ? sooner : drawn;
+        }
         const s_best chosen = Best(colony, can_build);
         const s_worth& of_best = chosen.of;
         const int16_t best = chosen.building != BUILDING_NO_BUILDING ? chosen.building

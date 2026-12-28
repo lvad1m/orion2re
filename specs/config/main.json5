@@ -10536,6 +10536,67 @@
       },
     },
 
+    rules_defence_worth: {
+      title: "Advisor weighs a defence against the buildings of the economy",
+      description: "A defence the dice draw for a colony of an advised computer empire waits while the colony has a building of the economy that is worth more. The defence is worth the part of the risk of losing the colony it takes off by the recorded games (a Star Base 8.5 points in 50 turns, a Missile Base 6, a Fighter Garrison 3.5, Marine Barracks 1), times what the colony is worth, the command points it frees and its own yield, less its upkeep. What is built with foreign ships on their way to the colony stays with the original rule.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. Needs advisor rules_building_worth.",
+      examples: ["advisor rules_defence_worth = true;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: false,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_defence_worth",
+      },
+    },
+
+    rules_war_age: {
+      title: "Advisor weighs a war by the age of the game",
+      description: "The odds an advised computer empire goes by when it begins a war are those fitted to the 12,961 wars of 28.12.2026, and the bar falls with the age of the game: the chance to gain colonies must be 16 points above the chance to lose them up to turn 70, 10 points from turn 110 on, 5 less for a warlike race and 5 more for a peaceful one. Without it: the odds of 26.12.2026 and 20 points, 10 for the race.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. Needs advisor rules_war_worth.",
+      examples: ["advisor rules_war_age = true;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: false,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_war_age",
+      },
+    },
+
+    rules_race_taste: {
+      title: "Races choose among the good answers by their taste",
+      description: "The sums stay the same for every race; among the answers that pay and are no worse than two thirds of the best an advised computer empire takes the one its race likes. The foe of a war: Mrrshan the strongest fleet, Silicoid the weakest, Psilon the most technologies, Human and Elerian the most people, Sakkra the most colonies, Bulrathi and Klackon the nearest, Alkari who broke its word to them, Darlok who is at war with others, Trilarian an enemy of their ally, Meklar the best by the odds. Alkari, Bulrathi and Mrrshan order a warship from half the worth of the best building on, Silicoid a defence. An aggressive, ruthless or xenophobic leader goes to war 3 points sooner, a pacifist 3 later (with advisor rules_war_age). The declaration of war names the motive.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. The foe needs advisor rules_war_worth, the warship rules_fleet_worth, the defence rules_defence_worth.",
+      examples: ["advisor rules_race_taste = true;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: false,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_race_taste",
+      },
+    },
+
+    trial_scope: {
+      title: "Which empires go by the rules under trial",
+      description: "For benches: 0 = every advised computer empire. Otherwise a bit for each empire: bits 0-7 for advisor rules_defence_worth, 8-15 for rules_war_age, 16-23 for rules_race_taste.",
+      remarks: "Effective only while one of those rules is true.",
+      examples: ["advisor trial_scope = 1379861;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 16777215 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::trial_scope",
+      },
+    },
+
     rules_prudence: {
       title: "Advisor plans what it can finish and pay for",
       description: "Advised computer empires do not begin what they cannot finish or pay: in place of a colony ship of more than 40 turns a Colony Base or an outpost ship takes the planet, and no more settlers are built than there are free planets; no warship is ordered whose command points the income does not carry; an empire that starves researches food first, one whose ships reach no new star researches their range; a research field of more than 40 turns is changed for one that ends in half the time; no hostile act is made at peace against an empire bound to defend this one or much stronger; the treasury keeps 50 BC in peace and 100 BC else when a leader is hired. The mentat's advice is this same turn, worked out for the player.",

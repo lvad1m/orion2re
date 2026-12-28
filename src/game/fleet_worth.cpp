@@ -8,6 +8,7 @@
 #include "game/ai_prudence.h"
 #include "game/aibuild.h"
 #include "game/building_worth.h"
+#include "game/race_taste.h"
 
 namespace fleet_worth {
     namespace {
@@ -57,7 +58,7 @@ namespace fleet_worth {
         return Of(Share(MOX::stardate - 35000), Economy(player), cost, (cost + making - 1) / making, overdrawn);
     }
 
-    bool Before_Buildings(int16_t player, s_colony* colony, int32_t target_size, int32_t war_level) {
+    bool Before_Buildings(int16_t player, s_colony* colony, int32_t target_size, int32_t war_level, bool* by_taste) {
         const s_player& me = MOX::player[player];
         if (COLCALC::Colony_Is_Blockaded(colony)) return false;
         const int32_t industry = AIBUILD::Industry_Worth(colony);
@@ -77,6 +78,7 @@ namespace fleet_worth {
                 "command %d of %d", (int)MOX::stardate, (int)player, (int)(colony - MOX::colony), (int)hull, (int)me.ship_designs[hull].cost, worth,
                 building, (int)Command_Used(player), (int)me.command_points);
         }
-        return worth > building;
+        if (by_taste != nullptr) *by_taste = worth <= building;
+        return worth > race_taste::Warship_Share(player) * building;
     }
 } // namespace fleet_worth

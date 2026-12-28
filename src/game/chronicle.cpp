@@ -4,6 +4,7 @@
 
 #include "game/news.h"
 #include "game/text_language.h"
+#include "game/race_taste.h"
 #include "game/texts.h"
 
 #include <algorithm>
@@ -36,10 +37,12 @@ namespace chronicle {
                 case news::KIND_WAR:
                     if (a == viewer) {
                         News_Line_(viewer, true, "chronicle.news.war_by_you", {{"name", Empire(b)}});
-                    } else if (b == viewer) {
-                        News_Line_(viewer, true, "chronicle.news.war_on_you", {{"name", Empire(a)}});
                     } else {
-                        News_Line_(viewer, false, "chronicle.news.war", {{"name", Empire(a)}, {"other", Empire(b)}});
+                        const std::string motive = race_taste::Name(static_cast<race_taste::e_foe>(item.value));
+                        const std::string key = std::string("chronicle.news.war") + (b == viewer ? "_on_you" : "") + (motive.empty() ? "" : "_for");
+                        t_args args = {{"name", Empire(a)}, {"other", Empire(b)}};
+                        if (!motive.empty()) args.emplace_back("motive", texts::Get(("mentat.foe." + motive).c_str()));
+                        News_Line_(viewer, b == viewer, key.c_str(), std::move(args));
                     }
                     break;
                 case news::KIND_PEACE:

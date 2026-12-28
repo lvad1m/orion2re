@@ -5,6 +5,7 @@
 #include "game/battle_lessons.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/defence_worth.h"
 #include "game/fleet_worth.h"
 #include "game/initship.h"
 #include "game/mentat_computer.h"
@@ -250,7 +251,12 @@ namespace mentat {
                     name = guards ? "gains_defence" : plan.food > 0 && food_short > 0 ? (siege > 0 ? "gains_siege" : "gains_food") : "gains";
                     why.emplace_back("gains", list);
                     why.emplace_back("deficit", Num_(food_short));
-                    why.emplace_back("pays", plan.payback > 0 ? " " + Text_(base + "pays", {{"turns", Num_(plan.payback)}}) : std::string());
+                    std::string pays = plan.payback > 0 ? " " + Text_(base + "pays", {{"turns", Num_(plan.payback)}}) : std::string();
+                    if (plan.defence >= 0) {
+                        pays += " " + Text_(base + (plan.defence_cut > 0 ? "defence_waits" : "defence_waits_little"),
+                            {{"defence", Product_Name(player, plan.defence)}, {"cut", Num_(plan.defence_cut)}, {"turns", Num_(defence_worth::SPAN)}});
+                    }
+                    why.emplace_back("pays", std::move(pays));
                 }
                 why.emplace_back("upkeep", Num_(std::max(0, -plan.bc)));
                 Queue(plan, kind, plan.product, plan.turns, base + name, std::move(why));
@@ -274,7 +280,7 @@ namespace mentat {
                     break;
                 }
                 if (plan.adds > 0) {
-                    reason = "combat_worth";
+                    reason = plan.taste ? "combat_taste" : "combat_worth";
                     why.insert(why.end(), {{"share", Num_(plan.adds)}, {"points", Num_(MOX::player[player].command_points)},
                         {"used", Num_(fleet_worth::Command_Used(player) + (design.size >= 0 && design.size < SHIP_SIZE_COUNT ? COLCALC::ship_command_points_usage[design.size] : 0))}});
                 }

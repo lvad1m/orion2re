@@ -29,5 +29,6 @@ namespace fleet_worth {
     double Of_Ship(int16_t player, const s_colony& colony, int32_t hull);
     // A warship of the hull the computer's dice like best (Assign_Empire_Building: `target_size`, `war_level`) is worth more to the colony
     // than its best building.
-    bool Before_Buildings(int16_t player, s_colony* colony, int32_t target_size, int32_t war_level);
+    // `by_taste`: it is worth less, but the race likes warships (race_taste.h).
+    bool Before_Buildings(int16_t player, s_colony* colony, int32_t target_size, int32_t war_level, bool* by_taste = nullptr);
 } // namespace fleet_worth

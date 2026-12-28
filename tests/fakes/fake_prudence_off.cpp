@@ -2,6 +2,7 @@
 
 #include "game/ai_prudence.h"
 #include "game/colony_worth.h"
+#include "game/defence_worth.h"
 #include "game/fleet_worth.h"
 #include "game/research_worth.h"
 
@@ -27,8 +28,12 @@ namespace colony_worth {
 
 namespace fleet_worth {
     bool Enabled(int16_t) { return false; }
-    bool Before_Buildings(int16_t, s_colony*, int32_t, int32_t) { return false; }
+    bool Before_Buildings(int16_t, s_colony*, int32_t, int32_t, bool*) { return false; }
 } // namespace fleet_worth
+
+namespace defence_worth {
+    int16_t Sooner(s_colony*, int16_t, const uint16_t*, bool) { return BUILDING_NO_BUILDING; }
+} // namespace defence_worth
 
 namespace research_worth {
     bool Enabled(int16_t) { return false; }

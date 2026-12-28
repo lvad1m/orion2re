@@ -9,6 +9,7 @@
 #include "game/advisor_apply.h"
 #include "game/advisor_race.h"
 #include "game/building_worth.h"
+#include "game/race_taste.h"
 
 namespace war_odds {
     namespace {
@@ -40,22 +41,45 @@ namespace war_odds {
             static_cast<uint8_t>(empire.population_history[now])};
     }
 
-    s_war War_Percent(const s_power& declarer, const s_power& target) {
+    s_war War_Percent(const s_power& declarer, const s_power& target, bool refitted) {
         const double fleet = Ratio_(declarer.fleet, target.fleet);
         const double technology = COUNT_BY_COST * Ratio_(declarer.technology, target.technology);
         const double people = Ratio_(declarer.people, target.people);
+        if (refitted) {
+            return {Percent_(-1.14 + 0.17 * fleet + 0.82 * technology + 0.07 * people),
+                Percent_(-1.57 - 0.33 * fleet - 1.10 * technology - 0.26 * people)};
+        }
         return {Percent_(-1.35 + 0.38 * fleet + 1.25 * technology + 0.51 * people),
             Percent_(-2.04 - 0.42 * fleet - 1.65 * technology - 0.73 * people)};
     }
 
     bool Wars_By_Worth(int16_t player) { return building_worth::Seated(player, advisor::rules_war_worth, advisor::worth_scope); }
 
+    int32_t War_Bar(int32_t turn) {
+        return WAR_BAR_YOUNG - (WAR_BAR_YOUNG - WAR_BAR_OLD) * (std::clamp(turn, YOUNG_TURN, OLD_TURN) - YOUNG_TURN) / (OLD_TURN - YOUNG_TURN);
+    }
+
+    bool Refitted(int16_t player) { return building_worth::On_Trial(player, advisor::rules_war_age, building_worth::TRIAL_WAR_AGE); }
+
+    int32_t War_Worth(int16_t declarer, int16_t target) {
+        const s_war odds = War_Percent(Graph(declarer), Graph(target), Refitted(declarer));
+        return odds.gain - odds.lose;
+    }
+
     int32_t War_Points(int16_t declarer, int16_t target) {
-        const s_war odds = War_Percent(Graph(declarer), Graph(target));
+        const bool refitted = Refitted(declarer);
+        const s_war odds = War_Percent(Graph(declarer), Graph(target), refitted);
         if (advisor::Against_Winner(static_cast<uint8_t>(declarer), static_cast<uint8_t>(target))) return std::max(1, odds.gain);
         const int32_t war = advisor::Race_Leanings(MOX::player[declarer].traits).war;
-        const int32_t bar = WAR_BAR - (war >= 1 ? WAR_BAR_RACE : war <= -1 ? -WAR_BAR_RACE : 0);
-        return odds.gain - odds.lose - bar;
+        const int32_t leans = war >= 1 ? 1 : war <= -1 ? -1 : 0;
+        // The refitted chances lie half as far apart: their points count double, so that what weighs against them (npcdiplo.cpp) weighs the same.
+        if (refitted) {
+            const int32_t turn = MOX::stardate - 35000;
+            const int32_t bar = std::max(War_Bar(turn) - leans * WAR_BAR_RACE_REFITTED - race_taste::Temper(declarer),
+                turn < OLD_TURN ? WAR_BAR_OLD : WAR_BAR_LEAST);
+            return 2 * (odds.gain - odds.lose - bar);
+        }
+        return odds.gain - odds.lose - WAR_BAR + leans * WAR_BAR_RACE;
     }
 
     bool Holds_Back(int16_t declarer, int16_t target) { return Wars_By_Worth(declarer) && War_Points(declarer, target) <= 0; }

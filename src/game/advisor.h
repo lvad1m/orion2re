@@ -46,6 +46,10 @@ namespace advisor {
     extern bool rules_attack_worth;          // a sortie against a colony by what it wins and risks (war_odds.h)
     extern bool rules_fleet_worth;           // a warship before the buildings when it is worth more (fleet_worth.h)
     extern int32_t worth_scope;              // of these five, for benches, as building_worth_scope
+    extern bool rules_defence_worth;         // a defence waits while a building of the economy is worth more (defence_worth.h)
+    extern bool rules_war_age;               // the odds of a war fitted anew, the bar lower as the game grows old (war_odds.h)
+    extern bool rules_race_taste;            // which of the good answers a race takes (race_taste.h)
+    extern int32_t trial_scope;              // of these three, for benches (building_worth::On_Trial)
     extern bool rules_prudence;              // advised empires plan what they can finish and pay for (ai_prudence.h)
     extern int32_t prudence_scope;           // for benches, as building_worth_scope
     extern bool rules_refits;                // advised empires rebuild old warships when that gives more power than a new one

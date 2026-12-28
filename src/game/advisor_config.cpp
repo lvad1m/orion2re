@@ -26,6 +26,10 @@ namespace advisor {
     bool rules_attack_worth = true;
     bool rules_fleet_worth = true;
     int32_t worth_scope = 0;
+    bool rules_defence_worth = false;
+    bool rules_war_age = false;
+    bool rules_race_taste = false;
+    int32_t trial_scope = 0;
     bool rules_prudence = true;
     int32_t prudence_scope = 0;
     bool rules_refits = true;

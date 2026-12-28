@@ -41,6 +41,9 @@ namespace building_worth {
 
     // A rule of the formulas is on for this empire: `rule` its switch, `scope` the seats of a bench (0 all, 1 even, 2 odd).
     bool Seated(int16_t player, bool rule, int32_t scope);
+    // As Seated, for a rule under trial: `advisor trial_scope` 0 gives it to every such empire, otherwise its byte `which` has a bit for each.
+    enum e_trial { TRIAL_DEFENCE, TRIAL_WAR_AGE, TRIAL_TASTE };
+    bool On_Trial(int16_t player, bool rule, e_trial which);
     // `advisor rules_building_worth` is on for this empire.
     bool Enabled(int16_t player);
     // A building whose use is food, industry, research, money, morale or people.
@@ -62,5 +65,6 @@ namespace building_worth {
     s_best Best(s_colony* colony, const uint16_t* can_build);
     // The computer's dice named `drawn`: when it is a building of the economy, the one of those marked in `can_build` that is worth most
     // instead, trade goods when none repays its cost; anything else stays.
-    int16_t Instead_Of(int16_t drawn, s_colony* colony, const uint16_t* can_build);
+    // `arrivals`: foreign ships are on their way here (defence_worth.h, by which a defence waits for a better building).
+    int16_t Instead_Of(int16_t drawn, s_colony* colony, const uint16_t* can_build, bool arrivals);
 } // namespace building_worth

@@ -43,10 +43,13 @@ namespace mentat {
         int32_t opens = 0;       // ... and the unexplored stars an outpost there brings within range
         int32_t ship = -1;       // REFIT: the ship, and the player's design it is rebuilt to
         int32_t design = -1;
+        bool taste = false;      // a warship: it adds less than the building would, but the race likes them (race_taste.h)
         int32_t adds = 0;        // a warship built for its worth (fleet_worth.h): what it adds to the economy, in per cent; 0: for another reason
         // A building: what the turn after it differs by, worked out by the game's own formulas with it built.
         bool measured = false;
         int32_t food = 0, industry = 0, research = 0, bc = 0, morale = 0, population = 0, growth = 0, command = 0;
+        int16_t defence = -1;      // a defence of the colony that waits for this building, which is worth more (defence_worth.h); -1: none
+        int32_t defence_cut = 0;   // the losses it would take off, in a hundred colonies within defence_worth::SPAN turns
         int32_t payback = 0;  // turns after it stands until it has repaid its cost (building_worth.h, by which the computer chose it); 0: not reckoned
     };
     struct s_purchase_plan {
@@ -156,6 +159,8 @@ namespace mentat {
     struct s_diplomacy_plan {
         int16_t rival = -1;       // to declare the rival
         bool rival_drop = false;  // the present one
+        int16_t foe = -1;         // where its strategy starts a war: the one it takes for it (race_taste::Foe)
+        uint8_t foe_taste = 0;    // race_taste::e_foe, when that is not the one the strategy named
         int16_t embargo = -1;     // to put under an embargo
         uint32_t offers = 0;      // the empires offered peace or a treaty this turn, a bit each
         std::array<s_neighbour_plan, MAX_PLAYERS> with;

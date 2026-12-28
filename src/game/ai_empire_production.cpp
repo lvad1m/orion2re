@@ -5,6 +5,7 @@
 #include "game/ai_prudence.h"
 #include "game/building_worth.h"
 #include "game/colony_worth.h"
+#include "game/defence_worth.h"
 #include "game/fleet_worth.h"
 #include "game/refit_rules.h"
 
@@ -526,13 +527,14 @@ namespace aidudes {
             }
 
             bool warship_for_worth = false;
+            bool warship_by_taste = false;
             while (true) {
                 auto random_choice = RUSS::Choose_Weighted_Index_U32(choice_weights, AIBUILD::STRATEGIC_ALLOCATION_CANDIDATE_COUNT);
 
                 // By worth (fleet_worth.h): where the dice leave the colony to its buildings, a warship that is worth more than the best of
                 // them comes first.
                 if ((!random_choice || *random_choice == AIBUILD::ALLOCATION_DEFER) && !warship_for_worth && fleet_by_worth && !no_range_or_speed &&
-                    fleet_worth::Before_Buildings(*legacy_player, temp_colony, needs.ship_sizes.target_ship_size, war_level)) {
+                    fleet_worth::Before_Buildings(*legacy_player, temp_colony, needs.ship_sizes.target_ship_size, war_level, &warship_by_taste)) {
                     warship_for_worth = true;
                     random_choice = AIBUILD::ALLOCATION_COMBAT_SHIPS;
                 }
@@ -652,6 +654,18 @@ namespace aidudes {
                             choice_weights[AIBUILD::ALLOCATION_COMBAT_SHIPS] = 0;
                             break;
                         }
+                        const int16_t station = *ship_choice == HULL_STAR_BASE ? BUILDING_STAR_BASE
+                            : *ship_choice == HULL_BATTLESTATION              ? BUILDING_BATTLESTATION
+                            : *ship_choice == HULL_STAR_FORTRESS              ? BUILDING_STAR_FORTRESS
+                                                                              : BUILDING_NO_BUILDING;
+                        const int16_t sooner = station == BUILDING_NO_BUILDING ? station
+                            : defence_worth::Sooner(temp_colony, station, nullptr, ai->colonies[legacy_world::Colony_Id(*legacy_colony)].other_player_arrivals);
+                        if (sooner != BUILDING_NO_BUILDING) {
+                            needs.defences_waiting.push_back({*legacy_colony, station, sooner});
+                            AIBUILD::Force_Produce(world, colony_queue, i, &colony_queue_count, sooner);
+                            choice_weights[AIBUILD::ALLOCATION_COMBAT_SHIPS] = 0;
+                            break;
+                        }
                         switch (*ship_choice) {
                             case SHIP_SIZE_SMALL:
                             case SHIP_SIZE_MEDIUM:
@@ -663,7 +677,7 @@ namespace aidudes {
                                     no_range_or_speed = true;
                                 } else {
                                     world->ships[created_idx].status = 6;
-                                    if (warship_for_worth) needs.warships_by_worth.push_back(*legacy_colony);
+                                    if (warship_for_worth) (warship_by_taste ? needs.warships_by_taste : needs.warships_by_worth).push_back(*legacy_colony);
                                     AIBUILD::Force_Produce(world, colony_queue, i, &colony_queue_count, COLBLDG::Colony_Production_From_Ship_Index(created_idx));
                                     const auto opponents = AIBUILD::Opponents(world);
                                     needs.combat_strength.additional_wanted -= AIBUILD::Mean_Ship_Strength(&opponents, &ai->ships[legacy_world::Ship_Id(created_idx)], &player_info, &world->ships[created_idx]);
@@ -677,7 +691,7 @@ namespace aidudes {
                                     no_range_or_speed = true;
                                 } else {
                                     world->ships[ds_idx].status = 6;
-                                    if (warship_for_worth) needs.warships_by_worth.push_back(*legacy_colony);
+                                    if (warship_for_worth) (warship_by_taste ? needs.warships_by_taste : needs.warships_by_worth).push_back(*legacy_colony);
                                     AIBUILD::Force_Produce(world, colony_queue, i, &colony_queue_count, COLBLDG::Colony_Production_From_Ship_Index(ds_idx));
                                     const auto opponents = AIBUILD::Opponents(world);
                                     needs.combat_strength.additional_wanted -= AIBUILD::Mean_Ship_Strength(&opponents, &ai->ships[legacy_world::Ship_Id(ds_idx)], &player_info, &world->ships[ds_idx]);

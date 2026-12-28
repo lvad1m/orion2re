@@ -7,6 +7,7 @@
 #include "game/battle_lessons.h"
 #include "game/building_worth.h"
 #include "game/colony_worth.h"
+#include "game/defence_worth.h"
 #include "game/fleet_worth.h"
 #include "game/research_worth.h"
 #include "game/war_odds.h"
@@ -30,6 +31,7 @@
 #include "game/espionage.h"
 #include "game/orders.h"
 #include "game/pacts.h"
+#include "game/race_taste.h"
 #include "game/rivalry.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
@@ -1264,7 +1266,7 @@ DOCTEST_TEST_CASE("advice: a leader's war on a weak neighbour is an estimate, de
     DOCTEST_CHECK(war->estimate);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(war->text), "Dddd"));
     // The odds go by the history graph alone.
-    const war_odds::s_war odds = war_odds::War_Percent(war_odds::Graph(0), war_odds::Graph(3));
+    const war_odds::s_war odds = war_odds::War_Percent(war_odds::Graph(0), war_odds::Graph(3), false);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(war->why), ("chance of " + std::to_string(odds.gain) + "%").c_str()));
     DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(war->why), "{"));
     DOCTEST_CHECK(Find_(Advice_(mentat::DETAIL_MEDIUM), mentat::ADVICE_WAR) == nullptr);
@@ -5986,12 +5988,12 @@ DOCTEST_TEST_CASE("building worth: the computer's dice keep the defence, the eco
         Building_(&state, building, 60, "Building", true);
         can[building] = 1;
     }
-    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_MISSILE_BASE, &sol, can) == BUILDING_MISSILE_BASE);
-    DOCTEST_CHECK(building_worth::Instead_Of(COLONY_PRODUCTION_HOUSING, &sol, can) == COLONY_PRODUCTION_HOUSING);
-    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_BIOSPHERES, &sol, can) == BUILDING_AUTOMATED_FACTORY);
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_MISSILE_BASE, &sol, can, false) == BUILDING_MISSILE_BASE);
+    DOCTEST_CHECK(building_worth::Instead_Of(COLONY_PRODUCTION_HOUSING, &sol, can, false) == COLONY_PRODUCTION_HOUSING);
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_BIOSPHERES, &sol, can, false) == BUILDING_AUTOMATED_FACTORY);
     // Nothing pays back what it costs: trade goods.
     TECHDATA::buildings[BUILDING_AUTOMATED_FACTORY].cost = TECHDATA::buildings[BUILDING_BIOSPHERES].cost = 30000;
-    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_BIOSPHERES, &sol, can) ==
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_BIOSPHERES, &sol, can, false) ==
         (COLCALC::Colony_Can_Build_Product(&sol, COLONY_PRODUCTION_TRADE_GOODS) == 1 ? COLONY_PRODUCTION_TRADE_GOODS : BUILDING_BIOSPHERES));
 
     // Whom it is for: computers with the advisor's rules, half of the seats in a bench, never a human's own automatic building.
@@ -6011,6 +6013,83 @@ DOCTEST_TEST_CASE("building worth: the computer's dice keep the defence, the eco
     DOCTEST_CHECK_FALSE(building_worth::Enabled(1));
 }
 
+DOCTEST_TEST_CASE("defence worth: a base by the risk it takes off, after the better buildings") {
+    // The risk by the age of the game, and a base never takes off more than there is.
+    DOCTEST_CHECK(defence_worth::Risk(50) < 0.03);
+    DOCTEST_CHECK(defence_worth::Risk(100) == doctest::Approx(0.126).epsilon(0.02));
+    DOCTEST_CHECK(defence_worth::Risk(150) > 0.28);
+    DOCTEST_CHECK(defence_worth::Risk(400) == defence_worth::Risk(200));
+    DOCTEST_CHECK(defence_worth::Cut(BUILDING_STAR_BASE, 50, false) == defence_worth::Risk(50));
+    DOCTEST_CHECK(defence_worth::Cut(BUILDING_STAR_BASE, 150, false) == doctest::Approx(0.085));
+    DOCTEST_CHECK(defence_worth::Cut(BUILDING_BATTLESTATION, 150, true) == 0);
+    DOCTEST_CHECK(defence_worth::Cut(BUILDING_MISSILE_BASE, 150, true) == doctest::Approx(0.06));
+    DOCTEST_CHECK(defence_worth::Cut(BUILDING_GROUND_BATTERIES, 150, true) == 0);
+
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& sol = state.colonies[0];
+    sol.owner = 1;
+    s_player& owner = state.players[1];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Hands_(&state, 0, 3, 5, 4);
+    uint16_t can[BUILDING_COUNT] = {};
+    for (const int building : {BUILDING_AUTOMATED_FACTORY, BUILDING_MISSILE_BASE, BUILDING_STAR_BASE}) {
+        Building_(&state, building, building == BUILDING_STAR_BASE ? 400 : 60, "Building", true);
+        can[building] = 1;
+    }
+    test::s_saved_value<decltype(MOX::stardate)> date{MOX::stardate};
+    MOX::stardate = 35150;
+    DOCTEST_CHECK(defence_worth::Measured(sol, BUILDING_FLUX_SHIELD) == (sol.climate != PLANET_CLIMATE_RADIATED));
+    DOCTEST_CHECK_FALSE(defence_worth::Measured(sol, BUILDING_STELLAR_CONVERTER));
+
+    // Command points: nothing while the fleet is within them, the upkeep they save at the limit.
+    owner.command_points = 100;
+    const double free = defence_worth::Of(&sol, BUILDING_STAR_BASE);
+    owner.command_points = static_cast<decltype(owner.command_points)>(fleet_worth::Command_Used(1));
+    const double saved = 10 * building_worth::MONEY_RATE * advisor::building_horizon * building_worth::Discount(building_worth::Reckon(&sol, BUILDING_STAR_BASE).turns);
+    DOCTEST_CHECK(defence_worth::Of(&sol, BUILDING_STAR_BASE) - free == doctest::Approx(saved * COLCALC::command_points.star_base / 400));
+    owner.command_points = 100;
+
+    test::s_saved_value<bool> advised{advisor::enabled};
+    test::s_saved_value<bool> buildings{advisor::rules_building_worth};
+    test::s_saved_value<bool> rule{advisor::rules_defence_worth};
+    advisor::enabled = advisor::rules_building_worth = true;
+    advisor::rules_defence_worth = false;
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_MISSILE_BASE, &sol, can, false) == BUILDING_MISSILE_BASE);
+    advisor::rules_defence_worth = true;
+    DOCTEST_CHECK(defence_worth::Of(&sol, BUILDING_MISSILE_BASE) < building_worth::Best(&sol, can).worth);
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_MISSILE_BASE, &sol, can, false) == BUILDING_AUTOMATED_FACTORY);
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_MISSILE_BASE, &sol, can, true) == BUILDING_MISSILE_BASE);          // somebody is coming
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_STELLAR_CONVERTER, &sol, can, false) == BUILDING_STELLAR_CONVERTER);  // never measured
+    can[BUILDING_AUTOMATED_FACTORY] = 0;
+    DOCTEST_CHECK(building_worth::Instead_Of(BUILDING_MISSILE_BASE, &sol, can, false) == BUILDING_MISSILE_BASE);  // the economy stands
+    test::s_saved_value<int32_t> seats{advisor::trial_scope};
+    advisor::trial_scope = 1 << 2;  // the defence rule for player 2 alone
+    DOCTEST_CHECK_FALSE(defence_worth::Enabled(1));
+    DOCTEST_CHECK(defence_worth::Enabled(2));
+    advisor::trial_scope = 1 << (8 + 1);  // the bar of a war for player 1
+    DOCTEST_CHECK_FALSE(defence_worth::Enabled(1));
+    test::s_saved_value<bool> age{advisor::rules_war_age};
+    advisor::rules_war_age = true;
+    DOCTEST_CHECK(war_odds::Refitted(1));
+    DOCTEST_CHECK_FALSE(war_odds::Refitted(2));
+    advisor::trial_scope = 0;
+
+    // Silicoid like a defence: it waits only for a building worth more than twice as much.
+    can[BUILDING_AUTOMATED_FACTORY] = 1;
+    owner.race = STOCK_RACE_SILICOID;
+    test::s_saved_value<bool> tastes{advisor::rules_race_taste};
+    advisor::rules_race_taste = true;
+    const double base = defence_worth::Of(&sol, BUILDING_MISSILE_BASE), factory = building_worth::Best(&sol, can).worth;
+    DOCTEST_CHECK(defence_worth::Sooner(&sol, BUILDING_MISSILE_BASE, can, false) ==
+        (factory > 2 * base ? BUILDING_AUTOMATED_FACTORY : BUILDING_NO_BUILDING));
+    DOCTEST_CHECK(race_taste::Defence_Share(1) == race_taste::FAVOURITE);
+    owner.race = STOCK_RACE_HUMAN;
+    DOCTEST_CHECK(race_taste::Defence_Share(1) == 1);
+}
+
 DOCTEST_TEST_CASE("odds: battles and wars by the recorded games") {
     using war_odds::Battle_Percent;
     DOCTEST_CHECK(Battle_Percent({4, 400}, {4, 400}, true, false) == 51);   // even forces, open space
@@ -6022,15 +6101,26 @@ DOCTEST_TEST_CASE("odds: battles and wars by the recorded games") {
     DOCTEST_CHECK(Battle_Percent({0, 0}, {1, 100}, true, true) == 2);
     DOCTEST_CHECK(Battle_Percent({99, 99000}, {1, 10}, true, true) == 98);  // never a certainty
 
-    const war_odds::s_war even = war_odds::War_Percent({50, 50, 50}, {50, 50, 50});
+    const war_odds::s_war even = war_odds::War_Percent({50, 50, 50}, {50, 50, 50}, false);
     DOCTEST_CHECK(even.gain == 21);
     DOCTEST_CHECK(even.lose == 12);
-    const war_odds::s_war strong = war_odds::War_Percent({150, 120, 100}, {50, 50, 50});
+    const war_odds::s_war strong = war_odds::War_Percent({150, 120, 100}, {50, 50, 50}, false);
     DOCTEST_CHECK(strong.gain > even.gain);
     DOCTEST_CHECK(strong.lose < even.lose);
-    const war_odds::s_war weak = war_odds::War_Percent({50, 50, 50}, {150, 120, 100});
+    const war_odds::s_war weak = war_odds::War_Percent({50, 50, 50}, {150, 120, 100}, false);
     DOCTEST_CHECK(weak.gain < even.gain);
     DOCTEST_CHECK(weak.lose > even.lose);
+
+    // Refitted: a great lead promises less, and the bar is lower as the game grows old.
+    const war_odds::s_war now = war_odds::War_Percent({150, 120, 100}, {50, 50, 50}, true);
+    DOCTEST_CHECK(now.gain < strong.gain);
+    DOCTEST_CHECK(war_odds::War_Percent({50, 50, 50}, {50, 50, 50}, true).gain == 24);
+    DOCTEST_CHECK(war_odds::War_Percent({50, 50, 50}, {50, 50, 50}, true).lose == 17);
+    DOCTEST_CHECK(war_odds::War_Bar(0) == 16);
+    DOCTEST_CHECK(war_odds::War_Bar(70) == 16);
+    DOCTEST_CHECK(war_odds::War_Bar(90) == 13);
+    DOCTEST_CHECK(war_odds::War_Bar(110) == 10);
+    DOCTEST_CHECK(war_odds::War_Bar(400) == 10);
 }
 
 DOCTEST_TEST_CASE("war worth: a war is begun when it is expected to pay, and against a council winner always") {
@@ -6061,6 +6151,138 @@ DOCTEST_TEST_CASE("war worth: a war is begun when it is expected to pay, and aga
     DOCTEST_CHECK_FALSE(war_odds::Holds_Back(2, 1));
     advisor::rules_war_worth = true;
     DOCTEST_CHECK_FALSE(war_odds::Holds_Back(0, 1));  // a human decides alone
+
+    // With the bar by age the same lead is enough late and not yet early.
+    test::s_saved_value<bool> age{advisor::rules_war_age};
+    test::s_saved_value<decltype(MOX::stardate)> date{MOX::stardate};
+    advisor::rules_war_age = true;
+    MOX::stardate = 35050;
+    const int32_t early = war_odds::War_Points(1, 2);
+    MOX::stardate = 35200;
+    DOCTEST_CHECK(war_odds::War_Points(1, 2) == early + 2 * (war_odds::WAR_BAR_YOUNG - war_odds::WAR_BAR_OLD));
+
+    // The leader's character moves it by 3 points, but nobody goes below 10 points up to turn 110 and below 2 later.
+    test::s_saved_value<bool> tastes{advisor::rules_race_taste};
+    advisor::rules_race_taste = true;
+    attacker.personality = PLAYER_PERSONALITY_HONORABLE;
+    const int32_t late = war_odds::War_Points(1, 2);
+    attacker.personality = PLAYER_PERSONALITY_PACIFIST;
+    DOCTEST_CHECK(war_odds::War_Points(1, 2) == late - 2 * race_taste::TEMPER);
+    attacker.personality = PLAYER_PERSONALITY_RUTHLESS;
+    DOCTEST_CHECK(war_odds::War_Points(1, 2) == late + 2 * race_taste::TEMPER);
+    attacker.traits[TRAIT_WARLORD] = 1;  // a warlike race: 10 - 5 - 3
+    attacker.traits[TRAIT_TELEPATHIC] = 1;
+    DOCTEST_REQUIRE(advisor::Race_Leanings(attacker.traits).war >= 1);
+    DOCTEST_CHECK(war_odds::War_Points(1, 2) == late + 2 * (war_odds::WAR_BAR_OLD - war_odds::WAR_BAR_LEAST));
+    MOX::stardate = 35050;
+    DOCTEST_CHECK(war_odds::War_Points(1, 2) == early + 2 * (war_odds::WAR_BAR_YOUNG - war_odds::WAR_BAR_OLD));  // 16 - 5 - 3 = 8: no, 10
+}
+
+DOCTEST_TEST_CASE("race taste: of the foes that are nearly as good the race takes the one it likes, and says why") {
+    s_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    test::s_saved_value<bool> advised{advisor::enabled}, wars{advisor::rules_war_worth}, age{advisor::rules_war_age}, tastes{advisor::rules_race_taste};
+    test::s_saved_value<decltype(MOX::stardate)> date{MOX::stardate};
+    advisor::enabled = advisor::rules_war_worth = advisor::rules_war_age = advisor::rules_race_taste = true;
+    MOX::stardate = 35200;
+    MOX::NUM_PLAYERS = 5;
+    s_player& me = state.players[1];
+    strcpy(state.players[4].race_name, "Eeee");
+    state.players[4].objectives = PLAYER_OBJECTIVE_MILITARIST;
+    state.players[4].eliminated = 0;
+    const auto graph = [&](int p, int32_t fleet, int32_t technology, int32_t people) {
+        std::fill_n(state.players[p].fleet_history, std::size(me.fleet_history), static_cast<int8_t>(fleet));
+        std::fill_n(state.players[p].tech_history, std::size(me.tech_history), static_cast<int8_t>(technology));
+        std::fill_n(state.players[p].population_history, std::size(me.population_history), static_cast<int8_t>(people));
+    };
+    for (const int p : {0, 2, 3, 4}) {
+        me.contact[p] = me.within_range[p] = 1;
+        me.treaty[p] = 0;
+        me.peace_duration[p] = 0;
+        me.trade_treaty[p] = me.research_treaty[p] = me.tribute_treaty[p] = 0;
+        me.broken_treaties_modifier[p] = 0;
+        for (int q = 0; q < 5; ++q) state.players[p].treaty[q] = 0;
+    }
+    graph(1, 120, 120, 120);
+    graph(0, 10, 10, 10);  // the human: another road leads to a war with them (diplomac.cpp)
+    graph(2, 60, 40, 50);
+    graph(3, 50, 44, 50);
+    graph(4, 55, 40, 60);
+    const auto points = [](int16_t p) { return war_odds::War_Worth(1, p); };
+    DOCTEST_REQUIRE(3 * std::min({points(2), points(3), points(4)}) >= 2 * std::max({points(2), points(3), points(4)}));
+    const auto foe = [&](int race, int16_t chosen, uint32_t spared = 0) {
+        me.race = static_cast<uint8_t>(race);
+        return static_cast<int>(race_taste::Foe(1, chosen, spared));
+    };
+    DOCTEST_CHECK(foe(STOCK_RACE_MRRSHAN, 3) == 2);
+    DOCTEST_CHECK(foe(STOCK_RACE_SILICOID, 2) == 3);
+    DOCTEST_CHECK(foe(STOCK_RACE_PSILON, 2) == 3);
+    DOCTEST_CHECK(foe(STOCK_RACE_HUMAN, 2) == 4);
+    DOCTEST_CHECK(foe(STOCK_RACE_ELERIAN, 2) == 4);
+    DOCTEST_CHECK(foe(STOCK_RACE_GNOLAM, 2) == 2);
+    DOCTEST_CHECK(points(static_cast<int16_t>(foe(STOCK_RACE_MEKLAR, 3))) == std::max({points(2), points(3), points(4)}));
+    // No such reason, no other foe; then one.
+    DOCTEST_CHECK(foe(STOCK_RACE_ALKARI, 2) == 2);
+    me.broken_treaties_modifier[4] = -15;
+    DOCTEST_CHECK(foe(STOCK_RACE_ALKARI, 2) == 4);
+    DOCTEST_CHECK(foe(STOCK_RACE_DARLOK, 2) == 2);
+    War_(&state, 3, 4);
+    DOCTEST_CHECK(foe(STOCK_RACE_TRILARIAN, 2) == 2);  // no ally of theirs is at war
+    state.players[2].treaty[0] = state.players[0].treaty[2] = 4;
+    me.treaty[0] = 2;
+    DOCTEST_CHECK(foe(STOCK_RACE_TRILARIAN, 3) == 2);
+    me.treaty[0] = 0;
+    // The nearest and the most settled: at the stars the race has been to.
+    MOX::NUM_STARS = 4;
+    MOX::planet_count = 4;
+    MOX::NUM_COLONIES = 4;
+    const int owners[4] = {1, 2, 3, 4}, xs[4] = {100, 400, 200, 300};
+    for (int i = 0; i < 4; ++i) {
+        state.stars[i].x = static_cast<int16_t>(xs[i]);
+        state.stars[i].y = 100;
+        state.stars[i].visited = 0xFF;
+        state.planets[i].star_index = static_cast<int16_t>(i);
+        state.planets[i].colony_index = static_cast<int16_t>(i);
+        state.colonies[i].owner = static_cast<int8_t>(owners[i]);
+        state.colonies[i].planet = static_cast<int16_t>(i);
+        state.colonies[i].outpost_flag = 0;
+    }
+    DOCTEST_CHECK(foe(STOCK_RACE_BULRATHI, 2) == 3);
+    DOCTEST_CHECK(foe(STOCK_RACE_KLACKON, 4) == 3);
+    state.stars[2].visited = 0;
+    DOCTEST_CHECK(foe(STOCK_RACE_BULRATHI, 2) == 4);
+    state.stars[2].visited = 0xFF;
+    // Not one it may not attack, with whom it has a treaty worth more, or whose war would bring too little.
+    DOCTEST_CHECK(foe(STOCK_RACE_BULRATHI, 2, 1u << 3) == 4);
+    me.peace_duration[3] = 5;
+    DOCTEST_CHECK(foe(STOCK_RACE_BULRATHI, 2) == 4);
+    me.peace_duration[3] = 0;
+    graph(3, 127, 127, 127);
+    DOCTEST_CHECK(foe(STOCK_RACE_BULRATHI, 2) == 4);
+    DOCTEST_CHECK(foe(STOCK_RACE_MRRSHAN, 4) == 2);  // the strongest of all is no prey
+    DOCTEST_CHECK(race_taste::Motive(1, 2) == race_taste::FOE_ANY);  // nor would "the strongest fleet" be true of the other
+    graph(3, 50, 44, 50);
+    DOCTEST_CHECK(race_taste::Motive(1, 2) == race_taste::FOE_STRONGEST);
+    DOCTEST_CHECK(race_taste::Liked_Percent(1, 2) == 100);
+    DOCTEST_CHECK(race_taste::Liked_Percent(1, 0) == 0);
+    DOCTEST_CHECK(race_taste::Motive(0, 2) == race_taste::FOE_ANY);  // a human's reasons are their own
+
+    test::s_saved_value<bool> ring{news::enabled};
+    news::enabled = true;
+    news::Clear();
+    news::Add(news::KIND_WAR, 1, 2, race_taste::Motive(1, 2));
+    DOCTEST_CHECK(Has_Text_(news::Describe(*news::Nth_Newest(0)), "player 1 declared war on player 2 (strongest)"));
+    news::Clear();
+
+    advisor::rules_race_taste = false;
+    DOCTEST_CHECK(foe(STOCK_RACE_BULRATHI, 2) == 2);
+    DOCTEST_CHECK(race_taste::Motive(1, 3) == race_taste::FOE_ANY);
+    advisor::rules_race_taste = true;
+    advisor::trial_scope = 1 << (16 + 2);
+    DOCTEST_CHECK_FALSE(race_taste::Enabled(1));
+    DOCTEST_CHECK(race_taste::Enabled(2));
+    advisor::trial_scope = 0;
 }
 
 DOCTEST_TEST_CASE("attack worth: what a sortie wins against what it risks") {
@@ -6102,7 +6324,9 @@ DOCTEST_TEST_CASE("fleet worth: a warship by what it adds to the economy, within
     const double free = fleet_worth::Of_Ship(0, sol, SHIP_SIZE_MEDIUM);
     DOCTEST_CHECK(free == doctest::Approx(fleet_worth::Of(0.03, fleet_worth::Economy(0), 80, 2, 0)));
     DOCTEST_CHECK(free > 1);
-    DOCTEST_CHECK(fleet_worth::Before_Buildings(0, &sol, SHIP_SIZE_MEDIUM, 0));  // nothing in the colony's list repays its cost
+    bool by_taste = true;
+    DOCTEST_CHECK(fleet_worth::Before_Buildings(0, &sol, SHIP_SIZE_MEDIUM, 0, &by_taste));  // nothing in the colony's list repays its cost
+    DOCTEST_CHECK_FALSE(by_taste);
     me.command_points = static_cast<decltype(me.command_points)>(used);
     DOCTEST_CHECK(fleet_worth::Of_Ship(0, sol, SHIP_SIZE_MEDIUM) < 0);
     DOCTEST_CHECK_FALSE(fleet_worth::Before_Buildings(0, &sol, SHIP_SIZE_MEDIUM, 0));
@@ -6168,6 +6392,85 @@ DOCTEST_TEST_CASE("fleet worth: with no rival in reach the computer builds a war
     test::s_saved_value<decltype(COLCALC::command_points.starting)> start{COLCALC::command_points.starting};
     COLCALC::command_points.starting = 0;  // the computer counts the points anew: none is free
     DOCTEST_CHECK(for_worth(&adds) == 0);
+}
+
+DOCTEST_TEST_CASE("defence worth: the engine marks the defence that waits, the mentat says so") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Hands_(&state, 0, 6, 12, 4);
+    Building_(&state, BUILDING_RESEARCH_LAB, 60, "Laboratory", true);
+    Building_(&state, BUILDING_MISSILE_BASE, 120, "Missile Base", true);
+    for (const int building : {BUILDING_AUTOMATED_FACTORY, BUILDING_MARINE_BARRACKS, BUILDING_ARMOR_BARRACKS}) sol.buildings[building] = 1;  // they come first
+    test::s_saved_value<decltype(MOX::stardate)> date{MOX::stardate};
+    test::s_saved_value<bool> advised{advisor::enabled};
+    test::s_saved_value<bool> buildings{advisor::rules_building_worth};
+    test::s_saved_value<bool> rule{advisor::rules_defence_worth};
+    test::s_saved_value<bool> designs{advisor::rules_battle_lessons};
+    advisor::enabled = advisor::rules_building_worth = true;
+    advisor::rules_battle_lessons = false;  // no new designs: the scene has no tables for them
+    MOX::stardate = 35150;
+    // The table of the draw is empty in a test: these two with even chances.
+    const auto table = std::make_unique<decltype(AIBUILD::rules.autobuild)>(AIBUILD::rules.autobuild);
+    for (const int building : {BUILDING_RESEARCH_LAB, BUILDING_MISSILE_BASE}) {
+        production_rules::s_candidate& candidate = AIBUILD::rules.autobuild.candidates[building];
+        candidate = {};
+        candidate.enabled = true;
+        candidate.weight.value_terms[0].value = 10;
+        candidate.weight.value_terms[0].clamp = candidate.weight.clamp = {.minimum = 0, .maximum = 100};
+    }
+
+    // The engine: a computer's colony, the dice thrown again and again.
+    sol.owner = 1;
+    std::copy(std::begin(state.players[0].tech_applications), std::end(state.players[0].tech_applications), std::begin(state.players[1].tech_applications));
+    const auto marks = [&] {
+        int32_t bases = 0;
+        const game::s_view world = legacy_world::World();
+        const auto ai = std::make_unique<AIDATA::s_state>();
+        DOCTEST_REQUIRE(AIDATA::Compute_AI_Data(ai.get(), &world));
+        for (int i = 0; i < 40; ++i) {
+            sol.producing[0] = COLONY_PRODUCTION_NONE;
+            AIBUILD::Assign_Colony_New_Building(ai.get(), &world, legacy_world::Colony_Id(0), &sol);
+            bases += sol.producing[0] == BUILDING_MISSILE_BASE;
+        }
+        for (const AIDATA::s_build_needs::s_waiting& w : ai->players[1].build.defences_waiting) {
+            DOCTEST_CHECK(w.colony == 0);
+            DOCTEST_CHECK(w.defence == BUILDING_MISSILE_BASE);
+            DOCTEST_CHECK(building_worth::Of_Economy(w.building));
+        }
+        return std::pair{bases, static_cast<int32_t>(ai->players[1].build.defences_waiting.size())};
+    };
+    advisor::rules_defence_worth = false;
+    const auto [built, none] = marks();
+    DOCTEST_CHECK(built > 0);
+    DOCTEST_CHECK(none == 0);
+    advisor::rules_defence_worth = true;
+    const auto [still, waiting] = marks();
+    DOCTEST_CHECK(still == 0);
+    DOCTEST_CHECK(waiting > 0);
+    AIBUILD::rules.autobuild = *table;
+
+    // The mentat: the mark in words, and no figure where the defence takes off next to nothing.
+    sol.owner = 0;
+    sol.producing[0] = COLONY_PRODUCTION_NONE;
+    mentat::s_computer_turn turn = Computed_();
+    const auto plan = std::find_if(turn.queues.begin(), turn.queues.end(), [](const mentat::s_queue_plan& q) { return q.payback > 0; });
+    DOCTEST_REQUIRE(plan != turn.queues.end());
+    const auto why = [&turn] {
+        std::string all;
+        for (const mentat::s_advice& line : Worded_(turn)) all += mentat::Utf8(line.text) + ": " + mentat::Utf8(line.why) + "\n";
+        return all;
+    };
+    DOCTEST_CHECK_FALSE(Has_Text_(why(), "can wait"));
+    plan->defence = BUILDING_MISSILE_BASE;
+    plan->defence_cut = 6;
+    DOCTEST_CHECK(Has_Text_(why(), "(Missile Base) can wait: in 50 turns it saves the colony in 6 cases of 100"));
+    plan->defence_cut = 0;
+    DOCTEST_CHECK(Has_Text_(why(), "(Missile Base) can wait: it hardly lowers the risk"));
 }
 
 DOCTEST_TEST_CASE("colony worth: a planet by what its colony will yield, a settler against the buildings") {

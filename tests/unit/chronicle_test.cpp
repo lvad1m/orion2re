@@ -5,6 +5,7 @@
 #include "../fixtures/texts_fixture.h"
 #include "game/chronicle.h"
 #include "game/news.h"
+#include "game/race_taste.h"
 #include "game/rules_sections.h"
 #include "game/serialization.h"
 #include "game/text_language.h"
@@ -163,6 +164,10 @@ DOCTEST_TEST_CASE("the galaxy's news reaches the human that may read it, about t
     DOCTEST_CHECK(chronicle::Game(*Last_()) == "The Bbbb declared war on the Dddd.");
     news::Add(news::KIND_WAR, 3, 0, 0);
     DOCTEST_CHECK(Last_()->key == "chronicle.news.war_on_you");
+    news::Add(news::KIND_WAR, 1, 3, race_taste::FOE_STRONGEST);
+    DOCTEST_CHECK(chronicle::Game(*Last_()) == "The Bbbb declared war on the Dddd. Their motive: the strongest fleet among the neighbours.");
+    news::Add(news::KIND_WAR, 1, 0, race_taste::FOE_NEAREST);
+    DOCTEST_CHECK(chronicle::Game(*Last_()) == "The Bbbb declared war on you. Their motive: the nearest neighbour.");
     DOCTEST_CHECK(Last_()->group == chronicle::GROUP_YOU);
     news::Add(news::KIND_PEACE, 0, 1, 0);
     DOCTEST_CHECK(chronicle::Game(*Last_()) == "You made peace with the Bbbb.");
