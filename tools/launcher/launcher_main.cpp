@@ -332,6 +332,22 @@ namespace {
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
 
+        // The buttons stand still at the top; only the settings below them scroll (the author, 28.12.2026).
+        if (ImGui::Button(T(*app, TEXT_START), ImVec2(160, 0))) close = Start_(app);
+        ImGui::SameLine();
+        if (ImGui::Button(T(*app, TEXT_SAVE), ImVec2(160, 0))) Save_(app);
+        ImGui::SameLine();
+        if (ImGui::Button(T(*app, TEXT_RESET))) {
+            std::error_code code;
+            fs::remove(app->user_cfg, code);
+            app->foreign_user_cfg = false;
+            app->status = T(*app, TEXT_RESET_DONE);
+        }
+        if (!app->status.empty()) ImGui::TextWrapped("%s", app->status.c_str());
+        if (app->foreign_user_cfg) ImGui::TextWrapped("%s", T(*app, TEXT_FOREIGN));
+        ImGui::Separator();
+        ImGui::BeginChild("##settings");
+
         ImGui::TextUnformatted(T(*app, TEXT_LANGUAGE));
         int language = app->settings.language;
         ImGui::RadioButton("English", &language, launcher::LANGUAGE_ENGLISH);
@@ -433,24 +449,12 @@ namespace {
             ImGui::TextWrapped(T(*app, TEXT_ALL_NEW_NOTE), static_cast<int>(app->list.Count()));
             ImGui::Unindent();
         }
-        if (app->foreign_user_cfg) ImGui::TextWrapped("%s", T(*app, TEXT_FOREIGN));
         if (ImGui::CollapsingHeader(T(*app, TEXT_PREVIEW))) {
             const std::string preview = launcher::Build_User_Cfg(app->settings, app->have_list ? &app->list : nullptr);
             ImGui::TextUnformatted(preview.c_str());
         }
 
-        ImGui::Separator();
-        if (ImGui::Button(T(*app, TEXT_START), ImVec2(160, 0))) close = Start_(app);
-        ImGui::SameLine();
-        if (ImGui::Button(T(*app, TEXT_SAVE), ImVec2(160, 0))) Save_(app);
-        ImGui::SameLine();
-        if (ImGui::Button(T(*app, TEXT_RESET))) {
-            std::error_code code;
-            fs::remove(app->user_cfg, code);
-            app->foreign_user_cfg = false;
-            app->status = T(*app, TEXT_RESET_DONE);
-        }
-        if (!app->status.empty()) ImGui::TextWrapped("%s", app->status.c_str());
+        ImGui::EndChild();
         ImGui::End();
         return close;
     }
