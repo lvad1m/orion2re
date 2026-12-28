@@ -90,6 +90,7 @@ namespace orders {
         WHY_NO_SUSPICION = 13,  // a mole hunt: nothing makes the empire suspect a mole (counterspy::Human_Suspects)
         WHY_HUNT_WAIT = 14,     // a mole hunt: the last one is less than counterspy::HUNT_COOLDOWN turns old
         WHY_NO_SUSPECT = 15,    // a mole hunt: no assigned leader to check
+        WHY_NEVER_FOOLED = 16,  // a false flag before telepaths (race_habit::Never_Fooled)
     };
     // The text key (data/base/texts, actions.spy.why.*) of a reason.
     const char* Why_Key(e_why why);

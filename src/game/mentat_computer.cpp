@@ -38,6 +38,7 @@
 #include "game/pacts.h"
 #include "game/pop.h"
 #include "game/random.h"
+#include "game/race_habit.h"
 #include "game/race_taste.h"
 #include "game/rivalry.h"
 #include "game/shipmove.h"
@@ -530,6 +531,7 @@ namespace mentat {
                 const int32_t heard = score + 101 - diplomac::PROPOSAL_NO;
                 with.peace_yes = std::clamp(score + 101, 0, 100);
                 with.peace_price = std::clamp(heard, 0, 100) - with.peace_yes;
+                with.stand = race_habit::Fights_On(other, player);
                 with.fleet_unseen = MOX::player[other].total_ship_strength[player] == 0;
                 with.unarmed = me.total_ship_strength[other] == 0;
                 with.attacking = AIMOVE::Number_Of_Attacks_Underway(&world, legacy_world::Player_Id(other), legacy_world::Player_Id(player)) > 0;
@@ -579,7 +581,7 @@ namespace mentat {
         if (const advisor::s_directive* directive = advisor::Get_Directive(static_cast<uint8_t>(player));
             directive != nullptr && directive->posture == advisor::POSTURE_START_NEW_WAR && directive->main_rival < MAX_PLAYERS) {
             plan.foe = race_taste::Foe(player, directive->main_rival, 0);
-            if (plan.foe != directive->main_rival) plan.foe_taste = race_taste::Taste(player);
+            if (plan.foe != directive->main_rival) plan.foe_taste = race_taste::Reason(player, plan.foe);
             plan.foe_waits = war_odds::Holds_Back(player, plan.foe);
             const race_taste::s_sums sums = race_taste::War_By_Sums(player, plan.foe);
             plan.sums_foe = sums.foe;

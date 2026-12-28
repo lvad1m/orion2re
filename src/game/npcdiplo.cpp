@@ -8,6 +8,7 @@
 #include "game/npcdiplo.h"
 #include "game/ai_prudence.h"
 #include "game/rivalry.h"
+#include "game/race_habit.h"
 #include "game/race_taste.h"
 #include "game/war_odds.h"
 
@@ -541,9 +542,13 @@ namespace npcdiplo {
 
                 // Check if at war (treaty 4 or 5) and in contact
                 if ((p_i.treaty[j] == 4 || p_i.treaty[j] == 5) && p_i.contact[j] == 1) {
-                    if (Peace_Lull(i, j) < (int)(uint8_t)p_i.time_since_last_attack[j] || Peace_Granted_(i, j)) {
+                    if (Peace_Lull(i, j) < (int)(uint8_t)p_i.time_since_last_attack[j] || Peace_Granted_(i, j) || race_habit::Has_Enough(i, j)) {
+                        // The habit of a race: some fight on whatever they are offered (race_habit.h). The other side may surrender on the day of the peace only, once a war.
+                        if (race_habit::Fights_On(i, j) != race_habit::STAND_NONE || race_habit::Fights_On(j, i) != race_habit::STAND_NONE) continue;
                         int16_t surrender_to = NPC_Surrender_Check(i);
                         if (surrender_to == -1) {
+                            race_habit::Log_Peace(i, j);
+                            race_habit::Log_Peace(j, i);
                             diplomac::Declare_Peace(j, i);
                             // Advisor (rule VI): the one that offered tribute starts paying it.
                             advisor::After_Peace(static_cast<uint8_t>(i), static_cast<uint8_t>(j));

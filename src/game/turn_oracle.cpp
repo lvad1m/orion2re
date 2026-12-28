@@ -160,6 +160,11 @@ namespace turn_oracle {
                 // computer so far, becomes the local human player. After the history, so it never changes it.
                 MOX::PLAYER_NUM = 0;
                 MOX::player[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+                // Only a human's first contact is ever marked: without the mark the next turn would hold the first meeting
+                // with every known empire and drop the wars and treaties (diplomac::Determine_First_Contacts).
+                for (int32_t i = 0; i < MOX::NUM_PLAYERS; ++i) {
+                    if (MOX::player[0].contact[i] != 0) MOX::player[0].first_contact[i] = 1;
+                }
                 RUSS::all_ai_game = 0;
                 if (!Capture_(human_save, error)) return false;
                 printf("oracle: human save written to %s\n", human_save.string().c_str());

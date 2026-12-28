@@ -4,6 +4,7 @@
 
 #include "game/news.h"
 #include "game/text_language.h"
+#include "game/race_habit.h"
 #include "game/race_taste.h"
 #include "game/texts.h"
 
@@ -38,17 +39,22 @@ namespace chronicle {
                     if (a == viewer) {
                         News_Line_(viewer, true, "chronicle.news.war_by_you", {{"name", Empire(b)}});
                     } else {
-                        const std::string motive = race_taste::Name(static_cast<race_taste::e_foe>(item.value));
+                        const int32_t gain = item.value / race_habit::ODDS_UNIT;  // Meklar names its odds
+                        const std::string motive = gain > 0 ? "odds" : race_taste::Name(static_cast<race_taste::e_foe>(item.value));
                         const std::string key = std::string("chronicle.news.war") + (b == viewer ? "_on_you" : "") + (motive.empty() ? "" : "_for");
                         t_args args = {{"name", Empire(a)}, {"other", Empire(b)}};
-                        if (!motive.empty()) args.emplace_back("motive", texts::Get(("mentat.foe." + motive).c_str()));
+                        if (!motive.empty()) args.emplace_back("motive", texts::Expand(("mentat.foe." + motive).c_str(), {{"gain", Num(gain)}}, false));
                         News_Line_(viewer, b == viewer, key.c_str(), std::move(args));
                     }
                     break;
                 case news::KIND_PEACE:
                 case news::KIND_ALLIANCE: {
                     const bool peace = item.kind == news::KIND_PEACE;
-                    if (a == viewer || b == viewer) {
+                    if (peace && item.value > 0) {  // the mediator tells the two sides itself (overtures.cpp)
+                        if (a != viewer && b != viewer) {
+                            News_Line_(viewer, false, "chronicle.news.peace_by", {{"name", Empire(a)}, {"other", Empire(b)}, {"broker", Empire(item.value - 1)}});
+                        }
+                    } else if (a == viewer || b == viewer) {
                         News_Line_(viewer, true, peace ? "chronicle.news.peace_you" : "chronicle.news.alliance_you",
                             {{"name", Empire(a == viewer ? b : a)}});
                     } else {

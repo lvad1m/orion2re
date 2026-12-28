@@ -10613,6 +10613,21 @@
       },
     },
 
+    rules_race_habits: {
+      title: "Each race of the rivals has a habit its neighbours see",
+      description: "One thing a race of the computer empires always does. Klackon and Meklar make no peace while the war pays, Silicoid none until they are losing, Bulrathi none before they have taken a colony. None of them holds a war against an empire with two settled colonies or fewer. Old enemies (Alkari with Darlok and Mrrshan, Elerian with Gnolam) attack each other first. Darlok blame another empire for every theft and sabotage. Gnolam pay others to fight for them. Trilarian mediate in the wars of others. Telepaths are never fooled by a frame-up or a forged letter. The news tells of every peace. Nothing is drawn, and a human is treated as any other empire.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. The old enemies are attacked first with advisor rules_race_taste; paid wars need diplomacy proxy_wars, mediators events overtures.",
+      examples: ["advisor rules_race_habits = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_race_habits",
+      },
+    },
+
     trial_scope: {
       title: "Which empires go by the rules under trial",
       description: "For benches: 0 = every advised computer empire. Otherwise a bit for each empire: bits 0-7 for advisor rules_defence_worth, 8-15 for rules_war_age, 16-23 for rules_race_taste.",

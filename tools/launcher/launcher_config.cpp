@@ -566,6 +566,7 @@ namespace launcher {
             Line_(&out, std::string("advisor rules_war_age = ") + Bool_(m.rivals_adapt) + ";");
             const bool character = m.rivals_adapt && !settings.full_strength;
             Line_(&out, std::string("advisor rules_race_taste = ") + Bool_(character) + ";");
+            Line_(&out, std::string("advisor rules_race_habits = ") + Bool_(character) + ";");
             Line_(&out, std::string("advisor rules_prudence = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_race = ") + Bool_(character) + ";");
             Line_(&out, std::string("advisor rules_balance = ") + Bool_(m.diplomacy) + ";");

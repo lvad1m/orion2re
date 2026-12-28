@@ -39,6 +39,7 @@ HANDLED = {
     ("advisor", "rules_defence_worth"),
     ("advisor", "rules_war_age"),
     ("advisor", "rules_race_taste"),
+    ("advisor", "rules_race_habits"),
     ("advisor", "rules_prudence"),
     ("advisor", "rules_race"),
     ("advisor", "rules_balance"),

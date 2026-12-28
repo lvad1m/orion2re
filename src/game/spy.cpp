@@ -4,6 +4,7 @@
 #include "game/counterspy.h"
 #include "game/frame_trail.h"
 #include "game/intrigue.h"
+#include "game/race_habit.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
 #include "game/spy_ranks.h"
@@ -332,7 +333,7 @@ namespace spy {
             if (mission == 0) {
                 if (roll >= success.steal || rand1 == guaranteed_roll.steal) {
                     uint8_t flag = 0;
-                    if (roll >= success.steal_and_frame ||
+                    if (roll >= success.steal_and_frame || race_habit::Always_Frames(other_plr_idx) ||
                         rand1 == guaranteed_roll.steal) {
                         flag = 1;
                     }
@@ -341,7 +342,7 @@ namespace spy {
             } else if (mission == 1) {
                 if (roll >= success.sabotage || rand1 == guaranteed_roll.sabotage) {
                     int16_t blamed = other_plr_idx;
-                    if (roll >= success.sabotage_and_frame ||
+                    if (roll >= success.sabotage_and_frame || race_habit::Always_Frames(other_plr_idx) ||
                         rand1 == guaranteed_roll.sabotage) {
                         spy::Frame_Another(other_plr_idx, player_idx, &blamed, -1);
                     }

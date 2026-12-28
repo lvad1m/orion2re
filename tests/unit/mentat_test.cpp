@@ -1059,6 +1059,25 @@ DOCTEST_TEST_CASE("advice: peace when the computer would make it: a war without 
     for (int i = 2; i < 7; ++i) Armed_Ship_(&state, i, 1, 0, 100, 100);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->text), "Bbbb would refuse peace now, and waiting does not change that: build warships first."));
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->why), "The stronger their fleet against yours, the less they want peace."));
+    {
+        // A race that makes no peace while it is not losing: the line names the habit instead (race_habit.h).
+        test::s_saved_value<bool> advised{advisor::enabled}, habits{advisor::rules_race_habits}, designs{advisor::rules_battle_lessons};
+        advisor::enabled = advisor::rules_race_habits = true;
+        advisor::rules_battle_lessons = false;  // no new designs: the scene has no tables for them
+        const auto race = state.players[1].race;
+        state.players[1].race = STOCK_RACE_SILICOID;
+        DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(Advice_()), "until they are losing"));  // nobody holds a war without battles
+        state.players[1].time_since_last_attack[0] = 5;
+        DOCTEST_CHECK_FALSE(Has_Text_(Advice_Texts_(Advice_()), "until they are losing"));  // nor one with an enemy of a single colony
+        for (int i = 1; i < 3; ++i) state.colonies[i] = state.colonies[0];
+        test::s_saved_value<int16_t> colonies{MOX::NUM_COLONIES};
+        MOX::NUM_COLONIES = 3;
+        const std::vector<mentat::s_advice> refused = Advice_();
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(refused, mentat::ADVICE_PEACE)->text), "Bbbb would refuse peace now, and waiting does not change that: build warships until they are losing."));
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(refused, mentat::ADVICE_PEACE)->why), "This race makes no peace until it is losing. The losing side is the one whose fleet is less than two thirds of the other's. An enemy with two colonies or fewer gets peace"));
+        state.players[1].race = race;
+        state.players[1].time_since_last_attack[0] = 100;
+    }
     for (int i = 0; i < 7; ++i) state.ships[i].status = 5;  // gone
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(peace->why), "your ships do not reach that empire's colonies"));
     // Within reach, but the war's weariness costs BC every turn and the treasury shrinks (the author's game on turn 132).

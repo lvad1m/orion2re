@@ -37,8 +37,8 @@ namespace news {
 
     enum e_kind : uint8_t {
         KIND_NONE = 0,
-        KIND_WAR = 1,             // subject declared war on object
-        KIND_PEACE = 2,           // subject and object made peace
+        KIND_WAR = 1,             // subject declared war on object (value: race_habit::War_Motive)
+        KIND_PEACE = 2,           // subject and object made peace (value: the empire that mediated + 1, 0 none)
         KIND_ALLIANCE = 3,        // subject and object made an alliance
         KIND_COLONY_TAKEN = 4,    // subject took a colony (value) of object by invasion
         KIND_COLONY_FOUNDED = 5,  // subject founded a colony (value)

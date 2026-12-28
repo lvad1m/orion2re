@@ -11,6 +11,7 @@
 #include "game/building_worth.h"
 #include "game/geo.h"
 #include "game/npcdiplo.h"
+#include "game/race_habit.h"
 #include "game/war_odds.h"
 
 namespace race_taste {
@@ -96,7 +97,9 @@ namespace race_taste {
                 best = std::max(best, worth[other]);
             }
             for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
-                if (field[other] == '.' && 3 * worth[other] < 2 * best) {
+                // An enemy of old is taken from half of the best on (12.17).
+                const bool less = race_habit::Old_Foes(player, other) ? 2 * worth[other] < best : 3 * worth[other] < 2 * best;
+                if (field[other] == '.' && less) {
                     field[other] = 'l';
                     worth[other] = 0;
                 }
@@ -128,13 +131,21 @@ namespace race_taste {
         }
     }
 
+    e_foe Reason(int16_t player, int16_t foe) { return race_habit::Old_Foes(player, foe) ? FOE_FEUD : Taste(player); }
+
     int16_t Foe(int16_t player, int16_t chosen, uint32_t spared) {
         const e_foe taste = Taste(player);
-        if (!Enabled(player) || taste == FOE_ANY || advisor::Against_Winner(static_cast<uint8_t>(player), static_cast<uint8_t>(chosen))) return chosen;
+        if (!Enabled(player) || advisor::Against_Winner(static_cast<uint8_t>(player), static_cast<uint8_t>(chosen))) return chosen;
         int32_t worth[MAX_PLAYERS] = {};
         char field[MAX_PLAYERS + 1] = {};
         Weigh_(player, chosen, spared, worth, field);
         int16_t foe = chosen;
+        int16_t feud = -1;
+        for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+            if (worth[other] > 0 && race_habit::Old_Foes(player, other) && (feud < 0 || worth[other] > worth[feud])) feud = other;
+        }
+        if (feud >= 0) return feud;
+        if (taste == FOE_ANY) return chosen;
         std::optional<int32_t> liked;
         for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
             if (worth[other] <= 0) continue;
@@ -170,6 +181,7 @@ namespace race_taste {
 
     e_foe Motive(int16_t declarer, int16_t target) {
         if (declarer < 0 || declarer >= MAX_PLAYERS || target < 0 || target >= MAX_PLAYERS || !Enabled(declarer)) return FOE_ANY;
+        if (race_habit::Old_Foes(declarer, target)) return FOE_FEUD;
         const e_foe taste = Taste(declarer);
         if (taste == FOE_ANY || taste == FOE_SUREST) return FOE_ANY;
         const std::optional<int32_t> liking = Liking_(declarer, target, taste);
@@ -197,7 +209,7 @@ namespace race_taste {
 
     const char* Name(e_foe foe) {
         constexpr const char* NAMES[FOE_COUNT] = {"", "surest", "nearest", "strongest", "weakest", "learned", "peopled", "settled", "faithless",
-            "embroiled", "of_ally"};
+            "embroiled", "of_ally", "feud", "paid"};
         return foe < FOE_COUNT ? NAMES[foe] : "";
     }
 

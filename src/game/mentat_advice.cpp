@@ -27,6 +27,7 @@
 #include "game/orders.h"
 #include "game/pacts.h"
 #include "game/reputation.h"
+#include "game/race_habit.h"
 #include "game/race_taste.h"
 #include "game/rivalry.h"
 #include "game/secrets.h"
@@ -343,6 +344,14 @@ namespace mentat {
         // game then counts the Bulrathi fleet 8 times stronger, so the chance by the seen fleets (69 %) would have been a false promise.
         void Peace_Line_(s_builder* b, int16_t player, int16_t other, const s_diplomacy_plan& plan, texts::t_args why_args, const char* why) {
             const s_neighbour_plan& with = plan.with[other];
+            if (with.stand != race_habit::STAND_NONE) {
+                const std::string stand = std::string("mentat.stand.") + race_habit::Name(static_cast<race_habit::e_stand>(with.stand));
+                b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(other)}},
+                    {{"reason", texts::Expand((std::string("mentat.advice_why.") + why).c_str(), why_args, false)},
+                        {"odds", texts::Get(stand.c_str()) + std::string(" ") + texts::Get("mentat.stand.until")}},
+                    "peace_with", true, "peace_stand");
+                return;
+            }
             int32_t turns = 0;
             const char* text = Peace_When_(player, other, plan, &turns);
             if (text != nullptr) {

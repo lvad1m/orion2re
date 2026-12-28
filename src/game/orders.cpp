@@ -11,6 +11,7 @@
 #include "game/dice.h"
 #include "game/espionage.h"
 #include "game/mentat_review.h"
+#include "game/race_habit.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
 #include "game/world_events.h"
@@ -56,6 +57,7 @@ namespace orders {
                 case WHY_NO_VOTE: return "no council vote to demand";
                 case WHY_ORDERED: return "already ordered";
                 case WHY_WAITING: return "the secret waits for the council vote";
+                case WHY_NEVER_FOOLED: return "telepaths are not fooled";
                 case WHY_NO_SUSPICION: return "nothing to suspect";
                 case WHY_HUNT_WAIT: return "a mole hunt was held lately";
                 case WHY_NO_SUSPECT: return "no leader to check";
@@ -194,6 +196,7 @@ namespace orders {
             case WHY_NO_SUSPICION: return "actions.spy.why.no_suspicion";
             case WHY_HUNT_WAIT: return "actions.spy.why.hunt_wait";
             case WHY_NO_SUSPECT: return "actions.spy.why.no_suspect";
+            case WHY_NEVER_FOOLED: return "actions.spy.why.never_fooled";
             default: return "";
         }
     }
@@ -242,6 +245,7 @@ namespace orders {
         }
         if (MOX::player[player].contact[target] == 0) return WHY_NO_CONTACT;
         if (BILL::Get_Their_Spy_Number(player, target) == 0) return WHY_NO_SPIES;
+        if (kind == KIND_SPY_OP && op == spy_ops::OP_FALSE_FLAG && race_habit::Never_Fooled(target)) return WHY_NEVER_FOOLED;
         if (kind == KIND_SPY_OP && op == spy_ops::OP_FALSE_FLAG && !(Alive_(third) && third != player && third != target)) {
             return WHY_NEEDS_THIRD;
         }

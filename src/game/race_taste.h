@@ -19,11 +19,15 @@ namespace race_taste {
         FOE_FAITHLESS,  // broke its word to them
         FOE_EMBROILED,  // is at war with others
         FOE_OF_ALLY,    // is at war with their ally
+        FOE_FEUD,       // an enemy of old (race_habit::Old_Foes), whatever the race likes besides
+        FOE_PAID,       // somebody paid for the war (race_habit::War_Motive)
         FOE_COUNT
     };
     // The rule is on for this empire.
     bool Enabled(int16_t player);
     e_foe Taste(int16_t player);
+    // Why it takes `foe` before others: an old feud, or its taste.
+    e_foe Reason(int16_t player, int16_t foe);
     // Whom `player` goes to war with when its reasons name `chosen`: the one it likes of those that would be nearly as good. `spared`: the
     // empires it may not attack now, a bit each. A coalition against a council winner is not a matter of taste.
     int16_t Foe(int16_t player, int16_t chosen, uint32_t spared);

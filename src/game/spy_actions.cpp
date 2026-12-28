@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "game/advisor_apply.h"
+#include "game/race_habit.h"
 
 namespace spy {
     void __cdecl Compute_Spy_Bonuses(s_player* player, int16_t* defense_bonus_out, int16_t* attack_bonus_out) {
@@ -171,6 +172,7 @@ namespace spy {
      * @return true if any candidates were found, false otherwise.
      */
     bool __cdecl Frame_Another(int16_t player_idx_a, int16_t player_idx_b, int16_t* framed_player_idx, int32_t tech_app_id) {
+        if (race_habit::Never_Fooled(player_idx_b)) return false;  // telepaths know whose spy it was (off by default)
         int32_t candidate_count = 0;
         uint32_t candidate_mask = 0;  // bit i: player i may be framed (for the advisor's choice)
         uint8_t treaty_counts[8] = {0, 0, 0, 0, 0, 0, 0, 0};

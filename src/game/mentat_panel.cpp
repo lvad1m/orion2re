@@ -17,6 +17,7 @@
 #include "game/opinion.h"
 #include "game/orders.h"
 #include "game/pacts.h"
+#include "game/race_habit.h"
 #include "game/rivalry.h"
 #include "game/report.h"
 #include "game/reputation.h"
@@ -617,6 +618,10 @@ namespace mentat {
 
         // What is so between the human and `t` now, in words.
         void Draw_Dip_Status_(int16_t me, int16_t t) {
+            if (race_habit::Enabled(t) && MOX::player[t].race < STOCK_RACE_COUNT) {
+                const std::string habit = "actions.diplomacy.habit." + std::to_string(MOX::player[t].race);
+                Bullet_(texts::Get_Utf8(habit.c_str()));
+            }
             if (rivalry::Rival_Of(me) == t) Bullet_(Say_("actions.diplomacy.status.rival_is"));
             if (rivalry::Rival_Of(t) == me) Bullet_(Say_("actions.diplomacy.status.rival_of_us"));
             if (pacts::Has_Pact(me, t)) Bullet_(Say_("actions.diplomacy.status.pact"));

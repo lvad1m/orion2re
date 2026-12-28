@@ -24,6 +24,7 @@
 #include "game/orders.h"
 #include "game/random.h"
 #include "game/reputation.h"
+#include "game/race_habit.h"
 #include "game/rivalry.h"
 #include "game/secrets.h"
 #include "game/spy.h"
@@ -270,6 +271,7 @@ namespace spy_ops {
 
         // An empire other than `a` and `t`, in contact with `t`, that `a` thinks ill of: to blame.
         int16_t Scapegoat_(int16_t a, int16_t t) {
+            if (race_habit::Never_Fooled(t)) return -1;
             const int16_t rival = rivalry::Rival_Of(t);
             if (rival >= 0 && rival != a && Alive_(rival)) return rival;
             for (int16_t k = 0; k < Players_(); ++k) {
@@ -341,6 +343,7 @@ namespace spy_ops {
         // False flag, "разделяй и властвуй": a pair `t` and k (k blamed) that get on (relations at least
         // GOOD_TERMS both ways, no war between them, in contact), at least one of them stronger than `a`.
         int16_t False_Flag_Third_(int16_t a, int16_t t) {
+            if (race_habit::Never_Fooled(t)) return -1;
             for (int16_t k = 0; k < Players_(); ++k) {
                 if (k == a || k == t || !Alive_(k) || MOX::player[t].contact[k] == 0) continue;
                 if (MOX::player[t].treaty[k] >= TREATY_FIRST_WAR || MOX::player[k].treaty[t] >= TREATY_FIRST_WAR) continue;

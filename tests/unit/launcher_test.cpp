@@ -372,10 +372,12 @@ DOCTEST_TEST_CASE("the choice of rivals: their character or full strength") {
         launcher::s_settings settings = Settings_(preset);
         const std::string character = launcher::Build_User_Cfg(settings);
         DOCTEST_CHECK(Has_(character, "\nadvisor rules_race_taste = true;\n"));
+        DOCTEST_CHECK(Has_(character, "\nadvisor rules_race_habits = true;\n"));
         DOCTEST_CHECK(Has_(character, "\nadvisor rules_race = true;\n"));
         settings.full_strength = true;
         const std::string full = launcher::Build_User_Cfg(settings);
         DOCTEST_CHECK(Has_(full, "\nadvisor rules_race_taste = false;\n"));
+        DOCTEST_CHECK(Has_(full, "\nadvisor rules_race_habits = false;\n"));
         DOCTEST_CHECK(Has_(full, "\nadvisor rules_race = false;\n"));
         DOCTEST_CHECK(Has_(full, "\nadvisor rules_war_worth = true;\n"));  // they reckon as before
         launcher::s_settings read;

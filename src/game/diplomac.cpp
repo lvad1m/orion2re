@@ -14,7 +14,7 @@
 #include "game/embargo.h"
 #include "game/resolutions.h"
 #include "game/pacts.h"
-#include "game/race_taste.h"
+#include "game/race_habit.h"
 #include "game/rivalry.h"
 #include "game/ultimatums.h"
 
@@ -1217,7 +1217,7 @@ namespace diplomac {
             // Opinion modifiers (off by default): the enemies of each side remember the help.
             opinion::On_War_Started(player_idx, target_idx);
             const int16_t victim = declarer == player_idx ? target_idx : player_idx;
-            news::Add(news::KIND_WAR, player_idx, target_idx, race_taste::Motive(declarer, victim));  // the news ring (off by default)
+            news::Add(news::KIND_WAR, player_idx, target_idx, race_habit::War_Motive(declarer, victim));  // the news ring (off by default)
             crises::On_War_Declared(declarer, victim);  // war weariness by who attacked (off by default)
         }
     }
@@ -1837,6 +1837,7 @@ namespace diplomac {
         if (time_since_attack <= 9) {
             return;
         }
+        if (race_habit::Fights_On(player_idx, target_idx) != race_habit::STAND_NONE) return;
 
         int16_t base_chance = (int16_t)time_since_attack - 9;
 
@@ -1871,7 +1872,7 @@ namespace diplomac {
             roll_threshold = (int16_t)((uint32_t)base_chance / root);
         }
 
-        if ((int16_t)game_random::Random(100) > roll_threshold) {
+        if (!race_habit::Has_Enough(player_idx, target_idx) && (int16_t)game_random::Random(100) > roll_threshold) {
             return;
         }
 
@@ -1900,6 +1901,7 @@ namespace diplomac {
 
     void __cdecl Declare_Peace(int16_t p1, int16_t p2) {
         reputation::On_Treaty_Signed(p1, p2);  // the talks of a red wedding (off by default)
+        if (race_habit::Tells_Peace()) news::Add(news::KIND_PEACE, p1, p2, race_habit::broker + 1);
         MOX::player[p1].treaty[p2] = 3 /* PEACE */;
         MOX::player[p2].treaty[p1] = 3 /* PEACE */;
 
@@ -3559,7 +3561,8 @@ namespace diplomac {
                 ((fleet_cmp - 100) / 2) - war_loss_cmp) -
             evaluator.broken_treaties_modifier[proposer_idx] -
             evaluator.trust_worthiness[proposer_idx] +
-            opinion::Relations(evaluator_idx, proposer_idx));
+            opinion::Relations(evaluator_idx, proposer_idx) +
+            (race_habit::Fights_On(evaluator_idx, proposer_idx) != race_habit::STAND_NONE ? race_habit::REFUSAL : 0));
     }
 
     int16_t Proposal_Score(int16_t evaluator_idx, int16_t proposer_idx, int16_t difficulty_mod, int16_t treaty_type) {

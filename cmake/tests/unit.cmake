@@ -1111,6 +1111,10 @@ orion2re_add_game_test(test_counterspy
     tests/unit/counterspy_test.cpp
 )
 
+orion2re_add_game_test(test_race_habit
+    tests/unit/race_habit_test.cpp
+)
+
 orion2re_add_game_test(test_frame_trail
     tests/unit/frame_trail_test.cpp
 )

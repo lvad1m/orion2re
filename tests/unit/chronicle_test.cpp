@@ -169,6 +169,12 @@ DOCTEST_TEST_CASE("the galaxy's news reaches the human that may read it, about t
     news::Add(news::KIND_WAR, 1, 0, race_taste::FOE_NEAREST);
     DOCTEST_CHECK(chronicle::Game(*Last_()) == "The Bbbb declared war on you. Their motive: the nearest neighbour.");
     DOCTEST_CHECK(Last_()->group == chronicle::GROUP_YOU);
+    news::Add(news::KIND_WAR, 1, 3, race_taste::FOE_FEUD);
+    DOCTEST_CHECK(chronicle::Game(*Last_()) == "The Bbbb declared war on the Dddd. Their motive: an old feud.");
+    news::Add(news::KIND_WAR, 1, 3, race_taste::FOE_SUREST + 16 * 55);
+    DOCTEST_CHECK(chronicle::Game(*Last_()) == "The Bbbb declared war on the Dddd. Their motive: a chance of 55% to gain colonies by the sums.");
+    news::Add(news::KIND_PEACE, 1, 3, 0 + 2);
+    DOCTEST_CHECK(Last_()->key == "chronicle.news.peace_by");
     news::Add(news::KIND_PEACE, 0, 1, 0);
     DOCTEST_CHECK(chronicle::Game(*Last_()) == "You made peace with the Bbbb.");
     news::Add(news::KIND_COLONY_TAKEN, 1, 0, 0);

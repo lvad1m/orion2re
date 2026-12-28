@@ -9,6 +9,7 @@
 #include "game/diplomacy_memory.h"
 #include "game/intrigue.h"
 #include "game/opinion.h"
+#include "game/race_habit.h"
 #include "game/random.h"
 #include "game/ships.h"
 #include "game/techdata.h"
@@ -280,33 +281,59 @@ namespace overtures {
             return true;
         }
 
+        // The mediator can speak with both sides and neither thinks ill of it.
+        bool May_Mediate_(int16_t mediator, int16_t a, int16_t b) {
+            return Contact_(mediator, a) && Contact_(mediator, b) && !At_War_(mediator, a) && !At_War_(mediator, b) &&
+                opinion::Relations(mediator, a) >= 0 && opinion::Relations(mediator, b) >= 0;
+        }
+
+        bool Offer_Mediation_(int16_t mediator, int16_t player, int16_t enemy) {
+            s_record r;
+            r.kind = KIND_MEDIATOR;
+            r.player = static_cast<int8_t>(mediator);
+            r.target = player;
+            r.other = enemy;
+            r.started = MOX::stardate;
+            r.ends = MOX::stardate + PEACE_TURNS;
+            if (!Record_(r)) return false;
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "overtures: stardate %d, player %d offers to mediate between players %d and %d",
+                (int)MOX::stardate, (int)mediator, (int)player, (int)enemy);
+            chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.mediator_offers",
+                {{"name", chronicle::Empire(mediator)}, {"other", chronicle::Empire(enemy)}});
+            chronicle::Add(enemy, chronicle::GROUP_YOU, "chronicle.overtures.mediator_offers",
+                {{"name", chronicle::Empire(mediator)}, {"other", chronicle::Empire(player)}});
+            return true;
+        }
+
+        // The habit of the Trilarian (race_habit.h): of the wars it can mediate in, the one whose two sides like it best.
+        void Mediate_By_Habit_(int16_t mediator) {
+            int16_t side[2] = {-1, -1};
+            int32_t liked = -1;
+            for (int16_t a = 0; a < Players_(); ++a) {
+                for (int16_t b = a + 1; b < Players_(); ++b) {
+                    if (a == mediator || b == mediator || !Computer_(a) || !Computer_(b) || !At_War_(a, b)) continue;
+                    if (Pair_Busy_(a, b) || !May_Mediate_(mediator, a, b)) continue;
+                    const int32_t both = opinion::Relations(mediator, a) + opinion::Relations(mediator, b);
+                    if (both <= liked) continue;
+                    liked = both;
+                    side[0] = a;
+                    side[1] = b;
+                }
+            }
+            if (liked >= 0) Offer_Mediation_(mediator, side[0], side[1]);
+        }
+
         bool Start_Mediator_(int16_t player) {
             if (!Computer_(player)) return false;
             for (int16_t enemy = 0; enemy < Players_(); ++enemy) {
                 if (enemy == player || !Computer_(enemy) || !At_War_(player, enemy) || Pair_Busy_(player, enemy)) continue;
                 int16_t mediator = -1;
                 for (int16_t m = 0; m < Players_(); ++m) {
-                    if (m == player || m == enemy || !Computer_(m)) continue;
-                    if (!Contact_(m, player) || !Contact_(m, enemy) || At_War_(m, player) || At_War_(m, enemy)) continue;
-                    if (opinion::Relations(m, player) < 0 || opinion::Relations(m, enemy) < 0) continue;
+                    if (m == player || m == enemy || !Computer_(m) || !May_Mediate_(m, player, enemy)) continue;
                     if (mediator < 0 || MOX::player[m].total_ship_strength[player] > MOX::player[mediator].total_ship_strength[player]) mediator = m;
                 }
                 if (mediator < 0) continue;
-                s_record r;
-                r.kind = KIND_MEDIATOR;
-                r.player = static_cast<int8_t>(mediator);
-                r.target = player;
-                r.other = enemy;
-                r.started = MOX::stardate;
-                r.ends = MOX::stardate + PEACE_TURNS;
-                if (!Record_(r)) return false;
-                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "overtures: stardate %d, player %d offers to mediate between players %d and %d",
-                    (int)MOX::stardate, (int)mediator, (int)player, (int)enemy);
-                chronicle::Add(player, chronicle::GROUP_YOU, "chronicle.overtures.mediator_offers",
-                    {{"name", chronicle::Empire(mediator)}, {"other", chronicle::Empire(enemy)}});
-                chronicle::Add(enemy, chronicle::GROUP_YOU, "chronicle.overtures.mediator_offers",
-                    {{"name", chronicle::Empire(mediator)}, {"other", chronicle::Empire(player)}});
-                return true;
+                return Offer_Mediation_(mediator, player, enemy);
             }
             return false;
         }
@@ -338,7 +365,10 @@ namespace overtures {
                     (int)MOX::stardate, (int)payer, (int)payment, (int)ally, (int)enemy);
                 chronicle::Add(enemy, chronicle::GROUP_YOU, "chronicle.overtures.offensive_against_you",
                     {{"name", chronicle::Empire(ally)}, {"other", chronicle::Empire(payer)}});
-                if (!At_War_(ally, enemy)) diplomac::Declare_War(ally, enemy);
+                if (!At_War_(ally, enemy)) {
+                    const race_habit::s_cause cause(-1, true);
+                    diplomac::Declare_War(ally, enemy);
+                }
                 s_record r;
                 r.kind = KIND_OFFENSIVE;
                 r.player = static_cast<int8_t>(payer);
@@ -366,7 +396,10 @@ namespace overtures {
                 const int32_t weariness = (diplomemory::War_Weariness(a, b) + diplomemory::War_Weariness(b, a)) / 2;
                 const int32_t chance = std::min(PEACE_MAX, PEACE_BASE + weariness);
                 if (static_cast<int32_t>(game_random::Random(100)) <= chance) {
-                    diplomac::Declare_Peace(a, b);
+                    {
+                        const race_habit::s_cause cause(r.player, false);
+                        diplomac::Declare_Peace(a, b);
+                    }
                     opinion::Add(a, r.player, opinion::REASON_DID_US_A_SERVICE, PEACE_OPINION);
                     opinion::Add(b, r.player, opinion::REASON_DID_US_A_SERVICE, PEACE_OPINION);
                     // "за услуги от обоих": each side now owes the mediator a favour (nothing without diplomacy favours).
@@ -511,6 +544,9 @@ namespace overtures {
     void Turn() {
         if (!enabled) return;
         Run_Records();
+        for (int16_t p = 0; p < Players_(); ++p) {
+            if (MOX::stardate % race_habit::MEDIATE_EVERY == 0 && Alive_(p) && race_habit::Mediates(p)) Mediate_By_Habit_(p);
+        }
         for (int16_t p = 0; p < Players_(); ++p) {
             if (!Alive_(p)) continue;
             if (static_cast<int32_t>(game_random::Random(1000)) > EMPIRE_CHANCE) continue;

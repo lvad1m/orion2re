@@ -148,6 +148,7 @@ namespace mentat {
         int32_t peace_yes = 0;        // at war: the chance of a yes to an offer of peace, by the fleets the player sees
         int32_t peace_price = 0;      // and the chance that they ask a price for it
         int32_t peace_wait = 0;       // the turns until one of the two is likely, when both are not; -1: waiting alone does not bring it
+        uint8_t stand = 0;            // at war: race_habit::e_stand, what keeps them from any peace
         bool fleet_unseen = false;    // at war: the player sees no warship of theirs, so the two chances say nothing
         bool unarmed = false;         // at war: the player has no warship against them
         int16_t culprit = -1;         // the proof it would show them now: whose deed they blame the player for (frame_trail::Shows)

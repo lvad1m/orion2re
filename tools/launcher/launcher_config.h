@@ -83,7 +83,7 @@ namespace launcher {
         std::vector<std::string> mods;         // extra `enable <id>;` for PRESET_CUSTOM
         std::vector<std::string> new_mechanics;  // checked boxes of the mechanics page, "namespace.name"
         s_mentat mentat;                         // the mentat's combos (every preset)
-        // The rivals play without the tastes and leanings of their races (advisor rules_race_taste, rules_race): always the best by the sums.
+        // The rivals play without the tastes and leanings of their races (advisor rules_race_taste, rules_race_habits, rules_race): always the best by the sums.
         // Not a difficulty level. For every preset whose rivals adapt (the author, 28.12.2026).
         bool full_strength = false;
         // Settings of the former user.cfg that no control of the launcher stands for ("spy operations = 16383;"): written back for

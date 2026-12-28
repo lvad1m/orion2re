@@ -17,6 +17,7 @@
 #include "game/opinion.h"
 #include "game/pacts.h"
 #include "game/random.h"
+#include "game/race_habit.h"
 #include "game/reputation.h"
 #include "game/rivalry.h"
 #include "game/spy.h"
@@ -189,35 +190,58 @@ namespace intrigue {
             }
         }
 
+        // The computer that would fight `enemy` for `payer`: of those who like the payer and dislike the enemy, the one that dislikes it most.
+        int16_t Sword_For_Hire_(int16_t payer, int16_t enemy) {
+            int16_t best = -1;
+            int32_t best_relations = PROXY_MAX_RELATIONS + 1;
+            for (int16_t t = 0; t < Players_(); ++t) {
+                if (t == payer || t == enemy || !Computer_(t)) continue;
+                if (!Contact_(t, payer) || !Contact_(t, enemy)) continue;
+                if (At_War_(t, enemy) || At_War_(t, payer) || Bound_(t, enemy)) continue;
+                if (diplomemory::Too_Weary_For_New_War(t) || Advisor_Forbids_War_(t, enemy)) continue;
+                if (opinion::Relations(t, payer) < 0 || !beliefs::Trusts(t, payer)) continue;
+                const int32_t relations = opinion::Relations(t, enemy);
+                if (relations <= PROXY_MAX_RELATIONS && relations < best_relations) {
+                    best = t;
+                    best_relations = relations;
+                }
+            }
+            return best;
+        }
+
+        // The habit of the Gnolam (race_habit.h): in no war itself with the one it envies most, it pays another for it.
+        void War_By_Purse_(int16_t payer) {
+            int16_t envied = -1;
+            for (int16_t other = 0; other < Players_(); ++other) {
+                if (other == payer || !Alive_(other) || !Contact_(payer, other) || At_War_(payer, other) || Bound_(payer, other)) continue;
+                if (envied < 0 || race_habit::Envy(payer, other) > race_habit::Envy(payer, envied)) envied = other;
+            }
+            if (envied < 0) return;
+            const int32_t payment = std::max(PROXY_MIN_PAYMENT, MOX::player[payer].bc * proxy_payment_percent / 100);
+            if (MOX::player[payer].bc < payment + race_habit::HIRE_LEFT) return;
+            const int16_t hired = Sword_For_Hire_(payer, envied);
+            if (hired >= 0) Hire_Proxy(payer, hired, envied, payment);
+        }
+
         void Proxy_Wars_() {
             for (int16_t payer = 0; payer < Players_(); ++payer) {
                 if (!Computer_(payer) || MOX::player[payer].bc < PROXY_MIN_PAYMENT) continue;
                 const advisor::s_directive* directive = Active_Directive_(payer);
                 if (directive != nullptr && directive->posture == advisor::POSTURE_MAKE_PEACE) continue;
+                bool dealt = false;
                 for (int16_t enemy = 0; enemy < Players_(); ++enemy) {
                     if (enemy == payer || !Alive_(enemy) || !At_War_(payer, enemy)) continue;
-                    int16_t best = -1;
-                    int32_t best_relations = PROXY_MAX_RELATIONS + 1;
-                    for (int16_t t = 0; t < Players_(); ++t) {
-                        if (t == payer || t == enemy || !Computer_(t)) continue;
-                        if (!Contact_(t, payer) || !Contact_(t, enemy)) continue;
-                        if (At_War_(t, enemy) || At_War_(t, payer) || Bound_(t, enemy)) continue;
-                        if (diplomemory::Too_Weary_For_New_War(t) || Advisor_Forbids_War_(t, enemy)) continue;
-                        if (opinion::Relations(t, payer) < 0 || !beliefs::Trusts(t, payer)) continue;
-                        const int32_t relations = opinion::Relations(t, enemy);
-                        if (relations <= PROXY_MAX_RELATIONS && relations < best_relations) {
-                            best = t;
-                            best_relations = relations;
-                        }
-                    }
+                    const int16_t best = Sword_For_Hire_(payer, enemy);
                     const int32_t payment = std::max(PROXY_MIN_PAYMENT, MOX::player[payer].bc * proxy_payment_percent / 100);
                     if (best < 0) {
                         // No computer to hire: a human may be asked (no draw; the computers' choice is not touched).
                         Offer_Proxy_To_Human_(payer, enemy, payment);
                         continue;
                     }
-                    if (Hire_Proxy(payer, best, enemy, payment)) break;  // one deal a period
+                    dealt = Hire_Proxy(payer, best, enemy, payment);
+                    if (dealt) break;  // one deal a period
                 }
+                if (!dealt && race_habit::Hires(payer)) War_By_Purse_(payer);
             }
         }
 
@@ -227,7 +251,7 @@ namespace intrigue {
                 if (!Computer_(forger)) continue;
                 bool done = false;
                 for (int16_t target = 0; target < Players_() && !done; ++target) {
-                    if (target == forger || !Alive_(target) || Spies_(forger, target) == 0) continue;
+                    if (target == forger || !Alive_(target) || Spies_(forger, target) == 0 || race_habit::Never_Fooled(target)) continue;
                     if (espionage::Points(forger, target) < forged_letter_cost) continue;
                     for (int16_t other = 0; other < Players_() && !done; ++other) {
                         if (other == forger || other == target || !Alive_(other) || !Bound_(target, other)) continue;
@@ -455,9 +479,10 @@ namespace intrigue {
         const dice::s_modifier modifiers[3] = {{"spies", std::min<int32_t>(5, spies / 2)}, {"spy skill", offense / 10},
             {"resident", spy_ranks::Resident_Bonus(forger, target)}};
         const int32_t difficulty = spy_ops::Difficulty(forger, spy_ops::OP_FALSE_FLAG, target);
-        const dice::s_check check = dice_values != nullptr
+        dice::s_check check = dice_values != nullptr
             ? dice::Resolve_Check(static_cast<dice::e_roll_kind>(dice::roll_kind), dice_values, modifiers, 3, difficulty)
             : dice::Roll_Check(modifiers, 3, difficulty);
+        if (race_habit::Never_Fooled(target)) check.outcome = dice::OUTCOME_EXPOSED;  // telepaths read the forger
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "intrigue: stardate %d, player %d forges a letter to player %d about player %d: %s",
             (int)MOX::stardate, (int)forger, (int)target, (int)other,
             dice::Describe_Check("forges a letter", check, modifiers, 3).c_str());
@@ -504,7 +529,10 @@ namespace intrigue {
             (int)MOX::stardate, (int)payer, (int)payment, (int)hired, (int)enemy);
         chronicle::Add(payer, chronicle::GROUP_YOU, "chronicle.intrigue.you_proxy_hired", {{"name", chronicle::Empire(hired)}, {"other", chronicle::Empire(enemy)}, {"amount", chronicle::Num(payment)}});
         chronicle::Add(hired, chronicle::GROUP_YOU, "chronicle.intrigue.proxy_paid", {{"name", chronicle::Empire(payer)}, {"other", chronicle::Empire(enemy)}, {"amount", chronicle::Num(payment)}});
-        diplomac::Declare_War(hired, enemy);
+        {
+            const race_habit::s_cause cause(-1, true);
+            diplomac::Declare_War(hired, enemy);
+        }
         reputation::Note_Deed(payer);  // stains and titles (off by default)
         if (Spies_(enemy, payer) > 0 || Spies_(enemy, hired) > 0) {
             opinion::Add(enemy, payer, opinion::REASON_PLOTTED_AGAINST_US, PLOTTED_OPINION);

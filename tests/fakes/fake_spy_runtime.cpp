@@ -124,3 +124,8 @@ namespace advisor {
         return original;
     }
 } // namespace advisor
+
+// The habits of the races switched off (race_habit.h).
+namespace race_habit {
+    bool Never_Fooled(int16_t) { return false; }
+} // namespace race_habit
