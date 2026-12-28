@@ -29,6 +29,7 @@
 #include "game/events.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
+#include "game/frame_trail.h"
 #include "game/orders.h"
 #include "game/pacts.h"
 #include "game/race_taste.h"
@@ -2292,6 +2293,53 @@ DOCTEST_TEST_CASE("m2d advice: break away once you match the overlord; never whe
     orders::enabled = true;
     vassals::Free(0, "test");
     DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_VASSAL_FREE));
+}
+
+DOCTEST_TEST_CASE("the proof of a frame-up is advised once the culprit is known, with the answer the engine foretells") {
+    s_scope scope;
+    s_actions_scope actions;
+    s_weapon_scope weapons;
+    test::s_game_state state;
+    Setup_(&state);
+    test::s_saved_value<bool> trail{frame_trail::enabled};
+    frame_trail::enabled = true;
+    frame_trail::Clear();
+    state.players[0].spies[0] = 4;
+    state.players[3].relations[0] = state.players[0].relations[3] = 8;
+    frame_trail::On_Framed(1, 3, 0, frame_trail::DEED_THEFT, 7, -1, -9, 20);
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_PROOF));  // nobody knows who it was
+    const int32_t dice[2] = {10, 10};
+    DOCTEST_REQUIRE(frame_trail::Investigate(0, dice));
+    const mentat::s_advice* proof = nullptr;
+    std::vector<mentat::s_advice> advice = Advice_();
+    proof = Find_(advice, mentat::ADVICE_PROOF);
+    DOCTEST_REQUIRE(proof != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(proof->text), "Diplomacy tab: prove to the empire of Dddd that you were framed by the empire of Bbbb."));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(proof->why), "will rise by 12, and it will blame the empire of Bbbb"));
+
+    // It went to war over the frame: the engine foretells peace or a war that goes on.
+    const auto graph = [](s_player& p, int32_t value) {
+        for (int8_t* history : {p.fleet_history, p.tech_history, p.population_history}) std::fill_n(history, std::size(p.fleet_history), static_cast<int8_t>(value));
+    };
+    state.players[3].treaty[0] = state.players[0].treaty[3] = 5;
+    state.players[3].last_bad_diplomatic_incident[0] = 2;
+    graph(state.players[3], 40);
+    graph(state.players[0], 60);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice = Advice_(), mentat::ADVICE_PROOF)->why), "it will make peace at once"));
+    graph(state.players[3], 120);
+    graph(state.players[0], 10);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice = Advice_(), mentat::ADVICE_PROOF)->why), "so it will go on"));
+    state.players[3].last_bad_diplomatic_incident[0] = 9;  // a war for another cause: the computer keeps the proof
+    DOCTEST_CHECK_FALSE(Has_Kind_(Advice_(), mentat::ADVICE_PROOF));
+
+    // The act itself, by the button of the tab.
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_PROOF, 0, 3) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_PROOF, 0, 1) == orders::DIP_NO_PROOF);
+    DOCTEST_CHECK(orders::Dip_Do(orders::DIP_PROOF, 0, 3, -1) == orders::DIP_OK);
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_PROOF, 0, 3) == orders::DIP_NO_PROOF);
+    frame_trail::enabled = false;
+    DOCTEST_CHECK(orders::Dip_Why(orders::DIP_PROOF, 0, 3) == orders::DIP_OFF);
+    frame_trail::Clear();
 }
 
 DOCTEST_TEST_CASE("m2d advice: drop the rival where the computer would: a treaty, good relations again, another rival by the strategy") {

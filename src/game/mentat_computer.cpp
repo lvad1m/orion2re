@@ -18,6 +18,7 @@
 #include "game/diplomac.h"
 #include "game/diplomacy_memory.h"
 #include "game/embargo.h"
+#include "game/frame_trail.h"
 #include "game/espionage.h"
 #include "game/events.h"
 #include "game/initship.h"
@@ -594,6 +595,12 @@ namespace mentat {
             if (espionage::network) {
                 const spy_ops::e_op op = spy_ops::Choose_Operation(player, other, &with.scapegoat);
                 if (op != spy_ops::OP_COUNT) with.operation = op;
+            }
+            if (frame_trail::Shows(player, other)) {
+                const frame_trail::s_frame& frame = frame_trail::State()->frame[frame_trail::Proof(player, other)];
+                with.culprit = frame.culprit;
+                with.proof = frame_trail::Answer(player, other);
+                with.proof_back = frame_trail::Given_Back(frame);
             }
             with.embargo_join = embargo::Active(other) && !embargo::Participates(player, other) && embargo::Would_Join(player, other);
             pacts::Would_Sign(player, other, &with.defence);

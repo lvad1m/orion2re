@@ -20,6 +20,7 @@
 #include "game/diplomacy_memory.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
+#include "game/frame_trail.h"
 #include "game/events.h"
 #include "game/legacy_world.h"
 #include "game/opinion.h"
@@ -70,7 +71,7 @@ namespace mentat {
             "", "", "", "economy.expand",
             "clause", "", "", "embargo", "embargo_leave", "vassal_free", "", "rival_drop", "pirates_arm",
             "secret_sell", "harvesters", "rescue", "swarm_back", "economy.explore",
-            "saboteur",
+            "saboteur", "proof",
         };
         // The urgency of each kind: threats first, then decisions and the economy, spies, diplomacy, growth.
         const uint8_t URGENCY[ADVICE_COUNT] = {0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4,
@@ -78,7 +79,7 @@ namespace mentat {
             1, 2, 1, 2, 1, 1, 2, 1, 2, 4, 2,
             3, 3, 3, 3, 3, 3, 3, 3, 3, 2,
             0, 0, 0, 2,
-            2};
+            2, 1};
 
         int16_t Players_() {
             return static_cast<int16_t>(std::min<int32_t>(MOX::NUM_PLAYERS, MAX_PLAYERS));
@@ -862,11 +863,25 @@ namespace mentat {
             }
         }
 
+        // The proof the computer would show in your place, and the answer the engine foretells.
+        void Proof_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
+            for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
+                const int16_t other = view.contacts[i].player;
+                const s_neighbour_plan& with = plan.with[other];
+                if (with.culprit < 0 || orders::Dip_Why(orders::DIP_PROOF, player, other) != orders::DIP_OK) continue;
+                b->Add(ADVICE_PROOF, "tab_diplomacy", {{"name", Name_(other)}, {"culprit", Name_(with.culprit)}},
+                    {{"name", Name_(other)}, {"culprit", Name_(with.culprit)}, {"amount", Num_(with.proof_back)}},
+                    with.proof == frame_trail::ANSWER_PEACE ? "proof_peace" : with.proof == frame_trail::ANSWER_WAR ? "proof_war"
+                        : with.proof_back > 0 ? "proof" : "proof_blame");
+            }
+        }
+
         // The tabs' advice: only for a human who may act (events human_actions on, no network game).
         void Action_Advice_(s_builder* b, int16_t player, uint8_t detail_level, const advisor::s_empire_view& view, const advisor::s_directive& d,
             bool has_directive, const s_diplomacy_plan& plan) {
             if (!orders::Human_Acts(player)) return;
             const bool detailed = detail_level >= DETAIL_DETAILED;
+            Proof_Advice_(b, player, view, plan);
             Rival_Drop_Advice_(b, player, view, d, has_directive, plan);
             Embargo_Leave_Advice_(b, player, view);
             Net_Advice_(b, player, view, plan);

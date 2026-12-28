@@ -8,6 +8,7 @@
 
 #include "game/council.h"
 #include "game/counterspy.h"
+#include "game/frame_trail.h"
 #include "game/covenants.h"
 #include "game/embargo.h"
 #include "game/haccess.h"
@@ -547,7 +548,7 @@ namespace mentat {
 
         constexpr const char* k_dip_keys[orders::DIP_ACT_COUNT] = {"rival", "rival_drop", "pact", "pact_end", "guarantee",
             "guarantee_end", "embargo", "embargo_join", "embargo_leave", "marry", "divorce", "clause", "clause_end",
-            "vassal_ask", "vassal_free", "hire_raid", "hire_arm"};
+            "vassal_ask", "vassal_free", "hire_raid", "hire_arm", "proof"};
         // The last answer to an act of the human, per target (-1 none); shown under the act. A clause's answer is kept
         // with the empire it was aimed at.
         int16_t g_dip_answer[8][orders::DIP_ACT_COUNT] = {};
@@ -604,7 +605,8 @@ namespace mentat {
                     Wrapped_(texts::Get_Utf8("actions.diplomacy.answer.queued"));
                 } else if (answer == orders::DIP_OK) {
                     Wrapped_(texts::Get_Utf8(act == orders::DIP_PACT ? "actions.diplomacy.answer.ok" : act == orders::DIP_VASSAL_ASK ? "actions.diplomacy.answer.vassal"
-                        : act == orders::DIP_CLAUSE ? "actions.diplomacy.answer.clause" : "actions.diplomacy.answer.done"));
+                        : act == orders::DIP_CLAUSE ? "actions.diplomacy.answer.clause" : act == orders::DIP_PROOF ? "actions.diplomacy.answer.proof"
+                        : "actions.diplomacy.answer.done"));
                 } else {
                     Wrapped_(Say_("actions.diplomacy.answer.refused", {{"why", std::string(texts::Get_Utf8(orders::Dip_Key(static_cast<orders::e_dip_why>(answer))))}}));
                 }
@@ -708,6 +710,7 @@ namespace mentat {
                 const std::string head = Say_("actions.diplomacy.empire_line", {{"name", Empire_Name_(t)}});
                 if (ImGui::CollapsingHeader((head + "###dip_empire").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
                     Draw_Dip_Status_(me, t);
+                    if (frame_trail::enabled) Draw_Dip_Act_(me, t, orders::DIP_PROOF);
                     if (rivalry::enabled) {
                         Draw_Dip_Act_(me, t, orders::DIP_RIVAL);
                         Draw_Dip_Act_(me, t, orders::DIP_RIVAL_DROP);

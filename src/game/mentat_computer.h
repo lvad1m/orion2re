@@ -150,6 +150,9 @@ namespace mentat {
         int32_t peace_wait = 0;       // the turns until one of the two is likely, when both are not; -1: waiting alone does not bring it
         bool fleet_unseen = false;    // at war: the player sees no warship of theirs, so the two chances say nothing
         bool unarmed = false;         // at war: the player has no warship against them
+        int16_t culprit = -1;         // the proof it would show them now: whose deed they blame the player for (frame_trail::Shows)
+        uint8_t proof = 0;            // frame_trail::e_answer: what they would answer, by the fleets the player sees
+        int32_t proof_back = 0;       // and the points of relations they would give back
         bool attacking = false;       // at war: their ships in sight fly to a colony of the player's or lie there (diplomac::Peace_Bar)
         bool embargo_join = false;
         int16_t operation = -1;       // of the spy network (spy_ops::e_op); -1: none

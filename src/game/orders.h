@@ -158,7 +158,8 @@ namespace orders {
         DIP_VASSAL_FREE = 14, // break away from this overlord
         DIP_HIRE_RAID = 15,   // pay pirates to raid this empire at war with you: an order, the dice are thrown in the turn
         DIP_HIRE_ARM = 16,    // arm pirates at one of its stars
-        DIP_ACT_COUNT = 17,
+        DIP_PROOF = 17,       // prove who committed the deed this empire blames you for (frame_trail.h)
+        DIP_ACT_COUNT = 18,
     };
     enum e_dip_why : uint8_t {
         DIP_OK = 0,
@@ -196,6 +197,7 @@ namespace orders {
         DIP_ORDERED = 32,         // an order for it is already given
         DIP_NOT_AT_WAR = 33,      // a hire: only against an empire at war with you
         DIP_QUEUED = 34,          // the answer of an act that is an order: it is carried out in the turn
+        DIP_NO_PROOF = 35,        // the culprit is not found, or this empire blames you for nothing
     };
     // The text key (actions.diplomacy.why.*) of a reason.
     const char* Dip_Key(e_dip_why why);

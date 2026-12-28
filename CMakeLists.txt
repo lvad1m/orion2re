@@ -1314,7 +1314,11 @@ if(ORION2RE_BUILD_GAME AND TARGET orion2re_imgui AND NOT ORION2RE_IMGUI_USE_PREB
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:orion2re-launcher>/texts"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ORION2RE_LAUNCHER_TEXTS} "$<TARGET_FILE_DIR:orion2re-launcher>/texts"
     )
+    # The copies below follow the link step, so a change of the data alone has to link the launcher again.
+    set_property(TARGET orion2re-launcher APPEND PROPERTY LINK_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/launcher/mechanics.json5" ${ORION2RE_LAUNCHER_TEXTS})
     if(TARGET settings-catalog)
+        set_property(TARGET orion2re-launcher APPEND PROPERTY LINK_DEPENDS "${ORION2RE_SETTINGS_CATALOG}")
         add_dependencies(orion2re-launcher settings-catalog)
         add_custom_command(TARGET orion2re-launcher POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different

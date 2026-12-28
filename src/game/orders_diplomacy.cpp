@@ -4,6 +4,7 @@
 
 #include "game/covenants.h"
 #include "game/embargo.h"
+#include "game/frame_trail.h"
 #include "game/mentat_review.h"
 #include "game/pacts.h"
 #include "game/rivalry.h"
@@ -157,6 +158,7 @@ namespace orders {
             case DIP_ORDERED: return "actions.diplomacy.why.ordered";
             case DIP_NOT_AT_WAR: return "actions.diplomacy.why.not_at_war";
             case DIP_QUEUED: return "actions.diplomacy.why.queued";
+            case DIP_NO_PROOF: return "actions.diplomacy.why.no_proof";
             default: return "";
         }
     }
@@ -224,6 +226,9 @@ namespace orders {
                 if (Ordered_(KIND_HIRE, player, target, arm ? world_events::HIRE_ARM : world_events::HIRE_RAID)) return DIP_ORDERED;
                 return From_Hire_(world_events::Hire_Check(player, target, arm ? world_events::HIRE_ARM : world_events::HIRE_RAID, nullptr));
             }
+            case DIP_PROOF:
+                if (!frame_trail::enabled) return DIP_OFF;
+                return frame_trail::Proof(player, target) >= 0 ? DIP_OK : DIP_NO_PROOF;
             default: return DIP_OFF;
         }
     }
@@ -284,6 +289,9 @@ namespace orders {
             case DIP_VASSAL_ASK: return From_Ask_(vassals::Ask_Protection(player, target));
             case DIP_VASSAL_FREE:
                 vassals::Break_Away(player);
+                return DIP_OK;
+            case DIP_PROOF:
+                frame_trail::Show(player, target);
                 return DIP_OK;
             default: return DIP_OFF;
         }

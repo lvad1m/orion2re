@@ -8,6 +8,7 @@
 #include "game/crises.h"
 #include "game/embargo.h"
 #include "game/espionage.h"
+#include "game/frame_trail.h"
 #include "game/intrigue.h"
 #include "game/loyalty.h"
 #include "game/opinion.h"
@@ -187,6 +188,10 @@ namespace SAVEGAME {
             return mentat::mode != mentat::MODE_OFF && !mentat::review::Empty();
         }
 
+        bool Frame_Trail_Has_State_() {
+            return frame_trail::enabled && !frame_trail::Empty();
+        }
+
         bool Moo_World_Has_State_() {
             return moo_world::enabled && !moo_world::Empty();
         }
@@ -231,6 +236,8 @@ namespace SAVEGAME {
                 secrets::Parse_Save, secrets::Commit_Save, secrets::Discard_Save, secrets::Clear},
             {SECTION_TYPE_COUNTERSPY, 1, "counterspy", Counterspy_Has_State_, counterspy::Save_Size, counterspy::Write_Save,
                 counterspy::Parse_Save, counterspy::Commit_Save, counterspy::Discard_Save, counterspy::Clear},
+            {SECTION_TYPE_FRAME_TRAIL, 1, "frame-ups", Frame_Trail_Has_State_, frame_trail::Save_Size, frame_trail::Write_Save,
+                frame_trail::Parse_Save, frame_trail::Commit_Save, frame_trail::Discard_Save, frame_trail::Clear},
             {SECTION_TYPE_COVENANTS, 1, "covenants", Covenants_Has_State_, covenants::Save_Size, covenants::Write_Save,
                 covenants::Parse_Save, covenants::Commit_Save, covenants::Discard_Save, covenants::Clear},
             {SECTION_TYPE_HOSTAGES, 1, "hostages", Hostages_Has_State_, hostages::Save_Size, hostages::Write_Save,

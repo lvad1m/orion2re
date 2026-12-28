@@ -79,6 +79,7 @@ namespace mentat {
             {"espionage", "spy.canary_trap"},
             {"espionage", "spy.interrogation"},
             {"espionage", "spy.guards"},
+            {"espionage", "spy.frame_trail"},
             {"galaxy_and_events", "events.new_events"},
             {"galaxy_and_events", "events.crises"},
             {"galaxy_and_events", "events.situations"},

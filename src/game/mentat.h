@@ -224,7 +224,8 @@ namespace mentat {
         ADVICE_SWARM_BACK = 58,    // the base's counter-strike is due at a colony star of yours
         ADVICE_ECON_EXPLORE = 59,  // in peace, ships idle in orbit while an unexplored star lies in reach
         ADVICE_SABOTEUR = 60,      // at war: a strike at the enemy's buildings
-        ADVICE_COUNT = 61,
+        ADVICE_PROOF = 61,         // show the proof of who framed you
+        ADVICE_COUNT = 62,
     };
     // What a line tells the player to do, besides its words (docs/LocalLLM/mentat.md 12, F3): the bench's follower carries
     // it out (mentat_pilot.h), the panel does not show it. A line with no order is a word of caution or a step the follower

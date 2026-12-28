@@ -2,6 +2,7 @@
 #include "game/espionage.h"
 #include "game/beliefs.h"
 #include "game/counterspy.h"
+#include "game/frame_trail.h"
 #include "game/intrigue.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
@@ -66,6 +67,8 @@ namespace spy {
         secrets::Turn();
         // Counter-intelligence (off by default): guards, canary traps, mole hunts.
         counterspy::Turn();
+        // Frame-ups (off by default): the framed empire looks for the culprit and shows the proof.
+        frame_trail::Turn();
         // Beliefs (off by default): disinformation seen through or planted; the evidence fades.
         beliefs::Turn();
     }
@@ -425,7 +428,10 @@ namespace spy {
 
             int32_t penalty = -((int32_t)game_random::Random(5) + (int32_t)game_random::Random(15));
             int32_t mode = (framed_player_idx == (int16_t)attacker_idx) ? 1 : 2;
+            const int32_t before = victim->relations[framed_player_idx];
             diplomac::Change_Relations(penalty, framed_player_idx, victim_idx, mode, 0, chosen_app_id);
+            frame_trail::On_Framed(static_cast<int16_t>(attacker_idx), static_cast<int16_t>(victim_idx), framed_player_idx,
+                frame_trail::DEED_THEFT, static_cast<int16_t>(chosen_app_id), -1, penalty, before);
 
             s_report report;
             memset(&report, 0, sizeof(report));
@@ -492,7 +498,10 @@ namespace spy {
             int32_t diplomacy_mode = (acting_player_idx == (int16_t)framed_player_idx) ? 3 : 4;
 
             int32_t penalty = -((int32_t)game_random::Random(5) + (int32_t)game_random::Random(15));
+            const int32_t before = MOX::player[victim_player_idx].relations[framed_player_idx];
             diplomac::Change_Relations((int16_t)penalty, (int16_t)framed_player_idx, victim_player_idx, diplomacy_mode, planet_idx, (int16_t)target_building);
+            frame_trail::On_Framed(acting_player_idx, victim_player_idx, static_cast<int16_t>(framed_player_idx),
+                frame_trail::DEED_SABOTAGE, static_cast<int16_t>(target_building), planet_idx, penalty, before);
 
             s_report report;
             memset(&report, 0, sizeof(report));

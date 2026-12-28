@@ -6329,6 +6329,18 @@
       bind_root: { header: "game/counterspy.h", symbol: "counterspy::mole_hunt" },
     },
 
+    frame_trail: {
+      title: "Frame-ups leave a trail",
+      description: "An empire blamed for the theft or sabotage of another learns it in the same turn, but not who did it. Every 10 turns its counter-intelligence (the spies kept at home and the counter-agents) looks for the culprit with 2d10 against 12: +1 for every two agents (at most 3), +3 for a spy master, +3 for a telepath, minus a tenth of the culprit's spy skill; without an agent it never finds out. The proof is shown to the victim once: the victim gives back what the frame took from their relations, as far as it is not forgotten, and charges the culprit. A computer empire that went to war over the frame weighs the war anew and makes peace when it does not pay. Computer empires show their proof at once, a human by a button on the Diplomacy tab of the F11 panel.",
+      remarks: "False preserves classic behavior: a frame-up is never found out. The rule applies to computer empires and humans alike. Kept in an optional save section that older builds skip.",
+      examples: ["spy frame_trail = true;"],
+      group: "gameplay",
+      namespace: "spy",
+      type: "bool",
+      default: false,
+      bind_root: { header: "game/frame_trail.h", symbol: "frame_trail::enabled" },
+    },
+
     canary_trap: {
       title: "Canary trap",
       description: "A computer empire that learns one of its secrets leaked (sold or made public, or a plan of it revealed) sets a canary trap; 10 turns later a bribed leader of it whose briber has spies or a resident in it is uncovered with certainty - an innocent leader is never harmed. One trap at a time.",
