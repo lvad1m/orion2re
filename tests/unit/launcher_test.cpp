@@ -332,6 +332,41 @@ DOCTEST_TEST_CASE("launcher.ini keeps the language, folders and preset") {
 
 } // DOCTEST_TEST_SUITE
 
+DOCTEST_TEST_CASE("settings without a control of their own outlive a save") {
+    // The author's case of 28.12.2026: "All new mechanics" writes the numbers, a save as "Custom" dropped them, spy operations with them.
+    launcher::s_mechanics_list list;
+    DOCTEST_REQUIRE(launcher::Parse_Mechanics_List(Mechanics_Text_(), &list));
+    launcher::s_settings settings;
+    settings.preset = launcher::PRESET_ALL_NEW;
+    const std::string all_new = launcher::Build_User_Cfg(settings, &list);
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(all_new, &settings));
+    settings.preset = launcher::PRESET_CUSTOM;
+    std::string text = launcher::Build_User_Cfg(settings, &list);
+    for (const char* line : {"\nspy operations = 16383;\n", "\nspy network_size_step = 8;\n", "\ndiplomacy memory_weary_limit = 30;\n", "\nadvisor journal = full;\n"}) {
+        DOCTEST_CHECK_MESSAGE(Has_(text, line), line);
+    }
+    DOCTEST_CHECK(settings.kept.size() == 4);  // nothing that a control or a box writes
+
+    // Once each through any number of saves; a line added by hand stays too, a changed control is not overruled by the old file.
+    text += "\ncombat some_number = 7;\n";
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(text, &settings));
+    settings.mechanics.stubborn_defence = false;
+    text = launcher::Build_User_Cfg(settings, &list);
+    DOCTEST_CHECK(text.find("spy operations") == text.rfind("spy operations"));
+    DOCTEST_CHECK(Has_(text, "\ncombat some_number = 7;\n"));
+    DOCTEST_CHECK(!Has_(text, "ai_retreat_ratio"));
+
+    // The classic game is the classic game: they are only remembered, and come back with "Custom".
+    settings.preset = launcher::PRESET_CLASSIC;
+    text = launcher::Build_User_Cfg(settings, &list);
+    DOCTEST_CHECK(Has_(text, "\n# kept: spy operations = 16383;\n"));
+    DOCTEST_CHECK(!Has_(text, "\nspy operations"));
+    launcher::s_settings back;
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(text, &back));
+    back.preset = launcher::PRESET_CUSTOM;
+    DOCTEST_CHECK(Has_(launcher::Build_User_Cfg(back, &list), "\nspy operations = 16383;\n"));
+}
+
 DOCTEST_TEST_CASE("the mentat combos are written and read back") {
     launcher::s_settings settings = Settings_(launcher::PRESET_CLASSIC);
     settings.mentat.mode = launcher::MENTAT_SUMMARY;

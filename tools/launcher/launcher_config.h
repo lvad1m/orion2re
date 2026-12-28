@@ -80,6 +80,9 @@ namespace launcher {
         std::vector<std::string> mods;         // extra `enable <id>;` for PRESET_CUSTOM
         std::vector<std::string> new_mechanics;  // checked boxes of the mechanics page, "namespace.name"
         s_mentat mentat;                         // the mentat's combos (every preset)
+        // Settings of the former user.cfg that no control of the launcher stands for ("spy operations = 16383;"): written back for
+        // PRESET_ALL_NEW and PRESET_CUSTOM, only remembered in a comment for the presets that stand for fixed rules.
+        std::vector<std::string> kept;
     };
 
     // One setting of the settings catalog (settings_catalog.json, written by `config-tool catalog`).

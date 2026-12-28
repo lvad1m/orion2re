@@ -348,6 +348,17 @@ namespace launcher {
             return false;
         }
 
+        // "spy operations = 16383;" -> "spy operations"; empty for a comment, a mod or anything else.
+        std::string Setting_Key_(const std::string& line) {
+            const size_t eq = line.find('=');
+            if (line.empty() || line[0] == '#' || line.back() != ';' || eq == std::string::npos) return std::string();
+            return Trim_(line.substr(0, eq));
+        }
+
+        bool Has_Key_(const std::vector<std::string>& lines, const std::string& key) {
+            return std::any_of(lines.begin(), lines.end(), [&key](const std::string& line) { return Setting_Key_(line) == key; });
+        }
+
         e_preset Preset_From_Id_(const std::string& id, e_preset fallback) {
             for (int i = 0; i < PRESET_COUNT; ++i) {
                 if (id == PRESET_IDS[i]) return static_cast<e_preset>(i);
@@ -572,6 +583,14 @@ namespace launcher {
             Line_(&out, "diplomacy memory_weary_limit = 30;");
             Line_(&out, "advisor journal = full;");
         }
+        const std::vector<std::string> own = Lines_(out);
+        for (const std::string& line : settings.kept) {
+            const std::string key = Setting_Key_(line);
+            const size_t space = key.find(' ');
+            if (space == std::string::npos || Has_Key_(own, key)) continue;
+            if (list != nullptr && In_List_(*list, key.substr(0, space), key.substr(space + 1))) continue;  // its box decides
+            Line_(&out, (preset == PRESET_ALL_NEW || preset == PRESET_CUSTOM ? "" : "# kept: ") + line);
+        }
         // The mentat (local to the player, any preset): the launcher's combos.
         const s_mentat mentat = Clamped_Mentat_(settings.mentat);
         Line_(&out, std::string("# mentat: ") + MENTAT_MODE_IDS[mentat.mode] + "," + MENTAT_DETAIL_IDS[mentat.detail] + "," +
@@ -599,9 +618,23 @@ namespace launcher {
     bool Read_User_Cfg(const std::string& text, s_settings* settings) {
         if (settings == nullptr || !Is_Launcher_User_Cfg(text)) return false;
         s_settings read = *settings;
+        read.kept.clear();
+        // What the controls write by themselves: a file with every one of them in use.
+        s_settings all;
+        all.preset = PRESET_CUSTOM;
+        all.mechanics = Preset_Mechanics(PRESET_ALL_NEW);
+        all.language = LANGUAGE_RUSSIAN;
+        all.mentat.open = MENTAT_OPEN_PERIOD;
+        all.mentat.font_size = MENTAT_FONT_MAX;
+        all.mentat.shown = false;
+        const std::vector<std::string> controls = Lines_(Build_User_Cfg(all));
         bool have_preset = false;
         for (const std::string& line : Lines_(text)) {
             std::string rest;
+            if (!Setting_Key_(line).empty() || Starts_With_(line, "# kept:", &rest)) {
+                read.kept.push_back(rest.empty() ? line : rest);
+                continue;
+            }
             if (Starts_With_(line, "# preset:", &rest)) {
                 read.preset = Preset_From_Id_(rest, PRESET_CUSTOM);
                 have_preset = true;
@@ -633,6 +666,12 @@ namespace launcher {
             }
         }
         if (!have_preset) return false;
+        read.kept.erase(std::remove_if(read.kept.begin(), read.kept.end(), [&](const std::string& line) {
+            std::string key = Setting_Key_(line);
+            if (key.empty() || Has_Key_(controls, key)) return true;
+            std::replace(key.begin(), key.end(), ' ', '.');
+            return std::find(read.new_mechanics.begin(), read.new_mechanics.end(), key) != read.new_mechanics.end();
+        }), read.kept.end());
         *settings = read;
         return true;
     }
