@@ -475,7 +475,7 @@
       },
       proof: {
         name: "Beweisen, wer Ihnen die Tat angehängt hat",
-        desc: "Dieses Imperium beschuldigt Sie der Tat eines anderen, und Ihre Spionageabwehr hat den Täter gefunden. Es gibt zurück, was die falsche Anschuldigung Ihren Beziehungen genommen hat und noch nicht vergessen ist, und beschuldigt den Täter. Führt es deshalb Krieg gegen Sie, wägt es den Krieg neu ab. Ein Beweis wird nur einmal vorgelegt.",
+        desc: "Möglich, wenn dieses Imperium Sie der Tat eines anderen beschuldigt und Ihre Spionageabwehr den Täter gefunden hat. Das Imperium gibt zurück, was die falsche Anschuldigung Ihren Beziehungen genommen hat und noch nicht vergessen ist, und beschuldigt den Täter. Führt es deshalb Krieg gegen Sie, wägt es den Krieg neu ab. Ein Beweis wird nur einmal vorgelegt.",
       },
       hire_raid: {
         name: "Piraten für einen Überfall bezahlen",

@@ -475,7 +475,7 @@
       },
       proof: {
         name: "Prove who framed you",
-        desc: "This empire blames you for a deed of another, and your counter-intelligence found the culprit. It gives back what the false blame took from your relations, as far as it is not forgotten, and blames the culprit. If it is at war with you over this, it weighs the war anew. A proof is shown once.",
+        desc: "Possible when this empire blames you for a deed of another and your counter-intelligence has found the culprit. The empire gives back what the false blame took from your relations, as far as it is not forgotten, and blames the culprit. If it is at war with you over this, it weighs the war anew. A proof is shown once.",
       },
       hire_raid: {
         name: "Pay pirates to raid it",

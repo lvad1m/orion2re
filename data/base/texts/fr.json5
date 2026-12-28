@@ -475,7 +475,7 @@
       },
       proof: {
         name: "Prouver qui vous a piégé",
-        desc: "Cet empire vous accuse du méfait d'un autre, et votre contre-espionnage a trouvé le coupable. Il rend ce que la fausse accusation a pris à vos relations et qui n'est pas encore oublié, puis accuse le coupable. S'il vous fait la guerre à cause de cela, il pèse de nouveau cette guerre. Une preuve ne se montre qu'une fois.",
+        desc: "Possible quand cet empire vous accuse du méfait d'un autre et que votre contre-espionnage a trouvé le coupable. L'empire rend ce que la fausse accusation a pris à vos relations et qui n'est pas encore oublié, puis accuse le coupable. S'il vous fait la guerre à cause de cela, il pèse de nouveau cette guerre. Une preuve ne se montre qu'une fois.",
       },
       hire_raid: {
         name: "Payer des pirates pour le piller",
