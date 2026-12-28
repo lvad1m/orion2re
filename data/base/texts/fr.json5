@@ -675,6 +675,7 @@
     collapsed: "Mentat: {count} nouv.",
     collapsed_none: "Mentat",
     hint: "F11 ferme",
+    hint_fold: "F11 replie",
     waiting: "Le résumé apparaît au début de votre tour.",
     none_threats: "Aucune menace urgente.",
     advice_none: "Aucun conseil pour ce tour.",

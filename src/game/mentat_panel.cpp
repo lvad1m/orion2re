@@ -33,7 +33,7 @@
 #include <imgui.h>
 
 // The mentat's window (docs/LocalLLM/mentat.md section 4): a Dear ImGui window of the overlay that works with the debugger
-// off. F11 toggles it (debug_overlay.cpp), it opens itself as the settings say (mentat::Take_Open_Request), it can be
+// off. It stands folded to its bar from the start of a game (interface mentat_shown), F11 opens and folds it, it opens itself as the settings say (mentat::Take_Open_Request), it can be
 // moved, scrolled, closed with its X and collapsed to a one-line bar "Mentat: N new". The mentat tab only draws what
 // mentat.cpp built; it changes nothing in the game. With events human_actions on the window has the tabs Mentat | Espionage |
 // Diplomacy (docs/LocalLLM/human-ui.md section 6): the Espionage tab gives the human's orders through orders.h (the same
@@ -53,6 +53,8 @@ namespace mentat {
 
         constexpr ImVec4 k_threat_color = ImVec4(1.0f, 0.55f, 0.45f, 1.0f);
         constexpr ImVec4 k_head_color = ImVec4(0.55f, 0.8f, 1.0f, 1.0f);
+        constexpr ImVec4 k_note_color = ImVec4(0.93f, 0.82f, 0.58f, 1.0f);  // reasons and notes: 13:1 on the dark window, the style's grey is 4:1
+        constexpr ImVec4 k_off_color = ImVec4(0.72f, 0.74f, 0.77f, 1.0f);   // what cannot be done now, or needs nothing: a light grey, 10:1
         constexpr int32_t WHY_LOW_LOYALTY = 30;  // a leader below this loyalty is shown as unreliable (programming choice)
 
         // The window is there when the mentat is on, the human's actions are on or a human keeps a chronicle.
@@ -144,20 +146,49 @@ namespace mentat {
             }
         }
 
+        // From the start of a game the mentat stands folded to its bar (interface mentat_shown): once a session, on the first
+        // map. A player who closes the window with its cross does not see the bar again until F11.
+        bool g_shown_once = false;
+
+        bool Take_Start_() {
+            if (g_shown_once || !shown || MOX::current_screen != SCREEN_MAIN || MOX::stardate < 35000) return false;
+            g_shown_once = true;
+            if (debug_overlay::Mentat_Visible()) return false;
+            g_collapsed = true;
+            g_switch_place = true;
+            return true;
+        }
+
+        // F11: the whole window; when it stands open, back to the bar, or away when the bar is not wanted.
+        void On_Key_() {
+            const bool visible = debug_overlay::Mentat_Visible();
+            g_shown_once = true;
+            if (visible && !g_collapsed && !shown) {
+                debug_overlay::Set_Mentat_Visible(false);
+                return;
+            }
+            g_collapsed = visible && !g_collapsed;
+            g_switch_place = true;
+            g_refresh = true;
+            if (!visible) debug_overlay::Set_Mentat_Visible(true);
+        }
+
         bool Take_Open_() {
             if (!Available()) {
                 return false;
             }
+            const bool start = Take_Start_();
             const bool review_request = review::Take_Request();
             const bool turn_request = !Turn_Windows_Open_() && Take_Open_Request();
             if (!turn_request && !review_request) {
-                return false;
+                return start;
             }
             if (review_request) {
                 g_select_review = true;
             }
             g_collapsed = false;  // a situation that calls for attention opens the whole window
             g_switch_place = true;
+            g_refresh = true;
             return true;
         }
 
@@ -165,9 +196,9 @@ namespace mentat {
             ImGui::TextWrapped("%s", text.c_str());
         }
 
-        // A grey note that wraps (TextDisabled would run past a narrow window).
-        void Grey_Wrapped_(const std::string& text) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        // A note that wraps, in the colour of the reasons.
+        void Note_Wrapped_(const std::string& text) {
+            ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
             Wrapped_(text);
             ImGui::PopStyleColor();
         }
@@ -256,7 +287,7 @@ namespace mentat {
         }
 
         void Draw_Hidden_Count_() {
-            if (g_hidden > 0) Grey_Wrapped_(Say_("actions.hidden_count", {{"count", Num_(g_hidden)}}));
+            if (g_hidden > 0) Note_Wrapped_(Say_("actions.hidden_count", {{"count", Num_(g_hidden)}}));
             g_hidden = 0;
         }
 
@@ -276,11 +307,10 @@ namespace mentat {
             if (why == orders::WHY_OK) {
                 Bullet_(line);
             } else {
-                const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
-                Bullet_(line, &grey);
+                Bullet_(line, &k_off_color);
             }
             ImGui::Indent();
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
             if (kind == orders::KIND_SMEAR) {
                 Wrapped_(Say_("actions.spy.smear_desc", {{"turns", Num_(orders::SMEAR_PERIOD)}}));
             } else {
@@ -330,11 +360,10 @@ namespace mentat {
             if (why == orders::WHY_OK) {
                 Bullet_(line);
             } else {
-                const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
-                Bullet_(line, &grey);
+                Bullet_(line, &k_off_color);
             }
             ImGui::Indent();
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
             const int16_t buyer = op == orders::SECRET_SELL_THIRD ? secrets::Third_Buyer(slot) : int16_t(-1);
             Wrapped_(Say_(Op_Key_(orders::KIND_SECRET, op, "desc").c_str(), {{"price", Num_(secrets::SALE_PRICE)},
                 {"buyer", buyer >= 0 ? Empire_Name_(buyer) : std::string("?")}, {"percent", Num_(secrets::BLACKMAIL_PERCENT)},
@@ -388,7 +417,7 @@ namespace mentat {
                         espionage::Set_Mode(me, static_cast<espionage::e_mode>(m));
                     }
                     ImGui::Indent();
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                    ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
                     Wrapped_(Say_("actions.spy.mode_detail", {{"defense", Num_(espionage::MODE_DEFENSE[m])}, {"morale", Num_(espionage::MODE_MORALE[m])},
                         {"percent", Num_(espionage::MODE_COST_PERCENT[m])}, {"bc", Num_(income * espionage::MODE_COST_PERCENT[m] / 100)}}));
                     ImGui::PopStyleColor();
@@ -402,9 +431,8 @@ namespace mentat {
         void Draw_Guards_And_Hunt_(int16_t me) {
             if (!counterspy::guards && !counterspy::mole_hunt) return;
             if (!ImGui::CollapsingHeader(Label_("actions.spy.guard_header", "spy_h_guard").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
-            const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
             if (counterspy::guards) {
-                ImGui::PushStyleColor(ImGuiCol_Text, grey);
+                ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
                 Wrapped_(Say_("actions.spy.guard_help", {{"level", Num_(counterspy::GUARD_LEVEL)},
                     {"difficulty", Num_(counterspy::GUARD_DIFFICULTY)}}));
                 ImGui::PopStyleColor();
@@ -414,7 +442,7 @@ namespace mentat {
                 const std::string label = Say_("actions.spy.guard_option", {{"fee", Num_(counterspy::guard_fee)}}) + "###guard";
                 if (ImGui::Checkbox(label.c_str(), &on)) counterspy::Set_Human_Guards(me, on);
                 ImGui::EndDisabled();
-                if (!can_switch) Grey_Wrapped_(texts::Get_Utf8("actions.spy.guard_no_money"));
+                if (!can_switch) Note_Wrapped_(texts::Get_Utf8("actions.spy.guard_no_money"));
             }
             if (counterspy::mole_hunt) {
                 ImGui::Spacing();
@@ -424,10 +452,10 @@ namespace mentat {
                 std::string line = Say_("actions.spy.hunt_line", {{"name", std::string(texts::Get_Utf8("actions.spy.hunt_name"))},
                     {"chance", Num_(counterspy::Hunt_Chance_Percent(me))}});
                 if (why != orders::WHY_OK) line += " (" + std::string(texts::Get_Utf8(orders::Why_Key(why))) + ")";
-                Bullet_(line, why == orders::WHY_OK ? nullptr : &grey);
+                Bullet_(line, why == orders::WHY_OK ? nullptr : &k_off_color);
                 ImGui::Indent();
                 const int16_t suspect = counterspy::Suspect_Leader(me);
-                ImGui::PushStyleColor(ImGuiCol_Text, grey);
+                ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
                 Wrapped_(Say_("actions.spy.hunt_desc", {{"leader", suspect >= 0 ? text_language::To_Utf8(chronicle::Leader(suspect))
                     : std::string(texts::Get_Utf8("actions.spy.hunt_suspect_none"))}, {"turns", Num_(counterspy::HUNT_COOLDOWN)}}));
                 ImGui::PopStyleColor();
@@ -504,7 +532,7 @@ namespace mentat {
                 ImGui::PopID();
             }
             if (!met) Wrapped_(texts::Get_Utf8("actions.spy.none"));
-            Grey_Wrapped_(texts::Get_Utf8("actions.spy.estimate_note"));
+            Note_Wrapped_(texts::Get_Utf8("actions.spy.estimate_note"));
             Draw_Secrets_(me);
             Draw_Orders_(me);
         }
@@ -537,11 +565,10 @@ namespace mentat {
             if (why == orders::DIP_OK) {
                 Bullet_(line);
             } else {
-                const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
-                Bullet_(line, &grey);
+                Bullet_(line, &k_off_color);
             }
             ImGui::Indent();
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
             const bool is_marry = act == orders::DIP_MARRY;
             const bool is_clause = act == orders::DIP_CLAUSE || act == orders::DIP_CLAUSE_END;
             const int32_t percent = act == orders::DIP_RIVAL ? rivalry::strength_percent : is_marry ? covenants::MARRY_PERCENT
@@ -780,7 +807,7 @@ namespace mentat {
                     Bullet_Line_(alert.text, &k_threat_color);
                     if (!alert.why.key.empty()) {
                         ImGui::Indent();
-                        Grey_Wrapped_(Utf8(alert.why));
+                        Note_Wrapped_(Utf8(alert.why));
                         ImGui::Unindent();
                     }
                 }
@@ -798,7 +825,7 @@ namespace mentat {
                     ++shown;
                     Bullet_Line_(text);
                     ImGui::Indent();
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                    ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
                     Wrapped_(Utf8(why));
                     ImGui::PopStyleColor();
                     ImGui::Unindent();
@@ -829,8 +856,7 @@ namespace mentat {
             if (!Recommend_Current_(summary)) return;
             const std::string title = texts::Expand("mentat.recommend.title", {{"turn", std::to_string(MOX::stardate - 35000)}}, true);
             if (!ImGui::CollapsingHeader((title + "###mentat_h_recommend").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
-            Grey_Wrapped_(texts::Get_Utf8("mentat.recommend.intro"));
-            const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+            Note_Wrapped_(texts::Get_Utf8("mentat.recommend.intro"));
             uint8_t area = AREA_COUNT;
             for (const s_recommendation& line : g_recommend.lines) {
                 if (line.area >= AREA_COUNT) continue;
@@ -840,10 +866,10 @@ namespace mentat {
                     ImGui::TextUnformatted(texts::Get_Utf8(k_area_keys[area]));
                     ImGui::PopStyleColor();
                 }
-                Bullet_Line_(line.text, line.urgent ? &k_threat_color : line.none ? &grey : nullptr);
+                Bullet_Line_(line.text, line.urgent ? &k_threat_color : line.none ? &k_off_color : nullptr);
                 if (!line.why.key.empty()) {
                     ImGui::Indent();
-                    Grey_Wrapped_(Utf8(line.why));
+                    Note_Wrapped_(Utf8(line.why));
                     ImGui::Unindent();
                 }
             }
@@ -906,7 +932,7 @@ namespace mentat {
                 g_chronicle_player = me;
                 g_chronicle_built = true;
             }
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
             Wrapped_(texts::Expand("chronicle.tab_intro", {{"turns", std::to_string(chronicle::PANEL_TURNS)}}, true));
             ImGui::PopStyleColor();
             if (g_chronicle.empty()) {
@@ -922,7 +948,7 @@ namespace mentat {
                 ImGui::PopStyleColor();
                 for (int32_t g = 0; g < chronicle::GROUP_COUNT; ++g) {
                     if (turn.lines[g].empty()) continue;
-                    ImGui::PushStyleColor(ImGuiCol_Text, g == chronicle::GROUP_YOU ? k_threat_color : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                    ImGui::PushStyleColor(ImGuiCol_Text, g == chronicle::GROUP_YOU ? k_threat_color : k_note_color);
                     Wrapped_(texts::Get_Utf8(group_keys[g]));
                     ImGui::PopStyleColor();
                     for (const std::string& line : turn.lines[g]) Bullet_(line);
@@ -1073,7 +1099,7 @@ namespace mentat {
             uint8_t nominee[2] = {0, 0};
             if (!council::Predict_Nominees(nominee)) return;
             Why_Heading_("why.council.head", {{"a", Empire_Utf8_(nominee[0])}, {"b", Empire_Utf8_(nominee[1])}});
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
             Wrapped_(texts::Get_Utf8("why.council.note"));
             ImGui::PopStyleColor();
             for (int16_t m = 0; m < std::clamp<int32_t>(MOX::NUM_PLAYERS, 0, MAX_PLAYERS); ++m) {
@@ -1089,7 +1115,7 @@ namespace mentat {
         }
 
         void Draw_Why_Tab_(int16_t me) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
             Wrapped_(texts::Get_Utf8("why.intro"));
             ImGui::PopStyleColor();
             bool any = false;
@@ -1118,7 +1144,7 @@ namespace mentat {
                 review::Build_Review(&g_review);
                 g_review_revision = review::Revision();
             }
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
             Wrapped_(texts::Get_Utf8("mentat.review.intro"));
             ImGui::PopStyleColor();
             if (g_review.ended != review::END_NONE) {
@@ -1151,7 +1177,7 @@ namespace mentat {
         void Draw_Help_Tab_() {
             const std::vector<s_help_group> groups = Enabled_Mechanics();
             Wrapped_(Utf8(s_text{"mechanics.ui.count", {{"n", std::to_string(Enabled_Mechanic_Count())}}, {}}));
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, k_note_color);
             Wrapped_(texts::Get_Utf8("mechanics.ui.intro"));
             ImGui::PopStyleColor();
             if (groups.empty()) {
@@ -1234,6 +1260,7 @@ namespace mentat {
             const bool opened = debug_overlay::Take_Mentat_Opened();
             Fold_For_Turn_Windows_(opened);
             Fold_For_Screen_(opened, context.screen_id);
+            panel_folded = g_collapsed && !g_unfold && !g_screen_unfold;
             if (opened || g_refresh || context.screen_entered) {
                 g_refresh = false;
                 Refresh_Content_();
@@ -1268,7 +1295,7 @@ namespace mentat {
                     g_switch_place = true;
                 }
                 ImGui::SameLine();
-                ImGui::TextDisabled("%s", texts::Get_Utf8("mentat.hint"));
+                ImGui::TextColored(k_note_color, "%s", texts::Get_Utf8(mentat::shown ? "mentat.hint_fold" : "mentat.hint"));  // not the local `shown`
                 ImGui::Separator();
                 if (ImGui::BeginTabBar("###panel_tabs")) {
                     if (ImGui::BeginTabItem(Label_("actions.tab.mentat", "tab_mentat").c_str())) {
@@ -1357,7 +1384,7 @@ namespace mentat {
 
         struct s_registration {
             s_registration() {
-                debug_overlay::Register_Mentat_Window(Panel_Available_, Take_Open_, Draw_Window_);
+                debug_overlay::Register_Mentat_Window(Panel_Available_, Take_Open_, On_Key_, Draw_Window_);
             }
         } g_registration;
     } // namespace

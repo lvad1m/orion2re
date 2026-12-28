@@ -675,6 +675,7 @@
     collapsed: "Mentat: {count} new",
     collapsed_none: "Mentat",
     hint: "F11 closes",
+    hint_fold: "F11 folds",
     waiting: "The summary appears at the start of your turn.",
     none_threats: "No urgent threats.",
     advice_none: "No advice this turn.",

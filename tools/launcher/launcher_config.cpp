@@ -543,6 +543,11 @@ namespace launcher {
             Line_(&out, std::string("advisor rules_refits = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_leaders = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_building_worth = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_colony_worth = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_research_worth = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_war_worth = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_attack_worth = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_fleet_worth = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_prudence = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_race = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_balance = ") + Bool_(m.diplomacy) + ";");
@@ -570,11 +575,12 @@ namespace launcher {
         // The mentat (local to the player, any preset): the launcher's combos.
         const s_mentat mentat = Clamped_Mentat_(settings.mentat);
         Line_(&out, std::string("# mentat: ") + MENTAT_MODE_IDS[mentat.mode] + "," + MENTAT_DETAIL_IDS[mentat.detail] + "," +
-            MENTAT_OPEN_IDS[mentat.open] + "," + std::to_string(mentat.period) + "," + std::to_string(mentat.font_size));
+            MENTAT_OPEN_IDS[mentat.open] + "," + std::to_string(mentat.period) + "," + std::to_string(mentat.font_size) + "," + (mentat.shown ? "shown" : "hidden"));
         if (mentat.mode != MENTAT_OFF) {
             Line_(&out, std::string("interface mentat = ") + MENTAT_MODE_IDS[mentat.mode] + ";");
             Line_(&out, std::string("interface mentat_detail = ") + MENTAT_DETAIL_IDS[mentat.detail] + ";");
             Line_(&out, std::string("interface mentat_open = ") + MENTAT_OPEN_IDS[mentat.open] + ";");
+            if (!mentat.shown) Line_(&out, "interface mentat_shown = false;");
             if (mentat.open == MENTAT_OPEN_PERIOD) Line_(&out, "interface mentat_period = " + std::to_string(mentat.period) + ";");
             if (mentat.font_size != MENTAT_FONT_DEFAULT) {
                 Line_(&out, "interface mentat_font_size = " + std::to_string(mentat.font_size) + ";");
@@ -611,6 +617,7 @@ namespace launcher {
                 if (parts.size() > 2) m.open = Mentat_From_Id_(parts[2], MENTAT_OPEN_IDS, m.open);
                 if (parts.size() > 3) m.period = std::atoi(parts[3].c_str());
                 if (parts.size() > 4) m.font_size = std::atoi(parts[4].c_str());
+                if (parts.size() > 5) m.shown = parts[5] != "hidden";
                 read.mentat = Clamped_Mentat_(m);
             } else if (Starts_With_(line, "# new_mechanics:", &rest)) {
                 read.new_mechanics.clear();

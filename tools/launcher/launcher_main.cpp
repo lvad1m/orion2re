@@ -83,6 +83,7 @@ namespace {
     const s_text TEXT_MENTAT_MODE = {"Mode", "Режим", "Modus", "Mode"};
     const s_text TEXT_MENTAT_DETAIL = {"Detail", "Подробность", "Ausführlichkeit", "Détail"};
     const s_text TEXT_MENTAT_OPEN = {"Opens by itself", "Открывается сам", "Öffnet sich selbst", "S'ouvre tout seul"};
+    const s_text TEXT_MENTAT_SHOWN = {"Shown from the start of the game (folded)", "Показывать со старта игры (свернутым)", "Von Spielbeginn an zeigen (eingeklappt)", "Visible dès le début de la partie (replié)"};
     const s_text TEXT_MENTAT_PERIOD = {"Every N turns", "Раз в N ходов", "Alle N Spielzüge", "Tous les N tours"};
     const s_text TEXT_MENTAT_FONT = {"Text size (11: as the game's text)", "Размер текста (11: как текст игры)", "Textgröße (11: wie der Text des Spiels)", "Taille du texte (11: comme le texte du jeu)"};
     const s_text TEXT_MENTAT_MODES[launcher::MENTAT_MODE_COUNT] = {
@@ -363,6 +364,7 @@ namespace {
             Combo(T(*app, TEXT_MENTAT_MODE), &mode, TEXT_MENTAT_MODES, launcher::MENTAT_MODE_COUNT);
             mentat.mode = static_cast<launcher::e_mentat_mode>(mode);
             ImGui::BeginDisabled(mentat.mode == launcher::MENTAT_OFF);
+            ImGui::Checkbox(T(*app, TEXT_MENTAT_SHOWN), &mentat.shown);
             int detail = mentat.detail;
             Combo(T(*app, TEXT_MENTAT_DETAIL), &detail, TEXT_MENTAT_DETAILS, launcher::MENTAT_DETAIL_COUNT);
             mentat.detail = static_cast<launcher::e_mentat_detail>(detail);
@@ -454,9 +456,9 @@ namespace {
     }
 } // namespace
 
+// --shot <file.bmp> draws the window without showing it, writes its picture and ends: for checks of the layout.
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    const std::string shot = argc == 3 && std::string(argv[1]) == "--shot" ? argv[2] : "";
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "orion2re-launcher", SDL_GetError(), nullptr);
         return 1;
@@ -464,7 +466,8 @@ int main(int argc, char** argv) {
     s_app app;
     Load_(&app);
 
-    SDL_Window* window = SDL_CreateWindow(T(app, TEXT_TITLE), 760, 700, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_Window* window = SDL_CreateWindow(T(app, TEXT_TITLE), 760, 700,
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (shot.empty() ? 0 : SDL_WINDOW_HIDDEN));
     SDL_Renderer* renderer = window != nullptr ? SDL_CreateRenderer(window, nullptr) : nullptr;
     if (renderer == nullptr) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "orion2re-launcher", SDL_GetError(), nullptr);
@@ -498,6 +501,12 @@ int main(int argc, char** argv) {
         SDL_SetRenderDrawColor(renderer, 24, 24, 32, 255);
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+        if (!shot.empty() && ImGui::GetFrameCount() > 2) {  // the first frames only measure the text
+            SDL_Surface* picture = SDL_RenderReadPixels(renderer, nullptr);
+            if (picture != nullptr) SDL_SaveBMP(picture, shot.c_str());
+            SDL_DestroySurface(picture);
+            running = false;
+        }
         SDL_RenderPresent(renderer);
     }
 

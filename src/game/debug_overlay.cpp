@@ -125,10 +125,12 @@ namespace debug_overlay {
         constexpr float k_mentat_font_size = 18.0f;
         mentat_available g_mentat_available;
         mentat_available g_mentat_take_open_request;
+        mentat_key g_mentat_on_key;
         panel_callback g_mentat_draw;
         ImFont* g_mentat_font;
         SDL_AtomicInt g_mentat_visible;
         SDL_AtomicInt g_mentat_opened;
+        SDL_AtomicInt g_mentat_key_pressed;  // F11, for the next frame of the game's thread
         SDL_AtomicInt g_mentat_hovered;  // the mouse is over the panel (set by the game thread each frame)
         // Where the overlay's windows stood in the last frame, in window pixels (under g_draw_mutex).
         std::vector<ImVec4> g_mentat_areas;
@@ -604,7 +606,7 @@ namespace debug_overlay {
         }
 
         if (event.down && !event.repeat && event.key == SDLK_F11 && Mentat_Available()) {
-            Set_Mentat_Visible(SDL_GetAtomicInt(&g_mentat_visible) == 0);
+            SDL_SetAtomicInt(&g_mentat_key_pressed, 1);
             return true;
         }
 
@@ -759,6 +761,9 @@ namespace debug_overlay {
         // The mentat opens its panel by itself at the start of a turn, as its settings say.
         if (Mentat_Available() && g_mentat_take_open_request != nullptr && g_mentat_take_open_request()) {
             Set_Mentat_Visible(true);
+        }
+        if (SDL_SetAtomicInt(&g_mentat_key_pressed, 0) != 0 && Mentat_Available() && g_mentat_on_key != nullptr) {
+            g_mentat_on_key();
         }
         if (!Drawing()) {
             g_pending_packet.Clear();
@@ -949,9 +954,10 @@ namespace debug_overlay {
         (void)Register_Global_Pane(label, callback);
     }
 
-    void Register_Mentat_Window(mentat_available available, mentat_available take_open_request, panel_callback draw) {
+    void Register_Mentat_Window(mentat_available available, mentat_available take_open_request, mentat_key on_key, panel_callback draw) {
         g_mentat_available = available;
         g_mentat_take_open_request = take_open_request;
+        g_mentat_on_key = on_key;
         g_mentat_draw = draw;
     }
 
@@ -1103,9 +1109,10 @@ namespace debug_overlay {
         (void)callback;
     }
 
-    void Register_Mentat_Window(mentat_available available, mentat_available take_open_request, panel_callback draw) {
+    void Register_Mentat_Window(mentat_available available, mentat_available take_open_request, mentat_key on_key, panel_callback draw) {
         (void)available;
         (void)take_open_request;
+        (void)on_key;
         (void)draw;
     }
 

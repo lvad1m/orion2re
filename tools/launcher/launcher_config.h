@@ -69,6 +69,7 @@ namespace launcher {
         e_mentat_open open = MENTAT_OPEN_CRITICAL;
         int period = 5;  // turns, used with MENTAT_OPEN_PERIOD
         int font_size = MENTAT_FONT_DEFAULT;  // the panel's text height (grows with the window)
+        bool shown = true;  // interface mentat_shown: folded to its bar from the start of a game (the author, 28.12.2026)
     };
 
     struct s_settings {

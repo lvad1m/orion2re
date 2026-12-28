@@ -1057,7 +1057,7 @@ namespace mentat {
     int8_t Alert_Step(int16_t player, bool show_ui) {
         if (!Available() || !alerts || alert_shown || !Human_(player)) return 0;
         if (current.stardate != MOX::stardate || current.player != player || current.alerts.empty()) return 0;
-        if (opens_panel || debug_overlay::Mentat_Visible()) return 0;  // the panel is (or will be) open: it shows the threats
+        if (opens_panel || (debug_overlay::Mentat_Visible() && !panel_folded)) return 0;  // the panel is (or will be) open: it shows the threats
         if (!show_ui) return 1;
         alert_shown = true;
         const std::string line = Alert_Text(current);

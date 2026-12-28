@@ -675,6 +675,7 @@
     collapsed: "Mentat: {count} neu",
     collapsed_none: "Mentat",
     hint: "F11 schließt",
+    hint_fold: "F11 klappt ein",
     waiting: "Die Zusammenfassung erscheint zu Beginn Ihres Spielzugs.",
     none_threats: "Keine dringenden Gefahren.",
     advice_none: "Keine Ratschläge in diesem Spielzug.",

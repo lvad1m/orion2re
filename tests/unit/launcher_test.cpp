@@ -351,6 +351,15 @@ DOCTEST_TEST_CASE("the mentat combos are written and read back") {
     DOCTEST_CHECK(read.mentat.period == 7);
     DOCTEST_CHECK(read.mentat.font_size == launcher::MENTAT_FONT_DEFAULT);
     DOCTEST_CHECK(!Has_(text, "mentat_font_size"));  // the default is not written
+    DOCTEST_CHECK(read.mentat.shown);                // shown from the start, folded: the default, not written either
+    DOCTEST_CHECK(!Has_(text, "mentat_shown"));
+    settings.mentat.shown = false;
+    const std::string hidden = launcher::Build_User_Cfg(settings);
+    DOCTEST_CHECK(Has_(hidden, "\ninterface mentat_shown = false;\n"));
+    launcher::s_settings read_hidden;
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(hidden, &read_hidden));
+    DOCTEST_CHECK_FALSE(read_hidden.mentat.shown);
+    settings.mentat.shown = true;
     settings.mentat.font_size = 16;
     const std::string bigger = launcher::Build_User_Cfg(settings);
     DOCTEST_CHECK(Has_(bigger, "\ninterface mentat_font_size = 16;\n"));

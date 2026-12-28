@@ -6234,7 +6234,7 @@ DOCTEST_TEST_CASE("colony worth: a planet by what its colony will yield, a settl
     sol.producing[1] = BUILDING_COLONY_BASE;
     DOCTEST_CHECK(colony_worth::Orders(1, {0}, false, true).empty());
 
-    DOCTEST_CHECK_FALSE(colony_worth::Enabled(1));  // off unless asked for (exam of 27.12.2026)
+    DOCTEST_CHECK(colony_worth::Enabled(1));  // on by default since the exam of 28.12.2026
     test::s_saved_value<bool> settles{advisor::rules_colony_worth};
     test::s_saved_value<bool> researches{advisor::rules_research_worth};
     advisor::rules_colony_worth = advisor::rules_research_worth = true;

@@ -99,7 +99,7 @@ it); русская версия — это переведённые LBX с те
 | Ползунок | Параметры |
 |---|---|
 | Шпионаж | `advisor rules_spies`, `advisor spy_target_weight_percent` (100–1000 %), позже — механики шпионажа и контрразведки (mechanics.md 3.2) |
-| Гибкость соперников | `advisor rules_building_worth`, `advisor rules_objectives`, `advisor objective_min_turns`, `advisor rules_period`; флажок «соперники приспосабливаются» включает и `rules_exploration`, `rules_lanchester`, `rules_counter_design`, `rules_seen_ships` (память боёв), `rules_battle_lessons` (проекты по урону в прошлых тактических боях), `rules_devices` (усиленный корпус и тяжёлая броня первыми), `rules_refits` (платная переделка старых кораблей), `rules_leaders` (лидеры, которые окупаются за `leader_payback_turns` ходов), `rules_prudence` (резерв казны, посильные корабли и поселенцы, мир в проигранной войне) |
+| Гибкость соперников | `advisor rules_building_worth`, `advisor rules_colony_worth`, `advisor rules_research_worth`, `advisor rules_war_worth`, `advisor rules_attack_worth`, `advisor rules_fleet_worth`, `advisor rules_objectives`, `advisor objective_min_turns`, `advisor rules_period`; флажок «соперники приспосабливаются» включает и `rules_exploration`, `rules_lanchester`, `rules_counter_design`, `rules_seen_ships` (память боёв), `rules_battle_lessons` (проекты по урону в прошлых тактических боях), `rules_devices` (усиленный корпус и тяжёлая броня первыми), `rules_refits` (платная переделка старых кораблей), `rules_leaders` (лидеры, которые окупаются за `leader_payback_turns` ходов), `rules_prudence` (резерв казны, посильные корабли и поселенцы, мир в проигранной войне) |
 | Экспансия соперников | `advisor rules_expansion` (крюк экспансии, этап 2в) |
 | Игра на победу | `advisor rules_phases` (флажок в блоке советника; части — `advisor phase_parts`) |
 | Дипломатия, интриги, события | `diplomacy memory` (флажок «Дипломатическая память»; меняет поведение всех компьютерных империй, поэтому не зависит от флажка советника), дальше — параметры механик этапов 6–7, по мере появления |
@@ -135,7 +135,8 @@ DejaVu Sans в Linux); папка данных оригинала для каж�
    во всплывающей подсказке и «все вкл/выкл». Новая предустановка «Все новые механики» = «Живые
    соперники» + все галочки, кроме инструментов компьютерных стендов (`gameplay council_without_humans`,
    `dice combat_log`). Предустановка «Все новые механики» пишет ещё `interface mentat = summary;` (ментат: F11, сводка;
-   [mentat.md](mentat.md), этап M1; ответ автора 28.11.2026). Выбор языка пишет `interface language = ru;`. Не сделано: числовые и перечислимые
+   [mentat.md](mentat.md), этап M1; ответ автора 28.11.2026). Галочка «Показывать со старта игры (свернутым)» (28.12.2026, просьба автора) по
+   умолчанию стоит; снятая пишет `interface mentat_shown = false;`. Снимок окна без показа: `orion2re-launcher --shot <file.bmp>`. Выбор языка пишет `interface language = ru;`. Не сделано: числовые и перечислимые
    настройки механик (например `spy network_size_step`), зависимости между галочками, русские названия
    механик.
 4. Предустановки и ползунки как таблица в данных (не в коде), чтобы их могли менять моды.
