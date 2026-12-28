@@ -45,7 +45,7 @@ namespace mentat {
         bool g_collapsed = false;
         bool g_refresh = false;  // the content is worked out again on the next frame (back from the bar, Recommend)
         bool g_switch_place = false;  // the window or the bar takes g_place now, open (the other one stood there)
-        ImVec2 g_place = ImVec2(8.0f, 8.0f);
+        ImVec2 g_place = ImVec2(0.0f, 0.0f);  // the corner itself: every screen of the game has only its frame there
         // The folded bar is mostly its button, so dragging the button moves the bar (the author, 09.12.2026: the panel
         // goes anywhere on the screen); a release after a drag does not open the window.
         bool g_bar_dragged = false;
@@ -74,7 +74,10 @@ namespace mentat {
         // The game shows the turn's own windows (its summary, the reports, the questions) before the map is back. Until then
         // the panel does not open by itself, and an open one folds to its bar: it covered the turn summary and the answers
         // of a question (the author's game on turn 142). F11 and the bar still open it.
+        // The turn's battles come before its windows, while the turn is worked out and the date is still the old one: the open
+        // window covered the battle field and the panel of the ship (28.12.2026), so it folds when that work begins.
         int32_t g_fold_stardate = -1;  // the turn whose windows were met already
+        bool g_fold_battles = false;   // the turn being worked out now was met already
         bool g_unfold = false;         // folded for them: the window comes back after the last one
 
         bool Turn_Windows_Open_() {
@@ -82,10 +85,13 @@ namespace mentat {
                 ((REPORT::done_player_reports >> MOX::PLAYER_NUM) & 1) == 0;
         }
 
-        void Fold_For_Turn_Windows_(bool asked) {
-            if (Turn_Windows_Open_()) {
-                if (g_fold_stardate == MOX::stardate) return;
-                g_fold_stardate = MOX::stardate;
+        void Fold_For_Turn_Windows_(bool asked, int16_t screen) {
+            const bool battles = screen == SCREEN_MAIN_NEXT_TURN || screen == SCREEN_NET_NEXT_TURN;
+            const bool battles_begin = battles && !g_fold_battles;
+            g_fold_battles = battles;
+            if (battles || Turn_Windows_Open_()) {
+                if (!battles_begin && (battles || g_fold_stardate == MOX::stardate)) return;
+                if (!battles) g_fold_stardate = MOX::stardate;
                 if (asked || g_collapsed) return;
                 g_collapsed = true;
                 g_switch_place = true;
@@ -757,6 +763,11 @@ namespace mentat {
             g_switch_place = false;
             const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize |
                 ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse;
+            // As low as its text: the bar stands on every screen, and the headings and the first line of the build list begin right below.
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 0.0f));
             if (ImGui::Begin("###mentat_bar", nullptr, flags)) {
                 const std::string text = new_count > 0
                     ? Utf8(s_text{"mentat.collapsed", {{"count", std::to_string(new_count)}}})
@@ -777,6 +788,7 @@ namespace mentat {
             }
             g_place = ImGui::GetWindowPos();
             ImGui::End();
+            ImGui::PopStyleVar(4);
         }
 
         void Draw_Summary_(const s_summary& summary) {
@@ -1258,7 +1270,7 @@ namespace mentat {
 
         void Draw_Window_(const debug_overlay::s_panel_context& context) {
             const bool opened = debug_overlay::Take_Mentat_Opened();
-            Fold_For_Turn_Windows_(opened);
+            Fold_For_Turn_Windows_(opened, context.screen_id);
             Fold_For_Screen_(opened, context.screen_id);
             panel_folded = g_collapsed && !g_unfold && !g_screen_unfold;
             if (opened || g_refresh || context.screen_entered) {
