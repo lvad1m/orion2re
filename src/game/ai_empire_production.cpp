@@ -663,6 +663,7 @@ namespace aidudes {
                                     no_range_or_speed = true;
                                 } else {
                                     world->ships[created_idx].status = 6;
+                                    if (warship_for_worth) needs.warships_by_worth.push_back(*legacy_colony);
                                     AIBUILD::Force_Produce(world, colony_queue, i, &colony_queue_count, COLBLDG::Colony_Production_From_Ship_Index(created_idx));
                                     const auto opponents = AIBUILD::Opponents(world);
                                     needs.combat_strength.additional_wanted -= AIBUILD::Mean_Ship_Strength(&opponents, &ai->ships[legacy_world::Ship_Id(created_idx)], &player_info, &world->ships[created_idx]);
@@ -676,6 +677,7 @@ namespace aidudes {
                                     no_range_or_speed = true;
                                 } else {
                                     world->ships[ds_idx].status = 6;
+                                    if (warship_for_worth) needs.warships_by_worth.push_back(*legacy_colony);
                                     AIBUILD::Force_Produce(world, colony_queue, i, &colony_queue_count, COLBLDG::Colony_Production_From_Ship_Index(ds_idx));
                                     const auto opponents = AIBUILD::Opponents(world);
                                     needs.combat_strength.additional_wanted -= AIBUILD::Mean_Ship_Strength(&opponents, &ai->ships[legacy_world::Ship_Id(ds_idx)], &player_info, &world->ships[ds_idx]);

@@ -43,6 +43,7 @@
 #include "game/spy.h"
 #include "game/spy_ops.h"
 #include "game/building_worth.h"
+#include "game/fleet_worth.h"
 #include "game/war_odds.h"
 
 #include <array>
@@ -340,6 +341,9 @@ namespace mentat {
                         plan.design = hulls[MOX::ship[plan.ship].d.size];
                     } else if (COLBLDG::Colony_Production_Is_Ship_Design(plan.product)) {
                         plan.design = hulls[MOX::ship[COLBLDG::Colony_Production_Ship_Index(is.producing[0])].d.size];
+                        if (std::find(needs.warships_by_worth.begin(), needs.warships_by_worth.end(), i) != needs.warships_by_worth.end()) {
+                            plan.adds = std::max(1, static_cast<int32_t>(std::lround(100 * fleet_worth::Share(MOX::stardate - 35000))));
+                        }
                     }
                     const auto settling = std::find_if(needs.settling.begin(), needs.settling.end(),
                         [&plan](const prudence::s_settling& s) { return s.colony == plan.colony && s.product == plan.product; });

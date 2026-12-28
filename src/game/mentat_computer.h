@@ -43,6 +43,7 @@ namespace mentat {
         int32_t opens = 0;       // ... and the unexplored stars an outpost there brings within range
         int32_t ship = -1;       // REFIT: the ship, and the player's design it is rebuilt to
         int32_t design = -1;
+        int32_t adds = 0;        // a warship built for its worth (fleet_worth.h): what it adds to the economy, in per cent; 0: for another reason
         // A building: what the turn after it differs by, worked out by the game's own formulas with it built.
         bool measured = false;
         int32_t food = 0, industry = 0, research = 0, bc = 0, morale = 0, population = 0, growth = 0, command = 0;

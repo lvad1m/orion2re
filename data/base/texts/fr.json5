@@ -1110,6 +1110,7 @@
         combat_war: "Vous êtes en guerre avec {name}. Parmi vos plans, {design} donne le plus de puissance de combat pour son prix: {attack}, points de structure {hits}, {cost} de production.",
         combat_threat: "Des vaisseaux de guerre ennemis sont près de vos colonies. Parmi vos plans, {design} donne le plus de puissance de combat pour son prix: {attack}, points de structure {hits}, {cost} de production.",
         combat_peace: "La flotte est petite: les faibles sont attaqués les premiers, et quand l'ennemi est à la colonie il est trop tard pour construire. De vos plans {design} offre le plus de puissance pour son prix: {attack}, points de structure {hits}, {cost} de production.",
+        combat_worth: "Un vaisseau de guerre rapporte plus ici qu'un bâtiment: d'après les parties enregistrées, chacun ajoute environ {share}% à l'économie en 50 tours, et le meilleur bâtiment de cette colonie donne moins pour le même prix. Points de commandement avec lui: {used} sur {points}. Plan {design}: {attack}, points de structure {hits}, {cost} de production.",
         attack: "attaque {value}",
         damage: "environ {value} dégâts par combat",
         colony: "Planètes libres à portée: {planets}; vaisseaux coloniaux à vous en route ou dans une file: {ships}. Chaque colonie apporte de la production et des voix.",

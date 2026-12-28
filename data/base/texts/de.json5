@@ -1110,6 +1110,7 @@
         combat_war: "Sie befinden sich im Krieg mit {name}. Von Ihren Entwürfen bietet {design} die meiste Kampfkraft für den Preis: {attack}, Trefferpunkte {hits}, {cost} Produktion.",
         combat_threat: "Feindliche Kriegsschiffe sind bei Ihren Kolonien. Von Ihren Entwürfen bietet {design} die meiste Kampfkraft für den Preis: {attack}, Trefferpunkte {hits}, {cost} Produktion.",
         combat_peace: "Die Flotte ist klein: Schwache werden zuerst angegriffen, und wenn der Feind vor der Kolonie steht, ist es zum Bauen zu spät. Von Ihren Entwürfen bietet {design} die meiste Kampfkraft für seinen Preis: {attack}, Trefferpunkte {hits}, {cost} Produktion.",
+        combat_worth: "Ein Kriegsschiff lohnt sich hier mehr als ein Gebäude: Nach den aufgezeichneten Partien bringt jedes der Wirtschaft in 50 Spielzügen etwa {share}% mehr, das beste Gebäude dieser Kolonie bringt für denselben Preis weniger. Kommandopunkte mit ihm: {used} von {points}. Entwurf {design}: {attack}, Trefferpunkte {hits}, {cost} Produktion.",
         attack: "Angriff {value}",
         damage: "etwa {value} Schaden pro Gefecht",
         colony: "Freie Planeten in Reichweite: {planets}; Kolonieschiffe von Ihnen unterwegs oder in einer Warteschlange: {ships}. Jede Kolonie bringt Produktion und Stimmen.",

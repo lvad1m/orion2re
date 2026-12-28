@@ -5,6 +5,7 @@
 #include "game/battle_lessons.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
+#include "game/fleet_worth.h"
 #include "game/initship.h"
 #include "game/mentat_computer.h"
 #include "game/mentat_economy.h"
@@ -271,6 +272,11 @@ namespace mentat {
                     reason = "combat_war";
                     why.emplace_back("name", std::string(MOX::player[other].race_name, strnlen(MOX::player[other].race_name, sizeof(MOX::player[other].race_name))));
                     break;
+                }
+                if (plan.adds > 0) {
+                    reason = "combat_worth";
+                    why.insert(why.end(), {{"share", Num_(plan.adds)}, {"points", Num_(MOX::player[player].command_points)},
+                        {"used", Num_(fleet_worth::Command_Used(player) + (design.size >= 0 && design.size < SHIP_SIZE_COUNT ? COLCALC::ship_command_points_usage[design.size] : 0))}});
                 }
                 Queue(plan, ADVICE_ECON_WARSHIP, COLBLDG::Colony_Production_From_Ship_Design_Index(static_cast<int16_t>(plan.design)), plan.turns,
                     "mentat.recommend_why.ships." + reason, std::move(why));

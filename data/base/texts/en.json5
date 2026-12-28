@@ -1110,6 +1110,7 @@
         combat_war: "You are at war with {name}. Of your designs {design} gives the most fighting power for its price: {attack}, hits {hits}, {cost} production.",
         combat_threat: "Enemy warships are near your colonies. Of your designs {design} gives the most fighting power for its price: {attack}, hits {hits}, {cost} production.",
         combat_peace: "The fleet is small: the weak are attacked first, and with the enemy at a colony it is too late to build. Of your designs {design} gives the most fighting power for its price: {attack}, hits {hits}, {cost} production.",
+        combat_worth: "A warship is worth more here than a building: by the recorded games each one adds about {share}% to the economy within 50 turns, more than this colony's best building gives for the same price. Command points with it: {used} of {points}. Design {design}: {attack}, hits {hits}, {cost} production.",
         attack: "attack {value}",
         damage: "about {value} damage in a battle",
         colony: "Free planets in reach: {planets}; colony ships of yours out or in a queue: {ships}. Every colony adds production and votes.",

@@ -315,6 +315,7 @@ namespace AIDATA {
         // The settlers ordered this turn with their reasons: by their worth (colony_worth::Orders), or in the place of a colony ship that
         // takes too long (prudence::Instead_Of_Colony_Ship).
         std::vector<prudence::s_settling> settling;
+        std::vector<int32_t> warships_by_worth;  // the colonies that build one because it is worth more than their buildings (fleet_worth.h)
     };
 
     struct s_refit_candidate {

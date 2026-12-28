@@ -6119,6 +6119,57 @@ DOCTEST_TEST_CASE("fleet worth: a warship by what it adds to the economy, within
     DOCTEST_CHECK_FALSE(fleet_worth::Enabled(1));
 }
 
+DOCTEST_TEST_CASE("fleet worth: with no rival in reach the computer builds a warship for its worth, and the mentat says so") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    s_colony& sol = state.colonies[0];
+    s_player& me = state.players[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Hands_(&state, 0, 6, 12, 4);
+    state.planets[0].mineral_class = 4;
+    sol.industry_per_worker = COLCALC::minerals_per_mine[4];
+    me.ship_range = 3;
+    me.ship_speed = 1;
+    me.command_points = 100;
+    Design_(&state, SHIP_SIZE_SMALL, "Dart", SHIP_SIZE_SMALL, 1, 10);
+    Design_(&state, SHIP_SIZE_MEDIUM, "Lancer", SHIP_SIZE_MEDIUM, 2, 12);  // the colony makes 6 a turn: at 20 the ship would not repay itself
+    test::s_saved_value<decltype(MOX::stardate)> date{MOX::stardate};
+    test::s_saved_value<bool> advised{advisor::enabled};
+    test::s_saved_value<bool> rule{advisor::rules_fleet_worth};
+    test::s_saved_value<bool> designs{advisor::rules_battle_lessons};
+    advisor::enabled = true;
+    advisor::rules_battle_lessons = false;  // no new designs: the scene has no tables for them
+    const auto for_worth = [](int32_t* adds) {
+        int32_t count = 0;
+        for (int turn = 0; turn < 10; ++turn) {
+            MOX::stardate = 35140 + turn;
+            for (const mentat::s_queue_plan& plan : Computed_().queues) {
+                if (plan.adds <= 0) continue;
+                DOCTEST_CHECK(COLBLDG::Colony_Production_Is_Ship_Design(plan.product));
+                *adds = plan.adds;
+                ++count;
+            }
+        }
+        return count;
+    };
+    int32_t adds = 0;
+    advisor::rules_fleet_worth = false;
+    DOCTEST_CHECK(for_worth(&adds) == 0);
+    advisor::rules_fleet_worth = true;
+    DOCTEST_CHECK(for_worth(&adds) > 0);
+    DOCTEST_CHECK(adds == 4);  // 0.03 % for each of 140 turns
+    MOX::stardate = 35149;
+    DOCTEST_CHECK(Has_Text_(Why_Of_(Advice_(), mentat::ADVICE_ECON_WARSHIP), "each one adds about 4% to the economy"));
+    test::s_saved_value<decltype(COLCALC::command_points.starting)> start{COLCALC::command_points.starting};
+    COLCALC::command_points.starting = 0;  // the computer counts the points anew: none is free
+    DOCTEST_CHECK(for_worth(&adds) == 0);
+}
+
 DOCTEST_TEST_CASE("colony worth: a planet by what its colony will yield, a settler against the buildings") {
     s_scope scope;
     s_economy_scope tables;
