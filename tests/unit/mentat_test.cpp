@@ -6176,6 +6176,18 @@ DOCTEST_TEST_CASE("war worth: a war is begun when it is expected to pay, and aga
     DOCTEST_CHECK(war_odds::War_Points(1, 2) == late + 2 * (war_odds::WAR_BAR_OLD - war_odds::WAR_BAR_LEAST));
     MOX::stardate = 35050;
     DOCTEST_CHECK(war_odds::War_Points(1, 2) == early + 2 * (war_odds::WAR_BAR_YOUNG - war_odds::WAR_BAR_OLD));  // 16 - 5 - 3 = 8: no, 10
+
+    // The foe a race likes most: the least bar at once, whatever its leanings; the others as before.
+    attacker.traits[TRAIT_WARLORD] = attacker.traits[TRAIT_TELEPATHIC] = 0;
+    attacker.personality = PLAYER_PERSONALITY_HONORABLE;
+    MOX::stardate = 35200;
+    DOCTEST_CHECK(war_odds::War_Points(1, 2) == late);
+    attacker.race = STOCK_RACE_ALKARI;
+    attacker.broken_treaties_modifier[2] = -10;
+    DOCTEST_CHECK(race_taste::Motive(1, 2) == race_taste::FOE_FAITHLESS);
+    DOCTEST_CHECK(war_odds::War_Points(1, 2) == late + 2 * (war_odds::WAR_BAR_OLD - war_odds::WAR_BAR_LEAST));
+    advisor::rules_race_taste = false;
+    DOCTEST_CHECK(war_odds::War_Points(1, 2) == late);
 }
 
 DOCTEST_TEST_CASE("race taste: of the foes that are nearly as good the race takes the one it likes, and says why") {
@@ -6255,6 +6267,7 @@ DOCTEST_TEST_CASE("race taste: of the foes that are nearly as good the race take
     state.stars[2].visited = 0xFF;
     // Not one it may not attack, with whom it has a treaty worth more, or whose war would bring too little.
     DOCTEST_CHECK(foe(STOCK_RACE_BULRATHI, 2, 1u << 3) == 4);
+    DOCTEST_CHECK(race_taste::Field(1, 2, 1u << 3) == "h-.s.");
     me.peace_duration[3] = 5;
     DOCTEST_CHECK(foe(STOCK_RACE_BULRATHI, 2) == 4);
     me.peace_duration[3] = 0;

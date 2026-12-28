@@ -75,8 +75,11 @@ namespace war_odds {
         // The refitted chances lie half as far apart: their points count double, so that what weighs against them (npcdiplo.cpp) weighs the same.
         if (refitted) {
             const int32_t turn = MOX::stardate - 35000;
-            const int32_t bar = std::max(War_Bar(turn) - leans * WAR_BAR_RACE_REFITTED - race_taste::Temper(declarer),
-                turn < OLD_TURN ? WAR_BAR_OLD : WAR_BAR_LEAST);
+            const int32_t least = turn < OLD_TURN ? WAR_BAR_OLD : WAR_BAR_LEAST;
+            int32_t bar = std::max(War_Bar(turn) - leans * WAR_BAR_RACE_REFITTED - race_taste::Temper(declarer), least);
+            // For the foe it likes most a race does not wait for better odds than those at which a war pays: there is seldom another one
+            // to choose from on the day (12.15: contact, range and peace leave one open to attack in 9 cases of 10).
+            if (bar > least && race_taste::Motive(declarer, target) != race_taste::FOE_ANY) bar = least;
             return 2 * (odds.gain - odds.lose - bar);
         }
         return odds.gain - odds.lose - WAR_BAR + leans * WAR_BAR_RACE;

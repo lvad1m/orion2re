@@ -404,9 +404,10 @@ namespace npcdiplo {
                             const int16_t foe = by_worth ? race_taste::Foe(static_cast<int16_t>(i), static_cast<int16_t>(j), spared) : static_cast<int16_t>(j);
                             if (by_worth) {  // for the benches
                                 const int16_t from = static_cast<int16_t>(i);
-                                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "war choice: stardate %d, player %d, race %d, taste %d, foe %d for %d, liked %d, worth %d for %d",
+                                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "war choice: stardate %d, player %d, race %d, taste %d, foe %d for %d, liked %d, worth %d for %d, field %s",
                                     (int)MOX::stardate, i, (int)p_source.race, (int)race_taste::Taste(from), (int)foe, j, (int)race_taste::Liked_Percent(from, foe),
-                                    (int)war_odds::War_Worth(from, foe), (int)war_odds::War_Worth(from, static_cast<int16_t>(j)));
+                                    (int)war_odds::War_Worth(from, foe), (int)war_odds::War_Worth(from, static_cast<int16_t>(j)),
+                                    race_taste::Field(from, static_cast<int16_t>(j), spared).c_str());
                             }
                             diplomac::Declare_War(i, foe);
                             pacts::On_Aggression(static_cast<int16_t>(i), foe);

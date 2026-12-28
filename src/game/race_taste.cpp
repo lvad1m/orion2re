@@ -69,6 +69,38 @@ namespace race_taste {
                 default: return std::nullopt;
             }
         }
+
+        // What the war with each of the others is worth to `player`, 0: not a foe to pick now; `field` tells why, a letter for each empire.
+        void Weigh_(int16_t player, int16_t chosen, uint32_t spared, int32_t (&worth)[MAX_PLAYERS], char (&field)[MAX_PLAYERS + 1]) {
+            const s_player& me = MOX::player[player];
+            int32_t best = 0;
+            for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+                const s_player& them = MOX::player[other];
+                // A treaty of 100 stands against 10 of the points (npcdiplo::NPC_Declarations_Of_War).
+                const int32_t bonds = other == player ? 0 : npcdiplo::War_Bonds(player, other) / 10;
+                char& why = field[other];
+                why = '.';
+                if (other == player) why = '-';
+                else if (them.eliminated != 0) why = 'x';
+                else if (other != chosen && them.objectives == PLAYER_OBJECTIVE_HUMAN) why = 'h';
+                else if (other != chosen && me.contact[other] != 1) why = 'c';
+                else if (other != chosen && me.within_range[other] != 1) why = 'r';
+                else if (other != chosen && me.treaty[other] >= AT_WAR) why = 'w';
+                else if (other != chosen && me.peace_duration[other] >= 1) why = 'p';
+                else if (other != chosen && ((spared >> other) & 1) != 0) why = 's';
+                else if (war_odds::War_Points(player, other) - bonds <= 0) why = war_odds::War_Points(player, other) > 0 ? 't' : 'b';  // a treaty, the bar
+                if (why != '.') continue;
+                // The bar decides whether a war pays; what it brings goes by the odds themselves (the economy 50 turns later: 0.975 of them, 12.14).
+                worth[other] = std::max(0, war_odds::War_Worth(player, other) - bonds / (war_odds::Refitted(player) ? 2 : 1));
+                best = std::max(best, worth[other]);
+            }
+            for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+                if (field[other] == '.' && 3 * worth[other] < 2 * best) {
+                    field[other] = 'l';
+                    worth[other] = 0;
+                }
+            }
+        }
     } // namespace
 
     bool Enabled(int16_t player) { return building_worth::On_Trial(player, advisor::rules_race_taste, building_worth::TRIAL_TASTE); }
@@ -94,35 +126,26 @@ namespace race_taste {
     int16_t Foe(int16_t player, int16_t chosen, uint32_t spared) {
         const e_foe taste = Taste(player);
         if (!Enabled(player) || taste == FOE_ANY || advisor::Against_Winner(static_cast<uint8_t>(player), static_cast<uint8_t>(chosen))) return chosen;
-        const s_player& me = MOX::player[player];
-        // The bar decides whether a war pays; what it brings goes by the odds themselves (the economy 50 turns later: 0.975 of them, 12.14).
         int32_t worth[MAX_PLAYERS] = {};
-        int32_t best = 0;
-        for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
-            if (other == player) continue;
-            if (other != chosen) {
-                const s_player& them = MOX::player[other];
-                if (((spared >> other) & 1) != 0 || them.eliminated != 0 || them.objectives == PLAYER_OBJECTIVE_HUMAN || me.contact[other] != 1 ||
-                    me.within_range[other] != 1 || me.peace_duration[other] >= 1 || me.treaty[other] >= AT_WAR) {
-                    continue;
-                }
-            }
-            // A treaty of 100 stands against 10 of the points (npcdiplo::NPC_Declarations_Of_War).
-            const int32_t bonds = npcdiplo::War_Bonds(player, other) / 10;
-            if (war_odds::War_Points(player, other) - bonds <= 0) continue;
-            worth[other] = std::max(0, war_odds::War_Worth(player, other) - bonds / (war_odds::Refitted(player) ? 2 : 1));
-            best = std::max(best, worth[other]);
-        }
+        char field[MAX_PLAYERS + 1] = {};
+        Weigh_(player, chosen, spared, worth, field);
         int16_t foe = chosen;
         std::optional<int32_t> liked;
         for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
-            if (worth[other] <= 0 || 3 * worth[other] < 2 * best) continue;
+            if (worth[other] <= 0) continue;
             const std::optional<int32_t> liking = Liking_(player, other, taste);
             if (!liking || (liked && (*liking < *liked || (*liking == *liked && worth[other] <= worth[foe])))) continue;
             foe = other;
             liked = liking;
         }
         return foe;
+    }
+
+    std::string Field(int16_t player, int16_t chosen, uint32_t spared) {
+        int32_t worth[MAX_PLAYERS] = {};
+        char field[MAX_PLAYERS + 1] = {};
+        Weigh_(player, chosen, spared, worth, field);
+        return field;
     }
 
     e_foe Motive(int16_t declarer, int16_t target) {

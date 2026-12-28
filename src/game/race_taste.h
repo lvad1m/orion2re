@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 // The taste of a race (docs/LocalLLM/race-character.md; the author, 28.12.2026: the formulas are exact, the race decides which of the good
 // answers it takes). The sums are the same for every race. What does not pay is never done; among the answers no worse than two thirds of
@@ -31,6 +32,9 @@ namespace race_taste {
     const char* Name(e_foe foe);  // the key of its words (mentat.foe.*)
     // For the benches: how many of the other empires it has met `player` likes less to fight than `target`, in per cent; -1: no taste, no other.
     int32_t Liked_Percent(int16_t player, int16_t target);
+    // For the benches: a letter for each empire, '.' one to pick from; no contact, out of Range, at War, Peace treaty, Spared, Treaty, below the Bar,
+    // worth Less than 2/3 of the best, eliminated (x), Human.
+    std::string Field(int16_t player, int16_t chosen, uint32_t spared);
 
     // The character of the leader, dealt anew every game: points off the bar of a war (war_odds::War_Points).
     constexpr int32_t TEMPER = 3;
