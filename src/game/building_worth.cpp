@@ -252,9 +252,13 @@ namespace building_worth {
         return best;
     }
 
-    int16_t Instead_Of(int16_t drawn, s_colony* colony, const uint16_t* can_build, bool arrivals) {
+    int32_t Percent_More(double better, double worth) {
+        return worth > 0 ? std::max(1, static_cast<int32_t>(std::lround(100 * (better / worth - 1)))) : 0;
+    }
+
+    int16_t Instead_Of(int16_t drawn, s_colony* colony, const uint16_t* can_build, bool arrivals, race_taste::s_favourite* favourite) {
         if (!Of_Economy(drawn)) {
-            const int16_t sooner = defence_worth::Sooner(colony, drawn, can_build, arrivals);
+            const int16_t sooner = defence_worth::Sooner(colony, drawn, can_build, arrivals, favourite);
             return sooner != BUILDING_NO_BUILDING ? sooner : drawn;
         }
         const s_best chosen = Best(colony, can_build);

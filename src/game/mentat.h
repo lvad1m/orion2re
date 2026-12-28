@@ -40,7 +40,14 @@ namespace mentat {
         OPEN_CRITICAL = 2,  // when a critical situation stands
         OPEN_KEY = 3,       // only on F11
     };
+    // Where the race's taste and the sums differ (race_taste.h) the engine gives both answers: which of them the mentat tells.
+    enum e_taste : uint8_t {
+        TASTE_BOTH = 0,
+        TASTE_RACE = 1,  // the race's only: what the computer in the player's seat does
+        TASTE_SUMS = 2,  // the sums' only
+    };
     extern uint8_t mode;        // interface mentat
+    extern uint8_t taste;       // interface mentat_taste
     extern uint8_t detail;      // interface mentat_detail
     extern uint8_t open_when;   // interface mentat_open
     extern bool shown;          // interface mentat_shown: folded to its bar from the start of a game

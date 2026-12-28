@@ -7,6 +7,7 @@
 
 #include "game/advisor.h"
 #include "game/advisor_apply.h"
+#include "game/ai_prudence.h"
 #include "game/building_worth.h"
 #include "game/geo.h"
 #include "game/npcdiplo.h"
@@ -71,7 +72,7 @@ namespace race_taste {
         }
 
         // What the war with each of the others is worth to `player`, 0: not a foe to pick now; `field` tells why, a letter for each empire.
-        void Weigh_(int16_t player, int16_t chosen, uint32_t spared, int32_t (&worth)[MAX_PLAYERS], char (&field)[MAX_PLAYERS + 1]) {
+        void Weigh_(int16_t player, int16_t chosen, uint32_t spared, int32_t (&worth)[MAX_PLAYERS], char (&field)[MAX_PLAYERS + 1], bool taste = true) {
             const s_player& me = MOX::player[player];
             int32_t best = 0;
             for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
@@ -88,7 +89,7 @@ namespace race_taste {
                 else if (other != chosen && me.treaty[other] >= AT_WAR) why = 'w';
                 else if (other != chosen && me.peace_duration[other] >= 1) why = 'p';
                 else if (other != chosen && ((spared >> other) & 1) != 0) why = 's';
-                else if (war_odds::War_Points(player, other) - bonds <= 0) why = war_odds::War_Points(player, other) > 0 ? 't' : 'b';  // a treaty, the bar
+                else if (war_odds::War_Points(player, other, taste) - bonds <= 0) why = war_odds::War_Points(player, other, taste) > 0 ? 't' : 'b';  // a treaty, the bar
                 if (why != '.') continue;
                 // The bar decides whether a war pays; what it brings goes by the odds themselves (the economy 50 turns later: 0.975 of them, 12.14).
                 worth[other] = std::max(0, war_odds::War_Worth(player, other) - bonds / (war_odds::Refitted(player) ? 2 : 1));
@@ -103,7 +104,11 @@ namespace race_taste {
         }
     } // namespace
 
-    bool Enabled(int16_t player) { return building_worth::On_Trial(player, advisor::rules_race_taste, building_worth::TRIAL_TASTE); }
+    // The rule is the rivals'. For the player the engine always works out both answers, and `interface mentat_taste` says which are told.
+    bool Enabled(int16_t player) {
+        if (prudence::seated == player) return advisor::enabled;
+        return building_worth::On_Trial(player, advisor::rules_race_taste, building_worth::TRIAL_TASTE);
+    }
 
     e_foe Taste(int16_t player) {
         switch (MOX::player[player].race) {
@@ -139,6 +144,21 @@ namespace race_taste {
             liked = liking;
         }
         return foe;
+    }
+
+    s_sums War_By_Sums(int16_t player, int16_t foe) {
+        s_sums sums;
+        if (!Enabled(player) || !war_odds::Wars_By_Worth(player) || advisor::Against_Winner(static_cast<uint8_t>(player), static_cast<uint8_t>(foe))) return sums;
+        int32_t worth[MAX_PLAYERS] = {};
+        char field[MAX_PLAYERS + 1] = {};
+        Weigh_(player, foe, 0, worth, field, false);
+        int16_t best = foe;
+        for (int16_t other = 0; other < MOX::NUM_PLAYERS && other < MAX_PLAYERS; ++other) {
+            if (worth[other] > worth[best]) best = other;
+        }
+        sums.waits = worth[best] <= 0;
+        if (sums.waits || best != foe) sums.foe = best;
+        return sums;
     }
 
     std::string Field(int16_t player, int16_t chosen, uint32_t spared) {
@@ -182,7 +202,7 @@ namespace race_taste {
     }
 
     int32_t Temper(int16_t player) {
-        if (!Enabled(player)) return 0;
+        if (!Enabled(player) || prudence::seated == player) return 0;
         switch (MOX::player[player].personality) {
             case PLAYER_PERSONALITY_AGGRESSIVE:
             case PLAYER_PERSONALITY_RUTHLESS:

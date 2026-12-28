@@ -1183,7 +1183,9 @@ namespace AIBUILD {
         if (!choice || *choice < BUILDING_COUNT) {
             int16_t product = choice ? (int16_t)*choice : COLONY_PRODUCTION_NONE;
             if (reckoned && choice) {
-                product = building_worth::Instead_Of(product, colony, can_build, ai->colonies[colony_idx].other_player_arrivals);
+                race_taste::s_favourite favourite;
+                product = building_worth::Instead_Of(product, colony, can_build, ai->colonies[colony_idx].other_player_arrivals, &favourite);
+                if (favourite.instead_of > 0) ai->players[colony->owner].build.by_taste.push_back({*legacy_colony, product, favourite.instead_of, favourite.percent});
                 if (product != static_cast<int16_t>(*choice) && defence_worth::Measured(*colony, static_cast<int16_t>(*choice))) {
                     ai->players[colony->owner].build.defences_waiting.push_back({*legacy_colony, static_cast<int16_t>(*choice), product});
                 }

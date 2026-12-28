@@ -58,7 +58,7 @@ namespace fleet_worth {
         return Of(Share(MOX::stardate - 35000), Economy(player), cost, (cost + making - 1) / making, overdrawn);
     }
 
-    bool Before_Buildings(int16_t player, s_colony* colony, int32_t target_size, int32_t war_level, bool* by_taste) {
+    bool Before_Buildings(int16_t player, s_colony* colony, int32_t target_size, int32_t war_level, race_taste::s_favourite* favourite) {
         const s_player& me = MOX::player[player];
         if (COLCALC::Colony_Is_Blockaded(colony)) return false;
         const int32_t industry = AIBUILD::Industry_Worth(colony);
@@ -72,13 +72,14 @@ namespace fleet_worth {
         }
         const double worth = Of_Ship(player, *colony, hull);
         if (worth <= 1) return false;
-        const double building = std::max(1.0, building_worth::Best(colony, nullptr).worth);
+        const building_worth::s_best best = building_worth::Best(colony, nullptr);
+        const double building = std::max(1.0, best.worth);
         if (!AIBUILD::best_play) {  // for the benches: how often a ship stands against the buildings, and at what worth
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "fleet worth: stardate %d, player %d, colony %d, hull %d, cost %d, worth %.2f, building %.2f, "
                 "command %d of %d", (int)MOX::stardate, (int)player, (int)(colony - MOX::colony), (int)hull, (int)me.ship_designs[hull].cost, worth,
                 building, (int)Command_Used(player), (int)me.command_points);
         }
-        if (by_taste != nullptr) *by_taste = worth <= building;
+        if (favourite != nullptr && worth < best.worth) *favourite = {best.building, building_worth::Percent_More(best.worth, worth)};
         return worth > race_taste::Warship_Share(player) * building;
     }
 } // namespace fleet_worth

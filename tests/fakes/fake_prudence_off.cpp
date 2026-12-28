@@ -28,11 +28,11 @@ namespace colony_worth {
 
 namespace fleet_worth {
     bool Enabled(int16_t) { return false; }
-    bool Before_Buildings(int16_t, s_colony*, int32_t, int32_t, bool*) { return false; }
+    bool Before_Buildings(int16_t, s_colony*, int32_t, int32_t, race_taste::s_favourite*) { return false; }
 } // namespace fleet_worth
 
 namespace defence_worth {
-    int16_t Sooner(s_colony*, int16_t, const uint16_t*, bool) { return BUILDING_NO_BUILDING; }
+    int16_t Sooner(s_colony*, int16_t, const uint16_t*, bool, race_taste::s_favourite*) { return BUILDING_NO_BUILDING; }
 } // namespace defence_worth
 
 namespace research_worth {

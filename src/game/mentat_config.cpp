@@ -8,6 +8,7 @@ namespace mentat {
 
     uint8_t mode = MODE_OFF;
     uint8_t detail = DETAIL_BRIEF;
+    uint8_t taste = TASTE_BOTH;
     uint8_t open_when = OPEN_CRITICAL;
     bool shown = true;
     int32_t period = 5;

@@ -12,6 +12,8 @@
 //
 // Behind `advisor rules_building_worth`. What defence is worth no rule of the game says: the dice of the computer go on choosing between
 // the economy and the rest, with the same draw as before, and only the building of the economy is chosen here.
+#include "game/race_taste.h"
+
 namespace building_worth {
     // Units of industry for one unit of research: from the recorded games, what adds as much to the economy 50 and 100 turns later.
     constexpr double RESEARCH_RATE = 0.65;
@@ -66,5 +68,7 @@ namespace building_worth {
     // The computer's dice named `drawn`: when it is a building of the economy, the one of those marked in `can_build` that is worth most
     // instead, trade goods when none repays its cost; anything else stays.
     // `arrivals`: foreign ships are on their way here (defence_worth.h, by which a defence waits for a better building).
-    int16_t Instead_Of(int16_t drawn, s_colony* colony, const uint16_t* can_build, bool arrivals);
+    int16_t Instead_Of(int16_t drawn, s_colony* colony, const uint16_t* can_build, bool arrivals, race_taste::s_favourite* favourite = nullptr);
+    // How much more the one gives for the same price.
+    int32_t Percent_More(double better, double worth);
 } // namespace building_worth

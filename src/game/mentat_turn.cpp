@@ -280,7 +280,7 @@ namespace mentat {
                     break;
                 }
                 if (plan.adds > 0) {
-                    reason = plan.taste ? "combat_taste" : "combat_worth";
+                    reason = plan.instead >= 0 ? "combat_taste" : "combat_worth";
                     why.insert(why.end(), {{"share", Num_(plan.adds)}, {"points", Num_(MOX::player[player].command_points)},
                         {"used", Num_(fleet_worth::Command_Used(player) + (design.size >= 0 && design.size < SHIP_SIZE_COUNT ? COLCALC::ship_command_points_usage[design.size] : 0))}});
                 }
@@ -386,6 +386,32 @@ namespace mentat {
                             {"ships", Num_(colony ? Settler_Ships(player, COLONY_PRODUCTION_COLONY_SHIP, SHIP_TYPE_COLONY)
                                                   : Settler_Ships(player, COLONY_PRODUCTION_OUTPOST_SHIP, SHIP_TYPE_OUTPOST))}});
                 }
+            }
+
+            // The line just written is a defence the race likes: why it stands before a better building.
+            void By_Taste(const s_queue_plan& plan) {
+                s_text& why = out->back().why;
+                why = {"mentat.recommend_why.build.by_taste", {{"why", Text_(why.key, why.args)}, {"item", Product_Name(player, plan.instead)}}, {}};
+            }
+
+            // The sums' answer after the race's, and what the race's choice costs. It carries no order: the first line is the computer's.
+            void By_Sums(const s_queue_plan& sums, const s_queue_plan& races, const s_advice_input& in, int32_t food_short) {
+                const std::string first = races.design >= 0 ? texts::Get("mentat.recommend.build.sums_warship") : Product_Name(player, races.product);
+                const t_args cost = {{"item", Product_Name(player, sums.product)}, {"more", Num_(sums.more)}, {"first", first}};
+                if (sums.product == sums.before) {
+                    Add(ADVICE_ECON_BUILD, USUAL, "mentat.recommend.build.sums_keep", {{"star", Star_(sums.colony)}, {"item", Product_Name(player, sums.product)}},
+                        "mentat.recommend_why.build.sums_keep", cost, {});
+                    return;
+                }
+                const size_t before = out->size();
+                Product(sums, in, food_short);
+                if (out->size() == before) return;
+                s_advice& line = out->back();
+                line.text = {"mentat.recommend.build.sums", {{"line", Text_(line.text.key, line.text.args)}}, {}};
+                t_args why = cost;
+                why.emplace_back("why", Text_(line.why.key, line.why.args));
+                line.why = {"mentat.recommend_why.build.sums", std::move(why), {}};
+                line.orders.clear();
             }
 
             void Product(const s_queue_plan& plan, const s_advice_input& in, int32_t food_short) {
@@ -514,7 +540,16 @@ namespace mentat {
         for (const s_fleet_plan& plan : in.turn.fleets) lines.Fleet(plan);
         for (const s_purchase_plan& plan : in.turn.purchases) lines.Purchase(plan);
         for (const s_queue_plan& plan : in.turn.queues) {
-            if (!lines.Blocked(plan)) lines.Product(plan, in, food_short);
+            const auto sums = std::find_if(in.turn.sums.begin(), in.turn.sums.end(), [&plan](const s_queue_plan& s) { return s.colony == plan.colony; });
+            // The race's answer first, then the sums' where it differs; the player told to hear only one gets the engine's other answer
+            // in the place of the first.
+            const bool other = sums != in.turn.sums.end();
+            const s_queue_plan& first = other && taste == TASTE_SUMS ? *sums : plan;
+            if (other && taste == TASTE_SUMS && first.product == first.before) continue;  // it stands at the head already
+            if (lines.Blocked(first)) continue;
+            lines.Product(first, in, food_short);
+            if (plan.instead >= 0 && taste != TASTE_SUMS && COLBLDG::Colony_Production_Is_Building(plan.product)) lines.By_Taste(plan);
+            if (other && taste == TASTE_BOTH) lines.By_Sums(*sums, plan, in, food_short);
         }
         for (const s_job_plan& plan : in.turn.jobs) lines.Jobs(plan, food_short, in.turn.industry_for_10_research);
         const s_research_plan* change = Research_Change(in.turn);

@@ -15,6 +15,7 @@ namespace launcher {
         // The values of interface mentat, mentat_detail and mentat_open (specs/config/main.json5).
         const char* const MENTAT_MODE_IDS[MENTAT_MODE_COUNT] = {"off", "summary", "advice"};
         const char* const MENTAT_DETAIL_IDS[MENTAT_DETAIL_COUNT] = {"brief", "medium", "detailed"};
+        const char* const MENTAT_TASTE_IDS[MENTAT_TASTE_COUNT] = {"both", "race", "sums"};
         const char* const MENTAT_OPEN_IDS[MENTAT_OPEN_COUNT] = {"turn", "period", "critical", "key"};
 
         template <typename T, int N>
@@ -28,6 +29,7 @@ namespace launcher {
         s_mentat Clamped_Mentat_(s_mentat m) {
             if (m.mode < MENTAT_OFF || m.mode >= MENTAT_MODE_COUNT) m.mode = MENTAT_OFF;
             if (m.detail < MENTAT_BRIEF || m.detail >= MENTAT_DETAIL_COUNT) m.detail = MENTAT_BRIEF;
+            if (m.taste < MENTAT_TASTE_BOTH || m.taste >= MENTAT_TASTE_COUNT) m.taste = MENTAT_TASTE_BOTH;
             if (m.open < MENTAT_OPEN_TURN || m.open >= MENTAT_OPEN_COUNT) m.open = MENTAT_OPEN_CRITICAL;
             if (m.period < MENTAT_PERIOD_MIN) m.period = MENTAT_PERIOD_MIN;
             if (m.period > MENTAT_PERIOD_MAX) m.period = MENTAT_PERIOD_MAX;
@@ -536,6 +538,7 @@ namespace launcher {
         Line_(&out, "# mods: " + Join_(mods));
         Line_(&out, std::string("# language: ") + Language_Id(settings.language));
         Line_(&out, "# new_mechanics: " + box_keys);
+        if (settings.full_strength) Line_(&out, "# rivals: full");
         Line_(&out, "");
         for (const std::string& id : mods) Line_(&out, "enable " + id + ";");
 
@@ -561,9 +564,10 @@ namespace launcher {
             Line_(&out, std::string("advisor rules_fleet_worth = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_defence_worth = ") + Bool_(m.rivals_adapt) + ";");
             Line_(&out, std::string("advisor rules_war_age = ") + Bool_(m.rivals_adapt) + ";");
-            Line_(&out, std::string("advisor rules_race_taste = ") + Bool_(m.rivals_adapt) + ";");
+            const bool character = m.rivals_adapt && !settings.full_strength;
+            Line_(&out, std::string("advisor rules_race_taste = ") + Bool_(character) + ";");
             Line_(&out, std::string("advisor rules_prudence = ") + Bool_(m.rivals_adapt) + ";");
-            Line_(&out, std::string("advisor rules_race = ") + Bool_(m.rivals_adapt) + ";");
+            Line_(&out, std::string("advisor rules_race = ") + Bool_(character) + ";");
             Line_(&out, std::string("advisor rules_balance = ") + Bool_(m.diplomacy) + ";");
             Line_(&out, std::string("advisor rules_doctrine = ") + Bool_(m.diplomacy) + ";");
             Line_(&out, std::string("advisor rules_phases = ") + Bool_(m.phases) + ";");
@@ -597,12 +601,14 @@ namespace launcher {
         // The mentat (local to the player, any preset): the launcher's combos.
         const s_mentat mentat = Clamped_Mentat_(settings.mentat);
         Line_(&out, std::string("# mentat: ") + MENTAT_MODE_IDS[mentat.mode] + "," + MENTAT_DETAIL_IDS[mentat.detail] + "," +
-            MENTAT_OPEN_IDS[mentat.open] + "," + std::to_string(mentat.period) + "," + std::to_string(mentat.font_size) + "," + (mentat.shown ? "shown" : "hidden"));
+            MENTAT_OPEN_IDS[mentat.open] + "," + std::to_string(mentat.period) + "," + std::to_string(mentat.font_size) + "," + (mentat.shown ? "shown" : "hidden") + "," +
+            MENTAT_TASTE_IDS[mentat.taste]);
         if (mentat.mode != MENTAT_OFF) {
             Line_(&out, std::string("interface mentat = ") + MENTAT_MODE_IDS[mentat.mode] + ";");
             Line_(&out, std::string("interface mentat_detail = ") + MENTAT_DETAIL_IDS[mentat.detail] + ";");
             Line_(&out, std::string("interface mentat_open = ") + MENTAT_OPEN_IDS[mentat.open] + ";");
             if (!mentat.shown) Line_(&out, "interface mentat_shown = false;");
+            if (mentat.taste != MENTAT_TASTE_BOTH) Line_(&out, std::string("interface mentat_taste = ") + MENTAT_TASTE_IDS[mentat.taste] + ";");
             if (mentat.open == MENTAT_OPEN_PERIOD) Line_(&out, "interface mentat_period = " + std::to_string(mentat.period) + ";");
             if (mentat.font_size != MENTAT_FONT_DEFAULT) {
                 Line_(&out, "interface mentat_font_size = " + std::to_string(mentat.font_size) + ";");
@@ -622,6 +628,7 @@ namespace launcher {
         if (settings == nullptr || !Is_Launcher_User_Cfg(text)) return false;
         s_settings read = *settings;
         read.kept.clear();
+        read.full_strength = false;
         // What the controls write by themselves: a file with every one of them in use.
         s_settings all;
         all.preset = PRESET_CUSTOM;
@@ -630,6 +637,7 @@ namespace launcher {
         all.mentat.open = MENTAT_OPEN_PERIOD;
         all.mentat.font_size = MENTAT_FONT_MAX;
         all.mentat.shown = false;
+        all.mentat.taste = MENTAT_TASTE_RACE;
         const std::vector<std::string> controls = Lines_(Build_User_Cfg(all));
         bool have_preset = false;
         for (const std::string& line : Lines_(text)) {
@@ -643,6 +651,8 @@ namespace launcher {
                 have_preset = true;
             } else if (Starts_With_(line, "# mechanics:", &rest)) {
                 Read_Mechanics_(rest, &read.mechanics);
+            } else if (Starts_With_(line, "# rivals:", &rest)) {
+                read.full_strength = rest == "full";
             } else if (Starts_With_(line, "# language:", &rest)) {
                 read.language = Language_From_Id(rest);
             } else if (Starts_With_(line, "# mentat:", &rest)) {
@@ -654,6 +664,7 @@ namespace launcher {
                 if (parts.size() > 3) m.period = std::atoi(parts[3].c_str());
                 if (parts.size() > 4) m.font_size = std::atoi(parts[4].c_str());
                 if (parts.size() > 5) m.shown = parts[5] != "hidden";
+                if (parts.size() > 6) m.taste = Mentat_From_Id_(parts[6], MENTAT_TASTE_IDS, m.taste);
                 read.mentat = Clamped_Mentat_(m);
             } else if (Starts_With_(line, "# new_mechanics:", &rest)) {
                 read.new_mechanics.clear();
@@ -708,6 +719,7 @@ namespace launcher {
         Line_(&out, std::string("preset=") + PRESET_IDS[(settings.preset >= 0 && settings.preset < PRESET_COUNT) ? settings.preset : PRESET_CUSTOM]);
         for (int i = 0; i < LANGUAGE_COUNT; ++i) Line_(&out, std::string("game_dir_") + LANGUAGE_IDS[i] + "=" + settings.game_dir[i]);
         Line_(&out, "mechanics=" + Mechanics_Text_(settings.mechanics));
+        Line_(&out, std::string("rivals=") + (settings.full_strength ? "full" : "character"));
         Line_(&out, "mods=" + Join_(settings.mods));
         Line_(&out, "new_mechanics=" + Join_(settings.new_mechanics));
         return out;
@@ -726,6 +738,7 @@ namespace launcher {
                 const e_language language = Language_From_Id(key.substr(9));
                 if (key.substr(9) == Language_Id(language)) settings->game_dir[language] = value;
             } else if (key == "mechanics") Read_Mechanics_(value, &settings->mechanics);
+            else if (key == "rivals") settings->full_strength = value == "full";
             else if (key == "new_mechanics") {
                 settings->new_mechanics.clear();
                 for (const std::string& item : Split_(value)) {

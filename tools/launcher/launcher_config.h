@@ -63,9 +63,12 @@ namespace launcher {
     constexpr int MENTAT_FONT_MIN = 6;   // interface mentat_font_size: pixels per 480 lines of the window
     constexpr int MENTAT_FONT_MAX = 40;
     constexpr int MENTAT_FONT_DEFAULT = 11;
+    // Where the taste of the player's race and the sums differ (interface mentat_taste; docs/LocalLLM/mentat.md 12.16).
+    enum e_mentat_taste : int { MENTAT_TASTE_BOTH = 0, MENTAT_TASTE_RACE = 1, MENTAT_TASTE_SUMS = 2, MENTAT_TASTE_COUNT = 3 };
     struct s_mentat {
         e_mentat_mode mode = MENTAT_ADVICE;
         e_mentat_detail detail = MENTAT_MEDIUM;
+        e_mentat_taste taste = MENTAT_TASTE_BOTH;
         e_mentat_open open = MENTAT_OPEN_CRITICAL;
         int period = 5;  // turns, used with MENTAT_OPEN_PERIOD
         int font_size = MENTAT_FONT_DEFAULT;  // the panel's text height (grows with the window)
@@ -80,6 +83,9 @@ namespace launcher {
         std::vector<std::string> mods;         // extra `enable <id>;` for PRESET_CUSTOM
         std::vector<std::string> new_mechanics;  // checked boxes of the mechanics page, "namespace.name"
         s_mentat mentat;                         // the mentat's combos (every preset)
+        // The rivals play without the tastes and leanings of their races (advisor rules_race_taste, rules_race): always the best by the sums.
+        // Not a difficulty level. For every preset whose rivals adapt (the author, 28.12.2026).
+        bool full_strength = false;
         // Settings of the former user.cfg that no control of the launcher stands for ("spy operations = 16383;"): written back for
         // PRESET_ALL_NEW and PRESET_CUSTOM, only remembered in a comment for the presets that stand for fixed rules.
         std::vector<std::string> kept;

@@ -832,6 +832,14 @@ namespace {
     }
 
     // A fighting ship of `owner`: three beams of damage 10 (the tables of the game are empty in a test).
+    // The history graph of an empire: fleet, technology and population at `level` on every turn (war_odds::Graph).
+    void Graph_(test::s_game_state* state, int player, int level) {
+        s_player& p = state->players[player];
+        std::fill_n(p.fleet_history, std::size(p.fleet_history), static_cast<int8_t>(level));
+        std::fill_n(p.tech_history, std::size(p.tech_history), static_cast<int8_t>(level));
+        std::fill_n(p.population_history, std::size(p.population_history), static_cast<int8_t>(level));
+    }
+
     void Armed_Ship_(test::s_game_state* state, int index, int owner, int star, int x, int y) {
         Ship_(state, index, owner, star, x, y);
         s_ship_weapons& mount = state->ships[index].d.ship_weapon[0];
@@ -1260,6 +1268,10 @@ DOCTEST_TEST_CASE("advice: a leader's war on a weak neighbour is an estimate, de
     state.players[0].within_range[1] = 1;
     state.players[0].within_range[3] = 1;
     state.stars[0].visited = 1;
+    // Even forces: a computer in the player's seat would not start the war (war_odds::Holds_Back), so it is not advised.
+    DOCTEST_CHECK(Find_(Advice_(mentat::DETAIL_DETAILED), mentat::ADVICE_WAR) == nullptr);
+    Graph_(&state, 0, 120);
+    Graph_(&state, 3, 20);
     const std::vector<mentat::s_advice> detailed = Advice_(mentat::DETAIL_DETAILED);
     const mentat::s_advice* war = Find_(detailed, mentat::ADVICE_WAR);
     DOCTEST_REQUIRE(war != nullptr);
@@ -1565,6 +1577,8 @@ DOCTEST_TEST_CASE("tab advice: data on the empire the advisor would fight") {
     state.players[0].within_range[3] = 1;
     state.stars[0].visited = 1;
     espionage::State()->points[0][3] = 49;
+    Graph_(&state, 0, 120);
+    Graph_(&state, 3, 20);
     const std::vector<mentat::s_advice> advice = Advice_();
     DOCTEST_REQUIRE(Find_(advice, mentat::ADVICE_WAR) != nullptr);  // the leader's war on Dddd, as in the M2 case
     const mentat::s_advice* data = Find_(advice, mentat::ADVICE_NET_DATA);
@@ -4941,6 +4955,66 @@ DOCTEST_TEST_CASE("turn: a building goes into an empty queue or to the head of o
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "Crews of ships built in Sol I start trained"));
 }
 
+DOCTEST_TEST_CASE("turn: where the race's taste and the sums differ the mentat tells both, or the one the player asked for") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_saved_value<uint8_t> which{mentat::taste};
+    test::s_game_state state;
+    Setup_(&state);
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
+    Building_(&state, BUILDING_MISSILE_BASE, 120, "Missile Base", true);
+    mentat::s_computer_turn turn = Queue_({.colony = 0, .product = BUILDING_MISSILE_BASE, .cost = 120, .turns = 12, .instead = BUILDING_AUTOMATED_FACTORY,
+        .measured = true, .bc = -2});
+    turn.sums = {{.colony = 0, .product = BUILDING_AUTOMATED_FACTORY, .cost = 60, .turns = 6, .more = 40, .measured = true, .industry = 5, .bc = -1}};
+    const auto lines = [&] {
+        mentat::s_read_only_scope read_only;
+        mentat::s_advice_input in;
+        DOCTEST_REQUIRE(mentat::Advice_Input(0, &in));
+        in.turn = turn;
+        in.turn.valid = true;
+        std::vector<mentat::s_advice> out;
+        mentat::Turn_Advice(0, in, &out);
+        return out;
+    };
+    mentat::taste = mentat::TASTE_BOTH;
+    std::vector<mentat::s_advice> both = lines();
+    DOCTEST_REQUIRE(both.size() == 2);
+    DOCTEST_CHECK(mentat::Utf8(both[0].text) == "Colony: Sol I: add Missile Base to the queue; about 12 turns.");
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(both[0].why), "Automated Factory would be worth more, but your race likes strong defences"));
+    DOCTEST_CHECK(mentat::Utf8(both[1].text) == "By the sums alone. Colony: Sol I: add Automated Factory to the queue; about 6 turns.");
+    DOCTEST_CHECK(mentat::Utf8(both[1].why) == "With this building (60 production): industry +5, income -1 BC. "
+                                               "For the same price that is 40% more than your race's choice (Missile Base).");
+    DOCTEST_CHECK_FALSE(both[0].orders.empty());
+    DOCTEST_CHECK(both[1].orders.empty());  // the first is what the computer would do
+    // The sums would leave the queue as it is.
+    turn.queues[0].before = turn.sums[0].before = BUILDING_AUTOMATED_FACTORY;
+    sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+    both = lines();
+    DOCTEST_REQUIRE(both.size() == 2);
+    DOCTEST_CHECK(mentat::Utf8(both[1].text) == "By the sums alone. Colony: colony Sol I: change nothing, Automated Factory stays first in the queue.");
+    DOCTEST_CHECK(mentat::Utf8(both[1].why) == "For the same price Automated Factory gives 40% more than your race's choice (Missile Base).");
+    mentat::taste = mentat::TASTE_SUMS;
+    DOCTEST_CHECK(lines().empty());
+    turn.queues[0].before = turn.sums[0].before = -1;
+    sol.producing[0] = COLONY_PRODUCTION_NONE;
+    // One answer only: worded as any other advice, and it is the one to carry out.
+    DOCTEST_REQUIRE(lines().size() == 1);
+    DOCTEST_CHECK(mentat::Utf8(lines()[0].text) == "Colony: Sol I: add Automated Factory to the queue; about 6 turns.");
+    DOCTEST_CHECK(lines()[0].orders[0].product == BUILDING_AUTOMATED_FACTORY);
+    mentat::taste = mentat::TASTE_RACE;
+    DOCTEST_REQUIRE(lines().size() == 1);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines()[0].text), "add Missile Base"));
+    // They agree: one line, whatever is asked for.
+    turn.sums.clear();
+    turn.queues[0].instead = -1;
+    for (const uint8_t asked : {mentat::TASTE_BOTH, mentat::TASTE_RACE, mentat::TASTE_SUMS}) {
+        mentat::taste = asked;
+        DOCTEST_CHECK(lines().size() == 1);
+    }
+}
+
 DOCTEST_TEST_CASE("turn: trade goods - in the way of a building, needed by the treasury, or the computer's own choice") {
     s_scope scope;
     s_economy_scope tables;
@@ -6288,7 +6362,23 @@ DOCTEST_TEST_CASE("race taste: of the foes that are nearly as good the race take
     DOCTEST_CHECK(Has_Text_(news::Describe(*news::Nth_Newest(0)), "player 1 declared war on player 2 (strongest)"));
     news::Clear();
 
+    // The second answer, by the odds alone: another foe, the same one, or no war yet.
+    const int16_t best = points(2) >= points(3) && points(2) >= points(4) ? 2 : points(3) >= points(4) ? 3 : 4;
+    const int16_t other = best == 2 ? 3 : 2;
+    if (points(best) > points(other)) DOCTEST_CHECK(race_taste::War_By_Sums(1, other).foe == best);
+    DOCTEST_CHECK_FALSE(race_taste::War_By_Sums(1, other).waits);
+    DOCTEST_CHECK(race_taste::War_By_Sums(1, best).foe == -1);
+    graph(1, 50, 40, 50);  // no better than the others: the bar holds every war back
+    DOCTEST_CHECK(race_taste::War_By_Sums(1, best).waits);
+    DOCTEST_CHECK(race_taste::War_By_Sums(1, best).foe == best);
+    graph(1, 120, 120, 120);
+
     advisor::rules_race_taste = false;
+    {
+        const prudence::s_seat seat(1, 0);  // the player's own advice keeps the taste when the rivals play at full strength
+        DOCTEST_CHECK(race_taste::Enabled(1));
+        DOCTEST_CHECK(race_taste::Temper(1) == 0);  // ... but not the temper of a leader
+    }
     DOCTEST_CHECK(foe(STOCK_RACE_BULRATHI, 2) == 2);
     DOCTEST_CHECK(race_taste::Motive(1, 3) == race_taste::FOE_ANY);
     advisor::rules_race_taste = true;
@@ -6337,9 +6427,9 @@ DOCTEST_TEST_CASE("fleet worth: a warship by what it adds to the economy, within
     const double free = fleet_worth::Of_Ship(0, sol, SHIP_SIZE_MEDIUM);
     DOCTEST_CHECK(free == doctest::Approx(fleet_worth::Of(0.03, fleet_worth::Economy(0), 80, 2, 0)));
     DOCTEST_CHECK(free > 1);
-    bool by_taste = true;
-    DOCTEST_CHECK(fleet_worth::Before_Buildings(0, &sol, SHIP_SIZE_MEDIUM, 0, &by_taste));  // nothing in the colony's list repays its cost
-    DOCTEST_CHECK_FALSE(by_taste);
+    race_taste::s_favourite favourite;
+    DOCTEST_CHECK(fleet_worth::Before_Buildings(0, &sol, SHIP_SIZE_MEDIUM, 0, &favourite));  // nothing in the colony's list repays its cost
+    DOCTEST_CHECK(favourite.instead_of == -1);
     me.command_points = static_cast<decltype(me.command_points)>(used);
     DOCTEST_CHECK(fleet_worth::Of_Ship(0, sol, SHIP_SIZE_MEDIUM) < 0);
     DOCTEST_CHECK_FALSE(fleet_worth::Before_Buildings(0, &sol, SHIP_SIZE_MEDIUM, 0));

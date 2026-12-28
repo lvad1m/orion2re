@@ -343,10 +343,15 @@ namespace mentat {
                         plan.design = hulls[MOX::ship[plan.ship].d.size];
                     } else if (COLBLDG::Colony_Production_Is_Ship_Design(plan.product)) {
                         plan.design = hulls[MOX::ship[COLBLDG::Colony_Production_Ship_Index(is.producing[0])].d.size];
-                        plan.taste = std::find(needs.warships_by_taste.begin(), needs.warships_by_taste.end(), i) != needs.warships_by_taste.end();
-                        if (plan.taste || std::find(needs.warships_by_worth.begin(), needs.warships_by_worth.end(), i) != needs.warships_by_worth.end()) {
-                            plan.adds = std::max(1, static_cast<int32_t>(std::lround(100 * fleet_worth::Share(MOX::stardate - 35000))));
-                        }
+                    }
+                    const bool warship = plan.product != COLONY_PRODUCTION_REFIT && plan.design >= 0;
+                    for (const AIDATA::s_build_needs::s_by_taste& t : needs.by_taste) {
+                        if (t.colony != i || (warship ? t.defence >= 0 : t.defence != plan.product)) continue;
+                        plan.instead = t.building;
+                        plan.more = t.percent;
+                    }
+                    if (warship && (plan.instead >= 0 || std::find(needs.warships_by_worth.begin(), needs.warships_by_worth.end(), i) != needs.warships_by_worth.end())) {
+                        plan.adds = std::max(1, static_cast<int32_t>(std::lround(100 * fleet_worth::Share(MOX::stardate - 35000))));
                     }
                     for (const AIDATA::s_build_needs::s_waiting& w : needs.defences_waiting) {
                         if (w.colony != i || w.building != plan.product) continue;
@@ -362,6 +367,18 @@ namespace mentat {
                         plan.repaid = settling->repaid;
                     } else if (plan.product == BUILDING_COLONY_BASE) {
                         plan.planet = COLONIZE::Colony_Planet(player, MOX::planet[is.planet].star_index);
+                    }
+                    if (plan.instead >= 0) {
+                        s_queue_plan sums;
+                        sums.colony = i;
+                        sums.before = plan.before;
+                        sums.product = plan.instead;
+                        sums.dropped = plan.dropped;
+                        sums.cost = COLCALC::Colony_Product_Cost(&is, plan.instead);
+                        sums.turns = Queue_Turns(own, sums.cost, true);
+                        sums.more = plan.more;
+                        plan.more = 0;
+                        turn.sums.push_back(sums);
                     }
                     turn.queues.push_back(plan);
                 }
@@ -382,11 +399,13 @@ namespace mentat {
         const aidudes::s_hands_balance balance = aidudes::Hands_Balance(me);
         if (balance.industry_mult > 0) turn.industry_for_10_research = (10 * balance.research_mult + balance.industry_mult / 2) / balance.industry_mult;
 
-        for (s_queue_plan& plan : turn.queues) {
-            if (!COLBLDG::Colony_Production_Is_Building(plan.product) || plan.product == BUILDING_COLONY_BASE) continue;
-            Measure_(player, &plan);
-            if (advisor::enabled && advisor::rules_building_worth && building_worth::Of_Economy(plan.product)) {
-                plan.payback = building_worth::Reckon(&MOX::colony[plan.colony], plan.product).payback;
+        for (std::vector<s_queue_plan>* plans : {&turn.queues, &turn.sums}) {
+            for (s_queue_plan& plan : *plans) {
+                if (!COLBLDG::Colony_Production_Is_Building(plan.product) || plan.product == BUILDING_COLONY_BASE) continue;
+                Measure_(player, &plan);
+                if (advisor::enabled && advisor::rules_building_worth && building_worth::Of_Economy(plan.product)) {
+                    plan.payback = building_worth::Reckon(&MOX::colony[plan.colony], plan.product).payback;
+                }
             }
         }
         turn.valid = true;
@@ -560,6 +579,10 @@ namespace mentat {
             directive != nullptr && directive->posture == advisor::POSTURE_START_NEW_WAR && directive->main_rival < MAX_PLAYERS) {
             plan.foe = race_taste::Foe(player, directive->main_rival, 0);
             if (plan.foe != directive->main_rival) plan.foe_taste = race_taste::Taste(player);
+            plan.foe_waits = war_odds::Holds_Back(player, plan.foe);
+            const race_taste::s_sums sums = race_taste::War_By_Sums(player, plan.foe);
+            plan.sums_foe = sums.foe;
+            plan.sums_wait = sums.waits;
         }
         // The rivalry goes first: nothing of a rival's is done to the empire any more this turn.
         if (plan.rival_drop) prudence::seat_offers |= 1u << rivalry::Rival_Of(player);

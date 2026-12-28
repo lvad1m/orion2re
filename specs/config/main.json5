@@ -157,6 +157,14 @@
       base_type: "uint8",
       values: { turn: 0, period: 1, critical: 2, key: 3 },
     },
+    mentat_taste_kind: {
+      title: "Mentat and the race's taste",
+      description: "Selects which advice the mentat gives where the taste of the player's race and the sums differ.",
+      remarks: "both gives the race's advice first and the sums' second, with what the taste costs; race gives only the first, sums only the second. Where they agree there is one line in any case.",
+      kind: "enum",
+      base_type: "uint8",
+      values: { both: 0, race: 1, sums: 2 },
+    },
     dice_roll_kind: {
       title: "Dice roll",
       description: "Selects the dice of the single check used by the new mechanics.",
@@ -4279,6 +4287,18 @@
       type: "mentat_detail_level",
       default: "brief",
       bind_root: { header: "game/mentat.h", symbol: "mentat::detail" },
+    },
+
+    mentat_taste: {
+      title: "Mentat and the race's taste",
+      description: "Sets which advice the mentat gives where the taste of your race and the sums differ: both, only the race's or only the sums'.",
+      remarks: "Local to this machine: the rivals and the engine's own reckoning stay the same. Has no effect while the mentat or advisor rules_race_taste is off.",
+      examples: ["interface mentat_taste = sums;"],
+      group: "interface",
+      namespace: "interface",
+      type: "mentat_taste_kind",
+      default: "both",
+      bind_root: { header: "game/mentat.h", symbol: "mentat::taste" },
     },
 
     mentat_open: {

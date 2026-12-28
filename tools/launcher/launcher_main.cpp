@@ -83,6 +83,22 @@ namespace {
     const s_text TEXT_MENTAT_MODE = {"Mode", "Режим", "Modus", "Mode"};
     const s_text TEXT_MENTAT_DETAIL = {"Detail", "Подробность", "Ausführlichkeit", "Détail"};
     const s_text TEXT_MENTAT_OPEN = {"Opens by itself", "Открывается сам", "Öffnet sich selbst", "S'ouvre tout seul"};
+    const s_text TEXT_MENTAT_TASTE = {"Where your race's taste and the sums differ", "Если вкус расы и расчет расходятся", "Wenn Volksgeschmack und Rechnung abweichen",
+        "Si le goût de la race et le calcul diffèrent"};
+    const s_text TEXT_MENTAT_TASTES[launcher::MENTAT_TASTE_COUNT] = {{"Give both advices", "Давать оба совета", "Beide Ratschläge geben", "Donner les deux conseils"},
+        {"Only the race's", "Только выбор расы", "Nur den des Volkes", "Seulement celui de la race"}, {"Only the sums'", "Только расчет", "Nur den der Rechnung", "Seulement celui du calcul"}};
+    const s_text TEXT_RIVALS = {"Rivals", "Соперники", "Rivalen", "Rivaux"};
+    const s_text TEXT_RIVALS_PLAY[2] = {{"By the character of their race", "По характеру своей расы", "Nach dem Charakter ihres Volkes", "Selon le caractère de leur race"},
+        {"At full strength", "В полную силу", "Mit voller Stärke", "A pleine puissance"}};
+    const s_text TEXT_RIVALS_NOTE = {
+        "Not a difficulty level. By character: each race has its favourite foe and works, and may take a good choice instead of the best one. "
+        "At full strength: every race always takes the best by the sums, and the races differ less.",
+        "Это не уровень сложности. По характеру: у каждой расы свой любимый противник и любимое дело, и она может взять хороший вариант вместо лучшего. "
+        "В полную силу: любая раса всегда берет лучшее по расчету, и расы меньше отличаются друг от друга.",
+        "Keine Schwierigkeitsstufe. Nach Charakter: Jedes Volk hat seinen liebsten Gegner und seine Vorlieben und nimmt manchmal eine gute Wahl statt der besten. "
+        "Mit voller Stärke: Jedes Volk nimmt immer das rechnerisch Beste, und die Völker unterscheiden sich weniger.",
+        "Ce n'est pas un niveau de difficulté. Selon le caractère: chaque race a son ennemi et ses travaux préférés, et peut prendre un bon choix au lieu du meilleur. "
+        "A pleine puissance: chaque race prend toujours le meilleur selon le calcul, et les races diffèrent moins."};
     const s_text TEXT_MENTAT_SHOWN = {"Shown from the start of the game (folded)", "Показывать со старта игры (свернутым)", "Von Spielbeginn an zeigen (eingeklappt)", "Visible dès le début de la partie (replié)"};
     const s_text TEXT_MENTAT_PERIOD = {"Every N turns", "Раз в N ходов", "Alle N Spielzüge", "Tous les N tours"};
     const s_text TEXT_MENTAT_FONT = {"Text size (11: as the game's text)", "Размер текста (11: как текст игры)", "Textgröße (11: wie der Text des Spiels)", "Taille du texte (11: comme le texte du jeu)"};
@@ -384,6 +400,9 @@ namespace {
             int detail = mentat.detail;
             Combo(T(*app, TEXT_MENTAT_DETAIL), &detail, TEXT_MENTAT_DETAILS, launcher::MENTAT_DETAIL_COUNT);
             mentat.detail = static_cast<launcher::e_mentat_detail>(detail);
+            int taste = mentat.taste;
+            Combo(T(*app, TEXT_MENTAT_TASTE), &taste, TEXT_MENTAT_TASTES, launcher::MENTAT_TASTE_COUNT);
+            mentat.taste = static_cast<launcher::e_mentat_taste>(taste);
             int open = mentat.open;
             Combo(T(*app, TEXT_MENTAT_OPEN), &open, TEXT_MENTAT_OPENS, launcher::MENTAT_OPEN_COUNT);
             mentat.open = static_cast<launcher::e_mentat_open>(open);
@@ -407,6 +426,17 @@ namespace {
         app->settings.preset = static_cast<e_preset>(preset);
 
         launcher::s_mechanics& m = app->settings.mechanics;
+        const launcher::s_mechanics rules = app->settings.preset == launcher::PRESET_CUSTOM ? m : launcher::Preset_Mechanics(app->settings.preset);
+        if (rules.advisor && rules.rivals_adapt) {
+            ImGui::TextUnformatted(T(*app, TEXT_RIVALS));
+            for (int i = 0; i < 2; ++i) {
+                ImGui::SameLine();
+                if (ImGui::RadioButton(T(*app, TEXT_RIVALS_PLAY[i]), app->settings.full_strength == (i == 1))) app->settings.full_strength = i == 1;
+            }
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.75f);
+            ImGui::TextWrapped("%s", T(*app, TEXT_RIVALS_NOTE));
+            ImGui::PopStyleVar();
+        }
         if (app->settings.preset == launcher::PRESET_CUSTOM) {
             ImGui::Indent();
             ImGui::Checkbox(T(*app, TEXT_ADVISOR), &m.advisor);

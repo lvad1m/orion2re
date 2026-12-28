@@ -43,7 +43,8 @@ namespace mentat {
         int32_t opens = 0;       // ... and the unexplored stars an outpost there brings within range
         int32_t ship = -1;       // REFIT: the ship, and the player's design it is rebuilt to
         int32_t design = -1;
-        bool taste = false;      // a warship: it adds less than the building would, but the race likes them (race_taste.h)
+        int16_t instead = -1;    // a warship or a defence the race likes, though the sums put this building first (race_taste.h); -1: they agree
+        int32_t more = 0;        // the sums' answer (s_computer_turn::sums): what it gives more than the race's for the same price, in per cent
         int32_t adds = 0;        // a warship built for its worth (fleet_worth.h): what it adds to the economy, in per cent; 0: for another reason
         // A building: what the turn after it differs by, worked out by the game's own formulas with it built.
         bool measured = false;
@@ -161,6 +162,9 @@ namespace mentat {
         bool rival_drop = false;  // the present one
         int16_t foe = -1;         // where its strategy starts a war: the one it takes for it (race_taste::Foe)
         uint8_t foe_taste = 0;    // race_taste::e_foe, when that is not the one the strategy named
+        bool foe_waits = false;   // ... but its own bar holds the war back (war_odds::Holds_Back): the computer starts none yet
+        int16_t sums_foe = -1;    // the sums' answer where it differs: another foe,
+        bool sums_wait = false;   // ... or no war yet (race_taste::War_By_Sums)
         int16_t embargo = -1;     // to put under an embargo
         uint32_t offers = 0;      // the empires offered peace or a treaty this turn, a bit each
         std::array<s_neighbour_plan, MAX_PLAYERS> with;
@@ -179,6 +183,7 @@ namespace mentat {
         std::vector<s_design_plan> designs;  // worth more (damage times hits for the money) than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;
         std::vector<s_queue_plan> queues;
+        std::vector<s_queue_plan> sums;      // the sums' answer for the colonies whose race took its favourite (s_queue_plan::instead)
         std::vector<s_job_plan> jobs;
         int32_t industry_for_10_research = 0;  // aidudes::Hands_Balance of the empire; 0: it wants no more research
         std::vector<s_research_plan> research;      // the fields to take once the present one is done, the best first

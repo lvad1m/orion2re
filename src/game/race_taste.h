@@ -36,7 +36,22 @@ namespace race_taste {
     // worth Less than 2/3 of the best, eliminated (x), Human.
     std::string Field(int16_t player, int16_t chosen, uint32_t spared);
 
-    // The character of the leader, dealt anew every game: points off the bar of a war (war_odds::War_Points).
+    // What the odds alone say where the race goes to war with `foe`: the best of those open to an attack, or that the war should wait. It is
+    // the second advice of the mentat (mentat.md 12.16); foe -1: they agree.
+    struct s_sums {
+        int16_t foe = -1;
+        bool waits = false;
+    };
+    s_sums War_By_Sums(int16_t player, int16_t foe);
+
+    // A favourite of the race (below) stands where the sums put a building first: which one, and how much more it gives for the same price.
+    struct s_favourite {
+        int16_t instead_of = -1;  // -1: the sums agree
+        int32_t percent = 0;
+    };
+
+    // The character of the leader, dealt anew every game: points off the bar of a war (war_odds::War_Points). Nothing in the player's seat: there
+    // the leader is the player.
     constexpr int32_t TEMPER = 3;
     int32_t Temper(int16_t player);
     // The favourite of a race stands from this share of the best on (1: it has none): warships before buildings for Alkari, Bulrathi and

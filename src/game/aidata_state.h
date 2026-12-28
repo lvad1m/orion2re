@@ -322,7 +322,14 @@ namespace AIDATA {
         };
         std::vector<s_waiting> defences_waiting;
         std::vector<int32_t> warships_by_worth;  // the colonies that build one because it is worth more than their buildings (fleet_worth.h)
-        std::vector<int32_t> warships_by_taste;  // ... because it is worth nearly as much and their race likes warships (race_taste.h)
+        // The colonies whose race took its favourite, a warship or a defence, though the sums put a building first (race_taste.h).
+        struct s_by_taste {
+            int32_t colony;
+            int16_t defence;   // the race's: this one, or a warship (-1)
+            int16_t building;  // the sums'
+            int32_t percent;  // what the building gives more for the same price
+        };
+        std::vector<s_by_taste> by_taste;
     };
 
     struct s_refit_candidate {

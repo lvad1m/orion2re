@@ -455,16 +455,34 @@ namespace mentat {
             }
             if (has_directive && d.posture == advisor::POSTURE_START_NEW_WAR && d.main_rival != advisor::NO_PLAYER) {
                 const int16_t foe = plan.foe >= 0 ? plan.foe : d.main_rival;
-                const advisor::s_view_contact* rival = Find_Contact_(view, static_cast<uint8_t>(foe));
-                if (rival != nullptr && !At_War_(*rival) && !prudence::Spares(player, rival->player) && !(plan.rival_drop && rivalry::Rival_Of(player) == foe)) {
-                    const war_odds::s_war odds = war_odds::War_Percent(war_odds::Graph(player), war_odds::Graph(rival->player),
-                        advisor::enabled && advisor::rules_war_age);
+                const auto odds = [player](int16_t other) {
+                    return war_odds::War_Percent(war_odds::Graph(player), war_odds::Graph(other), advisor::enabled && advisor::rules_war_age);
+                };
+                const auto open = [&](int16_t other) {
+                    const advisor::s_view_contact* rival = other >= 0 ? Find_Contact_(view, static_cast<uint8_t>(other)) : nullptr;
+                    return rival != nullptr && !At_War_(*rival) && !prudence::Spares(player, rival->player) &&
+                                   !(plan.rival_drop && rivalry::Rival_Of(player) == other)
+                               ? rival : nullptr;
+                };
+                const auto war = [&](int16_t other, const char* why, const std::string& motive, const char* text) {
+                    const advisor::s_view_contact* rival = open(other);
+                    if (rival == nullptr) return;
+                    const war_odds::s_war with = odds(other), first = odds(foe);
                     b->Add(ADVICE_WAR, "diplomacy", {{"name", Name_(rival->player)}},
-                        {{"name", Name_(rival->player)}, {"theirs", Num_(rival->visible_fleet_strength.value)},
-                            {"mine", Num_(view.self.fleet_strength)}, {"gain", Num_(odds.gain)}, {"lose", Num_(odds.lose)},
-                            {"motive", plan.foe_taste == 0 ? std::string()
-                                                           : texts::Get((std::string("mentat.foe.") + race_taste::Name(static_cast<race_taste::e_foe>(plan.foe_taste))).c_str())}},
-                        plan.foe_taste == 0 ? nullptr : "war_taste", true);
+                        {{"name", Name_(rival->player)}, {"theirs", Num_(rival->visible_fleet_strength.value)}, {"mine", Num_(view.self.fleet_strength)},
+                            {"gain", Num_(with.gain)}, {"lose", Num_(with.lose)}, {"motive", motive}, {"first", Name_(static_cast<uint8_t>(foe))},
+                            {"first_gain", Num_(first.gain)}, {"first_lose", Num_(first.lose)}}, why, true, text);
+                };
+                // Two answers of the engine: the race's (race_taste::Foe, by its own bar) and the sums' where it differs. One line when they agree.
+                const bool differ = plan.sums_foe >= 0 && open(foe) != nullptr;
+                const bool races = !plan.foe_waits && (taste != TASTE_SUMS || !differ);
+                if (races) {
+                    war(foe, plan.foe_taste == 0 ? nullptr : "war_taste", plan.foe_taste == 0 ? std::string()
+                        : std::string(texts::Get((std::string("mentat.foe.") + race_taste::Name(static_cast<race_taste::e_foe>(plan.foe_taste))).c_str())), nullptr);
+                }
+                if (differ && taste != TASTE_RACE) {
+                    if (!plan.sums_wait) war(plan.sums_foe, races ? "war_sums" : nullptr, std::string(), races ? "war_sums" : nullptr);
+                    else if (races) war(foe, "war_sums_wait", std::string(), "war_sums_wait");
                 }
             }
         }

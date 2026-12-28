@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "game/race_taste.h"
+
 // What a colony's own defence is worth, in the same measure as the buildings of its economy (docs/LocalLLM/mentat.md 12.14).
 //
 //   worth = (the building's own yield, upkeep and morale included + command points it frees
@@ -32,5 +34,5 @@ namespace defence_worth {
     double Of(s_colony* colony, int16_t building);
     // The building of the economy to build before the defence `drawn`: the one worth most of those marked in `can_build` (nullptr: of all
     // it can build), when it is worth more. BUILDING_NO_BUILDING: the defence stays; `arrivals`: foreign ships are on their way here.
-    int16_t Sooner(s_colony* colony, int16_t drawn, const uint16_t* can_build, bool arrivals);
+    int16_t Sooner(s_colony* colony, int16_t drawn, const uint16_t* can_build, bool arrivals, race_taste::s_favourite* favourite = nullptr);
 } // namespace defence_worth

@@ -85,11 +85,14 @@ namespace defence_worth {
         return worth * advisor::Building_Weight_Percent(static_cast<uint8_t>(player), building) / 100;
     }
 
-    int16_t Sooner(s_colony* colony, int16_t drawn, const uint16_t* can_build, bool arrivals) {
+    int16_t Sooner(s_colony* colony, int16_t drawn, const uint16_t* can_build, bool arrivals, race_taste::s_favourite* favourite) {
         if (arrivals || !Measured(*colony, drawn) || !Enabled(colony->owner)) return BUILDING_NO_BUILDING;
         const building_worth::s_best best = building_worth::Best(colony, can_build);
         const double worth = Of(colony, drawn);
         const int16_t sooner = best.building != BUILDING_NO_BUILDING && race_taste::Defence_Share(colony->owner) * best.worth > worth ? best.building : static_cast<int16_t>(BUILDING_NO_BUILDING);
+        if (favourite != nullptr && sooner == BUILDING_NO_BUILDING && best.building != BUILDING_NO_BUILDING && best.worth > worth) {
+            *favourite = {best.building, building_worth::Percent_More(best.worth, worth)};
+        }
         if (!AIBUILD::best_play) {  // for the benches
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "defence worth: stardate %d, player %d, colony %d, drawn %d, worth %.2f, building %d, worth %.2f, built %d",
                 (int)MOX::stardate, (int)colony->owner, (int)(colony - MOX::colony), (int)drawn, worth, (int)best.building, best.worth,

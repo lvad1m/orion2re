@@ -367,6 +367,28 @@ DOCTEST_TEST_CASE("settings without a control of their own outlive a save") {
     DOCTEST_CHECK(Has_(launcher::Build_User_Cfg(back, &list), "\nspy operations = 16383;\n"));
 }
 
+DOCTEST_TEST_CASE("the choice of rivals: their character or full strength") {
+    for (const launcher::e_preset preset : {launcher::PRESET_LIVING_RIVALS, launcher::PRESET_ALL_NEW, launcher::PRESET_CUSTOM}) {
+        launcher::s_settings settings = Settings_(preset);
+        const std::string character = launcher::Build_User_Cfg(settings);
+        DOCTEST_CHECK(Has_(character, "\nadvisor rules_race_taste = true;\n"));
+        DOCTEST_CHECK(Has_(character, "\nadvisor rules_race = true;\n"));
+        settings.full_strength = true;
+        const std::string full = launcher::Build_User_Cfg(settings);
+        DOCTEST_CHECK(Has_(full, "\nadvisor rules_race_taste = false;\n"));
+        DOCTEST_CHECK(Has_(full, "\nadvisor rules_race = false;\n"));
+        DOCTEST_CHECK(Has_(full, "\nadvisor rules_war_worth = true;\n"));  // they reckon as before
+        launcher::s_settings read;
+        DOCTEST_REQUIRE(launcher::Read_User_Cfg(full, &read));
+        DOCTEST_CHECK(read.full_strength);
+        DOCTEST_REQUIRE(launcher::Read_User_Cfg(character, &read));
+        DOCTEST_CHECK_FALSE(read.full_strength);
+        launcher::s_settings ini;
+        launcher::Read_Launcher_Ini(launcher::Build_Launcher_Ini(settings), &ini);
+        DOCTEST_CHECK(ini.full_strength);
+    }
+}
+
 DOCTEST_TEST_CASE("the mentat combos are written and read back") {
     launcher::s_settings settings = Settings_(launcher::PRESET_CLASSIC);
     settings.mentat.mode = launcher::MENTAT_SUMMARY;
@@ -395,6 +417,14 @@ DOCTEST_TEST_CASE("the mentat combos are written and read back") {
     DOCTEST_REQUIRE(launcher::Read_User_Cfg(hidden, &read_hidden));
     DOCTEST_CHECK_FALSE(read_hidden.mentat.shown);
     settings.mentat.shown = true;
+    DOCTEST_CHECK(!Has_(text, "mentat_taste"));  // both advices: the default
+    settings.mentat.taste = launcher::MENTAT_TASTE_SUMS;
+    const std::string sums = launcher::Build_User_Cfg(settings);
+    DOCTEST_CHECK(Has_(sums, "\ninterface mentat_taste = sums;\n"));
+    launcher::s_settings read_sums;
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(sums, &read_sums));
+    DOCTEST_CHECK(read_sums.mentat.taste == launcher::MENTAT_TASTE_SUMS);
+    settings.mentat.taste = launcher::MENTAT_TASTE_BOTH;
     settings.mentat.font_size = 16;
     const std::string bigger = launcher::Build_User_Cfg(settings);
     DOCTEST_CHECK(Has_(bigger, "\ninterface mentat_font_size = 16;\n"));

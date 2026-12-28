@@ -66,20 +66,20 @@ namespace war_odds {
         return odds.gain - odds.lose;
     }
 
-    int32_t War_Points(int16_t declarer, int16_t target) {
+    int32_t War_Points(int16_t declarer, int16_t target, bool taste) {
         const bool refitted = Refitted(declarer);
         const s_war odds = War_Percent(Graph(declarer), Graph(target), refitted);
         if (advisor::Against_Winner(static_cast<uint8_t>(declarer), static_cast<uint8_t>(target))) return std::max(1, odds.gain);
-        const int32_t war = advisor::Race_Leanings(MOX::player[declarer].traits).war;
+        const int32_t war = advisor::rules_race ? advisor::Race_Leanings(MOX::player[declarer].traits).war : 0;
         const int32_t leans = war >= 1 ? 1 : war <= -1 ? -1 : 0;
         // The refitted chances lie half as far apart: their points count double, so that what weighs against them (npcdiplo.cpp) weighs the same.
         if (refitted) {
             const int32_t turn = MOX::stardate - 35000;
             const int32_t least = turn < OLD_TURN ? WAR_BAR_OLD : WAR_BAR_LEAST;
-            int32_t bar = std::max(War_Bar(turn) - leans * WAR_BAR_RACE_REFITTED - race_taste::Temper(declarer), least);
+            int32_t bar = std::max(War_Bar(turn) - leans * WAR_BAR_RACE_REFITTED - (taste ? race_taste::Temper(declarer) : 0), least);
             // For the foe it likes most a race does not wait for better odds than those at which a war pays: there is seldom another one
             // to choose from on the day (12.15: contact, range and peace leave one open to attack in 9 cases of 10).
-            if (bar > least && race_taste::Motive(declarer, target) != race_taste::FOE_ANY) bar = least;
+            if (taste && bar > least && race_taste::Motive(declarer, target) != race_taste::FOE_ANY) bar = least;
             return 2 * (odds.gain - odds.lose - bar);
         }
         return odds.gain - odds.lose - WAR_BAR + leans * WAR_BAR_RACE;

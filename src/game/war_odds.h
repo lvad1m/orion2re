@@ -46,7 +46,8 @@ namespace war_odds {
     // `advisor rules_war_age` is on for this empire.
     bool Refitted(int16_t player);
     // gain - lose - the bar, in points: above 0 the war is worth it now. Against an empire about to win the council it always is.
-    int32_t War_Points(int16_t declarer, int16_t target);
+    // Without `taste`: what the odds alone say, without the declarer's liking for this foe and its leader's temper (race_taste.h).
+    int32_t War_Points(int16_t declarer, int16_t target, bool taste = true);
     // gain - lose, by the odds this empire goes by.
     int32_t War_Worth(int16_t declarer, int16_t target);
     // The computer empire does not start this war now: it goes by the odds, and they are against it.

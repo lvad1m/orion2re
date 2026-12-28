@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "game/race_taste.h"
+
 // What one warship more is worth to an empire, beside the buildings of its economy (docs/LocalLLM/mentat.md 12.13).
 //
 //   worth = (share * economy * horizon * discount for the turns it takes to build - what its command points cost over the limit) / cost
@@ -29,6 +31,6 @@ namespace fleet_worth {
     double Of_Ship(int16_t player, const s_colony& colony, int32_t hull);
     // A warship of the hull the computer's dice like best (Assign_Empire_Building: `target_size`, `war_level`) is worth more to the colony
     // than its best building.
-    // `by_taste`: it is worth less, but the race likes warships (race_taste.h).
-    bool Before_Buildings(int16_t player, s_colony* colony, int32_t target_size, int32_t war_level, bool* by_taste = nullptr);
+    // `favourite`: it is worth less than that building, but the race likes warships.
+    bool Before_Buildings(int16_t player, s_colony* colony, int32_t target_size, int32_t war_level, race_taste::s_favourite* favourite = nullptr);
 } // namespace fleet_worth
