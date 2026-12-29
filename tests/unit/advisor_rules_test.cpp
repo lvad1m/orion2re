@@ -664,6 +664,10 @@ TEST_CASE("rules: 403 spares a beaten enemy that does not lead (Byzantine doctri
     CHECK(d.attitude[1] == ATTITUDE_FRIENDLY);
     CHECK(Has_(note, "rule 403 spare: player 1"));
 
+    weak.known_colonies.value = 0;  // unknown, not beaten
+    Rules_Directive(&v, &d, &note);
+    CHECK_FALSE(Has_(note, "rule 403"));
+
     weak.known_colonies.value = 5;  // not beaten yet
     REQUIRE(Rules_Directive(&v, &d, &note));
     CHECK(d.attitude[1] != ATTITUDE_FRIENDLY);

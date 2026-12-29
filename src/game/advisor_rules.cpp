@@ -26,7 +26,8 @@ namespace advisor {
         // Rule 401: the leader needs at least 30 % of the known power and 1.5 times the next empire.
         constexpr int32_t BALANCE_MIN_INDEX_ = 300;  // per mille
         constexpr int32_t EXPLORE_LAST_TURN_ = 100;  // rule 501 stops at this turn
-        // Rule 403: a war enemy with at most this many known colonies and a third of our fighting power.
+        // Rule 403: a war enemy with one to this many known colonies and a third of our fighting power. One of whom we know no colony is unknown, not
+        // beaten: in 450 recorded games it had 6.4 settled colonies on the average and the stronger fleet on 44 % of the days (mentat.md 12.18).
         constexpr int32_t SPARE_MAX_COLONIES_ = 2;
         constexpr int64_t SPARE_POWER_RATIO_ = 3;
         // Rule 404: a neighbour is costly to fight from 2/3 of our fighting power.
@@ -734,7 +735,7 @@ namespace advisor {
             for (int i = 0; i < count; ++i) {
                 const s_view_contact& c = view->contacts[i];
                 if (!Is_War_(c) || d.attitude[c.player] == ATTITUDE_HOSTILE) continue;
-                const bool beaten = c.known_colonies.value <= SPARE_MAX_COLONIES_ &&
+                const bool beaten = c.known_colonies.value > 0 && c.known_colonies.value <= SPARE_MAX_COLONIES_ &&
                     Fighting_Power_(self.fleet_strength, self.combat_ships) >=
                         SPARE_POWER_RATIO_ * Fighting_Power_(c.visible_fleet_strength.value, c.visible_combat_ships.value);
                 if (!beaten) continue;
