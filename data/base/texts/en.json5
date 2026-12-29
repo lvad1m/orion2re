@@ -701,6 +701,8 @@
       chance: "Your chance to win this battle is about {chance} %: in a round you take {own} % of the enemy's strength, the enemy takes {theirs} % of yours.",
       clock: "The time is short: {left|round|rounds} left. If the enemy still stands then, your fleet has to withdraw.",
       clock_defence: "The time is on your side: {left|round|rounds} left. Hold out until then and the enemy has to withdraw.",
+      vain: "Your fire brings nobody down for now: the enemy's shields and repairs give back at least as much in a round as you take.",
+      vain_defence: "The enemy cannot bring down any of your ships for now: your shields and repairs give back at least as much in a round as he takes.",
       leave: "Take the fleet out of the battle. In a round the enemy takes {theirs} % of your strength, you take {own} % of his; the chance to win is about {chance} %.",
       leave_siege: "Take the fleet out of the battle: what your ships still have loaded brings down neither the planet's guns nor its base in the {left|round|rounds} that are left.",
       leave_vain: "Take the fleet out of the battle: as it goes, your ships will destroy no enemy in the {left|round|rounds} that are left. When the time is up they have to retreat anyway.",

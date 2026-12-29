@@ -35,6 +35,7 @@ namespace battle_plan {
         int32_t enemy_damage = 0;
         int32_t enemy_hits = 0;
         bool attacks = false;  // the side came to the star: it has to win before the time is up (COMBAT1::max_combat_turns)
+        bool in_vain = false;  // whichever side weighs: the attacker's fire wears down nobody (Weakest), shields and repairs make it good
     };
     // Into the log of a bench, for the odds.
     void Weighed(int16_t player, const s_balance& balance);
@@ -70,6 +71,7 @@ namespace battle_plan {
         int32_t wears = 0;      // > 0: the side turns to it together (Wear); a round takes so much more than it gets back
         e_place place = HERE;   // where to stop
         bool nearer = false;    // it is not there yet and can move
+        bool vain_seen = false; // balance.in_vain, and all of the defender's ships can be seen: shields and repairs are the reason
         s_fire here;            // from where it stands
         s_fire there;           // from where it is to stop
         s_fire close;           // from point blank

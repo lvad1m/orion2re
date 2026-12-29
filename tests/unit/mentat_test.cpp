@@ -7579,6 +7579,20 @@ DOCTEST_TEST_CASE("a battle: a siege goes for what the loaded arms can bring dow
         DOCTEST_CHECK_FALSE(CMBTAI::May_Leave(1));
         DOCTEST_CHECK(CMBTAI::Side_Would_Leave(0));
         DOCTEST_CHECK(battle_plan::Plan(1).order == battle_plan::e_order::LEAVE_VAIN);
+        // The chance knows whether the attacker's fire wears down anybody: with laser it does, without arms it does not.
+        DOCTEST_CHECK(battle_plan::Weakest(0).net > 0);
+        DOCTEST_CHECK_FALSE(battle_plan::Plan(1).balance.in_vain);
+        {
+            const std::vector<s_combat_data> before = ships;
+            for (int16_t i = 1; i < MOX::combat_total_ship_count; ++i) {
+                if (ships[i].owner == 0) std::fill(std::begin(ships[i].weapons), std::end(ships[i].weapons), s_combat_weapon_slot{});
+            }
+            DOCTEST_CHECK(battle_plan::Plan(1).balance.in_vain);
+            DOCTEST_CHECK(battle_plan::Plan(1).vain_seen);
+            ships[3].special_status_flag = 4;  // a cloaked enemy: shields need not be the reason
+            DOCTEST_CHECK_FALSE(battle_plan::Plan(1).vain_seen);
+            std::copy(before.begin(), before.end(), ships.begin());
+        }
         // Rounds in which a human held the fire are no rounds of fire: they say nothing.
         const auto rounds = [&](int every) {
             battle_plan::Battle_Starts();
@@ -7702,6 +7716,14 @@ DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship tha
     plan.rounds_left = 1;
     DOCTEST_CHECK(keys(plan) == "chance clock done ");
 
+    // The attacker's fire wears down nobody: that is said to both, next to the chance it lowers.
+    plan.vain_seen = true;
+    DOCTEST_CHECK(keys(plan) == "chance vain clock done ");
+    plan.balance.attacks = false;
+    DOCTEST_CHECK(keys(plan) == "chance vain_defence clock_defence done ");
+    plan.order = e_order::LEAVE;
+    DOCTEST_CHECK(keys(plan) == "leave ");
+
     // The chance: with equal sides the time is for the defender, and the two chances make a whole.
     using battle_plan::Win_Chance;
     DOCTEST_CHECK(Win_Chance({0, 30, 100, 30, 100, true}) == 43);
@@ -7713,6 +7735,8 @@ DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship tha
     // The same ships after 30 rounds without a decision: the attacker's time runs out.
     DOCTEST_CHECK(Win_Chance({30, 600, 2000, 300, 1000, true}) == 20);
     DOCTEST_CHECK(Win_Chance({30, 300, 1000, 600, 2000, false}) == 80);
+    DOCTEST_CHECK(Win_Chance({0, 30, 100, 30, 100, true, true}) == 10);  // equal ships behind shields nobody breaks
+    DOCTEST_CHECK(Win_Chance({0, 30, 100, 30, 100, false, true}) == 90);
     DOCTEST_CHECK(Win_Chance({1, 30, 100, 30, 0}) == 100);
     DOCTEST_CHECK(Win_Chance({1, 0, 0, 30, 100}) == 0);
 }

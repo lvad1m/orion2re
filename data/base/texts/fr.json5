@@ -701,6 +701,8 @@
       chance: "Votre chance de gagner ce combat est d'environ {chance} %: en un round, vous enlevez {own} % de sa résistance à l'ennemi, il vous en enlève {theirs} %.",
       clock: "Le temps presse: encore {left|round|rounds}. Si l'ennemi tient toujours, votre flotte devra se retirer.",
       clock_defence: "Le temps joue pour vous: encore {left|round|rounds}. Tenez jusque-là et l'ennemi devra se retirer.",
+      vain: "Pour l'instant, votre tir n'abat personne: boucliers et réparations rendent à l'ennemi en un round au moins autant que vous lui enlevez.",
+      vain_defence: "Pour l'instant, l'ennemi ne peut abattre aucun de vos vaisseaux: boucliers et réparations rendent en un round au moins autant qu'il enlève.",
       leave: "Retirez la flotte. En un round, l'ennemi vous enlève {theirs} % de votre résistance, vous lui en enlevez {own} %; la chance de gagner est d'environ {chance} %.",
       leave_siege: "Retirez la flotte du combat: ce que vos vaisseaux ont encore de chargé n'abattra ni les canons de la planète ni sa base dans les {left|round|rounds} qui restent.",
       leave_vain: "Retirez la flotte du combat: à en juger par son cours, vos vaisseaux ne détruiront aucun ennemi dans les {left|round|rounds} qui restent. Une fois le temps écoulé, ils devront de toute façon se replier.",

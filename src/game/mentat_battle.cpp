@@ -52,6 +52,7 @@ namespace mentat {
         }
         lines.push_back({plan.order == e_order::LEAVE ? "mentat.battle.leave" : "mentat.battle.chance", {{"chance", chance}, {"own", own}, {"theirs", theirs}}});
         if (plan.order == e_order::LEAVE) return lines;
+        if (plan.vain_seen) lines.push_back({sides.attacks ? "mentat.battle.vain" : "mentat.battle.vain_defence", {}});
         // Late in a battle the time weighs more than the ships: that is what the chance above then says.
         if (plan.rounds_left > 0 && plan.rounds_left <= LATE) {
             lines.push_back({sides.attacks ? "mentat.battle.clock" : "mentat.battle.clock_defence", {{"left", std::to_string(plan.rounds_left)}}});

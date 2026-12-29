@@ -20,6 +20,7 @@ namespace battle_plan {
         constexpr double ODDS_CLOCK = 0.05;    // off with every round
         constexpr double ODDS_BALANCE = 1.9;   // times the logarithm of the balance
         constexpr double ODDS_FADE = 5.5;      // after so many rounds the balance says half as much
+        constexpr double ODDS_IN_VAIN = 1.9;   // off while the attacker's fire wears down nobody
 
         // The expected damage of all weapons of a ship on another at a range, with full shots and the ship turned to it: what it
         // does when its turn comes.
@@ -434,7 +435,8 @@ namespace battle_plan {
         if (balance.own_hits <= 0) return 0;
         const double round = std::max(0, balance.round);
         const double ours = std::log((balance.own_damage + 0.5) * balance.own_hits / ((balance.enemy_damage + 0.5) * balance.enemy_hits));
-        const double attacker = ODDS_EVEN - ODDS_CLOCK * round + ODDS_BALANCE * (balance.attacks ? ours : -ours) / (1.0 + round / ODDS_FADE);
+        const double attacker = ODDS_EVEN - ODDS_CLOCK * round + ODDS_BALANCE * (balance.attacks ? ours : -ours) / (1.0 + round / ODDS_FADE) -
+            (balance.in_vain ? ODDS_IN_VAIN : 0.0);
         return static_cast<int32_t>(std::lround(100.0 / (1.0 + std::exp(balance.attacks ? -attacker : attacker))));
     }
 
@@ -446,6 +448,13 @@ namespace battle_plan {
         if (side < 0 || side >= MAX_PLAYERS) return plan;
         plan.ship = me.name;
         plan.balance = CMBTAI::Weigh_Sides(side);
+        if (const int16_t attacker = MOX::combat_attacker_player; attacker >= 0) {
+            plan.balance.in_vain = Weakest(attacker).net <= 0;
+            plan.vain_seen = plan.balance.in_vain;
+            for (int16_t i = 0; i < MOX::combat_total_ship_count; ++i) {
+                if (Enemy_(i, attacker) && MOX::combat_data[i].special_status_flag == 4) plan.vain_seen = false;  // cloaked: Weakest passes it over
+            }
+        }
         plan.rounds_left = std::max(1, COMBAT1::max_combat_turns + 1 - MOX::combat_turn);
         const bool may_leave = me.ftl_type != 0 && CMBTAI::May_Leave(side);
         if (may_leave && CMBTAI::Side_Would_Leave(side)) {

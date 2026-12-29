@@ -701,6 +701,8 @@
       chance: "Ihre Chance, diesen Kampf zu gewinnen, liegt bei etwa {chance} %: In einer Runde nehmen Sie dem Gegner {own} % seiner Stärke, er Ihnen {theirs} %.",
       clock: "Die Zeit wird knapp: noch {left|Runde|Runden}. Steht der Gegner dann noch, muss sich Ihre Flotte zurückziehen.",
       clock_defence: "Die Zeit arbeitet für Sie: noch {left|Runde|Runden}. Halten Sie so lange durch, muss sich der Gegner zurückziehen.",
+      vain: "Ihr Feuer bringt vorerst niemanden zu Fall: Schilde und Reparaturen geben dem Gegner pro Runde mindestens so viel zurück, wie Sie ihm nehmen.",
+      vain_defence: "Der Gegner kann vorerst keines Ihrer Schiffe zu Fall bringen: Schilde und Reparaturen geben pro Runde mindestens so viel zurück, wie er nimmt.",
       leave: "Ziehen Sie die Flotte zurück. In einer Runde nimmt der Gegner Ihnen {theirs} % Ihrer Stärke, Sie ihm {own} %; die Siegchance liegt bei etwa {chance} %.",
       leave_siege: "Ziehen Sie die Flotte aus dem Kampf: Was Ihre Schiffe noch geladen haben, bringt in den verbleibenden {left|Runde|Runden} weder die Geschütze des Planeten noch seine Basis zu Fall.",
       leave_vain: "Ziehen Sie die Flotte aus dem Kampf: So wie er läuft, zerstören Ihre Schiffe in den verbleibenden {left|Runde|Runden} keinen einzigen Feind. Ist die Zeit um, müssen sie sich ohnehin zurückziehen.",
