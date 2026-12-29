@@ -7464,6 +7464,114 @@ DOCTEST_TEST_CASE("a battle: a siege goes for what the loaded arms can bring dow
     ships[3].combat_speed_base = 8;
     DOCTEST_CHECK_FALSE(battle_plan::Besieges(0));
     DOCTEST_CHECK_FALSE(battle_plan::Siege_Is_Hopeless(0));
+
+    // Two fleets (combat ai_wear_down): fire the shield and the repairs make good is wasted, so the side turns to the one it can bring down.
+    test::s_saved_value<bool> wear{tacbattle::ai_wear_down};
+    arm.natural_mods = laser.natural_mods;
+    tacbattle::ai_wear_down = false;
+    battle_plan::Battle_Starts();
+    const auto goes_for = [](int16_t ship, int16_t now, int16_t target, bool together) {
+        const battle_plan::s_wear wear = battle_plan::Wear(ship, now);
+        return wear.target == target && wear.together == together;
+    };
+    DOCTEST_CHECK(goes_for(1, 2, 2, false));  // its shield lets nothing through
+    tacbattle::ai_wear_down = true;
+    DOCTEST_CHECK(battle_plan::Weakest(0).target == 3);
+    DOCTEST_CHECK(goes_for(1, 2, 3, true));
+    DOCTEST_CHECK(goes_for(1, 3, 3, false));  // it falls anyway
+    battle_plan::Fired(1, 2);                 // it goes there and fires past it: every weapon picks its target by itself
+    DOCTEST_CHECK(goes_for(1, 3, 3, true));
+    DOCTEST_CHECK(goes_for(1, 0, 0, false));  // the planet is no ship
+    // The side keeps to its choice, and the weapons fire at it.
+    DOCTEST_CHECK(battle_plan::Fires_At(1) == -1);
+    battle_plan::Aimed(1, battle_plan::Wear(1, 3));
+    DOCTEST_CHECK(battle_plan::Fires_At(1) == 3);
+    battle_plan::Fired(1, 3);
+    DOCTEST_CHECK(goes_for(1, 2, 3, true));
+    // To the original an enemy without arms is worth less than nothing, and nobody finishes it off: the common target is fired at all the same.
+    ships[3].weapons[0] = {};
+    ships[1].weapons[0].shots_left = ships[1].weapons[0].count;
+    ships[1].weapons[0].active = 1;
+    DOCTEST_CHECK(CMBTAI::Target_Ship_Value(1, 3, 1) < 0);
+    int32_t worth = 0;
+    DOCTEST_CHECK(CMBTAI::Get_Current_Ship_Target(1, -1, &worth) == 3);
+    DOCTEST_CHECK(worth > 0);
+    // The figures are in hundredths, not a point for every arm.
+    DOCTEST_CHECK(battle_plan::Weakest(0).net == battle_plan::Breaks(1, 3) - 100 * (battle_plan::Shield_Returns(3) + battle_plan::Repairs(3)));
+    // The shield on this side stands before the hits: what does not fall in time is let go.
+    for (auto& arc : ships[3].shield_arc_current) arc = 30000;
+    DOCTEST_CHECK(goes_for(1, 3, 3, false));
+    for (auto& arc : ships[3].shield_arc_current) arc = 0;
+    battle_plan::Battle_Starts();
+    DOCTEST_CHECK(battle_plan::Repairs(3) == 0);
+    state.players[1].traits[TRAIT_CYBERNETIC] = 1;
+    DOCTEST_CHECK(battle_plan::Repairs(3) >= COMBINIT::repair_rate.cyber);  // that many percent of a hull of 100 and its armor
+    state.players[1].traits[TRAIT_CYBERNETIC] = 0;
+    TECHDATA::shields[1].shield_class = 0;
+    ships[2].structure_max = 9000;
+    ships[3].shield_type = 1;
+    ships[3].shield_arc_max = 9000;
+    DOCTEST_CHECK(battle_plan::Weakest(0).target == 2);  // slowly, but it loses something
+    DOCTEST_CHECK(goes_for(1, 3, 3, false));  // nobody can be brought down in time: as the original has it
+    // The attacker goes near when only that is enough; the defender, for whom the time works, does not.
+    ships[3].x = 70;
+    bool nearer = false;
+    for (int32_t arc = 0; arc < 400 && !nearer; ++arc) {
+        ships[3].shield_arc_max = static_cast<decltype(ships[3].shield_arc_max)>(arc);
+        battle_plan::Battle_Starts();
+        battle_plan::Aimed(1, {3, true});
+        nearer = battle_plan::Wear_Place(1, 3, 2) < 2 && battle_plan::Weakest(0).target == 3;
+    }
+    DOCTEST_CHECK(nearer);
+    // An enemy that keeps moving and is no slower is not caught: only the fire from here counts, and that does not hurt it.
+    DOCTEST_CHECK(battle_plan::Wear_Place(1, 2, 2) == 2);  // not the common target
+    MOX::combat_turn = 11;
+    DOCTEST_CHECK(battle_plan::Weakest(0).target == 3);  // it stood still
+    ships[3].x = 71;
+    DOCTEST_CHECK(battle_plan::Weakest(0).target == 2);
+    ships[3].x = 70;
+    MOX::combat_turn = 10;
+    battle_plan::Aimed(3, {1, true});
+    DOCTEST_CHECK(battle_plan::Fires_At(3) == 1);
+    DOCTEST_CHECK(battle_plan::Wear_Place(3, 1, 2) == 2);
+    // An attack in vain is known by the course of the battle: rounds of fire that cost the enemies nothing. Only with a human in it anybody leaves.
+    test::s_saved_value<uint8_t> clock{COMBAT1::max_combat_turns};
+    test::s_saved_value<std::remove_cvref_t<decltype(MOX::combat_defender_player)>> defender{MOX::combat_defender_player};
+    MOX::combat_defender_player = 1;
+    COMBAT1::max_combat_turns = 50;
+    const auto fight = [&](int16_t rounds, int32_t loss) {  // every round of them costs the enemy so much
+        battle_plan::Battle_Starts();
+        ships[2].structure_max = 100;
+        ships[2].structure_damage = 0;
+        for (MOX::combat_turn = 0; MOX::combat_turn < rounds; ++MOX::combat_turn) {
+            battle_plan::Aimed(3, {1, false});
+            ships[2].structure_damage = static_cast<decltype(ships[2].structure_damage)>(ships[2].structure_damage + loss);
+        }
+        return battle_plan::In_Vain(0);
+    };
+    DOCTEST_CHECK_FALSE(fight(1, 0));   // too early to tell
+    DOCTEST_CHECK(fight(25, 0));
+    DOCTEST_CHECK_FALSE(fight(25, 3));  // three a round: 75 in the 25 rounds left are enough for what is left of it
+    DOCTEST_CHECK(fight(25, 0));
+    DOCTEST_CHECK_FALSE(battle_plan::In_Vain(1));  // the defender has the time on its side
+    const auto objective = state.players[0].objectives;
+    const auto other_objective = state.players[1].objectives;
+    state.players[0].objectives = state.players[1].objectives = 0;
+    DOCTEST_CHECK_FALSE(battle_plan::Leaves_In_Vain(0));
+    state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+    DOCTEST_CHECK(battle_plan::Leaves_In_Vain(0));
+    ships[3].unit_status = 5;  // an enemy falls: the count begins again
+    DOCTEST_CHECK_FALSE(battle_plan::In_Vain(0));
+    ships[3].unit_status = 0;
+    DOCTEST_CHECK(battle_plan::Leaves_In_Vain(0));
+    tacbattle::ai_wear_down = false;
+    DOCTEST_CHECK_FALSE(battle_plan::Leaves_In_Vain(0));
+    state.players[0].objectives = objective;
+    state.players[1].objectives = other_objective;
+    MOX::combat_turn = 10;
+    DOCTEST_CHECK(battle_plan::Fires_At(1) == -1);
+    DOCTEST_CHECK(battle_plan::Wear_Place(1, 3, 2) == 2);
+    battle_plan::Battle_Starts();
     arm = laser;
     MOX::combat_attacker_player = attacker;
     MOX::combat_total_ship_count = count;
@@ -7505,6 +7613,10 @@ DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship tha
     DOCTEST_CHECK(mentat::Utf8(lines[0]).find("you take 40 % of the enemy's strength, the enemy takes 10 % of yours") != std::string::npos);
     DOCTEST_CHECK(mentat::Utf8(lines[1]).find("Shark, 12 squares away") != std::string::npos);
     DOCTEST_CHECK(mentat::Utf8(lines[2]).find("about 30 instead of 5") != std::string::npos);
+    plan.wears = 7;  // the side turns to it together: what a round takes beyond what comes back
+    DOCTEST_CHECK(keys(plan) == "chance target_wear near_close ");
+    DOCTEST_CHECK(mentat::Utf8(mentat::Battle_Lines(plan)[1]).find("about 7 more than its shield and repairs give back, and it holds 60") != std::string::npos);
+    plan.wears = 0;
     plan.hits = 25;  // the volley from there is enough
     DOCTEST_CHECK(keys(plan) == "chance target_finish near_close ");
     plan.place = battle_plan::MIDDLE;
@@ -7530,6 +7642,8 @@ DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship tha
     DOCTEST_CHECK(keys(plan) == "leave ");
     plan.order = e_order::LEAVE_SIEGE;
     DOCTEST_CHECK(keys(plan) == "leave_siege ");
+    plan.order = e_order::LEAVE_VAIN;
+    DOCTEST_CHECK(keys(plan) == "leave_vain ");
     plan.order = e_order::LEAVE_EMPTY;
     DOCTEST_CHECK(keys(plan) == "chance leave_empty ");
     plan.order = e_order::LEAVE_DAMAGED;

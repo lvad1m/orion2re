@@ -703,10 +703,12 @@
       clock_defence: "Le temps joue pour vous: encore {left|round|rounds}. Tenez jusque-là et l'ennemi devra se retirer.",
       leave: "Retirez la flotte. En un round, l'ennemi vous enlève {theirs} % de votre résistance, vous lui en enlevez {own} %; la chance de gagner est d'environ {chance} %.",
       leave_siege: "Retirez la flotte du combat: ce que vos vaisseaux ont encore de chargé n'abattra ni les canons de la planète ni sa base dans les {left|round|rounds} qui restent.",
+      leave_vain: "Retirez la flotte du combat: à en juger par son cours, vos vaisseaux ne détruiront aucun ennemi dans les {left|round|rounds} qui restent. Une fois le temps écoulé, ils devront de toute façon se replier.",
       leave_empty: "Retirez {ship} du combat: le vaisseau n'a plus de munitions.",
       leave_damaged: "Retirez {ship} du combat: le vaisseau est presque détruit, et les autres continueront.",
       target: "Cible: {target}, à {squares|case|cases}. Aucun autre vaisseau n'est aussi dangereux pour sa résistance: il vous inflige {theirs} par round et peut encore encaisser {hits}.",
       target_finish: "Cible: {target}, à {squares|case|cases}. Votre salve inflige environ {does} et le vaisseau encaisse {hits}: il peut être détruit d'un coup.",
+      target_wear: "Cible: {target}, à {squares|case|cases}. C'est le vaisseau que votre flotte peut abattre ensemble: un round lui enlève environ {net} de plus que ce que bouclier et réparations lui rendent, et il encaisse {hits}. Les autres ennemis tiendraient plus longtemps.",
       target_planet: "Cible: {target}, à {squares|case|cases}. Les canons de la planète vous infligent {theirs} par round et encaissent {hits}.",
       near_close: "Approchez au contact: de là, votre salve inflige environ {there} au lieu de {here}.",
       near_middle: "Approchez à 15 cases: de là, votre salve inflige environ {there} au lieu de {here}.",
@@ -2384,7 +2386,7 @@
       },
       ai_keep_range: {
         title: "L'IA tactique garde sa distance",
-        body: "Un vaisseau de l'ordinateur dont les armes perdent peu avec la distance garde sa meilleure portée et recule devant un ennemi plus fort de près; un vaisseau à longue portée n'approche que jusqu'à sa meilleure portée. Les vaisseaux à courte portée continuent d'approcher.",
+        body: "Un vaisseau de l'ordinateur dont les armes perdent peu avec la distance garde sa meilleure portée et recule devant un ennemi plus fort de près et plus lent: un plus rapide le rattraperait; un vaisseau à longue portée n'approche que jusqu'à sa meilleure portée. Les vaisseaux à courte portée continuent d'approcher.",
       },
       ai_withdraw_damaged: {
         title: "L'IA tactique retire les vaisseaux endommagés",
@@ -2401,6 +2403,10 @@
       ai_siege: {
         title: "L'IA tactique sait assiéger",
         body: "Une planète et sa base ne s'approchent jamais, donc les vaisseaux de l'ordinateur ne les attendent pas: chacun va là où ses armes chargées frappent le plus fort, et porte ses bombes jusqu'à la planète. Quand plus rien de chargé ne peut rien abattre, la flotte se retire. Dans l'original elle attend le dernier round. Vos vaisseaux en automatique font de même.",
+      },
+      ai_wear_down: {
+        title: "L'IA tactique ne gaspille pas son feu",
+        body: "Un bouclier se recharge un peu à chaque round, et une unité de réparation ou un équipage cybernétique répare la coque. Un feu plus faible ne détruit rien. Quand sa cible ne peut pas être détruite à temps, la flotte de l'ordinateur se tourne ensemble vers le vaisseau qu'elle détruira le plus vite, et un attaquant s'approche. Dans un combat contre vous, un attaquant s'en va dès qu'il est clair qu'il ne détruira personne à temps: il devrait se replier de toute façon. Dans l'original deux flottes peuvent se tirer dessus en vain jusqu'au dernier round. Vos vaisseaux en automatique font de même.",
       },
     },
     interface: {

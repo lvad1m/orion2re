@@ -703,10 +703,12 @@
       clock_defence: "The time is on your side: {left|round|rounds} left. Hold out until then and the enemy has to withdraw.",
       leave: "Take the fleet out of the battle. In a round the enemy takes {theirs} % of your strength, you take {own} % of his; the chance to win is about {chance} %.",
       leave_siege: "Take the fleet out of the battle: what your ships still have loaded brings down neither the planet's guns nor its base in the {left|round|rounds} that are left.",
+      leave_vain: "Take the fleet out of the battle: as it goes, your ships will destroy no enemy in the {left|round|rounds} that are left. When the time is up they have to retreat anyway.",
       leave_empty: "Take {ship} out of the battle: the ship has nothing left to shoot with.",
       leave_damaged: "Take {ship} out of the battle: the ship is nearly shot to pieces, and the others will fight on.",
       target: "Target: {target}, {squares|square|squares} away. No other ship is as dangerous for what it can take: it hits you for {theirs} a round and holds {hits} more.",
       target_finish: "Target: {target}, {squares|square|squares} away. Your volley does about {does} and the ship holds {hits}: it can be destroyed at once.",
+      target_wear: "Target: {target}, {squares|square|squares} away. This is the ship your fleet can bring down together: a round takes about {net} more than its shield and repairs give back, and it holds {hits}. The other enemies would hold out longer.",
       target_planet: "Target: {target}, {squares|square|squares} away. The planet's guns hit you for {theirs} a round and hold {hits}.",
       near_close: "Go right up to it: from there your volley does about {there} instead of {here}.",
       near_middle: "Come within 15 squares: from there your volley does about {there} instead of {here}.",
@@ -2384,7 +2386,7 @@
       },
       ai_keep_range: {
         title: "Tactical AI keeps its range",
-        body: "A computer ship whose weapons lose little with distance keeps its best range and steps back from an enemy that is stronger up close; a long-range ship closes only to its best range. Short-range ships still close in.",
+        body: "A computer ship whose weapons lose little with distance keeps its best range and steps back from an enemy that is stronger up close and slower: a faster one is not to be outrun; a long-range ship closes only to its best range. Short-range ships still close in.",
       },
       ai_withdraw_damaged: {
         title: "Tactical AI withdraws damaged ships",
@@ -2401,6 +2403,10 @@
       ai_siege: {
         title: "Tactical AI knows how to besiege",
         body: "A planet and its base never come nearer, so the computer's ships do not wait for them: each goes to where its loaded weapons hit hardest, and bombs go to the planet. When nothing that is still loaded can bring anything down, the fleet leaves. In the original it stands there until the battle runs out of rounds. Your ships on automatic do so too.",
+      },
+      ai_wear_down: {
+        title: "Tactical AI does not waste its fire",
+        body: "A shield returns some points every round, and a repair unit or a cybernetic crew mends the hull. Weaker fire destroys nothing. When its target cannot be destroyed in time, the computer's fleet turns together to the ship it can destroy soonest, and an attacker goes nearer. In a battle with you an attacker leaves as soon as it shows that nobody can be destroyed in time: it would have to retreat anyway. In the original two fleets may fire at each other in vain to the last round. Your ships on automatic do so too.",
       },
     },
     interface: {

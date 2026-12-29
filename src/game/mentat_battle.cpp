@@ -46,8 +46,8 @@ namespace mentat {
         const std::string own = Share_(sides.own_damage, sides.enemy_hits);
         const std::string theirs = Share_(sides.enemy_damage, sides.own_hits);
         const std::string chance = std::to_string(std::clamp(battle_plan::Win_Chance(sides), 1, 99));
-        if (plan.order == e_order::LEAVE_SIEGE) {
-            lines.push_back({"mentat.battle.leave_siege", {{"left", std::to_string(plan.rounds_left)}}});
+        if (plan.order == e_order::LEAVE_SIEGE || plan.order == e_order::LEAVE_VAIN) {
+            lines.push_back({plan.order == e_order::LEAVE_SIEGE ? "mentat.battle.leave_siege" : "mentat.battle.leave_vain", {{"left", std::to_string(plan.rounds_left)}}});
             return lines;
         }
         lines.push_back({plan.order == e_order::LEAVE ? "mentat.battle.leave" : "mentat.battle.chance", {{"chance", chance}, {"own", own}, {"theirs", theirs}}});
@@ -66,6 +66,9 @@ namespace mentat {
             if (plan.target != 0 && does >= plan.hits) {
                 lines.push_back({"mentat.battle.target_finish", {{"target", target}, {"squares", std::to_string(plan.squares)},
                     {"does", std::to_string(does)}, {"hits", std::to_string(plan.hits)}}});
+            } else if (plan.wears > 0) {
+                lines.push_back({"mentat.battle.target_wear", {{"target", target}, {"squares", std::to_string(plan.squares)},
+                    {"net", std::to_string(plan.wears)}, {"hits", std::to_string(plan.hits)}}});
             } else {
                 lines.push_back({plan.target == 0 ? "mentat.battle.target_planet" : "mentat.battle.target", {{"target", target},
                     {"squares", std::to_string(plan.squares)}, {"theirs", std::to_string(plan.there.theirs)}, {"hits", std::to_string(plan.hits)}}});

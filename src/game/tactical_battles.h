@@ -23,6 +23,7 @@ namespace tacbattle {
     extern bool ai_withdraw_damaged;   // combat ai_withdraw_damaged
     extern bool ai_value_retreat;      // combat ai_value_retreat
     extern bool ai_siege;              // combat ai_siege
+    extern bool ai_wear_down;          // combat ai_wear_down
     extern int32_t ai_value_colony_pop;  // combat ai_value_colony_pop: value of one population unit (1000)
     extern int32_t ai_tactics_scope;   // combat ai_tactics_scope: 0 = all, 1 = even players, 2 = odd players
     extern int32_t ai_retreat_ratio;   // combat ai_retreat_ratio: the original 1 to 5 by default
@@ -137,8 +138,9 @@ namespace tacbattle {
     // the best; 0 when there is no damage at all (no preference).
     int32_t Preferred_Range(const int32_t* damage);
     // Step back: the target is closer than the preferred range and does more damage to this ship there
-    // than at the preferred range (it gains from closeness).
-    bool Wants_Step_Back(int32_t distance, int32_t preferred, int32_t enemy_now, int32_t enemy_at_preferred);
+    // than at the preferred range (it gains from closeness). Only from an enemy the ship outruns: one that is no slower
+    // is there again in its own turn, so running costs the ship its fire and saves it nothing (tactical.md 5b, formula 8).
+    bool Wants_Step_Back(int32_t own_speed, int32_t enemy_speed, int32_t distance, int32_t preferred, int32_t enemy_now, int32_t enemy_at_preferred);
     // Close to range: a long-range ship (movement class 2) that cannot hit the target from where it is
     // and is farther than the preferred range.
     bool Wants_Close_Range(int32_t movement_class, int32_t own_now, int32_t distance, int32_t preferred);

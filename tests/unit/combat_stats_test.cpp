@@ -2195,6 +2195,27 @@ DOCTEST_TEST_CASE("1.50 special expected damage retains negative estimates") {
                       0, 0, 1, TARGET_TYPE_SHIP, 0) == -20);
 }
 
+DOCTEST_TEST_CASE("expected damage in hundredths is what the original rounds up") {
+    TEST_EXPECTED_DAMAGE::Reset_();
+    target_is_legal = true;
+    TECHDATA::weapons[WEAPON_LASER_CANNON].type = WEAPON_TYPE_BEAM;
+    TECHDATA::weapons[WEAPON_LASER_CANNON].min_damage = 1;
+    TECHDATA::weapons[WEAPON_LASER_CANNON].max_damage = 4;
+    MOX::ordnance_bonus[10] = 100;
+    MOX::combat_data[0].weapons[0].weapon_id = WEAPON_LASER_CANNON;
+    MOX::combat_data[0].weapons[0].count = 1;
+    bool below_a_point = false;
+    for (int16_t block = 0; block < 5; ++block) {
+        TECHDATA::shields[0].shield_class = block;
+        MOX::combat_data[1].shield_type = 0;
+        MOX::combat_data[1].shield_current_hits = 1;
+        const int32_t percent = CMBTAI::Expected_Weapon_Damage_Percent(0, 0, 1, TARGET_TYPE_SHIP, 0);
+        DOCTEST_CHECK(CMBTAI::Expected_Weapon_Damage(0, 0, 1, TARGET_TYPE_SHIP, 0) == (percent + 99) / 100);
+        below_a_point |= percent > 0 && percent < 100;
+    }
+    DOCTEST_CHECK(below_a_point);
+}
+
 DOCTEST_TEST_CASE("nebula disables ordinary shields in missile prediction") {
     TEST_EXPECTED_DAMAGE::Reset_();
     TECHDATA::weapons[WEAPON_NUCLEAR_MISSILE].type = WEAPON_TYPE_MISSILE;

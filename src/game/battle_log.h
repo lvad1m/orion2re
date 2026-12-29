@@ -24,6 +24,8 @@ namespace battle_log {
     void Battle_Over(bool out_of_rounds);
     const std::vector<std::string>& Kept();  // since the last battle's end
 
+    constexpr int16_t A_MISSILE = -2;
+
     // One ship's turn on automatic, from the moment it is made to its end.
     class s_turn {
       public:
@@ -33,6 +35,8 @@ namespace battle_log {
         s_turn& operator=(const s_turn&) = delete;
         // What it goes for; `chosen` is what the original's choice was.
         void Aims(int16_t chosen, int16_t target);
+        // Each weapon picks whom it fires at by itself: a ship, the planet (0) or A_MISSILE.
+        void Fires(int16_t slot, int16_t target);
 
       private:
         struct s_slot {
@@ -46,6 +50,7 @@ namespace battle_log {
         int32_t x_ = 0;
         int32_t y_ = 0;
         std::array<s_slot, 8> slots_{};
+        std::array<std::string, 8> at_;
         std::vector<int32_t> hits_;
     };
 

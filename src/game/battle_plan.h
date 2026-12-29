@@ -48,6 +48,7 @@ namespace battle_plan {
         NONE,           // nobody waits
         LEAVE,          // the whole side leaves
         LEAVE_SIEGE,    // it leaves because nothing of the enemy can be brought down in the time that is left
+        LEAVE_VAIN,     // it leaves because the battle has shown that no enemy falls in the time that is left
         LEAVE_EMPTY,    // the ship alone: nothing left to shoot with
         LEAVE_DAMAGED,  // the ship alone: nearly shot to pieces, the others fight on
         FIGHT,
@@ -66,6 +67,7 @@ namespace battle_plan {
         std::string target_name;
         int32_t squares = 0;    // to the target
         int32_t hits = 0;       // what the target still holds
+        int32_t wears = 0;      // > 0: the side turns to it together (Wear); a round takes so much more than it gets back
         e_place place = HERE;   // where to stop
         bool nearer = false;    // it is not there yet and can move
         s_fire here;            // from where it stands
@@ -89,20 +91,45 @@ namespace battle_plan {
     int8_t Siege_Place(int16_t ship, int16_t target, int8_t now);
     // The loaded arms of the whole side bring none of the targets down before the battle ends, and nothing is on its way.
     bool Siege_Is_Hopeless(int16_t side);
+    // An attack in vain, by the course of the battle (tactical.md 5b, formula 7): what the enemies lost in the rounds of fire so far tells how much
+    // they lose at most (95 %) until the time is up; were it all to hit the weakest of them, it would still stand.
+    bool In_Vain(int16_t side);
+    // The attacker then leaves (combat ai_wear_down), when a human is in the battle: with the time up it has to go to the same place anyway
+    // (COMBFIND::Determine_Retreat_Ships). Among computers it stays: that costs nobody anything, and one such battle in twelve is won after all.
+    bool Leaves_In_Vain(int16_t side);
     // The points of a ship's shield that come back every round while the generator stands.
     int32_t Shield_Returns(int16_t target);
     // The hits of hull and armor that a ship mends every round (an Automated Repair Unit, regeneration, a cybernetic crew, an engineer).
     int32_t Repairs(int16_t target);
     // The enemy that all ships of the side together wear down fastest: what is left of a round's fire after shield and repair, and the hits
-    // to go. target -1: nobody loses anything.
+    // to go. From point blank, but an enemy that is on the move and no slower than the ship cannot be caught: from where the ship is.
+    // target -1: nobody loses anything.
     struct s_weakest {
         int16_t target = -1;
-        int32_t net = 0;
+        int32_t net = 0;  // in hundredths of a point: many weak arms do less than a point a round
         int32_t hits = 0;
     };
     s_weakest Weakest(int16_t side);
+    // Whether that is enough for the rounds left; the shield that faces the side stands before the hits.
+    bool In_Time(int16_t side, const s_weakest& enemy);
+    // combat ai_wear_down (tactical.md 5b, formula 6): fire that a ship's shield and repair make good every round is wasted. When what the side
+    // fires at a ship's target does not bring it down in the rounds left, all its ships turn to the one they could bring down together, and
+    // keep at it until it is gone. together: the rule spoke; target is `now` otherwise.
+    struct s_wear {
+        int16_t target = -1;
+        bool together = false;
+    };
+    s_wear Wear(int16_t ship, int16_t now);
+    // How near the ship goes to such an enemy: the attacker, whom the time works against, to where its fire is greatest; `now` otherwise.
+    int8_t Wear_Place(int16_t ship, int16_t target, int8_t now);
+    // The computer's choice for this ship's turn is made: the side keeps to it. The first of a round also notes where everybody is.
+    void Aimed(int16_t ship, const s_wear& wear);
+    // Each weapon of the computer picks its target itself (CMBTAI::Get_Current_Ship_Target): the side's common one while there is one, -1: free.
+    int16_t Fires_At(int16_t ship);
+    void Fired(int16_t ship, int16_t target);
+    void Battle_Starts();
     // What the loaded arms of one ship, or of all ships of a side together, do to a target in a round from where they shoot best.
-    int32_t Breaks(int16_t ship, int16_t target);
+    int32_t Breaks(int16_t ship, int16_t target);  // in hundredths
     int32_t Side_Breaks(int16_t side, int16_t target);
     // The game waits for an order to this ship: works the plan out when anything has changed since. Only while somebody listens.
     void Ask(int16_t ship);

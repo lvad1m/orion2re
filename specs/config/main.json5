@@ -4912,8 +4912,8 @@
 
     ai_keep_range: {
       title: "Tactical AI keeps its range",
-      description: "Smarter tactical AI: a ship whose weapons lose little with distance keeps the range it shoots best from and steps back from an enemy that hurts it more up close, and a long-range ship that cannot reach its target closes only to its best range. Short-range ships still close in. Applies to the sides chosen by the tactics scope; firing, retreat and missiles are as before.",
-      remarks: "Smarter tactical AI: a ship whose weapons lose little with distance keeps its best range and steps back from an enemy that is stronger up close; short-range ships still close in. False preserves classic behavior.",
+      description: "Smarter tactical AI: a ship whose weapons lose little with distance keeps the range it shoots best from and steps back from an enemy that hurts it more up close and that it can outrun, and a long-range ship that cannot reach its target closes only to its best range. Short-range ships still close in. Applies to the sides chosen by the tactics scope; firing, retreat and missiles are as before.",
+      remarks: "Smarter tactical AI: a ship whose weapons lose little with distance keeps its best range and steps back from a slower enemy that is stronger up close; short-range ships still close in. False preserves classic behavior.",
       examples: ["combat ai_keep_range = true;"],
       group: "gameplay",
       namespace: "combat",
@@ -5007,6 +5007,18 @@
       type: "bool",
       default: false,
       bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_siege" },
+    },
+
+    ai_wear_down: {
+      title: "Tactical AI does not waste its fire",
+      description: "Smarter tactical AI: a ship's shield returns some points every round, and an Automated Repair Unit or a cybernetic crew mends its hull. Fire below that destroys nothing. When what the side aims at its target cannot destroy it before the battle ends, all its ships turn to the enemy they can destroy together soonest, and the attacker goes near enough for that. In a battle with a human an attacker leaves as soon as the course of the battle shows that no enemy falls in the rounds left: when the time is up it has to retreat anyway. The original may leave two fleets firing at each other in vain until the battle runs out of rounds. Works for the players set by combat ai_tactics_scope, also for a human's ships on automatic.",
+      remarks: "Smarter tactical AI: no fire that a shield and repairs make good. False preserves classic behavior.",
+      examples: ["combat ai_wear_down = true;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "bool",
+      default: false,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_wear_down" },
     },
 
     ai_decision_log: {

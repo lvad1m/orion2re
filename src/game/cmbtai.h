@@ -100,6 +100,9 @@ namespace CMBTAI {
 
     int16_t __cdecl Expected_Weapon_Damage(int16_t source_idx, int16_t weapon_slot, int16_t target_idx, int16_t target_type, int16_t range);
 
+    // The same in hundredths, not rounded: Expected_Weapon_Damage makes one point of the least chance to hurt.
+    int32_t Expected_Weapon_Damage_Percent(int16_t source_idx, int16_t weapon_slot, int16_t target_idx, int16_t target_type, int16_t range);
+
     /** Tracks the best-scoring move coordinates found for the current AI move search. */
     int16_t __cdecl Evaluate_Possible_Move(int16_t score, int16_t move_x, int16_t move_y, int16_t move_type, int16_t* best_move_count, int16_t* best_move_xs, int16_t* best_move_ys, int16_t best_score);
 

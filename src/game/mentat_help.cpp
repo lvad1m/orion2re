@@ -37,6 +37,7 @@ namespace mentat {
             {"tactical_combat", "combat.ai_value_retreat"},
             {"tactical_combat", "combat.ai_real_volley"},
             {"tactical_combat", "combat.ai_siege"},
+            {"tactical_combat", "combat.ai_wear_down"},
             {"ai_and_diplomacy", "diplomacy.opinion"},
             {"ai_and_diplomacy", "diplomacy.vassals"},
             {"ai_and_diplomacy", "diplomacy.secret_clauses"},

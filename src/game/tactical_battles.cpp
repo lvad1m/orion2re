@@ -126,8 +126,8 @@ namespace tacbattle {
         return preferred;
     }
 
-    bool Wants_Step_Back(int32_t distance, int32_t preferred, int32_t enemy_now, int32_t enemy_at_preferred) {
-        return preferred > 0 && distance < preferred && enemy_now > enemy_at_preferred;
+    bool Wants_Step_Back(int32_t own_speed, int32_t enemy_speed, int32_t distance, int32_t preferred, int32_t enemy_now, int32_t enemy_at_preferred) {
+        return own_speed > enemy_speed && preferred > 0 && distance < preferred && enemy_now > enemy_at_preferred;
     }
 
     bool Wants_Close_Range(int32_t movement_class, int32_t own_now, int32_t distance, int32_t preferred) {

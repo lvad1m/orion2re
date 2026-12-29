@@ -182,7 +182,9 @@ namespace CMBTAI {
         int16_t action_result = 0;
         do {
             const int16_t chosen_idx = Choose_Target(MOX::cur_ship);
-            const int16_t target_idx = battle_plan::Siege_Target(MOX::cur_ship, chosen_idx);
+            const battle_plan::s_wear wear = battle_plan::Wear(MOX::cur_ship, battle_plan::Siege_Target(MOX::cur_ship, chosen_idx));
+            const int16_t target_idx = wear.target;
+            battle_plan::Aimed(MOX::cur_ship, wear);
             journal.Aims(chosen_idx, target_idx);
             if (fields::Get_Input() == MOX::auto_button) {
                 Toggle_Auto_Combat_Flags();
@@ -277,10 +279,13 @@ namespace CMBTAI {
                                 if (ship->target_type_flag == TARGET_TYPE_MISSILE) {
                                     t_x = MOX::missile[target_idx_inner].x;
                                     t_y = MOX::missile[target_idx_inner].y;
+                                    journal.Fires(weapon_idx, battle_log::A_MISSILE);
                                     action_result = CMBTFIRE::Fire_Ship(MOX::cur_ship, ship->x * 20, ship->y * 20, target_idx_inner, t_x, t_y, 1);
                                 } else {
                                     t_x = MOX::combat_data[target_idx_inner].x * 20;
                                     t_y = MOX::combat_data[target_idx_inner].y * 20;
+                                    battle_plan::Fired(MOX::cur_ship, target_idx_inner);
+                                    journal.Fires(weapon_idx, target_idx_inner);
                                     action_result = CMBTFIRE::Fire_Ship(MOX::cur_ship, ship->x * 20, ship->y * 20, target_idx_inner, t_x, t_y, 0);
                                     if (ship->owner == 11 /* Crystal */) {
                                         Crystal_Control(target_idx_inner);
@@ -482,7 +487,7 @@ namespace CMBTAI {
 
     bool Side_Would_Leave(int16_t player_idx) {
         if (player_idx < 0 || player_idx >= MAX_PLAYERS || MOX::ai_retreat_flag != 1 || COMBAT1::Enemy_Dissipator_Exists(player_idx) != 0) return false;
-        if (battle_plan::Siege_Is_Hopeless(player_idx)) return true;
+        if (battle_plan::Siege_Is_Hopeless(player_idx) || battle_plan::Leaves_In_Vain(player_idx)) return true;
         if (!Too_Strong_For_Us(player_idx, Weigh_Sides(player_idx), true)) return false;
         return !tacbattle::ai_value_retreat || !tacbattle::Improved(player_idx) || Value_Stay_Decision(player_idx) == tacbattle::STAY_NO;
     }
@@ -513,7 +518,7 @@ namespace CMBTAI {
                         tacbattle::Set_Value_Stay(player_idx, false);
                     }
                 }
-                const bool hopeless = !leaves && battle_plan::Siege_Is_Hopeless(player_idx);
+                const bool hopeless = !leaves && (battle_plan::Siege_Is_Hopeless(player_idx) || battle_plan::Leaves_In_Vain(player_idx));
                 battle_log::Side(player_idx, sides, leaves || hopeless, hopeless);
                 if (leaves || hopeless) {
                     retreat_result = 1;
@@ -846,12 +851,13 @@ namespace CMBTAI {
 
     // Expected_Weapon_Damage with the weapon's full shots. Shots are refilled only at the start of the owner's
     // pass (Init_Ship_For_Start_Of_Turn), so between its passes a ship that has fired shows shots_left 0 and the
-    // original estimate at a range sees it unarmed. The slot is restored at once; no game_random.
-    static int16_t Full_Shots_Damage(int16_t source_idx, int16_t weapon_slot, int16_t target_idx, int16_t range) {
+    // original estimate at a range sees it unarmed. The slot is restored at once; no game_random. In hundredths: rounded up to a whole point a
+    // laser does as much from afar, where one shot in twenty hits, as from nearby.
+    static int32_t Full_Shots_Damage(int16_t source_idx, int16_t weapon_slot, int16_t target_idx, int16_t range) {
         s_combat_weapon_slot* slot = &MOX::combat_data[source_idx].weapons[weapon_slot];
         const uint8_t saved = slot->shots_left;
         slot->shots_left = slot->count;
-        const int16_t damage = CMBTAI::Expected_Weapon_Damage(source_idx, weapon_slot, target_idx, 0, range);
+        const int32_t damage = CMBTAI::Expected_Weapon_Damage_Percent(source_idx, weapon_slot, target_idx, 0, range);
         slot->shots_left = saved;
         return damage;
     }
@@ -902,7 +908,7 @@ namespace CMBTAI {
         }
         // A short-range ship (class 0) still closes in by the original rule.
         if (movement_tactic >= 1 &&
-            tacbattle::Wants_Step_Back(range_now, preferred, Enemy_Damage_At(ship_idx, target_idx, range_now < 1 ? (int16_t)1 : range_now),
+            tacbattle::Wants_Step_Back(COMBAT1::Calc_Current_Speed(ship_idx), COMBAT1::Calc_Current_Speed(target_idx), range_now, preferred, Enemy_Damage_At(ship_idx, target_idx, range_now < 1 ? (int16_t)1 : range_now),
                 Enemy_Damage_At(ship_idx, target_idx, (int16_t)preferred))) {
             return 1;
         }
@@ -969,7 +975,7 @@ namespace CMBTAI {
             }
             if (mode != -1) {
                 const int8_t now = skip_ai_movement ? int8_t{2} : movement_tactic;
-                const int8_t place = battle_plan::Siege_Place(cur_ship_idx, target_idx, now);
+                const int8_t place = battle_plan::Wear_Place(cur_ship_idx, target_idx, battle_plan::Siege_Place(cur_ship_idx, target_idx, now));
                 if (place != now) {
                     movement_tactic = place;
                     skip_ai_movement = false;
@@ -1357,6 +1363,16 @@ namespace CMBTAI {
         bool best_finish = false;
         bool best_focus = false;
         bool best_by_value = false;
+
+        // The side brings one enemy down together (combat ai_wear_down): the weapon fires at it when it can.
+        const int16_t common_idx = battle_plan::Fires_At(current_ship_idx);
+        if (common_idx > 0 && Is_Fire_Candidate(current_ship_idx, common_idx) && Can_Fire_At_Now(current_ship_idx, common_idx)) {
+            // An enemy without arms is worth nothing to the original (Target_Ship_Value), and nobody finishes it off.
+            if (Expected_Damage_Now(current_ship_idx, common_idx) > 0) {
+                *out_value = std::clamp(CMBTAI::Target_Ship_Value(current_ship_idx, common_idx, 1), 1, 6000) * 10;
+                return common_idx;
+            }
+        }
 
         int16_t start_idx = (CMBTFIRE::Does_Combat_Planet_Have_Defenses() == 0) ? 1 : 0;
 

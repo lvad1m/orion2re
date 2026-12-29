@@ -180,12 +180,14 @@ DOCTEST_TEST_CASE("keep range: the preferred range is the largest probe within 7
 }
 
 DOCTEST_TEST_CASE("keep range: step back only from an enemy that gains from closeness") {
-    DOCTEST_CHECK(tacbattle::Wants_Step_Back(3, 12, 80, 20));
-    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(3, 12, 20, 20));    // no gain from closeness
-    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(3, 12, 10, 20));
-    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(12, 12, 80, 20));   // already at the range
-    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(15, 12, 80, 20));
-    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(3, 0, 80, 20));     // no preference
+    DOCTEST_CHECK(tacbattle::Wants_Step_Back(14, 12, 3, 12, 80, 20));
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(14, 12, 3, 12, 20, 20));    // no gain from closeness
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(14, 12, 3, 12, 10, 20));
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(14, 12, 12, 12, 80, 20));   // already at the range
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(14, 12, 15, 12, 80, 20));
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(14, 12, 3, 0, 80, 20));     // no preference
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(12, 12, 3, 12, 80, 20));   // an enemy as fast is there again in its own turn
+    DOCTEST_CHECK_FALSE(tacbattle::Wants_Step_Back(12, 14, 3, 12, 80, 20));
 }
 
 DOCTEST_TEST_CASE("keep range: a long-range ship that cannot reach closes to its range") {

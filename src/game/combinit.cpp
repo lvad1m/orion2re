@@ -897,6 +897,7 @@ namespace COMBINIT {
             RUSS::Mox_Update();
 
             if (tacbattle::ai_withdraw_damaged) tacbattle::Record_Start_Durability();
+            battle_plan::Battle_Starts();
             if (tacbattle::ai_value_retreat) tacbattle::Record_Battle_Site(star_idx, colony_idx);
 
             combat_winner = COMBAT1::Check_For_Winner();

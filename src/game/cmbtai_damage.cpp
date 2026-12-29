@@ -313,8 +313,8 @@ namespace CMBTAI {
         return count * actual_dmg;
     }
 
-    int16_t __cdecl Expected_Weapon_Damage(int16_t source_idx, int16_t weapon_slot, int16_t target_idx, int16_t target_type, int16_t range) {
-        int32_t expected_damage = 0;
+    int32_t Expected_Weapon_Damage_Percent(int16_t source_idx, int16_t weapon_slot, int16_t target_idx, int16_t target_type, int16_t range) {
+        int32_t expected_damage = 0;  // of a beam or a bomb in hundredths
 
         int16_t weapon_id = MOX::combat_data[source_idx].weapons[weapon_slot].weapon_id;
         uint16_t specials = MOX::combat_data[source_idx].weapons[weapon_slot].specials;
@@ -430,11 +430,13 @@ namespace CMBTAI {
         }
 
         uint8_t weapon_type_class = TECHDATA::weapons[weapon_id].type;
-        if (weapon_type_class == WEAPON_TYPE_BEAM || weapon_type_class == WEAPON_TYPE_BOMB) {
-            expected_damage = (int32_t)(((uint32_t)(expected_damage + 99)) / 100);
-        }
+        return weapon_type_class == WEAPON_TYPE_BEAM || weapon_type_class == WEAPON_TYPE_BOMB ? expected_damage : expected_damage * 100;
+    }
 
-        return (int16_t)expected_damage;
+    int16_t __cdecl Expected_Weapon_Damage(int16_t source_idx, int16_t weapon_slot, int16_t target_idx, int16_t target_type, int16_t range) {
+        const int32_t percent = Expected_Weapon_Damage_Percent(source_idx, weapon_slot, target_idx, target_type, range);
+        const uint8_t type = TECHDATA::weapons[MOX::combat_data[source_idx].weapons[weapon_slot].weapon_id].type;
+        return static_cast<int16_t>(type == WEAPON_TYPE_BEAM || type == WEAPON_TYPE_BOMB ? static_cast<int32_t>(static_cast<uint32_t>(percent + 99) / 100) : percent / 100);
     }
 
     int16_t __cdecl Expected_Missile_Damage(int16_t target_ship_idx, int16_t weapon_id, int16_t weapon_count, uint16_t weapon_specials, int16_t attacker_player_idx) {
