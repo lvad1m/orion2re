@@ -1075,6 +1075,12 @@ DOCTEST_TEST_CASE("advice: peace when the computer would make it: a war without 
         const std::vector<mentat::s_advice> refused = Advice_();
         DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(refused, mentat::ADVICE_PEACE)->text), "Bbbb would refuse peace now, and waiting does not change that: build warships until they are losing."));
         DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(refused, mentat::ADVICE_PEACE)->why), "This race makes no peace until it is losing. The losing side is the one whose fleet is less than two thirds of the other's. An enemy with two colonies or fewer gets peace"));
+        // The Klackon finish a beaten enemy off: the line promises no peace for the last two colonies.
+        state.players[1].race = STOCK_RACE_KLACKON;
+        DOCTEST_REQUIRE(war_odds::War_Worth(1, 0) > 0);
+        const std::string hunted = mentat::Utf8(Find_(Advice_(), mentat::ADVICE_PEACE)->why);
+        DOCTEST_CHECK(Has_Text_(hunted, "down to the enemy's last colony. The losing side is the one"));
+        DOCTEST_CHECK_FALSE(Has_Text_(hunted, "two colonies or fewer"));
         state.players[1].race = race;
         state.players[1].time_since_last_attack[0] = 100;
     }

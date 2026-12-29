@@ -15,20 +15,22 @@ namespace race_habit {
     bool Old_Foes(int16_t player, int16_t other);
 
     // What keeps `player` in its war with `enemy` whatever it is offered. A loser (its fleet of today below two thirds of theirs) keeps none up, nor is a war kept up in which
-    // nobody has attacked for DEAD_WAR turns, or one with an enemy down to LEFT_ALONE settled colonies. A peace takes about five turns to come, and in the 900 games of the first
+    // nobody has attacked for DEAD_WAR turns, or one with an enemy down to LEFT_ALONE settled colonies; Klackon alone finish such an enemy off. A peace takes about five turns to come, and in the 900 games of the first
     // exam another colony fell to the same enemy within five turns of the last in 31 % of the cases, two more in 9 %: with two left it mostly lives to see the peace.
     constexpr int32_t DEAD_WAR = 30;
     constexpr int32_t LEFT_ALONE = 2;
     enum e_stand : uint8_t {
         STAND_NONE,
-        STAND_PAYS,      // Klackon, Meklar: while the war is worth it (war_odds::War_Worth above 0)
+        STAND_PAYS,      // Meklar: while the war is worth it (war_odds::War_Worth above 0)
         STAND_PRIZE,     // Bulrathi: until it has taken a colony of theirs in this war
         STAND_STUBBORN,  // Silicoid: while it is not losing
+        STAND_FINISH,    // Klackon: while the war is worth it, down to the last colony (the author's decision of 29.12.2026)
         STAND_COUNT
     };
     e_stand Fights_On(int16_t player, int16_t enemy);
     constexpr int16_t REFUSAL = 500;    // on the bar of a peace (diplomac::Peace_Bar): no chance is left
     const char* Name(e_stand stand);  // the key of its words (mentat.stand.*)
+    bool Spares_Beaten(e_stand stand);  // an enemy down to LEFT_ALONE settled colonies gets its peace
     // It asks for peace itself, after diplomac::PEACE_QUIET_TURNS turns without an attack on it: Bulrathi with its prize, Meklar once the odds turn.
     bool Has_Enough(int16_t player, int16_t enemy);
     void Log_Peace(int16_t player, int16_t enemy);  // what let `player` go, for the benches

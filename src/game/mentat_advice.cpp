@@ -345,10 +345,13 @@ namespace mentat {
         void Peace_Line_(s_builder* b, int16_t player, int16_t other, const s_diplomacy_plan& plan, texts::t_args why_args, const char* why) {
             const s_neighbour_plan& with = plan.with[other];
             if (with.stand != race_habit::STAND_NONE) {
-                const std::string stand = std::string("mentat.stand.") + race_habit::Name(static_cast<race_habit::e_stand>(with.stand));
+                const auto stand = static_cast<race_habit::e_stand>(with.stand);
+                std::string words = texts::Get((std::string("mentat.stand.") + race_habit::Name(stand)).c_str());
+                words += std::string(" ") + texts::Get("mentat.stand.until");
+                if (race_habit::Spares_Beaten(stand)) words += std::string(" ") + texts::Get("mentat.stand.spares");
                 b->Add(ADVICE_PEACE, "diplomacy", {{"name", Name_(other)}},
                     {{"reason", texts::Expand((std::string("mentat.advice_why.") + why).c_str(), why_args, false)},
-                        {"odds", texts::Get(stand.c_str()) + std::string(" ") + texts::Get("mentat.stand.until")}},
+                        {"odds", words}},
                     "peace_with", true, "peace_stand");
                 return;
             }

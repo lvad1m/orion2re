@@ -103,7 +103,7 @@ DOCTEST_TEST_CASE("what keeps a race in a war, and what ends it") {
     DOCTEST_CHECK(Fights_On(1, 2) == STAND_NONE);  // Humans have no such habit
     me.race = STOCK_RACE_KLACKON;
     DOCTEST_REQUIRE(war_odds::War_Worth(1, 2) > 0);
-    DOCTEST_CHECK(Fights_On(1, 2) == STAND_PAYS);
+    DOCTEST_CHECK(Fights_On(1, 2) == STAND_FINISH);
     DOCTEST_CHECK(Fights_On(1, 3) == STAND_NONE);  // no war there
     advisor::rules_race_habits = false;
     DOCTEST_CHECK(Fights_On(1, 2) == STAND_NONE);
@@ -156,15 +156,26 @@ DOCTEST_TEST_CASE("what keeps a race in a war, and what ends it") {
     state.players[2].race = STOCK_RACE_DARLOK;
     DOCTEST_REQUIRE(Old_Foes(1, 2));
     DOCTEST_CHECK(Fights_On(1, 2) == STAND_NONE);
-    // An enemy with two settled colonies left is let go by every race; its outposts do not count.
+    // An enemy with two settled colonies left is let go by every race but the Klackon; its outposts do not count.
     for (const uint8_t race : {STOCK_RACE_KLACKON, STOCK_RACE_SILICOID, STOCK_RACE_BULRATHI, STOCK_RACE_MEKLAR}) {
         me.race = race;
         state.players[2].colony_war_losses[1] = 0;
         DOCTEST_CHECK(Fights_On(1, 2) != STAND_NONE);
         state.colonies[6].outpost_flag = 1;
-        DOCTEST_CHECK(Fights_On(1, 2) == STAND_NONE);
+        DOCTEST_CHECK(Fights_On(1, 2) == (race == STOCK_RACE_KLACKON ? STAND_FINISH : STAND_NONE));
+        DOCTEST_CHECK(Spares_Beaten(STAND_FINISH) == false);
         state.colonies[6].outpost_flag = 0;
     }
+    // The Klackon let a beaten enemy go as any other once the war pays no longer, or once they are outgunned.
+    me.race = STOCK_RACE_KLACKON;
+    state.colonies[6].outpost_flag = 1;
+    state.players[2].total_ship_strength[1] = 151;
+    DOCTEST_CHECK(Fights_On(1, 2) == STAND_NONE);
+    state.players[2].total_ship_strength[1] = 100;
+    DOCTEST_CHECK(Fights_On(1, 2) == STAND_FINISH);
+    Graph_(&state, 1, 20, 30, 30);
+    Graph_(&state, 2, 120, 60, 60);
+    DOCTEST_CHECK(Fights_On(1, 2) == STAND_NONE);
 }
 
 DOCTEST_TEST_CASE("the computers' negotiations: a peace bought by the loser is refused by the race that fights on, and the news tells of a peace") {

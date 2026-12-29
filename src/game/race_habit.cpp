@@ -69,18 +69,22 @@ namespace race_habit {
 
     e_stand Fights_On(int16_t player, int16_t enemy) {
         if (!Enabled(player) || enemy < 0 || enemy >= MAX_PLAYERS || MOX::player[player].treaty[enemy] < AT_WAR) return STAND_NONE;
-        if (Outgunned_(player, enemy) || (Quiet_(player, enemy, DEAD_WAR) && Quiet_(enemy, player, DEAD_WAR)) || Beaten_(enemy)) return STAND_NONE;
+        if (Outgunned_(player, enemy) || (Quiet_(player, enemy, DEAD_WAR) && Quiet_(enemy, player, DEAD_WAR))) return STAND_NONE;
         const uint8_t race = MOX::player[player].race;
+        if (race == STOCK_RACE_KLACKON) return war_odds::War_Worth(player, enemy) > 0 ? STAND_FINISH : STAND_NONE;
+        if (Beaten_(enemy)) return STAND_NONE;
         if (race == STOCK_RACE_SILICOID) return STAND_STUBBORN;
         if (race == STOCK_RACE_BULRATHI) return Has_Prize_(player, enemy) ? STAND_NONE : STAND_PRIZE;
-        if (race != STOCK_RACE_KLACKON && race != STOCK_RACE_MEKLAR) return STAND_NONE;
+        if (race != STOCK_RACE_MEKLAR) return STAND_NONE;
         return war_odds::War_Worth(player, enemy) > 0 ? STAND_PAYS : STAND_NONE;
     }
 
     const char* Name(e_stand stand) {
-        constexpr const char* NAMES[STAND_COUNT] = {"", "pays", "prize", "stubborn"};
+        constexpr const char* NAMES[STAND_COUNT] = {"", "pays", "prize", "stubborn", "finish"};
         return stand < STAND_COUNT ? NAMES[stand] : "";
     }
+
+    bool Spares_Beaten(e_stand stand) { return stand != STAND_FINISH; }
 
     bool Has_Enough(int16_t player, int16_t enemy) {
         if (!Quiet_(player, enemy, diplomac::PEACE_QUIET_TURNS)) return false;
