@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
 #include "game/advisor_apply.h"
 #include "game/ai_prudence.h"
 #include "game/colony_worth.h"
@@ -2126,6 +2127,11 @@ namespace AIMOVE {
                 world->settings->strategic_combat_flag == 0);
         }
 
+        // For the log of the decisions: the figures below are scaled down on the way.
+        const uint32_t ours_space = total_space_strength, ours_ground = total_bomb_strength;
+        const uint32_t theirs_space = !decision_log::Listens() ? 0 : possible_space_strength + (AIPOWER::Colony_Space_Strength_Vs_Player(world, colony_id, ctx->player_idx) & 0xFFFF);
+        const uint32_t theirs_ground = !decision_log::Listens() ? 0 : AIPOWER::Colony_Ground_Strength_Vs_Player(world, colony_id, ctx->player_idx) & 0xFFFF;
+
         if (total_bomb_strength + total_space_strength == 0 ||
             (by_worth ? total_space_strength < possible_space_strength : total_space_strength * 3 < possible_space_strength * 4)) {
             *out_flee = 1;
@@ -2241,6 +2247,17 @@ namespace AIMOVE {
                         attack_worthiness = 0;
                     }
                 }
+            }
+        }
+
+        if (target_info == nullptr && decision_log::Listens() && !ships.empty()) {
+            const auto from = legacy_world::Read_Ship_Location(&world->ships[legacy_world::Slot(ships[0])]);
+            const bool strong = !(total_bomb_strength + total_space_strength == 0 || *out_flee != 0);
+            if (from) {
+                decision_log::Why(static_cast<int16_t>(i_ai), decision_log::FLEET, static_cast<int32_t>(legacy_world::Slot(from->star_id)), decision_log::Print(
+                    "colony %d of player %d, %d turns away: ours %u in space and %u against the ground, theirs %u and %u, prize %.0f, a sortie is worth %+.0f: %s", (int)colony_idx,
+                    (int)owner, (int)eta, ours_space, ours_ground, theirs_space, theirs_ground, prize, sortie,
+                    !strong ? "too strong, keeps away" : attack_worthiness == 0 ? "worth nothing" : *out_attack_type == 2 ? "a blockade at most" : "an attack"));
             }
         }
 

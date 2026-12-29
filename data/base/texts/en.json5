@@ -702,6 +702,7 @@
       clock: "The time is short: {left|round|rounds} left. If the enemy still stands then, your fleet has to withdraw.",
       clock_defence: "The time is on your side: {left|round|rounds} left. Hold out until then and the enemy has to withdraw.",
       leave: "Take the fleet out of the battle. In a round the enemy takes {theirs} % of your strength, you take {own} % of his; the chance to win is about {chance} %.",
+      leave_siege: "Take the fleet out of the battle: what your ships still have loaded brings down neither the planet's guns nor its base in the {left|round|rounds} that are left.",
       leave_empty: "Take {ship} out of the battle: the ship has nothing left to shoot with.",
       leave_damaged: "Take {ship} out of the battle: the ship is nearly shot to pieces, and the others will fight on.",
       target: "Target: {target}, {squares|square|squares} away. No other ship is as dangerous for what it can take: it hits you for {theirs} a round and holds {hits} more.",
@@ -2398,8 +2399,8 @@
         body: "A launcher that has spent its missiles is no longer a danger or a strength when the computer's side weighs whether to retreat and whom to fire at. The original counts it as full. Your ships on automatic reckon this way too.",
       },
       ai_siege: {
-        title: "Tactical AI goes near a planet",
-        body: "When only the planet is left to fire at, the computer's ships go to where their loaded weapons hit hardest. In the original a side with long-range weapons stands and waits for the enemy to come, and a planet never comes. Your ships on automatic do so too.",
+        title: "Tactical AI knows how to besiege",
+        body: "A planet and its base never come nearer, so the computer's ships do not wait for them: each goes to where its loaded weapons hit hardest, and bombs go to the planet. When nothing that is still loaded can bring anything down, the fleet leaves. In the original it stands there until the battle runs out of rounds. Your ships on automatic do so too.",
       },
     },
     interface: {

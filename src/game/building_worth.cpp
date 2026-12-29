@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
 #include "game/building_worth.h"
 
 #include <algorithm>
@@ -269,6 +270,11 @@ namespace building_worth {
         const s_worth& of_best = chosen.of;
         const int16_t best = chosen.building != BUILDING_NO_BUILDING ? chosen.building
             : COLCALC::Colony_Can_Build_Product(colony, COLONY_PRODUCTION_TRADE_GOODS) == 1 ? COLONY_PRODUCTION_TRADE_GOODS : drawn;
+        if (decision_log::Listens()) {
+            decision_log::Why(colony->owner, decision_log::QUEUE, static_cast<int32_t>(colony - MOX::colony), decision_log::Print(
+                "building %d has the greatest worth %.2f (%d turns; a turn: industry %d, research %d, food %d, money %d); the dice drew %d", (int)best, of_best.worth,
+                (int)of_best.turns, (int)of_best.industry, (int)of_best.research, (int)of_best.food, (int)of_best.money, (int)drawn));
+        }
         if (!AIBUILD::best_play) {  // for the benches: what was promised, to hold against what came of it
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "worth: stardate %d, player %d, colony %d, drawn %d, built %d, worth %.2f, turns %d, industry %d, "
                 "research %d, food %d, money %d, colonist-turns %.0f", (int)MOX::stardate, (int)colony->owner, (int)(colony - MOX::colony), (int)drawn,

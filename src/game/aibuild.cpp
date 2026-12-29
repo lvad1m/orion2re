@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
+
 #include "legacy_world.h"
 #include "game/advisor_apply.h"
 #include "game/advisor_directive.h"
@@ -447,6 +449,7 @@ namespace AIBUILD {
         }
 
         std::optional<uint32_t> chosen_colony;
+        int32_t cheapest = INT32_MAX;
         do {
             bool has_threatened = false;
             uint16_t max_weight_threatened = 0;
@@ -471,6 +474,7 @@ namespace AIBUILD {
 
                 int32_t cost = COLCALC::Colony_Cost_To_Buy_Producing_Product(colony);
                 if (cost <= 0) continue;
+                cheapest = std::min(cheapest, cost);
 
                 if ((int32_t)total_maintenance + cost >= player->bc) continue;
 
@@ -523,10 +527,19 @@ namespace AIBUILD {
             chosen_colony = RUSS::Choose_Weighted_Index_U16(weights, world->Colony_Count());
             if (chosen_colony) {
                 auto colony_index = legacy_world::Index(legacy_world::Colony_Id(*chosen_colony));
-                if (colony_index) COLCALC::Colony_Buy_Outright(*colony_index);
+                if (colony_index) {
+                    decision_log::Why(static_cast<int16_t>(player_idx), decision_log::PURCHASE, *colony_index, decision_log::Print("saves %d turns for %d of %d in the treasury, %d stay at least",
+                        (int)COLCALC::Colony_N_Turns_To_Produce(&world->colonies[*colony_index]), (int)COLCALC::Colony_Cost_To_Buy_Producing_Product(&world->colonies[*colony_index]),
+                        (int)player->bc, (int)limit));
+                    COLCALC::Colony_Buy_Outright(*colony_index);
+                }
             }
 
         } while (chosen_colony);
+        if (cheapest != INT32_MAX) {
+            decision_log::Why(static_cast<int16_t>(player_idx), decision_log::PURCHASE, -1, decision_log::Print("the cheapest costs %d, the treasury holds %d, keeps %d and pays %d of upkeep",
+                (int)cheapest, (int)player->bc, (int)limit, (int)total_maintenance));
+        }
     }
 
     void __cdecl Assign_Colony_Building(AIDATA::s_state* ai, const game::s_view* world, game::id_colony colony_id, s_colony* colony) {
@@ -1179,6 +1192,21 @@ namespace AIBUILD {
 
         auto choice = steady_dice != 0 ? Steady_Choice(weights, AUTOBUILD_CANDIDATE_COUNT, static_cast<uint32_t>(*legacy_colony))
                                        : RUSS::Choose_Weighted_Index_U16(weights, AUTOBUILD_CANDIDATE_COUNT);
+
+        if (decision_log::Listens()) {
+            std::vector<std::pair<int32_t, int32_t>> best;  // weight, candidate
+            for (int32_t i = 0; i < AUTOBUILD_CANDIDATE_COUNT; ++i) {
+                if (evaluated_weights[i] > 0) best.push_back({evaluated_weights[i], i});
+            }
+            std::sort(best.rbegin(), best.rend());
+            std::string text = decision_log::Print("%d candidates by the original's weights", (int)best.size());
+            for (size_t i = 0; i < std::min<size_t>(3, best.size()); ++i) {
+                const int32_t candidate = best[i].second;
+                text += (i ? ", " : ": ") + (candidate < BUILDING_COUNT ? std::to_string(candidate) : std::string(candidate == BUILDING_COUNT ? "housing" : "trade goods")) + " with " +
+                    std::to_string(best[i].first);
+            }
+            decision_log::Why(colony->owner, decision_log::QUEUE, *legacy_colony, text);
+        }
 
         if (!choice || *choice < BUILDING_COUNT) {
             int16_t product = choice ? (int16_t)*choice : COLONY_PRODUCTION_NONE;

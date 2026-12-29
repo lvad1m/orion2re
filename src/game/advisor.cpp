@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
 #include "game/advisor.h"
 
 #include "game/battle_lessons.h"
@@ -68,6 +69,10 @@ namespace advisor {
                 } else {
                     entry.rejection = reason;
                 }
+            }
+
+            if (entry.directive != stored && decision_log::Listens()) {
+                decision_log::Why(static_cast<int16_t>(i), decision_log::STRATEGY, 0, entry.rule_note + (entry.accepted ? "" : " (refused: " + entry.rejection + ")"));
             }
 
             if (journal != JOURNAL_OFF) {

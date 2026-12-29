@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
 #include "game/defence_worth.h"
 
 #include <algorithm>
@@ -92,6 +93,11 @@ namespace defence_worth {
         const int16_t sooner = best.building != BUILDING_NO_BUILDING && race_taste::Defence_Share(colony->owner) * best.worth > worth ? best.building : static_cast<int16_t>(BUILDING_NO_BUILDING);
         if (favourite != nullptr && sooner == BUILDING_NO_BUILDING && best.building != BUILDING_NO_BUILDING && best.worth > worth) {
             *favourite = {best.building, building_worth::Percent_More(best.worth, worth)};
+        }
+        if (decision_log::Listens()) {
+            decision_log::Why(colony->owner, decision_log::QUEUE, static_cast<int32_t>(colony - MOX::colony), decision_log::Print(
+                "defence %d was drawn, worth %.2f; building %d is worth %.2f: %s", (int)drawn, worth, (int)best.building, best.worth,
+                sooner != BUILDING_NO_BUILDING ? "the building first" : "the defence"));
         }
         if (!AIBUILD::best_play) {  // for the benches
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "defence worth: stardate %d, player %d, colony %d, drawn %d, worth %.2f, building %d, worth %.2f, built %d",

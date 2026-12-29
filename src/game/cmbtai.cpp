@@ -2,6 +2,7 @@
 #include "game/advisor_apply.h"
 #include "game/struct.h"
 
+#include "game/battle_log.h"
 #include "game/battle_plan.h"
 #include "game/boarding.h"
 #include "game/tactical_battles.h"
@@ -174,12 +175,15 @@ namespace CMBTAI {
             }
         }
 
+        battle_log::s_turn journal(MOX::cur_ship);
         Ai_Stasis_Check(ship->owner);
         COMBAT1::Assign_Combat_Grids(MOX::cur_ship);
 
         int16_t action_result = 0;
         do {
-            int16_t target_idx = Choose_Target(MOX::cur_ship);
+            const int16_t chosen_idx = Choose_Target(MOX::cur_ship);
+            const int16_t target_idx = battle_plan::Siege_Target(MOX::cur_ship, chosen_idx);
+            journal.Aims(chosen_idx, target_idx);
             if (fields::Get_Input() == MOX::auto_button) {
                 Toggle_Auto_Combat_Flags();
             }
@@ -478,6 +482,7 @@ namespace CMBTAI {
 
     bool Side_Would_Leave(int16_t player_idx) {
         if (player_idx < 0 || player_idx >= MAX_PLAYERS || MOX::ai_retreat_flag != 1 || COMBAT1::Enemy_Dissipator_Exists(player_idx) != 0) return false;
+        if (battle_plan::Siege_Is_Hopeless(player_idx)) return true;
         if (!Too_Strong_For_Us(player_idx, Weigh_Sides(player_idx), true)) return false;
         return !tacbattle::ai_value_retreat || !tacbattle::Improved(player_idx) || Value_Stay_Decision(player_idx) == tacbattle::STAY_NO;
     }
@@ -508,7 +513,9 @@ namespace CMBTAI {
                         tacbattle::Set_Value_Stay(player_idx, false);
                     }
                 }
-                if (leaves) {
+                const bool hopeless = !leaves && battle_plan::Siege_Is_Hopeless(player_idx);
+                battle_log::Side(player_idx, sides, leaves || hopeless, hopeless);
+                if (leaves || hopeless) {
                     retreat_result = 1;
                 }
             }
@@ -729,7 +736,9 @@ namespace CMBTAI {
             value -= 2000;
         }
 
-        if (CMBTFIR2::Being_Captured(target_idx) != 0) {
+        // The mark of a boarding stays on a ship for the rest of the battle, also when the marines failed: with the 2000 above it, nobody would
+        // ever fire at a disarmed base again. In a siege it says nothing.
+        if (CMBTFIR2::Being_Captured(target_idx) != 0 && !battle_plan::Besieges(attacker_owner)) {
             value -= 5000;
         }
 
@@ -857,20 +866,6 @@ namespace CMBTAI {
         return total;
     }
 
-    int8_t Siege_Place(int16_t ship_idx, int8_t now) {
-        s_combat_data& ship = MOX::combat_data[ship_idx];
-        if (!tacbattle::ai_siege || !tacbattle::Improved(ship.owner) || now < 0 || now > 2) return now;
-        const int16_t here = std::max<int16_t>(1, Range_To_Ship(ship_idx, 0));
-        const int16_t range[3] = {1, std::min<int16_t>(here, 5), here};  // the classes stop at 3 and 15 squares, three to a unit of range
-        const auto facing = ship.facing_dir;  // the ship turns to the planet before it fires
-        ship.facing_dir = static_cast<decltype(ship.facing_dir)>(CMBTMOV1::Get_Facing(static_cast<int16_t>(ship.x), static_cast<int16_t>(ship.y),
-            static_cast<int16_t>(MOX::combat_data[0].x), static_cast<int16_t>(MOX::combat_data[0].y)));
-        int32_t damage[3];
-        for (int32_t c = 0; c < 3; ++c) damage[c] = Own_Damage_At(ship_idx, 0, range[c]);
-        ship.facing_dir = facing;
-        return tacbattle::Siege_Class(damage, now);
-    }
-
     // The target's expected damage against the ship at a range (nothing from a captured ship).
     static int32_t Enemy_Damage_At(int16_t ship_idx, int16_t target_idx, int16_t range) {
         if (MOX::combat_data[target_idx].is_captured != 0) {
@@ -972,9 +967,9 @@ namespace CMBTAI {
                     skip_ai_movement = true;
                 }
             }
-            if (target_idx == 0 && mode != -1) {
+            if (mode != -1) {
                 const int8_t now = skip_ai_movement ? int8_t{2} : movement_tactic;
-                const int8_t place = Siege_Place(cur_ship_idx, now);
+                const int8_t place = battle_plan::Siege_Place(cur_ship_idx, target_idx, now);
                 if (place != now) {
                     movement_tactic = place;
                     skip_ai_movement = false;

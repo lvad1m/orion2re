@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
+
 #include "legacy_world.h"
 #include "game/advisor_apply.h"
 #include "game/ai_prudence.h"
@@ -524,6 +526,13 @@ namespace aidudes {
             production_rules::Apply_Cutoff(&AIBUILD::rules.strategic.allocation.cutoff, 0, allocation_candidates, allocation_weights, AIBUILD::STRATEGIC_ALLOCATION_CANDIDATE_COUNT);
             for (int32_t weight_idx = 0; weight_idx < AIBUILD::STRATEGIC_ALLOCATION_CANDIDATE_COUNT; ++weight_idx) {
                 choice_weights[weight_idx] = (uint32_t)allocation_weights[weight_idx];
+            }
+
+            if (decision_log::Listens()) {
+                decision_log::Why(*legacy_player, decision_log::QUEUE, *legacy_colony, decision_log::Print(
+                    "the empire's needs draw by weight: warships %u, freighters %u, a refit %u, spies %u, transports %u, buildings %u (war level %d, fleet %d, %d short)", choice_weights[0],
+                    choice_weights[1], choice_weights[2], choice_weights[3], choice_weights[4], choice_weights[5], (int)war_level, (int)needs.combat_strength.total,
+                    (int)needs.combat_strength.shortfall));
             }
 
             bool warship_for_worth = false;

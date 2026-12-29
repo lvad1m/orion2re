@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
 #include "game/fleet_worth.h"
 
 #include <algorithm>
@@ -74,6 +75,11 @@ namespace fleet_worth {
         if (worth <= 1) return false;
         const building_worth::s_best best = building_worth::Best(colony, nullptr);
         const double building = std::max(1.0, best.worth);
+        if (decision_log::Listens()) {
+            decision_log::Why(player, decision_log::QUEUE, static_cast<int32_t>(colony - MOX::colony), decision_log::Print(
+                "a warship of hull %d is worth %.2f, the best building %.2f, the race takes a warship from %.2f of it; command points %d of %d", (int)hull, worth, building,
+                race_taste::Warship_Share(player), (int)Command_Used(player), (int)me.command_points));
+        }
         if (!AIBUILD::best_play) {  // for the benches: how often a ship stands against the buildings, and at what worth
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "fleet worth: stardate %d, player %d, colony %d, hull %d, cost %d, worth %.2f, building %.2f, "
                 "command %d of %d", (int)MOX::stardate, (int)player, (int)(colony - MOX::colony), (int)hull, (int)me.ship_designs[hull].cost, worth,

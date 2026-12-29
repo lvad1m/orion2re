@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/advisor.h"
+#include "game/decision_log.h"
 
 // Configuration globals bound from specs/config/main.json5 (namespace "advisor"). Kept apart
 // from advisor.cpp, like the other *_config.cpp files, so every target that links the
@@ -55,3 +56,9 @@ namespace advisor {
     int32_t phase_parts = PHASE_PART_ALL;
 
 } // namespace advisor
+
+namespace decision_log {
+
+    int32_t level = NOTHING;
+
+} // namespace decision_log

@@ -4998,15 +4998,28 @@
     },
 
     ai_siege: {
-      title: "Tactical AI goes near a planet",
-      description: "Smarter tactical AI: when only the planet is left to fire at, a ship goes to where its loaded weapons do the most damage. The original keeps a side with the better long-range weapons standing and waits for the enemy to come; a planet never comes, and such a fleet stood until the battle ran out of rounds. Works for the players set by combat ai_tactics_scope, also for a human's ships on automatic.",
-      remarks: "Smarter tactical AI: a fleet does not wait for a planet. False preserves classic behavior.",
+      title: "Tactical AI knows how to besiege",
+      description: "Smarter tactical AI: an attacker that faces only a planet and its base, which cannot move, does not wait for them. A ship goes for what its loaded weapons can bring down (bombs only reach the planet, from close by) and to where they do the most damage; when nothing that is still loaded can bring anything down before the battle ends, the fleet leaves. The original keeps a side with the better long-range weapons standing until the battle runs out of rounds. Works for the players set by combat ai_tactics_scope, also for a human's ships on automatic.",
+      remarks: "Smarter tactical AI: a fleet does not wait for a planet or its base. False preserves classic behavior.",
       examples: ["combat ai_siege = true;"],
       group: "gameplay",
       namespace: "combat",
       type: "bool",
       default: false,
       bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_siege" },
+    },
+
+    ai_decision_log: {
+      title: "Log of the tactical AI's decisions",
+      description: "Writes to the log what the tactical AI decided in a battle: each round whether a side stays or leaves and by what sums, and for each ship on automatic its target, where it went, what every weapon did or why it was silent (empty, out of range, not in its arc, no damage) and what the enemy lost. 1 writes only the battles that ran out of rounds, 2 every battle. The battle itself is unchanged.",
+      remarks: "0 = nothing, 1 = battles that ran out of rounds, 2 = every battle. For finding out why a fleet stands still.",
+      examples: ["combat ai_decision_log = 1;"],
+      group: "interface",
+      namespace: "combat",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: { header: "game/battle_log.h", symbol: "battle_log::level" },
     },
 
     ai_tactics_scope: {
@@ -10898,6 +10911,19 @@
         header: "game/advisor.h",
         symbol: "advisor::journal",
       },
+    },
+
+    decision_log: {
+      title: "Log of the computer's decisions",
+      description: "Writes to the game's log what every computer empire ordered in its turn and why: buildings and ships, purchases, research, fleets, spies, taxes, wars and treaties. What stands still is written too: a fleet in a war, an idle colony, an unspent treasury. 1 writes that every ten turns, 2 every turn. The game itself is unchanged.",
+      remarks: "0 = nothing, 1 = orders, and what stands every ten turns, 2 = both every turn. The battles have their own: combat ai_decision_log. It gives the rivals' plans away.",
+      examples: ["advisor decision_log = 1;"],
+      group: "interface",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: { header: "game/decision_log.h", symbol: "decision_log::level" },
     },
 
     monsters_stay: {

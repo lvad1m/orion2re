@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
 #include "game/advisor_apply.h"
 #include "game/diplomacy_memory.h"
 #include "game/opinion.h"
@@ -363,6 +364,8 @@ namespace npcdiplo {
                 const int32_t points = war_odds::War_Points(static_cast<int16_t>(i), static_cast<int16_t>(j));
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "war worth: stardate %d, player %d against %d, reason %d, points %d: %s", (int)MOX::stardate, i, j,
                     (int)reason[j], (int)points, points > 0 ? "now" : "waits");
+                decision_log::Why(static_cast<int16_t>(i), decision_log::DIPLOMACY, j, decision_log::Print("a war on them for reason %d has %d points: %s", (int)reason[j],
+                    (int)points, points > 0 ? "worth it" : "against the odds, it waits"));
                 if (points <= 0) decision[j] = 0;
             }
 
@@ -409,6 +412,9 @@ namespace npcdiplo {
                                     (int)MOX::stardate, i, (int)p_source.race, (int)race_taste::Taste(from), (int)foe, j, (int)race_taste::Liked_Percent(from, foe),
                                     (int)war_odds::War_Worth(from, foe), (int)war_odds::War_Worth(from, static_cast<int16_t>(j)),
                                     race_taste::Field(from, static_cast<int16_t>(j), spared).c_str());
+                            }
+                            if (foe != j) {
+                                decision_log::Why(static_cast<int16_t>(i), decision_log::DIPLOMACY, foe, decision_log::Print("taken for the foe instead of player %d: the race likes this war better", j));
                             }
                             diplomac::Declare_War(i, foe);
                             pacts::On_Aggression(static_cast<int16_t>(i), foe);

@@ -17,6 +17,14 @@
   the bench, both computed before the games, not a number carried over from an earlier run. A measure
   no formula foretells may be reported, but it decides nothing. When the predicted gain is smaller
   than the bench can see, no games are run: the formula decides.
+- **Every 20 games: stop and decide** (author's rule, 29.12.2026). A bench is played in portions of
+  20 games (`out/advisor-work/run/bench20.sh`). After each it stops, and the question is whether the
+  formula and the logic do what they should - the mechanism, not the count of wins. If they do, the
+  next portion; if not, correct the formula, make a new build and begin the bench anew.
+- **Ask the engine's own log why** (author's idea, same day): `combat ai_decision_log` for the
+  battles, `advisor decision_log` for everything else (docs/LocalLLM/tactical.md 5c, mentat.md
+  12.20). When a fleet or an empire does something odd, read there what it decided and by which
+  sums before guessing.
 - **Commit only when asked.** `CONTRIBUTING.md` requires disclosing AI involvement — say so in
   commit messages and PR descriptions.
 - **Push only to the fork, never to the original.** `origin` = the user's fork

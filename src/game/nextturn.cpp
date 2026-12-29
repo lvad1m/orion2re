@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
+
 #include "legacy_world.h"
 #include "game/advisor.h"
 #include "game/council_ai.h"
@@ -49,6 +51,7 @@ namespace NEXTTURN {
         AIDATA::s_state* ai = &AIDATA::state;
         RUSS::Mox_Update();
         if (!AIDATA::Compute_AI_Data(ai, world)) return false;
+        decision_log::Turn_Starts();
         advisor::Run_Turn(world);
         DIP_SCRN::Resolve_Delayed_Diplomacy_Orders();
         DIP_SCRN::Set_Opportunity_Attacks();
@@ -61,6 +64,7 @@ namespace NEXTTURN {
         AIMOVE::Move_All_AI(ai, world);
         COLONIZE::All_AI_Colonize();
         aitech::All_AI_Tech_Select(ai, world);
+        decision_log::Turn_Is_Decided();
         RUSS::Mox_Update();
         maintain::Make_Scrap_Ships_Dead();
         REPORT::Initialize_Reports();

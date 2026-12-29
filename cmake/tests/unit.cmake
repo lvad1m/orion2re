@@ -753,6 +753,7 @@ orion2re_add_unit_test(test_orbital_defense
     FAKE_SOURCES
         tests/fakes/fake_prudence_off.cpp
         tests/fakes/fake_ericnet_runtime.cpp
+        tests/fakes/fake_decision_log_off.cpp
         tests/fakes/fake_orbital_defense_runtime.cpp
 )
 
@@ -977,6 +978,7 @@ orion2re_add_unit_test(test_nextturn_order
         src/game/nextturn.cpp
         src/game/random.cpp
     FAKE_SOURCES
+        tests/fakes/fake_decision_log_off.cpp
         tests/fakes/fake_nextturn_runtime.cpp
     LINK_SDL
 )

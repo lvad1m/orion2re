@@ -2,6 +2,8 @@
 
 #include "game/tactical_battles.h"
 
+#include "game/battle_log.h"
+
 #include <algorithm>
 #include <vector>
 
@@ -382,6 +384,7 @@ namespace tacbattle {
         char text[512];
         Format_Battle_Line(text, sizeof(text), line);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "%s", text);
+        battle_log::Battle_Over(line.rounds > COMBAT1::max_combat_turns);
     }
 
 } // namespace tacbattle

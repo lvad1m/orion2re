@@ -702,6 +702,7 @@
       clock: "Le temps presse: encore {left|round|rounds}. Si l'ennemi tient toujours, votre flotte devra se retirer.",
       clock_defence: "Le temps joue pour vous: encore {left|round|rounds}. Tenez jusque-là et l'ennemi devra se retirer.",
       leave: "Retirez la flotte. En un round, l'ennemi vous enlève {theirs} % de votre résistance, vous lui en enlevez {own} %; la chance de gagner est d'environ {chance} %.",
+      leave_siege: "Retirez la flotte du combat: ce que vos vaisseaux ont encore de chargé n'abattra ni les canons de la planète ni sa base dans les {left|round|rounds} qui restent.",
       leave_empty: "Retirez {ship} du combat: le vaisseau n'a plus de munitions.",
       leave_damaged: "Retirez {ship} du combat: le vaisseau est presque détruit, et les autres continueront.",
       target: "Cible: {target}, à {squares|case|cases}. Aucun autre vaisseau n'est aussi dangereux pour sa résistance: il vous inflige {theirs} par round et peut encore encaisser {hits}.",
@@ -2398,8 +2399,8 @@
         body: "Un lanceur qui a épuisé ses missiles ne compte plus ni comme danger ni comme force quand le camp de l'ordinateur décide de se replier et choisit sa cible. L'original le compte comme plein. Vos vaisseaux en combat automatique calculent de même.",
       },
       ai_siege: {
-        title: "L'IA tactique s'approche des planètes",
-        body: "Quand il ne reste que la planète à viser, les vaisseaux de l'ordinateur vont là où leurs armes chargées frappent le plus fort. Dans l'original, un camp aux armes à longue portée reste sur place et attend l'ennemi, mais une planète ne vient jamais. Vos vaisseaux en combat automatique font de même.",
+        title: "L'IA tactique sait assiéger",
+        body: "Une planète et sa base ne s'approchent jamais, donc les vaisseaux de l'ordinateur ne les attendent pas: chacun va là où ses armes chargées frappent le plus fort, et porte ses bombes jusqu'à la planète. Quand plus rien de chargé ne peut rien abattre, la flotte se retire. Dans l'original elle attend le dernier round. Vos vaisseaux en automatique font de même.",
       },
     },
     interface: {

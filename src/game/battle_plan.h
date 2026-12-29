@@ -47,6 +47,7 @@ namespace battle_plan {
     enum class e_order : uint8_t {
         NONE,           // nobody waits
         LEAVE,          // the whole side leaves
+        LEAVE_SIEGE,    // it leaves because nothing of the enemy can be brought down in the time that is left
         LEAVE_EMPTY,    // the ship alone: nothing left to shoot with
         LEAVE_DAMAGED,  // the ship alone: nearly shot to pieces, the others fight on
         FIGHT,
@@ -77,6 +78,32 @@ namespace battle_plan {
         int32_t size = 0;
     };
     s_plan Plan(int16_t ship);
+
+    // A siege (combat ai_siege; docs/LocalLLM/tactical.md 5b, formula 5): the attacker faces only what cannot move - the planet, its base, a
+    // ship without a working drive. Nobody will come nearer, so waiting brings nothing. False while the setting is off for the side.
+    bool Besieges(int16_t side);
+    // What a ship of such a side goes for: what its loaded arms do most to bring down, `now` unless another is more than a tenth better.
+    // Bombs reach only the planet, and from above it; a weapon that wrecks what is inside kills nothing without engines.
+    int16_t Siege_Target(int16_t ship, int16_t now);
+    // The movement class (tacbattle::Siege_Class) from which it does that; `now` outside a siege.
+    int8_t Siege_Place(int16_t ship, int16_t target, int8_t now);
+    // The loaded arms of the whole side bring none of the targets down before the battle ends, and nothing is on its way.
+    bool Siege_Is_Hopeless(int16_t side);
+    // The points of a ship's shield that come back every round while the generator stands.
+    int32_t Shield_Returns(int16_t target);
+    // The hits of hull and armor that a ship mends every round (an Automated Repair Unit, regeneration, a cybernetic crew, an engineer).
+    int32_t Repairs(int16_t target);
+    // The enemy that all ships of the side together wear down fastest: what is left of a round's fire after shield and repair, and the hits
+    // to go. target -1: nobody loses anything.
+    struct s_weakest {
+        int16_t target = -1;
+        int32_t net = 0;
+        int32_t hits = 0;
+    };
+    s_weakest Weakest(int16_t side);
+    // What the loaded arms of one ship, or of all ships of a side together, do to a target in a round from where they shoot best.
+    int32_t Breaks(int16_t ship, int16_t target);
+    int32_t Side_Breaks(int16_t side, int16_t target);
     // The game waits for an order to this ship: works the plan out when anything has changed since. Only while somebody listens.
     void Ask(int16_t ship);
     void Nobody_Waits();
@@ -90,8 +117,6 @@ namespace CMBTAI {
     // The weighing of CMBTAI::Retreat_Check, without its verdict: every ship fires at the enemy it hurts most, nobody shoots at what is
     // already dead. Reads the battle only.
     battle_plan::s_balance Weigh_Sides(int16_t player_idx);
-    // The movement class of a ship whose target is the planet (tacbattle::Siege_Class); `now` when combat ai_siege is off for its owner.
-    int8_t Siege_Place(int16_t ship_idx, int8_t now);
     // Whether the computer in the place of `player_idx` would leave the battle now. Marks nothing.
     bool Side_Would_Leave(int16_t player_idx);
 

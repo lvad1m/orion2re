@@ -46,6 +46,10 @@ namespace mentat {
         const std::string own = Share_(sides.own_damage, sides.enemy_hits);
         const std::string theirs = Share_(sides.enemy_damage, sides.own_hits);
         const std::string chance = std::to_string(std::clamp(battle_plan::Win_Chance(sides), 1, 99));
+        if (plan.order == e_order::LEAVE_SIEGE) {
+            lines.push_back({"mentat.battle.leave_siege", {{"left", std::to_string(plan.rounds_left)}}});
+            return lines;
+        }
         lines.push_back({plan.order == e_order::LEAVE ? "mentat.battle.leave" : "mentat.battle.chance", {{"chance", chance}, {"own", own}, {"theirs", theirs}}});
         if (plan.order == e_order::LEAVE) return lines;
         // Late in a battle the time weighs more than the ships: that is what the chance above then says.

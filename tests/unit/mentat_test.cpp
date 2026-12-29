@@ -6,7 +6,9 @@
 #include "game/arms_worth.h"
 #include "game/aidudes.h"
 #include "game/battle_lessons.h"
+#include "game/battle_log.h"
 #include "game/battle_plan.h"
+#include "game/decision_log.h"
 #include "game/mentat_battle.h"
 #include "game/building_worth.h"
 #include "game/colony_worth.h"
@@ -5259,6 +5261,64 @@ DOCTEST_TEST_CASE("turn: a purchase with what stays in the treasury; spies, tran
     DOCTEST_CHECK(none.empty());
 }
 
+DOCTEST_TEST_CASE("the log of the computer's decisions: what changed in its turn, why, and what stands still") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    test::s_saved_value<int32_t> level{decision_log::level};
+    test::s_saved_value<int32_t> date{MOX::stardate};
+    test::s_saved_value<bool> seat{AIBUILD::best_play};
+    s_colony& sol = state.colonies[0];
+    s_player& me = state.players[0];
+    MOX::NUM_COLONIES = 1;
+    state.players[1].eliminated = 0;
+    me.treaty[1] = 0;
+    me.objectives = PLAYER_OBJECTIVE_EXPANSIONIST;
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Building_(&state, BUILDING_SPACEPORT, 80, "Spaceport", true);
+    MOX::stardate = 35011;
+    const auto turn = [&](auto&& orders) {
+        decision_log::Turn_Starts();
+        orders();
+        std::string all;
+        for (const std::string& line : decision_log::Turn_Is_Decided()) all += line + "\n";
+        return all;
+    };
+    const auto build = [&] {
+        decision_log::Why(0, decision_log::QUEUE, 0, "it is worth most");
+        decision_log::Why(0, decision_log::QUEUE, 0, "it is worth most");  // said twice, written once
+        sol.producing[0] = BUILDING_SPACEPORT;
+    };
+    decision_log::level = decision_log::NOTHING;
+    DOCTEST_CHECK(turn(build).empty());
+    sol.producing[0] = COLONY_PRODUCTION_NONE;
+    decision_log::level = decision_log::ORDERS;
+    std::string said = turn(build);
+    DOCTEST_CHECK_MESSAGE(said == "decision: stardate 35011 player 0 queue: colony 0 (Sol I) builds " + std::to_string(BUILDING_SPACEPORT) + " Spaceport after nothing; why: it is worth most\n", said);
+    DOCTEST_CHECK(turn([] {}).empty());  // nothing new, and nobody listens between the turns
+    DOCTEST_CHECK_FALSE(decision_log::Listens());
+    said = turn([&] {
+        AIBUILD::best_play = true;  // the computer in the player's seat, for the mentat: no order of the turn
+        decision_log::Why(0, decision_log::RESEARCH, 0, "for the mentat");
+        AIBUILD::best_play = false;
+        me.treaty[1] = 4;
+        me.current_research_field = 7;
+        me.spies[1] = 2;
+    });
+    DOCTEST_CHECK_MESSAGE(said.find("research: field 7") != std::string::npos, said);
+    DOCTEST_CHECK_MESSAGE(said.find("for the mentat") == std::string::npos, said);
+    DOCTEST_CHECK_MESSAGE(said.find("diplomacy: treaty 4 with player 1 after 0") != std::string::npos, said);
+    DOCTEST_CHECK_MESSAGE(said.find("spies: at player 1 2 (mission 0) after 0") != std::string::npos, said);
+    // What stands still: every ten turns.
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    DOCTEST_CHECK(turn([] {}).empty());
+    MOX::stardate = 35020;
+    said = turn([] {});
+    DOCTEST_CHECK_MESSAGE(said.find("queue: colony 0 (Sol I) still builds") != std::string::npos, said);
+    DOCTEST_CHECK_MESSAGE(said.find("empire: race") != std::string::npos, said);
+}
+
 DOCTEST_TEST_CASE("turn: a colony ship, or what takes the planet sooner - a Colony Base, an outpost ship") {
     s_scope scope;
     s_economy_scope tables;
@@ -7279,6 +7339,138 @@ DOCTEST_TEST_CASE("a battle: a ship with nothing left is still a target, not a d
     MOX::missile = missiles_before;
 }
 
+DOCTEST_TEST_CASE("a battle: a siege goes for what the loaded arms can bring down, and is given up when they can do nothing") {
+    test::s_game_state state;
+    std::vector<s_combat_data> ships(4);
+    std::vector<s_missile> missiles(MAX_COMBAT_FLYERS);
+    test::s_saved_value<s_combat_data*> ships_kept{MOX::combat_data};
+    test::s_saved_value<s_missile*> missiles_kept{MOX::missile};
+    test::s_saved_value<bool> rule{tacbattle::ai_siege};
+    const auto attacker = MOX::combat_attacker_player;
+    const auto count = MOX::combat_total_ship_count;
+    const auto colony = MOX::cmbt_colony_id;
+    const auto turn = MOX::combat_turn;
+    MOX::combat_data = ships.data();
+    MOX::missile = missiles.data();
+    MOX::combat_attacker_player = 0;
+    MOX::combat_total_ship_count = 4;
+    MOX::cmbt_colony_id = -1;  // no planet with guns: unit 0 does not fight
+    MOX::combat_turn = 10;
+    const s_tech_weapon_data laser = TECHDATA::weapons[WEAPON_LASER_CANNON];
+    s_tech_weapon_data& arm = TECHDATA::weapons[WEAPON_LASER_CANNON];
+    arm.type = WEAPON_TYPE_BEAM;
+    arm.min_damage = 4;
+    arm.max_damage = 8;
+    for (int16_t i = 1; i < 4; ++i) {
+        s_combat_data& ship = ships[i];
+        ship.owner = i == 1 ? 0 : 1;  // ours, and two bases of the enemy
+        ship.ship_idx = i == 1 ? 0 : -1;
+        ship.ftl_type = i == 1 ? 1 : 0;
+        ship.x = static_cast<decltype(ship.x)>(10 * i);
+        ship.y = 30;
+        ship.tac_val_attack = 100;
+        ship.structure_max = 100;
+        ship.stasis_source_idx = COMBAT_SHIP_NONE;
+        ship.black_hole_source_idx = COMBAT_SHIP_NONE;
+        ship.special_cooldown = COMBAT_SHIP_NONE;
+        ship.weapons[0].weapon_id = WEAPON_LASER_CANNON;
+        ship.weapons[0].count = 4;
+        ship.weapons[0].arc = 15;
+        ship.weapons[0].ammo = -1;
+        ship.weapons[0].active = 1;
+    }
+    tacbattle::ai_siege = false;
+    DOCTEST_CHECK_FALSE(battle_plan::Besieges(0));
+    tacbattle::ai_siege = true;
+    DOCTEST_CHECK(battle_plan::Besieges(0));
+    DOCTEST_CHECK_FALSE(battle_plan::Besieges(1));  // the defender waits by right
+    DOCTEST_CHECK_FALSE(battle_plan::Siege_Is_Hopeless(0));
+
+    // A disarmed base our marines once tried to take is still a target; the original leaves it alone (its search starts at -5000).
+    ships[2].weapons[0].count = 0;
+    CMBTFIR2::Set_Capturing_Flag(2);
+    DOCTEST_CHECK(CMBTAI::Target_Ship_Value(1, 2, 0) > -5000);
+    tacbattle::ai_siege = false;
+    DOCTEST_CHECK(CMBTAI::Target_Ship_Value(1, 2, 0) <= -5000);
+    tacbattle::ai_siege = true;
+    ships[2].combat_status_flags = 0;
+    ships[2].weapons[0].count = 4;
+
+    // The log of the decisions: nothing while it is off, then the target and why a weapon was silent.
+    test::s_saved_value<int32_t> journal{battle_log::level};
+    battle_log::level = battle_log::NOTHING;
+    { battle_log::s_turn silent(1); }
+    DOCTEST_CHECK(battle_log::Kept().empty());
+    battle_log::level = battle_log::STUCK;
+    ships[1].weapons[0].shots_left = 4;
+    ships[1].weapons[1] = ships[1].weapons[0];
+    ships[1].weapons[1].ammo = 0;
+    {
+        battle_log::s_turn turn_of(1);
+        turn_of.Aims(3, 2);
+        ships[1].weapons[0].shots_left = 0;
+        ships[2].structure_damage = 20;
+    }
+    battle_log::Side(0, {10, 4, 80, 2, 100, true}, true, true);
+    DOCTEST_REQUIRE(battle_log::Kept().size() == 2);
+    const std::string said = battle_log::Kept()[0];
+    DOCTEST_CHECK_MESSAGE(said.find("ship 1") != std::string::npos, said);
+    DOCTEST_CHECK_MESSAGE(said.find("goes for 2 () instead of 3 ()") != std::string::npos, said);
+    DOCTEST_CHECK_MESSAGE(said.find("x4: fired 4") != std::string::npos, said);
+    DOCTEST_CHECK_MESSAGE(said.find("x4: empty") != std::string::npos, said);
+    DOCTEST_CHECK_MESSAGE(said.find("hits of 2 () 100 to 80") != std::string::npos, said);
+    DOCTEST_CHECK(battle_log::Kept()[1].find("leaves, nothing can be brought down; deals 4 of 100, takes 2 of 80") != std::string::npos);
+    battle_log::Battle_Over(false);
+    DOCTEST_CHECK(battle_log::Kept().empty());
+    battle_log::level = battle_log::NOTHING;
+    ships[1].weapons[1] = {};
+    ships[1].weapons[0].shots_left = 4;
+    ships[2].structure_damage = 0;
+
+    // The shield of one base lets nothing through: the other one.
+    DOCTEST_CHECK(battle_plan::Siege_Target(1, 2) == 2);
+    TECHDATA::shields[1].shield_class = 50;
+    ships[2].shield_type = 1;
+    ships[2].shield_current_hits = 10;
+    DOCTEST_CHECK(battle_plan::Siege_Target(1, 2) == 3);
+    DOCTEST_CHECK_FALSE(battle_plan::Siege_Is_Hopeless(0));
+    // Both of them: leave, unless something is still flying at them.
+    ships[3].shield_type = 1;
+    ships[3].shield_current_hits = 10;
+    DOCTEST_CHECK(battle_plan::Siege_Target(1, 2) == 2);
+    DOCTEST_CHECK(battle_plan::Siege_Is_Hopeless(0));
+    missiles[0].type = 1;
+    missiles[0].owner = 0;
+    DOCTEST_CHECK_FALSE(battle_plan::Siege_Is_Hopeless(0));
+    missiles[0].owner = 1;
+    DOCTEST_CHECK(battle_plan::Siege_Is_Hopeless(0));
+    // An empty launcher does nothing either; the time counts too.
+    ships[3].shield_type = 0;
+    DOCTEST_CHECK_FALSE(battle_plan::Siege_Is_Hopeless(0));
+    ships[1].weapons[0].ammo = 0;
+    DOCTEST_CHECK(battle_plan::Siege_Is_Hopeless(0));
+    ships[1].weapons[0].ammo = -1;
+    ships[3].structure_max = 5000;
+    DOCTEST_CHECK(battle_plan::Siege_Is_Hopeless(0));
+    // An arm that wrecks what is inside kills nothing without engines.
+    ships[3].structure_max = 100;
+    arm.natural_mods = static_cast<decltype(arm.natural_mods)>(arm.natural_mods | WEAPON_NATURAL_FLAG_IGNORES_ARMOR_STRUCTURE);
+    DOCTEST_CHECK(battle_plan::Siege_Is_Hopeless(0));
+    // An enemy that can move may come: no siege, nothing of the rule applies.
+    ships[3].ship_idx = 1;
+    ships[3].ftl_type = 1;
+    ships[3].drive_max_hits = 10;
+    ships[3].drive_current_hits = 10;
+    ships[3].combat_speed_base = 8;
+    DOCTEST_CHECK_FALSE(battle_plan::Besieges(0));
+    DOCTEST_CHECK_FALSE(battle_plan::Siege_Is_Hopeless(0));
+    arm = laser;
+    MOX::combat_attacker_player = attacker;
+    MOX::combat_total_ship_count = count;
+    MOX::cmbt_colony_id = colony;
+    MOX::combat_turn = turn;
+}
+
 DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship that waits, and nothing else") {
     test::s_game_state state;
     test::Load_Base_Texts();
@@ -7336,6 +7528,8 @@ DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship tha
 
     plan.order = e_order::LEAVE;
     DOCTEST_CHECK(keys(plan) == "leave ");
+    plan.order = e_order::LEAVE_SIEGE;
+    DOCTEST_CHECK(keys(plan) == "leave_siege ");
     plan.order = e_order::LEAVE_EMPTY;
     DOCTEST_CHECK(keys(plan) == "chance leave_empty ");
     plan.order = e_order::LEAVE_DAMAGED;

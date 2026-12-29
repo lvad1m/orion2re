@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/battle_log.h"
 #include "game/battle_plan.h"
 #include "game/tactical_battles.h"
 
@@ -25,3 +26,9 @@ namespace battle_plan {
     bool counts_loaded_only = false;
 
 } // namespace battle_plan
+
+namespace battle_log {
+
+    int32_t level = NOTHING;
+
+} // namespace battle_log

@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
 #include "game/research_worth.h"
 
 #include <algorithm>
@@ -204,6 +205,14 @@ namespace research_worth {
             const bool open = drawn > 0 && drawn < TECH_APP_BIOLOGY;
             const double worth = open ? Branch_(player, yard, TECHDATA::technology_applications[drawn].tech_field_id, drawn).worth : 0;
             const int16_t taken = worth >= DRAWN * fields[0].worth ? drawn : fields[0].application;
+            if (decision_log::Listens()) {
+                std::string best;
+                for (size_t k = 0; k < std::min<size_t>(3, fields.size()); ++k) {
+                    best += decision_log::Print("%sfield %d application %d worth %.2f a turn (colonies %.0f, warships %.0f, %d turns)", k ? "; " : "", (int)fields[k].field,
+                        (int)fields[k].application, fields[k].worth, fields[k].gives, fields[k].arms, (int)fields[k].turns);
+                }
+                decision_log::Why(player, decision_log::RESEARCH, 0, best + decision_log::Print("; the dice drew %d, worth %.2f", (int)drawn, worth));
+            }
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "research: stardate %d, player %d, drawn %d, taken %d, field %d, gives %.0f, turns %d, arms %.0f, leads %d, worth %.2f, drawn worth %.2f",
                 (int)MOX::stardate, (int)player, (int)drawn, (int)taken, (int)fields[0].field, fields[0].gives, (int)fields[0].turns, fields[0].arms, (int)fields[0].leads, fields[0].worth, worth);
             return taken;
@@ -213,6 +222,8 @@ namespace research_worth {
         if (fields.empty()) return drawn;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "research: stardate %d, player %d, drawn %d, taken %d, field %d, gives %.0f, turns %d", (int)MOX::stardate,
             (int)player, (int)drawn, (int)fields[0].application, (int)fields[0].field, fields[0].gives, (int)fields[0].turns);
+        decision_log::Why(player, decision_log::RESEARCH, 0, decision_log::Print("field %d gives the economy most, %.0f in %d turns; the dice drew %d", (int)fields[0].field,
+            fields[0].gives, (int)fields[0].turns, (int)drawn));
         return fields[0].application;
     }
 

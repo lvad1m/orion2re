@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/decision_log.h"
 #include "game/colony_worth.h"
 
 #include <algorithm>
@@ -368,6 +369,10 @@ namespace colony_worth {
                 best.repaid = Repaid_In(player, best.planet, COLCALC::Colony_Product_Cost(&MOX::colony[best.colony], best.product));
                 sites.erase(sites.begin() + static_cast<std::ptrdiff_t>(of_site));
                 ++under_way;
+            }
+            if (decision_log::Listens()) {
+                decision_log::Why(player, decision_log::QUEUE, best.colony, decision_log::Print("settles planet %d: worth %.2f, more than the best building's %.2f; repaid in %d turns",
+                    (int)best.planet, best.worth, best.instead, (int)best.repaid));
             }
             if (!AIBUILD::best_play) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "settle: stardate %d, player %d, colony %d, product %d, planet %d, worth %.2f, instead of %.2f, "
