@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "legacy_ids.h"
 #include "game/battle_lessons.h"
+#include "game/battle_plan.h"
 #include "game/tactical_battles.h"
 #include "string_overrides.h"
 
@@ -1006,6 +1007,7 @@ namespace COMBINIT {
 
                 MOX::combat_turn++;
                 End_Of_Turn_Bookeeping();
+                battle_plan::Nobody_Waits();
             }
 
             if (MOX::net_flag != 0) {

@@ -203,10 +203,12 @@ namespace building_worth {
 
     s_worth Reckon(s_colony* colony, int16_t building) { return Reckon_(colony, building, Rates(colony->owner)); }
 
-    double Of_Technology(int16_t player, int16_t application, int16_t building) {
+    double Of_Technology(int16_t player, int16_t application, int16_t building, int32_t government) {
         s_player& me = MOX::player[player];
         auto& known = me.tech_applications[application];
         const auto was = known;
+        auto& rule = me.traits[TRAIT_CURRENT_GOVERNMENT];
+        const auto rule_was = rule;
         const s_rates rates = Rates(player);
         double sum = 0;
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
@@ -226,11 +228,13 @@ namespace building_worth {
             const int32_t most = Most_People_(*colony);
             const double colonist = Colonist_(colony, rates);
             known = TECH_RESEARCH_STATUS_RESEARCHED;
+            if (government >= 0) rule = static_cast<std::remove_reference_t<decltype(rule)>>(government);
             COLCALC::Pre_Import_Computing(colony);
             sum += (Value_(*colony, rates) - without) * advisor::building_horizon;
             const int32_t most_then = Most_People_(*colony);
             if (most_then > most) sum += Colonists_(colony->n_pops, most, most_then, 1, 0, 0) * colonist;
             known = was;
+            rule = rule_was;
         }
         return std::max(0.0, sum);
     }

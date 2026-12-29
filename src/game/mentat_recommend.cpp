@@ -523,7 +523,7 @@ namespace mentat {
                 }
                 return {None_(AREA_RESEARCH, "research", {{"screen", screen}})};
             }
-            for (const s_research_plan& plan : turn.research) {
+            for (const s_research_plan& plan : Research_Told(turn)) {
                 if (lines.size() >= RECOMMEND_LINES) break;
                 if (change != nullptr && plan.field == change->field) continue;
                 const bool first = lines.empty();

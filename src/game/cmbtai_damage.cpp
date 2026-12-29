@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/battle_plan.h"
+
 namespace CMBTAI {
     namespace {
         int32_t Expected_Damage_After_Absorber(
@@ -321,6 +323,8 @@ namespace CMBTAI {
         if (weapon_id > 0 && CMBTFIRE::Target_Is_Legal_For_Weapon(weapon_id, specials, target_idx, target_type)) {
             if (range == 0) {
                 range = 1;
+                const s_combat_weapon_slot& mount = MOX::combat_data[source_idx].weapons[weapon_slot];
+                if (battle_plan::real_volley && TECHDATA::weapons[weapon_id].type == WEAPON_TYPE_MISSILE && mount.ammo == 0) count = 0;
             } else {
                 short bearing;
                 if (target_type == TARGET_TYPE_SHIP) {

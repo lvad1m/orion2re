@@ -2,6 +2,7 @@
 #include "game/advisor_apply.h"
 #include "game/struct.h"
 
+#include "game/battle_plan.h"
 #include "game/boarding.h"
 #include "game/tactical_battles.h"
 
@@ -367,115 +368,132 @@ namespace CMBTAI {
             tacbattle::Enemy_Transports_Here(player_idx), tacbattle::Warships_Elsewhere(player_idx));
     }
 
-    int16_t __cdecl Retreat_Check(int16_t player_idx) {
+    // What both sides do in a round and what they have left, as the original weighs it before it leaves.
+    battle_plan::s_balance Weigh_Sides(int16_t player_idx) {
+        battle_plan::s_balance sides;
+        sides.round = MOX::combat_turn;
+        sides.attacks = player_idx == MOX::combat_attacker_player;
+        int32_t ship_remaining_hits[MAX_COMBAT_SHIPS] = {};
+        const battle_plan::s_real_volley volley(battle_plan::Counts_Loaded_Only(player_idx));
+
+    for (int16_t i = 0; i < MOX::combat_total_ship_count; ++i) {
+        if (i == 0) {
+            if (CMBTFIRE::Does_Combat_Planet_Have_Defenses() == 0) {
+                continue;
+            }
+        }
+
+        if (MOX::combat_data[i].unit_status == 0 && MOX::combat_data[i].is_captured == 0) {
+            int32_t hits = CMBTAI::Get_Total_Hits(i);
+            ship_remaining_hits[i] = hits;
+
+            int32_t hit_value = hits;
+            if (i == 0) {
+                hit_value *= 3;
+            }
+
+            if (MOX::combat_data[i].owner == player_idx) {
+                sides.own_hits += hit_value;
+            } else {
+                sides.enemy_hits += hit_value;
+            }
+        }
+    }
+
+    for (int16_t i = 0; i < MOX::combat_total_ship_count; ++i) {
+        if (MOX::combat_data[i].unit_status == 0 && MOX::combat_data[i].is_captured == 0) {
+            int16_t max_dmg = 0;
+            int16_t best_target_idx = -1;
+
+            for (int16_t j = 0; j < MOX::combat_total_ship_count; ++j) {
+                if (j == 0) {
+                    if (CMBTFIRE::Does_Combat_Planet_Have_Defenses() == 0) {
+                        continue;
+                    }
+                }
+
+                if (MOX::combat_data[j].unit_status == 0 && MOX::combat_data[j].is_captured == 0) {
+                    if (MOX::combat_data[i].owner != MOX::combat_data[j].owner) {
+                        int16_t total_expected_dmg = 0;
+                        for (int16_t slot = 0; slot < 8; ++slot) {
+                            total_expected_dmg += CMBTAI::Expected_Weapon_Damage(i, slot, j, 0, 0);
+                        }
+
+                        if (total_expected_dmg > ship_remaining_hits[j]) {
+                            total_expected_dmg = ship_remaining_hits[j];
+                        }
+
+                        if (total_expected_dmg > max_dmg) {
+                            max_dmg = total_expected_dmg;
+                            best_target_idx = j;
+                        }
+                    }
+                }
+            }
+
+            if (max_dmg > 0) {
+                ship_remaining_hits[best_target_idx] -= max_dmg;
+                if (MOX::combat_data[i].owner == player_idx) {
+                    sides.own_damage += max_dmg;
+                } else {
+                    sides.enemy_damage += max_dmg;
+                }
+            }
+        }
+    }
+        return sides;
+    }
+
+    // The verdict of CMBTAI::Retreat_Check on what it weighed. `as_computer`: with the rules of a computer's side (a human's fleet that may
+    // leave by itself keeps the original's ratio).
+    static bool Too_Strong_For_Us(int16_t player_idx, const battle_plan::s_balance& sides, bool as_computer) {
         static const uint32_t kThreatSentinel = 3000000000u;
         static const int32_t kThreatPercentScale = 100;
+        uint32_t player_threat = kThreatSentinel;
+        if (sides.enemy_hits != 0) {
+            player_threat = (uint32_t)((sides.own_damage * kThreatPercentScale) / sides.enemy_hits);
+        }
+
+        uint32_t enemy_threat = kThreatSentinel;
+        if (sides.own_hits != 0) {
+            enemy_threat = (uint32_t)((sides.enemy_damage * kThreatPercentScale) / sides.own_hits);
+        }
+
+        // Tactical doctrine (tier 6, off by default): an advised empire retreats sooner or
+        // later than the original 1 to 5; the original arithmetic is kept for 5.
+        bool leader_aboard = false;
+        for (int16_t i = 1; i < MOX::combat_total_ship_count; ++i) {
+            if (MOX::combat_data[i].owner == player_idx && MOX::combat_data[i].officer_idx >= 0) leader_aboard = true;
+        }
+        int32_t ratio = advisor::Retreat_Ratio(static_cast<uint8_t>(player_idx), leader_aboard);
+        // Tactical AI retreat ratio (tacbattle::ai_retreat_ratio, 5 = the original): for the computer sides
+        // the improvements apply to, it replaces the ratio (a human's auto-retreat keeps its own).
+        if (tacbattle::ai_retreat_ratio != 5 && tacbattle::Improved(player_idx) && as_computer &&
+            tacbattle::Ratio_Role_Allows(tacbattle::ai_retreat_ratio_role, player_idx == MOX::combat_attacker_player)) {
+            ratio = tacbattle::ai_retreat_ratio;
+        }
+        return ratio == 5 ? player_threat * 5 < enemy_threat
+                          : static_cast<uint64_t>(player_threat) * static_cast<uint64_t>(ratio) < enemy_threat;
+    }
+
+    bool Side_Would_Leave(int16_t player_idx) {
+        if (player_idx < 0 || player_idx >= MAX_PLAYERS || MOX::ai_retreat_flag != 1 || COMBAT1::Enemy_Dissipator_Exists(player_idx) != 0) return false;
+        if (!Too_Strong_For_Us(player_idx, Weigh_Sides(player_idx), true)) return false;
+        return !tacbattle::ai_value_retreat || !tacbattle::Improved(player_idx) || Value_Stay_Decision(player_idx) == tacbattle::STAY_NO;
+    }
+
+    int16_t __cdecl Retreat_Check(int16_t player_idx) {
         int16_t retreat_result = 0;
-        int32_t enemy_expected_damage = 0;
-        int32_t enemy_total_hits = 0;
-        int32_t player_expected_damage = 0;
-        int32_t player_total_hits = 0;
-        int32_t ship_remaining_hits[MAX_COMBAT_SHIPS] = {};
 
         if (player_idx < MAX_PLAYERS &&
             (MOX::player[player_idx].objectives != PLAYER_OBJECTIVE_HUMAN ||
                 human_fleet_auto_retreat != 0) &&
             MOX::ai_retreat_flag == 1) {
             if (COMBAT1::Enemy_Dissipator_Exists(player_idx) == 0) {
-                for (int16_t i = 0; i < MOX::combat_total_ship_count; ++i) {
-                    if (i == 0) {
-                        if (CMBTFIRE::Does_Combat_Planet_Have_Defenses() == 0) {
-                            continue;
-                        }
-                    }
-
-                    if (MOX::combat_data[i].unit_status == 0 && MOX::combat_data[i].is_captured == 0) {
-                        int32_t hits = CMBTAI::Get_Total_Hits(i);
-                        ship_remaining_hits[i] = hits;
-
-                        int32_t hit_value = hits;
-                        if (i == 0) {
-                            hit_value *= 3;
-                        }
-
-                        if (MOX::combat_data[i].owner == player_idx) {
-                            player_total_hits += hit_value;
-                        } else {
-                            enemy_total_hits += hit_value;
-                        }
-                    }
-                }
-
-                for (int16_t i = 0; i < MOX::combat_total_ship_count; ++i) {
-                    if (MOX::combat_data[i].unit_status == 0 && MOX::combat_data[i].is_captured == 0) {
-                        int16_t max_dmg = 0;
-                        int16_t best_target_idx = -1;
-
-                        for (int16_t j = 0; j < MOX::combat_total_ship_count; ++j) {
-                            if (j == 0) {
-                                if (CMBTFIRE::Does_Combat_Planet_Have_Defenses() == 0) {
-                                    continue;
-                                }
-                            }
-
-                            if (MOX::combat_data[j].unit_status == 0 && MOX::combat_data[j].is_captured == 0) {
-                                if (MOX::combat_data[i].owner != MOX::combat_data[j].owner) {
-                                    int16_t total_expected_dmg = 0;
-                                    for (int16_t slot = 0; slot < 8; ++slot) {
-                                        total_expected_dmg += CMBTAI::Expected_Weapon_Damage(i, slot, j, 0, 0);
-                                    }
-
-                                    if (total_expected_dmg > ship_remaining_hits[j]) {
-                                        total_expected_dmg = ship_remaining_hits[j];
-                                    }
-
-                                    if (total_expected_dmg > max_dmg) {
-                                        max_dmg = total_expected_dmg;
-                                        best_target_idx = j;
-                                    }
-                                }
-                            }
-                        }
-
-                        if (max_dmg > 0) {
-                            ship_remaining_hits[best_target_idx] -= max_dmg;
-                            if (MOX::combat_data[i].owner == player_idx) {
-                                player_expected_damage += max_dmg;
-                            } else {
-                                enemy_expected_damage += max_dmg;
-                            }
-                        }
-                    }
-                }
-
-                uint32_t player_threat = kThreatSentinel;
-                if (enemy_total_hits != 0) {
-                    player_threat = (uint32_t)((player_expected_damage * kThreatPercentScale) / enemy_total_hits);
-                }
-
-                uint32_t enemy_threat = kThreatSentinel;
-                if (player_total_hits != 0) {
-                    enemy_threat = (uint32_t)((enemy_expected_damage * kThreatPercentScale) / player_total_hits);
-                }
-
-                // Tactical doctrine (tier 6, off by default): an advised empire retreats sooner or
-                // later than the original 1 to 5; the original arithmetic is kept for 5.
-                bool leader_aboard = false;
-                for (int16_t i = 1; i < MOX::combat_total_ship_count; ++i) {
-                    if (MOX::combat_data[i].owner == player_idx && MOX::combat_data[i].officer_idx >= 0) leader_aboard = true;
-                }
-                int32_t ratio = advisor::Retreat_Ratio(static_cast<uint8_t>(player_idx), leader_aboard);
-                // Tactical AI retreat ratio (tacbattle::ai_retreat_ratio, 5 = the original): for the computer sides
-                // the improvements apply to, it replaces the ratio (a human's auto-retreat keeps its own).
-                if (tacbattle::ai_retreat_ratio != 5 && tacbattle::Improved(player_idx) &&
-                    MOX::player[player_idx].objectives != PLAYER_OBJECTIVE_HUMAN &&
-                    tacbattle::Ratio_Role_Allows(tacbattle::ai_retreat_ratio_role, player_idx == MOX::combat_attacker_player)) {
-                    ratio = tacbattle::ai_retreat_ratio;
-                }
-                const bool retreat = ratio == 5 ? player_threat * 5 < enemy_threat
-                                                : static_cast<uint64_t>(player_threat) * static_cast<uint64_t>(ratio) < enemy_threat;
-                bool leaves = retreat;
-                if (retreat && tacbattle::ai_value_retreat && tacbattle::Improved(player_idx) &&
+                const battle_plan::s_balance sides = Weigh_Sides(player_idx);
+                battle_plan::Weighed(player_idx, sides);
+                bool leaves = Too_Strong_For_Us(player_idx, sides, MOX::player[player_idx].objectives != PLAYER_OBJECTIVE_HUMAN);
+                if (leaves && tacbattle::ai_value_retreat && tacbattle::Improved(player_idx) &&
                     MOX::player[player_idx].objectives != PLAYER_OBJECTIVE_HUMAN) {
                     // The rule only cancels a retreat the original (or the ratio setting) decided.
                     const int32_t stay = Value_Stay_Decision(player_idx);
@@ -625,6 +643,7 @@ namespace CMBTAI {
         int16_t damage_dealt = 0;
         int16_t damage_received = 0;
 
+        const battle_plan::s_real_volley volley(battle_plan::Counts_Loaded_Only(MOX::combat_data[attacker_idx].owner));
         int32_t total_hits = CMBTAI::Get_Total_Hits(target_idx);
 
         if (CMBTMOV1::Ship_Is_In_Stasis(target_idx)) {

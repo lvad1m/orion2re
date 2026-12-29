@@ -1462,7 +1462,7 @@ namespace aidesign {
     } // namespace
 
     void Design_Ship_Of_Class(const game::s_view* world, game::id_player player_idx, s_ship_design* design, int16_t hull_idx,
-        int16_t ship_class, const s_fit* fit) {
+        int16_t ship_class, const s_fit* fit, bool named) {
         const auto legacy_player = legacy_world::Index(player_idx);
         if (!legacy_player) return;
         // Defensive specials answer the weapons of this empire: player 1 in the original.
@@ -1483,7 +1483,7 @@ namespace aidesign {
             design->picture_num = (int8_t)game_random::Random(8) + (int8_t)hull_idx * 8 - 1;
         }
         uint8_t player_race = player->race;
-        DESIGN::Get_Ship_Design_Name(player_race, hull_idx, (int16_t)(design->picture_num % 8), design->name, sizeof(design->name));
+        if (named) DESIGN::Get_Ship_Design_Name(player_race, hull_idx, (int16_t)(design->picture_num % 8), design->name, sizeof(design->name));
 
         if (ship_class == 7) {
             KEN::Ken_Get_Text_Message(0x54, temp_name, 0xf);
@@ -1759,7 +1759,7 @@ namespace aidesign {
         for (int16_t kind = SHIP_DESIGN_ALLOCATION_STANDARD_BEAM_MISSILE_X2; kind <= SHIP_DESIGN_ALLOCATION_STANDARD_CARRIER; ++kind) {
             if (!Class_Available(world, player_idx, kind)) continue;
             s_ship_design design;
-            Design_Ship_Of_Class(world, player_idx, &design, hull_idx, kind);
+            Design_Ship_Of_Class(world, player_idx, &design, hull_idx, kind, nullptr, false);
             if (design.cost <= 0) continue;
             const int64_t worth = static_cast<int64_t>(lessons::Battle_Worth(lessons::Power(design, shield, arms), *legacy_player, enemy)) *
                 1000 / design.cost;

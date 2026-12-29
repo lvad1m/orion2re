@@ -245,10 +245,11 @@ namespace aidesign {
     s_fit Proven_Fit();
     s_fit Usual_Fit(int16_t player);
     // The two halves of it: whether the player has the weapons for a kind of design (e_ship_design_allocation), and the
-    // design of a given kind (7: a scout).
+    // design of a given kind (7: a scout). `named` false: a trial that nobody builds; the name is read from the disk, which takes
+    // twenty times as long as the design. The draw for the picture is made either way.
     bool Class_Available(const game::s_view* world, game::id_player player_idx, int16_t ship_class);
     void Design_Ship_Of_Class(const game::s_view* world, game::id_player player_idx, s_ship_design* design, int16_t hull_idx,
-        int16_t ship_class, const s_fit* fit = nullptr);
+        int16_t ship_class, const s_fit* fit = nullptr, bool named = true);
 
     /**
      * Checks whether a special can be added without violating exclusion rules on the design.

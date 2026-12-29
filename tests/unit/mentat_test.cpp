@@ -3,8 +3,11 @@
 #include "doctest/doctest.h"
 #include "../fixtures/game_state.h"
 #include "../fixtures/texts_fixture.h"
+#include "game/arms_worth.h"
 #include "game/aidudes.h"
 #include "game/battle_lessons.h"
+#include "game/battle_plan.h"
+#include "game/mentat_battle.h"
 #include "game/building_worth.h"
 #include "game/colony_worth.h"
 #include "game/defence_worth.h"
@@ -6776,6 +6779,151 @@ DOCTEST_TEST_CASE("research worth: the field that adds most to the colonies, the
     DOCTEST_CHECK(weigh(5, 20) == std::vector<int16_t>{9, 1, 7, 8});
 }
 
+DOCTEST_TEST_CASE("research on one scale: a field is worth what it leads to, and the dice keep what is worth half of the best") {
+    s_scope scope;
+    s_recommend_scope recommend;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    s_player& me = state.players[0];
+    Hands_(&state, 0, 3, 5, 4);
+    for (int f = 1; f < TECH_FIELD_COUNT; ++f) if (me.tech_fields[f] == 2) me.tech_fields[f] = 0;
+    for (auto& status : me.tech_applications) status = 0;
+    for (s_tech_building_data& building : TECHDATA::buildings) building.tech_app = 0;
+    for (uint8_t& building : state.colonies[0].buildings) building = 0;
+    const auto put = [&](int field, int application, int cost, int next) {
+        s_tech_field_data& data = TECHDATA::technology_fields[field];
+        for (auto& app : data.tech) app = 0;
+        data.tech[0] = static_cast<std::remove_reference_t<decltype(data.tech[0])>>(application);
+        data.cost = static_cast<decltype(data.cost)>(cost);
+        data.next_field_id = static_cast<decltype(data.next_field_id)>(next);
+        TECHDATA::technology_applications[application].tech_field_id = static_cast<int16_t>(field);
+        me.tech_applications[application] = TECH_RESEARCH_STATUS_AVAILABLE;
+    };
+    test::s_saved_value<decltype(COLCALC::production_worker_bonus.robo_miner_plant)> miner{COLCALC::production_worker_bonus.robo_miner_plant};
+    COLCALC::production_worker_bonus.robo_miner_plant = 40;
+    constexpr int NOTHING = 3, FACTORY = 100 + BUILDING_AUTOMATED_FACTORY, MINER = 100 + BUILDING_ROBO_MINER_PLANT;
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Factory", false, 9);
+    Building_(&state, BUILDING_ROBO_MINER_PLANT, 60, "Miner", false, 8);
+    put(7, NOTHING, 100, 8);  // adds nothing, but opens the miner
+    put(8, MINER, 100, TECH_FIELD_COMPUTERS);
+    put(9, FACTORY, 300, TECH_FIELD_COMPUTERS);
+    me.tech_fields[7] = me.tech_fields[9] = 2;
+    me.research_produced = 20;
+
+    test::s_saved_value<bool> advised{advisor::enabled}, rule{advisor::rules_arms_worth}, best_play{AIBUILD::best_play};
+    advisor::enabled = AIBUILD::best_play = true;
+    advisor::rules_arms_worth = false;
+    DOCTEST_REQUIRE(research_worth::Fields(0).size() == 1);  // the miner is not on offer yet
+    DOCTEST_CHECK(research_worth::Fields(0)[0].field == 9);
+
+    advisor::rules_arms_worth = true;
+    DOCTEST_CHECK(research_worth::One_Scale(0));
+    const uint32_t seed = game_random::Get_Random_Seed();
+    std::vector<research_worth::s_field> fields = research_worth::Fields(0);
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == seed);
+    DOCTEST_REQUIRE(fields.size() == 2);
+    DOCTEST_CHECK(fields[0].field == 7);
+    DOCTEST_CHECK(fields[0].application == NOTHING);
+    DOCTEST_CHECK(fields[0].gives == 0);
+    DOCTEST_CHECK(fields[0].leads == MINER);
+    DOCTEST_CHECK(fields[0].leads_turns == std::max(1, prudence::Research_Turns(0, 7)) + std::max(1, prudence::Research_Turns(0, 8)));
+    DOCTEST_CHECK(fields[1].leads == 0);
+    DOCTEST_CHECK(me.tech_applications[MINER] == TECH_RESEARCH_STATUS_AVAILABLE);
+    DOCTEST_CHECK(me.tech_fields[8] == 0);
+    // The dice: a factory worth less than half of that gives way, one worth more stands.
+    DOCTEST_REQUIRE(fields[1].worth < research_worth::DRAWN * fields[0].worth);
+    DOCTEST_CHECK(research_worth::Instead_Of(0, FACTORY) == NOTHING);
+    DOCTEST_CHECK(research_worth::Instead_Of(0, NOTHING) == NOTHING);
+    for (int cost = 300; cost > 0 && fields[1].worth < research_worth::DRAWN * fields[0].worth; cost -= 5) {
+        TECHDATA::technology_fields[9].cost = static_cast<decltype(TECHDATA::technology_fields[9].cost)>(cost);
+        fields = research_worth::Fields(0);
+    }
+    DOCTEST_REQUIRE(fields[0].field == 7);
+    DOCTEST_REQUIRE(fields[1].worth < fields[0].worth);
+    DOCTEST_REQUIRE(fields[1].worth >= research_worth::DRAWN * fields[0].worth);
+    DOCTEST_CHECK(research_worth::Instead_Of(0, FACTORY) == FACTORY);
+
+    // The order the mentat reads: the needs, then the best first, whatever the weights of the dice.
+    std::vector<prudence::s_choice> order = {{9, 11, prudence::NEED_RANGE}, {FACTORY, 9, prudence::NEED_NONE}, {5, 12, prudence::NEED_NONE}, {NOTHING, 7, prudence::NEED_NONE}};
+    research_worth::Arrange(0, {{FACTORY, 9, 1000}, {5, 12, 500}, {NOTHING, 7, 1}}, &order);
+    DOCTEST_REQUIRE(order.size() == 4);
+    DOCTEST_CHECK(std::vector<int16_t>{order[0].field, order[1].field, order[2].field, order[3].field} == std::vector<int16_t>{11, 7, 9, 12});
+
+    // Why, in words: what it leads to and how far that is.
+    mentat::s_research_plan plan;
+    plan.field = 7;
+    plan.application = NOTHING;
+    plan.turns = 5;
+    plan.most = true;
+    plan.leads = MINER;
+    plan.leads_turns = 10;
+    TECHDATA::technology_applications[MINER].name = const_cast<char*>("Robo Miners");
+    const mentat::s_text leads = mentat::Research_Why(0, {}, plan, true);
+    DOCTEST_CHECK(mentat::Utf8(leads).find("Robo Miners, 10 turns") != std::string::npos);
+    plan.leads = 0;
+    plan.stronger = 17;
+    const mentat::s_text arms = mentat::Research_Why(0, {}, plan, true);
+    DOCTEST_CHECK(mentat::Utf8(arms).find("about 17% stronger") != std::string::npos);
+}
+
+DOCTEST_TEST_CASE("arms worth: twice the hits or twice the guns count as the square law has them, and a race that likes warships takes them sooner") {
+    s_scope scope;
+    s_recommend_scope recommend;
+    s_weapon_scope weapons;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& me = state.players[0];
+
+    arms_worth::s_craft now;
+    now.design.cost = 100;
+    now.design.ship_weapon[0].type = 2;
+    now.design.ship_weapon[0].count = 4;
+    now.hits = 100;
+    const auto against = [&now](auto change) {
+        arms_worth::s_craft then = now;
+        change(then);
+        return arms_worth::Ratio(then, now, 0, 1);
+    };
+    const double root = std::sqrt(2.0);
+    DOCTEST_CHECK(against([](arms_worth::s_craft&) {}) == doctest::Approx(1));
+    DOCTEST_CHECK(against([](arms_worth::s_craft& c) { c.hits = 200; }) == doctest::Approx(root));
+    DOCTEST_CHECK(against([](arms_worth::s_craft& c) { c.design.ship_weapon[0].count = 8; }) == doctest::Approx(root));
+    DOCTEST_CHECK(against([](arms_worth::s_craft& c) { c.hits = 200; c.design.ship_weapon[0].count = 8; }) == doctest::Approx(2));
+    DOCTEST_CHECK(against([](arms_worth::s_craft& c) { c.design.cost = 200; }) == doctest::Approx(0.5));  // twice the money, half the ships
+    DOCTEST_CHECK(against([](arms_worth::s_craft& c) { c.attack = 20; }) > 1.01);
+    DOCTEST_CHECK(against([](arms_worth::s_craft& c) { c.defense = 20; }) > 1.01);
+    DOCTEST_CHECK(against([](arms_worth::s_craft& c) { c.shield = 100; }) == doctest::Approx(2));  // it stops these guns, not the war
+    now.design.ship_weapon[0].count = 0;
+    DOCTEST_CHECK(against([](arms_worth::s_craft& c) { c.hits = 200; }) == 1);  // nobody shoots: nothing to compare
+
+    // Trying an application out leaves the empire and the dice as they were.
+    constexpr int IDLE = 151, FIELD = 12;
+    TECHDATA::technology_applications[IDLE].tech_field_id = FIELD;
+    me.tech_applications[IDLE] = TECH_RESEARCH_STATUS_AVAILABLE;
+    me.tech_fields[FIELD] = 2;
+    const uint32_t seed = game_random::Get_Random_Seed();
+    const arms_worth::s_yard yard(0);
+    DOCTEST_CHECK(yard.Stronger(IDLE) == doctest::Approx(1));
+    DOCTEST_CHECK(yard.Stronger(0) == 1);
+    DOCTEST_CHECK(me.tech_applications[IDLE] == TECH_RESEARCH_STATUS_AVAILABLE);
+    DOCTEST_CHECK(me.tech_fields[FIELD] == 2);
+    DOCTEST_CHECK(game_random::Get_Random_Seed() == seed);
+
+    test::s_saved_value<bool> advised{advisor::enabled}, taste{advisor::rules_race_taste}, best_play{AIBUILD::best_play};
+    test::s_saved_value<decltype(MOX::stardate)> date{MOX::stardate};
+    advisor::enabled = advisor::rules_race_taste = AIBUILD::best_play = true;
+    MOX::stardate = 35100;
+    state.colonies[0].production[ECON_INDUSTRY] = 20;
+    state.colonies[0].maintenance[ECON_INDUSTRY] = 0;
+    me.race = STOCK_RACE_HUMAN;
+    const double calm = arms_worth::s_yard(0).Warship();
+    me.race = STOCK_RACE_BULRATHI;
+    DOCTEST_CHECK(calm > 0);
+    DOCTEST_CHECK(arms_worth::s_yard(0).Warship() == doctest::Approx(calm / race_taste::Warship_Share(0)));
+    DOCTEST_CHECK(race_taste::Warship_Share(0) < 1);
+}
+
 DOCTEST_TEST_CASE("turn: the turns of a building are those the player's own build window counts") {
     s_scope scope;
     s_economy_scope tables;
@@ -7071,6 +7219,121 @@ DOCTEST_TEST_CASE("prudence: whom it holds for, a losing war, whom an empire spa
     DOCTEST_CHECK(prudence::Spares(0, 3));
     DOCTEST_CHECK_FALSE(prudence::Spares(0, 1));
     DOCTEST_CHECK_FALSE(prudence::Spares(1, 3));
+}
+
+DOCTEST_TEST_CASE("research on one scale: the race's field and the sums' field, told as the player chose") {
+    mentat::s_computer_turn turn;
+    mentat::s_research_plan food, liked, other, sums;
+    food.field = 3;
+    food.rule = mentat::RESEARCH_FOOD;
+    liked.field = 7;
+    liked.sums_field = 9;
+    liked.sums_percent = 40;
+    other.field = 8;
+    sums.field = 9;
+    turn.research = {food, liked, other, sums};
+    const auto order = [&turn] {
+        std::string fields;
+        for (const mentat::s_research_plan& plan : mentat::Research_Told(turn)) fields += std::to_string(plan.field);
+        return fields;
+    };
+    const auto before = mentat::taste;
+    mentat::taste = mentat::TASTE_BOTH;
+    DOCTEST_CHECK(order() == "3789");
+    mentat::taste = mentat::TASTE_RACE;
+    DOCTEST_CHECK(order() == "3789");
+    mentat::taste = mentat::TASTE_SUMS;
+    DOCTEST_CHECK(order() == "3978");  // the sums' field first, but not before the need of food
+    turn.research[1].sums_field = 0;   // they agree
+    DOCTEST_CHECK(order() == "3789");
+    mentat::taste = before;
+}
+
+DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship that waits, and nothing else") {
+    test::s_game_state state;
+    test::Load_Base_Texts();
+    using battle_plan::e_order;
+    const auto keys = [](const battle_plan::s_plan& plan) {
+        std::string all;
+        for (const mentat::s_text& line : mentat::Battle_Lines(plan)) {
+            all += line.key.substr(std::string("mentat.battle.").size()) + " ";
+            const std::string words = mentat::Utf8(line);
+            DOCTEST_CHECK_MESSAGE(words.find_first_of("{}") == std::string::npos, words);
+        }
+        return all;
+    };
+    battle_plan::s_plan plan;
+    DOCTEST_CHECK(keys(plan).empty());  // nobody waits for an order
+
+    plan.order = e_order::FIGHT;
+    plan.ship = "Lion";
+    plan.balance = {3, 40, 200, 20, 100};  // we take 40 of his 100 in a round, he 20 of our 200
+    plan.target = 2;
+    plan.target_name = "Shark";
+    plan.squares = 12;
+    plan.hits = 60;
+    plan.place = battle_plan::CLOSE;
+    plan.nearer = true;
+    plan.can_shoot = true;
+    plan.here = {5, 10};
+    plan.there = {30, 18};
+    plan.close = {30, 18};
+    DOCTEST_CHECK(keys(plan) == "chance target near_close ");
+    const std::vector<mentat::s_text> lines = mentat::Battle_Lines(plan);
+    DOCTEST_CHECK(mentat::Utf8(lines[0]).find("you take 40 % of the enemy's strength, the enemy takes 10 % of yours") != std::string::npos);
+    DOCTEST_CHECK(mentat::Utf8(lines[1]).find("Shark, 12 squares away") != std::string::npos);
+    DOCTEST_CHECK(mentat::Utf8(lines[2]).find("about 30 instead of 5") != std::string::npos);
+    plan.hits = 25;  // the volley from there is enough
+    DOCTEST_CHECK(keys(plan) == "chance target_finish near_close ");
+    plan.place = battle_plan::MIDDLE;
+    plan.there = {5, 10};  // rockets: the same from everywhere
+    DOCTEST_CHECK(keys(plan) == "chance target near_middle_plain ");
+    plan.place = battle_plan::HERE;
+    plan.nearer = false;
+    DOCTEST_CHECK(keys(plan) == "chance target stay ");
+    plan.close = {5, 10};
+    DOCTEST_CHECK(keys(plan) == "chance target stay_plain ");
+    plan.target = 0;  // a planet does not come nearer: the arms reach it from here, or there is nothing to say
+    DOCTEST_CHECK(keys(plan) == "chance target_planet stay_planet ");
+    plan.here.own = 0;
+    DOCTEST_CHECK(keys(plan) == "chance target_planet ");
+    plan.here.own = 5;
+    plan.target = 2;
+
+    // The shots are fired: nothing more to do.
+    plan.can_shoot = false;
+    DOCTEST_CHECK(keys(plan) == "chance done ");
+
+    plan.order = e_order::LEAVE;
+    DOCTEST_CHECK(keys(plan) == "leave ");
+    plan.order = e_order::LEAVE_EMPTY;
+    DOCTEST_CHECK(keys(plan) == "chance leave_empty ");
+    plan.order = e_order::LEAVE_DAMAGED;
+    DOCTEST_CHECK(keys(plan) == "chance leave_damaged ");
+
+    // The time: near the end it is said who gains by it.
+    plan.order = e_order::FIGHT;
+    plan.rounds_left = 21;
+    DOCTEST_CHECK(keys(plan) == "chance done ");
+    plan.rounds_left = 20;
+    DOCTEST_CHECK(keys(plan) == "chance clock_defence done ");
+    plan.balance.attacks = true;
+    plan.rounds_left = 1;
+    DOCTEST_CHECK(keys(plan) == "chance clock done ");
+
+    // The chance: with equal sides the time is for the defender, and the two chances make a whole.
+    using battle_plan::Win_Chance;
+    DOCTEST_CHECK(Win_Chance({0, 30, 100, 30, 100, true}) == 43);
+    DOCTEST_CHECK(Win_Chance({0, 30, 100, 30, 100, false}) == 57);
+    DOCTEST_CHECK(Win_Chance({0, 600, 2000, 300, 1000, true}) == 91);  // twice as many equal ships
+    DOCTEST_CHECK(Win_Chance({0, 300, 1000, 600, 2000, false}) == 9);
+    DOCTEST_CHECK(Win_Chance({0, 60, 100, 30, 100, true}) > 43);
+    DOCTEST_CHECK(Win_Chance({0, 30, 50, 30, 100, true}) < 43);
+    // The same ships after 30 rounds without a decision: the attacker's time runs out.
+    DOCTEST_CHECK(Win_Chance({30, 600, 2000, 300, 1000, true}) == 20);
+    DOCTEST_CHECK(Win_Chance({30, 300, 1000, 600, 2000, false}) == 80);
+    DOCTEST_CHECK(Win_Chance({1, 30, 100, 30, 0}) == 100);
+    DOCTEST_CHECK(Win_Chance({1, 0, 0, 30, 100}) == 0);
 }
 
 }

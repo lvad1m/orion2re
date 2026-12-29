@@ -42,6 +42,8 @@ namespace advisor {
     extern int32_t building_worth_scope;     // for benches: 0 every advised empire, 1 the even seats, 2 the odd ones
     extern bool rules_colony_worth;          // a colony stands in one queue with the buildings, by its worth (colony_worth.h)
     extern bool rules_research_worth;        // the economy's fields by their worth a turn of research (research_worth.h)
+    extern bool rules_arms_worth;            // ... and of the ships' fields on the same scale, whole branches ahead (research_worth.h)
+    extern int32_t arms_worth_scope;         // for benches, as building_worth_scope
     extern bool rules_war_worth;             // a war is begun by its expected outcome (war_odds.h)
     extern bool rules_attack_worth;          // a sortie against a colony by what it wins and risks (war_odds.h)
     extern bool rules_fleet_worth;           // a warship before the buildings when it is worth more (fleet_worth.h)

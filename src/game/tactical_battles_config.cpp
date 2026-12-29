@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/battle_plan.h"
 #include "game/tactical_battles.h"
 
 // Configuration globals bound from specs/config/main.json5 (namespace "combat"), kept apart from
@@ -17,3 +18,9 @@ namespace tacbattle {
     int32_t ai_retreat_ratio_role = 0;
 
 } // namespace tacbattle
+
+namespace battle_plan {
+
+    bool counts_loaded_only = false;
+
+} // namespace battle_plan

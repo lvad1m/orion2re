@@ -2,6 +2,8 @@
 
 #include "game/chronicle.h"
 #include "game/debug_overlay.h"
+#include "game/battle_plan.h"
+#include "game/mentat_battle.h"
 #include "game/mentat.h"
 #include "game/mentat_review.h"
 #include "game/texts.h"
@@ -799,6 +801,41 @@ namespace mentat {
             ImGui::PopStyleVar(4);
         }
 
+        // In a tactical battle, while a ship waits for the player's order: what the engine would do with it, in a small window under the bar.
+        // Its title folds it. A red ring marks the target, a yellow one the place whose right click turns the ship.
+        void Draw_Battle_(const battle_plan::s_plan& plan) {
+            const std::vector<s_text> lines = Battle_Lines(plan);
+            if (lines.empty()) return;
+            const ImGuiIO& io = ImGui::GetIO();
+            // The game's picture stands in the middle of the window, as large as fits (platform.cpp, Ensure_Render_Presentation).
+            const float scale = std::min(io.DisplaySize.x / static_cast<float>(video::g_screen_res_x), io.DisplaySize.y / static_cast<float>(video::g_screen_res_y));
+            const ImVec2 corner((io.DisplaySize.x - scale * video::g_screen_res_x) / 2.0f, (io.DisplaySize.y - scale * video::g_screen_res_y) / 2.0f);
+            const auto mark = [&](int32_t x, int32_t y, float radius, ImU32 color) {
+                if (x < 0 || y < 0 || x >= COMBAT_GRID_VIEW_WIDTH * 20 || y >= COMBAT_GRID_VIEW_HEIGHT * 20) return;
+                const ImVec2 at(corner.x + scale * x, corner.y + scale * y);
+                ImGui::GetBackgroundDrawList()->AddCircle(at, radius * scale + 2.0f, IM_COL32(0, 0, 0, 200), 0, 4.0f);
+                ImGui::GetBackgroundDrawList()->AddCircle(at, radius * scale + 2.0f, color, 0, 2.0f);
+            };
+            if (plan.order == battle_plan::e_order::FIGHT && (plan.can_shoot || plan.nearer)) {
+                mark(plan.x, plan.y, static_cast<float>(plan.size), IM_COL32(255, 90, 70, 255));
+            }
+            const float width = std::min(io.DisplaySize.x * 0.42f, 30.0f * ImGui::GetFontSize());
+            ImGui::SetNextWindowPos(ImVec2(g_place.x, g_place.y + ImGui::GetFontSize() + 6.0f), ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowBgAlpha(0.72f);
+            const ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoFocusOnAppearing;
+            if (ImGui::Begin(Label_("mentat.battle.title", "mentat_battle").c_str(), nullptr, flags)) {
+                ImGui::PushTextWrapPos(width);
+                for (const s_text& line : lines) {
+                    std::string words = Utf8(line);
+                    for (size_t at = words.find(" %"); at != std::string::npos; at = words.find(" %", at)) words.replace(at, 1, "\xC2\xA0");  // the sign stays with its number
+                    ImGui::TextUnformatted(words.c_str());
+                }
+                ImGui::PopTextWrapPos();
+                ImGui::Dummy(ImVec2(width, 0.0f));
+            }
+            ImGui::End();
+        }
+
         void Draw_Summary_(const s_summary& summary) {
             const ImVec4 head = k_head_color;
             const bool several = summary.sections.size() > 1;
@@ -1287,6 +1324,8 @@ namespace mentat {
             }
             const s_summary* summary = Current();
             const int32_t new_count = New_Count();
+            battle_plan::listening = Available();
+            if (battle_plan::listening) Draw_Battle_(battle_plan::Told());
             if (g_collapsed) {
                 Draw_Bar_(new_count);
                 return;

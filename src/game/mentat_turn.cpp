@@ -559,7 +559,7 @@ namespace mentat {
             lines.Add(ADVICE_ECON_RESEARCH, USUAL, line.key, line.args, "mentat.recommend_why.research.change", Research_Change_Why(player, in, *change).args,
                 {{.kind = ORDER_RESEARCH, .product = change->application, .target = change->field}});
         } else if (in.turn.research_turns == 0 && points > 0 && points != 0x7FFF && !in.turn.research.empty()) {
-            const s_research_plan& plan = in.turn.research[0];
+            const s_research_plan plan = Research_Told(in.turn)[0];
             s_text why = Research_Why(player, in, plan, true);
             lines.Add(ADVICE_ECON_NO_RESEARCH, URGENT, "mentat.recommend.research.choose", Research_Args(plan), why.key, std::move(why.args),
                 {{.kind = ORDER_RESEARCH, .product = plan.application, .target = plan.field}});
@@ -581,10 +581,25 @@ namespace mentat {
         }
         bool good = false;
         const std::string gains = plan.building.measured ? Gains_(plan.building, &good) : std::string();
-        const std::string gives = good ? Text_(base + "gives_building", {{"star", Star_(plan.building.colony)}, {"gains", gains}})
-                                       : std::string(texts::Get((base + "gives_" + Gives_(plan.application)).c_str()));
-        if (plan.turns <= 0) return {base + "plain", {{"gives", gives}}, {}};
-        return {base + (!first ? "also" : plan.most ? "first" : "usual"), {{"gives", gives}, {"turns", Num_(plan.turns)}}, {}};
+        const auto kind = [&base](int16_t application) { return std::string(texts::Get((base + "gives_" + Gives_(application)).c_str())); };
+        const std::string gives = plan.leads > 0 ? Text_(base + "gives_lead", {{"tech", Name_Of_(TECHDATA::technology_applications[plan.leads].name)}, {"turns", Num_(plan.leads_turns)},
+                                                       {"gives", kind(plan.leads)}})
+            : plan.stronger > 0                  ? Text_(base + "gives_stronger", {{"percent", Num_(plan.stronger)}})
+            : good                               ? Text_(base + "gives_building", {{"star", Star_(plan.building.colony)}, {"gains", gains}})
+                                                 : kind(plan.application);
+        s_text why = {base + "plain", {{"gives", gives}}, {}};
+        if (plan.turns > 0) why = {base + (!first ? "also" : plan.most && plan.sums_field == 0 ? "first" : "usual"), {{"gives", gives}, {"turns", Num_(plan.turns)}}, {}};
+        if (!first || plan.sums_field == 0 || taste != TASTE_BOTH) return why;
+        return {base + "by_taste", {{"why", Text_(why.key, why.args)}, {"field", Name_Of_(TECHDATA::technology_fields[plan.sums_field].name)}, {"percent", Num_(plan.sums_percent)}}, {}};
+    }
+
+    std::vector<s_research_plan> Research_Told(const s_computer_turn& turn) {
+        std::vector<s_research_plan> told = turn.research;
+        const auto liked = std::find_if(told.begin(), told.end(), [](const s_research_plan& p) { return p.sums_field > 0; });
+        if (taste != TASTE_SUMS || liked == told.end()) return told;
+        const auto sums = std::find_if(told.begin(), told.end(), [&liked](const s_research_plan& p) { return p.field == liked->sums_field; });
+        if (sums != told.end() && liked < sums) std::rotate(liked, sums, sums + 1);
+        return told;
     }
 
     s_text Design_Text(int16_t player, const s_design_plan& plan) {

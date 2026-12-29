@@ -16,6 +16,9 @@ namespace mentat {
     std::vector<std::pair<std::string, std::string>> Research_Args(const s_research_plan& plan);  // screen, field, tech
     // `first`: the field the computer takes first; the others say what they give and how long they take.
     s_text Research_Why(int16_t player, const s_advice_input& in, const s_research_plan& plan, bool first);
+    // The fields in the order the mentat tells them: the engine's own, or with `interface mentat_taste = sums` the sums' field before the one
+    // the race likes better.
+    std::vector<s_research_plan> Research_Told(const s_computer_turn& turn);
     // The field the computer leaves the present one for (prudence::Worth_Changing); nullptr when it does not. The points gathered are one
     // sum for all fields (research_accumulated), so a change loses none. The author's word of 24.12.2026: the mentat says why, and how many
     // turns more the present field takes.

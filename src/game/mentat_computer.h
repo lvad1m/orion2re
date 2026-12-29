@@ -66,7 +66,12 @@ namespace mentat {
         int16_t application = 0;
         int32_t turns = -1;     // the science screen's estimate; -1: no research points
         e_research_rule rule = RESEARCH_WEIGHT;
-        bool most = false;      // the field of the economy that gives most for each turn of research (research_worth.h)
+        bool most = false;      // the field of the economy that gives most for each turn of research (research_worth.h); one scale: of all fields
+        int16_t leads = 0;      // one scale: the application further down the branch for which it is taken, 0: for its own
+        int32_t leads_turns = 0;  // ... and the turns of research up to it
+        int32_t stronger = 0;   // one scale: taken for the warships, which get so much stronger for the same money, in per cent; 0: for the colonies
+        int16_t sums_field = 0;   // one scale: the race takes this field for its warships, though the sums put that one first (research_worth::By_Sums)
+        int32_t sums_percent = 0;  // ... and by how much
         s_queue_plan building;  // the building it opens, measured in the colony with the most people that lacks it; product -1: none
     };
     // A design of the player's that the computer would make otherwise: the game's own command AD (build screen) rebuilds the designs with

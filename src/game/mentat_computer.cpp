@@ -459,9 +459,18 @@ namespace mentat {
             }
         }
         const std::vector<research_worth::s_field> fields = research_worth::Enabled(player) ? research_worth::Fields(player) : std::vector<research_worth::s_field>();
+        const research_worth::s_sums sums = fields.empty() ? research_worth::s_sums() : research_worth::By_Sums(player);
         for (s_research_plan& plan : plans) {
             plan.turns = prudence::Research_Turns(player, plan.field);
             plan.most = !fields.empty() && fields[0].field == plan.field;
+            const auto worth = std::find_if(fields.begin(), fields.end(), [&plan](const research_worth::s_field& f) { return f.field == plan.field && f.application == plan.application; });
+            if (worth == fields.end()) continue;
+            plan.leads = worth->leads;
+            plan.leads_turns = worth->leads_turns;
+            plan.stronger = 2 * worth->arms > worth->gives ? worth->stronger : 0;
+            if (!plan.most) continue;
+            plan.sums_field = sums.field;
+            plan.sums_percent = sums.percent;
         }
         for (size_t i = 0; i < plans.size() && i < RESEARCH_MEASURED; ++i) Measure_Building_(player, &plans[i]);
         return plans;

@@ -32,6 +32,7 @@
         { namespace: "combat", name: "ai_keep_range" },
         { namespace: "combat", name: "ai_withdraw_damaged" },
         { namespace: "combat", name: "ai_value_retreat" },
+        { namespace: "combat", name: "ai_real_volley" },
       ],
     },
     {

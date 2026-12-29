@@ -2,6 +2,7 @@
 
 #include "doctest/doctest.h"
 #include "../fixtures/game_state.h"
+#include "game/battle_plan.h"
 #include "game/tactical_battles.h"
 
 #include <string>
@@ -91,6 +92,18 @@ DOCTEST_TEST_CASE("the tactics scope picks the players by index; monsters never"
     DOCTEST_CHECK_FALSE(tacbattle::Improved(MAX_PLAYERS));
     tacbattle::ai_tactics_scope = 0;
     DOCTEST_CHECK(tacbattle::Improved(1));
+}
+
+DOCTEST_TEST_CASE("loaded launchers only: off by default, for the players of the scope, monsters never") {
+    DOCTEST_CHECK_FALSE(battle_plan::counts_loaded_only);
+    DOCTEST_CHECK_FALSE(battle_plan::Counts_Loaded_Only(0));
+    battle_plan::counts_loaded_only = true;
+    tacbattle::ai_tactics_scope = 1;
+    DOCTEST_CHECK(battle_plan::Counts_Loaded_Only(2));
+    DOCTEST_CHECK_FALSE(battle_plan::Counts_Loaded_Only(3));
+    DOCTEST_CHECK_FALSE(battle_plan::Counts_Loaded_Only(MAX_PLAYERS));
+    battle_plan::counts_loaded_only = false;
+    tacbattle::ai_tactics_scope = 0;
 }
 
 DOCTEST_TEST_CASE("focus fire helpers: finish test, focus score order, capped boost") {

@@ -54,7 +54,7 @@ namespace building_worth {
     s_worth Reckon(s_colony* colony, int16_t building);
     // The present worth of knowing a technology: what `building` (BUILDING_NO_BUILDING: none) brings beyond its cost in every colony that
     // can build it, or what the technology itself changes in the colonies' figures and room. Colonies and player are left as they were.
-    double Of_Technology(int16_t player, int16_t application, int16_t building);
+    double Of_Technology(int16_t player, int16_t application, int16_t building, int32_t government = -1);
     // What the colony makes a turn, whoever owns it, in units of industry at the rates of `player`.
     double Makes(int16_t player, const s_colony& colony);
     // The building of the economy worth most to the colony, of those marked in `can_build` (nullptr: of all it can build), weighed by the

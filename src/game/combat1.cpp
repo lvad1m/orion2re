@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/battle_plan.h"
+
 #include "config/config_loader.h"
 #include "game/boarding.h"
 #include "combat1_turn_order.h"
@@ -39,6 +41,7 @@ namespace COMBAT1 {
 
     static int16_t Get_Tactical_Input() {
         for (;;) {
+            battle_plan::Ask(MOX::cur_ship);
             const int16_t input_value = fields::Get_Input();
             if (!Process_Interface_Reload_Input(input_value)) {
                 return input_value;
@@ -350,6 +353,7 @@ namespace COMBAT1 {
                         if (MOX::net_flag != 0 && MOX::PLAYER_NUM != MOX::net_destination) {
                             Send_Tactical_Combat_Message(MOX::net_destination, TACTICAL_NET_MSG_AUTO_TURN, 0, 0, 0);
                         }
+                        battle_plan::Nobody_Waits();
                         CMBTAI::Do_Auto_Ship_Turn();
                         if (MOX::FULL_DRAW_SCREEN_FLAG != 0) {
                             Add_Tactical_Combat_Fields();
