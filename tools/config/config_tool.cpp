@@ -1,6 +1,14 @@
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <string>
+
+#if defined(_WIN32)
+#include <crtdbg.h>
+
+extern "C" __declspec(dllimport) unsigned int __stdcall SetErrorMode(unsigned int mode);
+#endif
 
 #include "generate_catalog.h"
 #include "generate_cpp.h"
@@ -20,6 +28,18 @@ namespace {
             "  config-tool check <schema.json5> <committed-directory> <temporary-directory>\n"
             "  config-tool docs <schema.json5> <output-directory>\n"
             "  config-tool catalog <schema.json5> <output.json>\n");
+    }
+
+    // The build runs this tool by itself: an error goes to its log, never into a window that waits for somebody's click.
+    void No_Error_Windows_() {
+#if defined(_WIN32)
+        for (const int type : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {
+            _CrtSetReportMode(type, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+            _CrtSetReportFile(type, _CRTDBG_FILE_STDERR);
+        }
+        _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+        SetErrorMode(0x0001u /* SEM_FAILCRITICALERRORS */ | 0x0002u /* SEM_NOGPFAULTERRORBOX */ | 0x8000u /* SEM_NOOPENFILEERRORBOX */);
+#endif
     }
 
 #if defined(ORION2RE_CONFIG_TOOL_LINK_GAME)
@@ -125,9 +145,8 @@ namespace {
         return true;
     }
 #endif
-} // namespace
 
-int main(int argc, char** argv) {
+int Run_(int argc, char** argv) {
     const bool validate = argc == 3 && std::strcmp(argv[1], "validate") == 0;
     const bool generate = argc == 4 && std::strcmp(argv[1], "generate") == 0;
     const bool check = argc == 5 && std::strcmp(argv[1], "check") == 0;
@@ -175,4 +194,15 @@ int main(int argc, char** argv) {
         return 1;
     }
     return 0;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    No_Error_Windows_();
+    try {
+        return Run_(argc, argv);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "config-tool: %s\n", error.what());  // "bad allocation": the computer is out of memory, run the build again
+        return 1;
+    }
 }
