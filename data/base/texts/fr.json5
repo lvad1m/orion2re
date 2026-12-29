@@ -2397,6 +2397,10 @@
         title: "L'IA tactique ne compte que les lanceurs chargés",
         body: "Un lanceur qui a épuisé ses missiles ne compte plus ni comme danger ni comme force quand le camp de l'ordinateur décide de se replier et choisit sa cible. L'original le compte comme plein. Vos vaisseaux en combat automatique calculent de même.",
       },
+      ai_siege: {
+        title: "L'IA tactique s'approche des planètes",
+        body: "Quand il ne reste que la planète à viser, les vaisseaux de l'ordinateur vont là où leurs armes chargées frappent le plus fort. Dans l'original, un camp aux armes à longue portée reste sur place et attend l'ennemi, mais une planète ne vient jamais. Vos vaisseaux en combat automatique font de même.",
+      },
     },
     interface: {
       chronicle: {

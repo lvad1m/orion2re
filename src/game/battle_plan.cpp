@@ -106,6 +106,7 @@ namespace battle_plan {
         const int8_t mode = MOX::player_mode[side];
         const bool held = (mode == 2 || mode == 3) && (MOX::combat_turn != 1 || TECHDATA::weapons[me.weapons[0].weapon_id].type != WEAPON_TYPE_MISSILE);
         plan.place = held ? HERE : static_cast<e_place>(CMBTAI::Combat_Ship_Class(ship, plan.target));
+        if (plan.target == 0) plan.place = static_cast<e_place>(CMBTAI::Siege_Place(ship, plan.place));
         const int16_t range = Range_(ship, plan.target);
         const int16_t stop = plan.place == HERE ? range : std::min(range, STOP[plan.place]);
         const auto fire = [&](int16_t at) {
@@ -180,7 +181,7 @@ namespace battle_plan {
     }
 
     void Weighed(int16_t player, const s_balance& balance) {
-        if (!counts_loaded_only || !timer::headless) return;
+        if (!(counts_loaded_only || tacbattle::ai_siege) || !timer::headless) return;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "balance: stardate %d, round %d, side %d, attacks %d, damage %d hits %d, enemy damage %d hits %d",
             (int)MOX::stardate, (int)balance.round, (int)player, balance.attacks ? 1 : 0, (int)balance.own_damage,
             (int)balance.own_hits, (int)balance.enemy_damage, (int)balance.enemy_hits);

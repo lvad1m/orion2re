@@ -65,6 +65,14 @@ namespace tacbattle {
         return Scope_Allows(ai_tactics_scope, owner, MAX_PLAYERS);
     }
 
+    int8_t Siege_Class(const int32_t (&damage)[3], int8_t now) {
+        int8_t best = now;
+        for (int8_t c = 2; c >= 0; --c) {
+            if (static_cast<int64_t>(damage[c]) * 10 > static_cast<int64_t>(damage[best]) * 11) best = c;
+        }
+        return best;
+    }
+
     bool Can_Finish(int32_t expected_damage, int32_t remaining_hits) {
         return expected_damage > 0 && remaining_hits > 0 && expected_damage >= remaining_hits;
     }

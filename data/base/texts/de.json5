@@ -2397,6 +2397,10 @@
         title: "Taktische KI zählt nur geladene Werfer",
         body: "Ein Werfer, der seine Raketen verschossen hat, zählt nicht mehr als Gefahr oder Stärke, wenn die Computerseite über einen Rückzug und über ihr Ziel entscheidet. Im Original zählt er als voll. Ihre Schiffe im automatischen Kampf rechnen ebenso.",
       },
+      ai_siege: {
+        title: "Taktische KI rückt an Planeten heran",
+        body: "Ist nur noch der Planet als Ziel übrig, fliegen die Schiffe des Computers dorthin, wo ihre geladenen Waffen am stärksten treffen. Im Original bleibt eine Seite mit weitreichenden Waffen stehen und wartet auf den Gegner, doch ein Planet kommt nie. Ihre Schiffe im automatischen Kampf verhalten sich ebenso.",
+      },
     },
     interface: {
       chronicle: {

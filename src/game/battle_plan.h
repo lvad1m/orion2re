@@ -90,6 +90,8 @@ namespace CMBTAI {
     // The weighing of CMBTAI::Retreat_Check, without its verdict: every ship fires at the enemy it hurts most, nobody shoots at what is
     // already dead. Reads the battle only.
     battle_plan::s_balance Weigh_Sides(int16_t player_idx);
+    // The movement class of a ship whose target is the planet (tacbattle::Siege_Class); `now` when combat ai_siege is off for its owner.
+    int8_t Siege_Place(int16_t ship_idx, int8_t now);
     // Whether the computer in the place of `player_idx` would leave the battle now. Marks nothing.
     bool Side_Would_Leave(int16_t player_idx);
 

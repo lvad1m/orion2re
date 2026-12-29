@@ -22,6 +22,7 @@ namespace tacbattle {
     extern bool ai_keep_range;         // combat ai_keep_range
     extern bool ai_withdraw_damaged;   // combat ai_withdraw_damaged
     extern bool ai_value_retreat;      // combat ai_value_retreat
+    extern bool ai_siege;              // combat ai_siege
     extern int32_t ai_value_colony_pop;  // combat ai_value_colony_pop: value of one population unit (1000)
     extern int32_t ai_tactics_scope;   // combat ai_tactics_scope: 0 = all, 1 = even players, 2 = odd players
     extern int32_t ai_retreat_ratio;   // combat ai_retreat_ratio: the original 1 to 5 by default
@@ -101,6 +102,11 @@ namespace tacbattle {
 
     // The shot finishes the target: expected damage at the current range reaches its remaining hits.
     bool Can_Finish(int32_t expected_damage, int32_t remaining_hits);
+
+    // A ship before a planet, by its movement class (CMBTAI::Combat_Ship_Class: 0 close, 1 middle, 2 as it stands): the class in which its
+    // loaded weapons do the most, `now` unless another does more than a tenth more. damage[class]. A planet never comes nearer, so there
+    // is nothing to wait for (docs/LocalLLM/tactical.md 5b, formula 5).
+    int8_t Siege_Class(const int32_t (&damage)[3], int8_t now);
     // The side focus score: the target's threat (its expected damage against the side) times the share of its
     // remaining hits the shooter can destroy (own_damage capped at the hits), in percent of that threat.
     int32_t Focus_Score(int32_t damage_against_side, int32_t remaining_hits, int32_t own_damage);

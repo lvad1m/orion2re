@@ -857,6 +857,20 @@ namespace CMBTAI {
         return total;
     }
 
+    int8_t Siege_Place(int16_t ship_idx, int8_t now) {
+        s_combat_data& ship = MOX::combat_data[ship_idx];
+        if (!tacbattle::ai_siege || !tacbattle::Improved(ship.owner) || now < 0 || now > 2) return now;
+        const int16_t here = std::max<int16_t>(1, Range_To_Ship(ship_idx, 0));
+        const int16_t range[3] = {1, std::min<int16_t>(here, 5), here};  // the classes stop at 3 and 15 squares, three to a unit of range
+        const auto facing = ship.facing_dir;  // the ship turns to the planet before it fires
+        ship.facing_dir = static_cast<decltype(ship.facing_dir)>(CMBTMOV1::Get_Facing(static_cast<int16_t>(ship.x), static_cast<int16_t>(ship.y),
+            static_cast<int16_t>(MOX::combat_data[0].x), static_cast<int16_t>(MOX::combat_data[0].y)));
+        int32_t damage[3];
+        for (int32_t c = 0; c < 3; ++c) damage[c] = Own_Damage_At(ship_idx, 0, range[c]);
+        ship.facing_dir = facing;
+        return tacbattle::Siege_Class(damage, now);
+    }
+
     // The target's expected damage against the ship at a range (nothing from a captured ship).
     static int32_t Enemy_Damage_At(int16_t ship_idx, int16_t target_idx, int16_t range) {
         if (MOX::combat_data[target_idx].is_captured != 0) {
@@ -956,6 +970,14 @@ namespace CMBTAI {
             if (mode == 3 || mode == 2) {
                 if (MOX::combat_turn != 1 || TECHDATA::weapons[cur_ship->weapons[0].weapon_id].type != WEAPON_TYPE_MISSILE) {
                     skip_ai_movement = true;
+                }
+            }
+            if (target_idx == 0 && mode != -1) {
+                const int8_t now = skip_ai_movement ? int8_t{2} : movement_tactic;
+                const int8_t place = Siege_Place(cur_ship_idx, now);
+                if (place != now) {
+                    movement_tactic = place;
+                    skip_ai_movement = false;
                 }
             }
         }

@@ -106,6 +106,21 @@ DOCTEST_TEST_CASE("loaded launchers only: off by default, for the players of the
     tacbattle::ai_tactics_scope = 0;
 }
 
+DOCTEST_TEST_CASE("a siege: a ship goes where its loaded weapons hurt the planet most, and stays when it gains nothing") {
+    DOCTEST_CHECK_FALSE(tacbattle::ai_siege);
+    // Only beams are left: nothing reaches from afar, a little from the middle.
+    DOCTEST_CHECK(tacbattle::Siege_Class({60, 25, 0}, 2) == 0);
+    // Rockets do the same from everywhere.
+    DOCTEST_CHECK(tacbattle::Siege_Class({40, 40, 40}, 2) == 2);
+    DOCTEST_CHECK(tacbattle::Siege_Class({40, 40, 40}, 1) == 1);
+    // As good from the middle as from close by: no farther than it has to.
+    DOCTEST_CHECK(tacbattle::Siege_Class({41, 40, 10}, 2) == 1);
+    // A tenth is the rounding of whole numbers.
+    DOCTEST_CHECK(tacbattle::Siege_Class({11, 10, 10}, 2) == 2);
+    // The planet's shield lets nothing through, or nothing is loaded.
+    DOCTEST_CHECK(tacbattle::Siege_Class({0, 0, 0}, 2) == 2);
+}
+
 DOCTEST_TEST_CASE("focus fire helpers: finish test, focus score order, capped boost") {
     DOCTEST_CHECK(tacbattle::Can_Finish(100, 100));
     DOCTEST_CHECK_FALSE(tacbattle::Can_Finish(99, 100));

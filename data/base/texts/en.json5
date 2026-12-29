@@ -2397,6 +2397,10 @@
         title: "Tactical AI counts loaded launchers only",
         body: "A launcher that has spent its missiles is no longer a danger or a strength when the computer's side weighs whether to retreat and whom to fire at. The original counts it as full. Your ships on automatic reckon this way too.",
       },
+      ai_siege: {
+        title: "Tactical AI goes near a planet",
+        body: "When only the planet is left to fire at, the computer's ships go to where their loaded weapons hit hardest. In the original a side with long-range weapons stands and waits for the enemy to come, and a planet never comes. Your ships on automatic do so too.",
+      },
     },
     interface: {
       chronicle: {

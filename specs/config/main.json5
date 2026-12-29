@@ -4997,6 +4997,18 @@
       bind_root: { header: "game/battle_plan.h", symbol: "battle_plan::counts_loaded_only" },
     },
 
+    ai_siege: {
+      title: "Tactical AI goes near a planet",
+      description: "Smarter tactical AI: when only the planet is left to fire at, a ship goes to where its loaded weapons do the most damage. The original keeps a side with the better long-range weapons standing and waits for the enemy to come; a planet never comes, and such a fleet stood until the battle ran out of rounds. Works for the players set by combat ai_tactics_scope, also for a human's ships on automatic.",
+      remarks: "Smarter tactical AI: a fleet does not wait for a planet. False preserves classic behavior.",
+      examples: ["combat ai_siege = true;"],
+      group: "gameplay",
+      namespace: "combat",
+      type: "bool",
+      default: false,
+      bind_root: { header: "game/tactical_battles.h", symbol: "tacbattle::ai_siege" },
+    },
+
     ai_tactics_scope: {
       title: "Tactical AI improvements scope",
       description: "Which sides the tactical AI improvements apply to: every computer-controlled side, only the players with an even index, or only those with an odd index. Monsters and the Antarans are never improved, whatever the scope.",
@@ -10523,11 +10535,11 @@
       title: "Advisor weighs weapons and buildings on one scale",
       description: "Advised computer empires count what weapons, armor, shields and computers add to their fleet in the same units as what the other technologies add to their colonies, look down the whole branch a field opens, and research the branch that gives the most for each turn. What the computer's own weights and dice draw stands when it is worth at least half of the best.",
       remarks: "Effective only while advisor enabled and advisor rules_research_worth are true and for the players in advisor active_players. The mentat says for what the field is worth it.",
-      examples: ["advisor rules_arms_worth = true;"],
+      examples: ["advisor rules_arms_worth = false;"],
       group: "gameplay",
       namespace: "advisor",
       type: "bool",
-      default: false,
+      default: true,
       bind_root: {
         header: "game/advisor.h",
         symbol: "advisor::rules_arms_worth",
