@@ -677,7 +677,8 @@ namespace CMBTAI {
         }
 
         uint32_t value_num = (uint32_t)((int64_t)damage_dealt * damage_received * 3);
-        int32_t value = (int32_t)(value_num / (uint32_t)total_hits);
+        // A ship may still stand with nothing left, its armor, shield and structure all spent: the original divides by zero then.
+        int32_t value = (int32_t)(value_num / (uint32_t)(total_hits == 0 ? 1 : total_hits));
 
         if (distance_flag != 0) {
             if (target_idx != 0) {

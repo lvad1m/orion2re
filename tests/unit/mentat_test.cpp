@@ -7249,6 +7249,36 @@ DOCTEST_TEST_CASE("research on one scale: the race's field and the sums' field, 
     mentat::taste = before;
 }
 
+DOCTEST_TEST_CASE("a battle: a ship with nothing left is still a target, not a division by zero") {
+    test::s_game_state state;
+    std::vector<s_combat_data> ships(3);
+    s_combat_data* const before = MOX::combat_data;
+    MOX::combat_data = ships.data();
+    std::vector<s_missile> missiles(MAX_COMBAT_FLYERS);  // none on its way
+    s_missile* const missiles_before = MOX::missile;
+    MOX::missile = missiles.data();
+    const s_tech_weapon_data laser = TECHDATA::weapons[WEAPON_LASER_CANNON];
+    TECHDATA::weapons[WEAPON_LASER_CANNON].type = WEAPON_TYPE_BEAM;
+    TECHDATA::weapons[WEAPON_LASER_CANNON].min_damage = 4;
+    TECHDATA::weapons[WEAPON_LASER_CANNON].max_damage = 8;
+    for (int16_t i = 1; i < 3; ++i) {
+        ships[i].owner = static_cast<int8_t>(i - 1);
+        ships[i].weapons[0].weapon_id = WEAPON_LASER_CANNON;
+        ships[i].weapons[0].count = 2;
+        ships[i].structure_max = 10;
+        ships[i].stasis_source_idx = COMBAT_SHIP_NONE;
+    }
+    DOCTEST_REQUIRE(CMBTAI::Get_Total_Hits(2) == 10);
+    const int32_t whole = CMBTAI::Target_Ship_Value(1, 2, 0);
+    ships[2].structure_damage = 10;
+    DOCTEST_REQUIRE(CMBTAI::Get_Total_Hits(2) == 0);
+    DOCTEST_CHECK(CMBTAI::Target_Ship_Value(1, 2, 0) > whole);  // one hit is enough: fire at it
+    DOCTEST_CHECK(whole > -5000);  // a target worth a look (CMBTAI::Select_Ship_To_Target)
+    TECHDATA::weapons[WEAPON_LASER_CANNON] = laser;
+    MOX::combat_data = before;
+    MOX::missile = missiles_before;
+}
+
 DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship that waits, and nothing else") {
     test::s_game_state state;
     test::Load_Base_Texts();
