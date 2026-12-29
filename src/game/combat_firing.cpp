@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/battle_lessons.h"
+#include "game/battle_plan.h"
 
 namespace CMBTFIRE {
     void __cdecl Draw_Energy_Absorber(int16_t ship_idx, int16_t x, int16_t y) {
@@ -115,6 +116,7 @@ namespace CMBTFIRE {
             target_arc_mask = WEAPON_FIRING_ARC_ALL_SECTORS;
         }
 
+        if (flag == 0) battle_plan::Shoots(source_ship_idx);
         Pre_Weapon_Specials(source_ship_idx, target_ship_idx, flag);
 
         if (flag != 1 && CMBTMOV1::Ship_Is_In_Stasis(target_ship_idx) != 0) {

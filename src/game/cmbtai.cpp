@@ -485,8 +485,16 @@ namespace CMBTAI {
                           : static_cast<uint64_t>(player_threat) * static_cast<uint64_t>(ratio) < enemy_threat;
     }
 
+    bool May_Leave(int16_t player_idx) {
+        if (player_idx < 0 || player_idx >= MAX_PLAYERS || COMBAT1::Enemy_Dissipator_Exists(player_idx) != 0) return false;
+        if (MOX::player[player_idx].objectives != PLAYER_OBJECTIVE_HUMAN) return MOX::ai_retreat_flag == 1;
+        const bool attacks = player_idx == MOX::combat_attacker_player;
+        const int16_t enemy = attacks ? MOX::combat_defender_player : MOX::combat_attacker_player;
+        return enemy >= 0 && enemy < MAX_PLAYERS && COMBFIND::AI_Can_Retreat(static_cast<int8_t>(player_idx), attacks ? int16_t{-1} : MOX::cmbt_colony_id) != 0;
+    }
+
     bool Side_Would_Leave(int16_t player_idx) {
-        if (player_idx < 0 || player_idx >= MAX_PLAYERS || MOX::ai_retreat_flag != 1 || COMBAT1::Enemy_Dissipator_Exists(player_idx) != 0) return false;
+        if (!May_Leave(player_idx)) return false;
         if (battle_plan::Siege_Is_Hopeless(player_idx) || battle_plan::Leaves_In_Vain(player_idx)) return true;
         if (!Too_Strong_For_Us(player_idx, Weigh_Sides(player_idx), true)) return false;
         return !tacbattle::ai_value_retreat || !tacbattle::Improved(player_idx) || Value_Stay_Decision(player_idx) == tacbattle::STAY_NO;

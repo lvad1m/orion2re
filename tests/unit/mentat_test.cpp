@@ -7564,6 +7564,49 @@ DOCTEST_TEST_CASE("a battle: a siege goes for what the loaded arms can bring dow
     DOCTEST_CHECK_FALSE(battle_plan::In_Vain(0));
     ships[3].unit_status = 0;
     DOCTEST_CHECK(battle_plan::Leaves_In_Vain(0));
+    {
+        // Whether the side may leave: the battle's flag speaks of the computer's colonies. The human is told by their own.
+        test::s_saved_value<int16_t> flag{MOX::ai_retreat_flag};
+        test::s_saved_value<int16_t> colonies{MOX::NUM_COLONIES};
+        MOX::NUM_COLONIES = 2;
+        MOX::colony[0].owner = 0;
+        MOX::colony[1].owner = 1;
+        MOX::cmbt_colony_id = 1;
+        state.players[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+        state.players[1].objectives = 0;
+        MOX::ai_retreat_flag = 0;  // the computer defends its last colony
+        DOCTEST_CHECK(CMBTAI::May_Leave(0));
+        DOCTEST_CHECK_FALSE(CMBTAI::May_Leave(1));
+        DOCTEST_CHECK(CMBTAI::Side_Would_Leave(0));
+        DOCTEST_CHECK(battle_plan::Plan(1).order == battle_plan::e_order::LEAVE_VAIN);
+        // Rounds in which a human held the fire are no rounds of fire: they say nothing.
+        const auto rounds = [&](int every) {
+            battle_plan::Battle_Starts();
+            for (MOX::combat_turn = 0; MOX::combat_turn < 25; ++MOX::combat_turn) {
+                if (every > 0 && MOX::combat_turn % every == 0) battle_plan::Shoots(1);
+                battle_plan::Shoots(3);  // the enemy's shots are not theirs
+                battle_plan::Aimed(3, {1, false});
+            }
+            return battle_plan::In_Vain(0);
+        };
+        DOCTEST_CHECK_FALSE(rounds(0));
+        DOCTEST_CHECK_FALSE(rounds(12));  // three rounds of fire: too few to tell
+        DOCTEST_CHECK(rounds(1));
+        state.players[0].objectives = 0;  // a computer in the same place asks the flag, as ever
+        DOCTEST_CHECK(rounds(0));         // and it does fire when it can
+        DOCTEST_CHECK_FALSE(CMBTAI::May_Leave(0));
+        MOX::ai_retreat_flag = 1;
+        DOCTEST_CHECK(CMBTAI::May_Leave(0));
+        state.players[1].objectives = PLAYER_OBJECTIVE_HUMAN;  // the human defends the last colony: there is nowhere to go
+        DOCTEST_CHECK_FALSE(CMBTAI::May_Leave(1));
+        MOX::cmbt_colony_id = -1;
+        DOCTEST_CHECK(CMBTAI::May_Leave(1));
+        state.players[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+        MOX::combat_defender_player = 10;  // a monster: the engine never leaves it
+        DOCTEST_CHECK_FALSE(CMBTAI::May_Leave(0));
+        MOX::combat_defender_player = 1;
+        state.players[0].objectives = 0;
+    }
     tacbattle::ai_wear_down = false;
     DOCTEST_CHECK_FALSE(battle_plan::Leaves_In_Vain(0));
     state.players[0].objectives = objective;

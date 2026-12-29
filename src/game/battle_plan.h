@@ -127,6 +127,8 @@ namespace battle_plan {
     // Each weapon of the computer picks its target itself (CMBTAI::Get_Current_Ship_Target): the side's common one while there is one, -1: free.
     int16_t Fires_At(int16_t ship);
     void Fired(int16_t ship, int16_t target);
+    // A ship of either kind of player fires (CMBTFIRE::Fire_Ship): of a human's rounds only these count for the course of the battle.
+    void Shoots(int16_t ship);
     void Battle_Starts();
     // What the loaded arms of one ship, or of all ships of a side together, do to a target in a round from where they shoot best.
     int32_t Breaks(int16_t ship, int16_t target);  // in hundredths
@@ -144,6 +146,9 @@ namespace CMBTAI {
     // The weighing of CMBTAI::Retreat_Check, without its verdict: every ship fires at the enemy it hurts most, nobody shoots at what is
     // already dead. Reads the battle only.
     battle_plan::s_balance Weigh_Sides(int16_t player_idx);
+    // Whether the side has somewhere to go. MOX::ai_retreat_flag tells it of the computer's side only (COMBFIND::AI_Can_Retreat: another colony than
+    // the one fought over, and no monster for an enemy); a human's RETREAT button does not ask it, so for the human the same is asked here.
+    bool May_Leave(int16_t player_idx);
     // Whether the computer in the place of `player_idx` would leave the battle now. Marks nothing.
     bool Side_Would_Leave(int16_t player_idx);
 

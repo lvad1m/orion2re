@@ -183,6 +183,11 @@ namespace battle_plan {
             int64_t lost = 0;      // so many together
         };
         std::array<s_course, MAX_PLAYERS> g_course;
+        std::array<bool, MAX_PLAYERS> g_shot;  // whether the side fired since the last note
+
+        bool Human_(int16_t player) {
+            return player >= 0 && player < MAX_PLAYERS && MOX::player[player].objectives == PLAYER_OBJECTIVE_HUMAN;
+        }
 
         int32_t Hits_(int16_t i) {
             return i != 0 ? std::max(1, tacbattle::Current_Durability(i)) : std::max<int32_t>(1, CMBTAI::Get_Total_Hits(0));
@@ -214,7 +219,9 @@ namespace battle_plan {
                 course.lost += course.last - hits;
             }
             course.last = hits;
-            if (in_range) ++course.rounds;
+            // A computer with an enemy in range fires; a human may hold the fire, and that says nothing of what it would do.
+            if (in_range && (g_shot[static_cast<size_t>(side)] || !Human_(side))) ++course.rounds;
+            g_shot[static_cast<size_t>(side)] = false;
         }
 
         // At most so many cases are to be expected where so many were seen: the upper limit of a Poisson count, 95 % (Wilson and Hilferty).
@@ -350,8 +357,14 @@ namespace battle_plan {
         if (ship > 0 && ship < MAX_COMBAT_SHIPS) g_fired[static_cast<size_t>(ship)] = target;
     }
 
+    void Shoots(int16_t ship) {
+        const int16_t side = MOX::combat_data[ship].owner;
+        if (side >= 0 && side < MAX_PLAYERS) g_shot[static_cast<size_t>(side)] = true;
+    }
+
     void Battle_Starts() {
         g_course.fill({});
+        g_shot.fill(false);
         g_fired.fill(-1);
         g_together.fill(-1);
         for (s_places& places : g_places) places.round = NO_ROUND;
@@ -409,8 +422,7 @@ namespace battle_plan {
     }
 
     bool Leaves_In_Vain(int16_t side) {
-        const auto human = [](int16_t player) { return player >= 0 && player < MAX_PLAYERS && MOX::player[player].objectives == PLAYER_OBJECTIVE_HUMAN; };
-        return (human(MOX::combat_attacker_player) || human(MOX::combat_defender_player)) && Wears_(side) && In_Vain(side);
+        return (Human_(MOX::combat_attacker_player) || Human_(MOX::combat_defender_player)) && Wears_(side) && In_Vain(side);
     }
 
     bool Counts_Loaded_Only(int16_t owner) {
@@ -435,7 +447,7 @@ namespace battle_plan {
         plan.ship = me.name;
         plan.balance = CMBTAI::Weigh_Sides(side);
         plan.rounds_left = std::max(1, COMBAT1::max_combat_turns + 1 - MOX::combat_turn);
-        const bool may_leave = me.ftl_type != 0 && MOX::ai_retreat_flag == 1 && COMBAT1::Enemy_Dissipator_Exists(side) == 0;
+        const bool may_leave = me.ftl_type != 0 && CMBTAI::May_Leave(side);
         if (may_leave && CMBTAI::Side_Would_Leave(side)) {
             plan.order = Siege_Is_Hopeless(side) ? e_order::LEAVE_SIEGE : Leaves_In_Vain(side) ? e_order::LEAVE_VAIN : e_order::LEAVE;
             return plan;
