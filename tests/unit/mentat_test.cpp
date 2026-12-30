@@ -7534,6 +7534,27 @@ DOCTEST_TEST_CASE("a battle: a siege goes for what the loaded arms can bring dow
     battle_plan::Aimed(3, {1, true});
     DOCTEST_CHECK(battle_plan::Fires_At(3) == 1);
     DOCTEST_CHECK(battle_plan::Wear_Place(3, 1, 2) == 2);
+    {
+        // ... unless nothing can happen to it there: the attacker's arms wear down nobody even at point blank (formula 9).
+        const std::vector<s_combat_data> before = ships;
+        ships[3].weapons[0] = ships[1].weapons[0];
+        DOCTEST_CHECK_FALSE(battle_plan::Nothing_To_Fear(3));
+        DOCTEST_CHECK(battle_plan::Wear_Place(3, 1, 2) == 2);
+        for (int16_t i = 1; i < MOX::combat_total_ship_count; ++i) {
+            if (ships[i].owner == 0) std::fill(std::begin(ships[i].weapons), std::end(ships[i].weapons), s_combat_weapon_slot{});
+        }
+        DOCTEST_CHECK(battle_plan::Nothing_To_Fear(3));
+        DOCTEST_CHECK_FALSE(battle_plan::Nothing_To_Fear(1));
+        DOCTEST_CHECK(battle_plan::Breaks_Here_And_Near(3, 1).second >= battle_plan::Breaks_Here_And_Near(3, 1).first);
+        DOCTEST_CHECK(battle_plan::Wear_Place(3, 1, 2) < 2);
+        DOCTEST_CHECK(battle_plan::Plan(3).safe_near);
+        DOCTEST_CHECK_FALSE(battle_plan::Plan(1).safe_near);  // the attacker has the time against it, that is another reason
+        DOCTEST_CHECK(battle_plan::Wear_Place(3, 1, 3) == 3);  // it draws back for a reason of its own
+        tacbattle::ai_wear_down = false;
+        DOCTEST_CHECK(battle_plan::Wear_Place(3, 1, 2) == 2);
+        tacbattle::ai_wear_down = true;
+        std::copy(before.begin(), before.end(), ships.begin());
+    }
     // An attack in vain is known by the course of the battle: rounds of fire that cost the enemies nothing. Only with a human in it anybody leaves.
     test::s_saved_value<uint8_t> clock{COMBAT1::max_combat_turns};
     test::s_saved_value<std::remove_cvref_t<decltype(MOX::combat_defender_player)>> defender{MOX::combat_defender_player};
@@ -7666,6 +7687,9 @@ DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship tha
     plan.there = {30, 18};
     plan.close = {30, 18};
     DOCTEST_CHECK(keys(plan) == "chance target near_close ");
+    plan.safe_near = true;
+    DOCTEST_CHECK(keys(plan) == "chance target near_close_safe ");
+    plan.safe_near = false;
     const std::vector<mentat::s_text> lines = mentat::Battle_Lines(plan);
     DOCTEST_CHECK(mentat::Utf8(lines[0]).find("you take 40 % of the enemy's strength, the enemy takes 10 % of yours") != std::string::npos);
     DOCTEST_CHECK(mentat::Utf8(lines[1]).find("Shark, 12 squares away") != std::string::npos);

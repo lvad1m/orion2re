@@ -713,6 +713,7 @@
       target_wear: "Target: {target}, {squares|square|squares} away. This is the ship your fleet can bring down together: a round takes about {net} more than its shield and repairs give back, and it holds {hits}. The other enemies would hold out longer.",
       target_planet: "Target: {target}, {squares|square|squares} away. The planet's guns hit you for {theirs} a round and hold {hits}.",
       near_close: "Go right up to it: from there your volley does about {there} instead of {here}.",
+      near_close_safe: "Go right up to it: from there your volley does about {there} instead of {here}, and even there the enemy cannot bring down a single ship of yours.",
       near_middle: "Come within 15 squares: from there your volley does about {there} instead of {here}.",
       near_close_plain: "Go right up to it: rockets and fighters reach the enemy sooner from there.",
       near_middle_plain: "Come within 15 squares: rockets and fighters reach the enemy sooner from there.",

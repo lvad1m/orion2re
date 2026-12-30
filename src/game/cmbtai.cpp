@@ -1027,6 +1027,7 @@ namespace CMBTAI {
                 // stepped back).
                 const int16_t range_now = CMBTAI::Range_To_Ship(cur_ship_idx, target_idx);
                 keep_range_kind = Keep_Range_Decision(cur_ship_idx, target_idx, movement_tactic, range_now, &preferred);
+                if (keep_range_kind == 1 && battle_plan::Nothing_To_Fear(cur_ship_idx)) keep_range_kind = 0;
                 if (keep_range_kind != 0) {
                     Keep_Range_Candidates(keep_range_kind, range_now, preferred, cur_ship_idx, target_idx, &num_possible_moves, move_x_coords, move_y_coords);
                 }

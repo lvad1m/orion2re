@@ -51,7 +51,7 @@ namespace battle_log {
         g_lines.push_back("decision: stardate " + std::to_string(MOX::stardate) + " round " + std::to_string(balance.round) + " side " + std::to_string(player) +
             (balance.attacks ? " attacks: " : " defends: ") + (leaves ? hopeless ? "leaves, nothing can be brought down" : "leaves, too strong" : "stays") +
             "; deals " + std::to_string(balance.own_damage) + " of " + std::to_string(balance.enemy_hits) + ", takes " + std::to_string(balance.enemy_damage) +
-            " of " + std::to_string(balance.own_hits) + (battle_plan::Besieges(player) ? "; siege" : "") + "; wears down " + Unit_(weakest.target) + " by " +
+            " of " + std::to_string(balance.own_hits) + (battle_plan::Besieges(player) ? "; siege" : "") + (!balance.attacks && battle_plan::Attacker_Is_Harmless() ? "; safe even at point blank" : "") + "; wears down " + Unit_(weakest.target) + " by " +
             Points_(weakest.net) + " a round of " + std::to_string(weakest.hits) + (battle_plan::In_Time(player, weakest) ? ", in time" : "") + (battle_plan::In_Vain(player) ? ", in vain" : ""));
     }
 
@@ -102,6 +102,10 @@ namespace battle_log {
                 std::to_string(battle_plan::Side_Breaks(me.owner, target_));
         }
         if (target_ >= 0) line += ", " + std::to_string(CMBTAI::Range_To_Ship_Squares(ship_, target_)) + " squares";
+        if (target_ > 0 && battle_plan::Nothing_To_Fear(ship_)) {
+            const auto [here, near] = battle_plan::Breaks_Here_And_Near(ship_, target_);
+            line += " (nothing to fear: does " + Points_(here) + " from here, " + Points_(near) + " at point blank)";
+        }
         const int8_t stance = me.owner >= 0 && me.owner < MAX_PLAYERS ? MOX::player_mode[me.owner] : int8_t{0};
         line += ", stance " + std::to_string(stance);
         const int32_t x = static_cast<int32_t>(me.x), y = static_cast<int32_t>(me.y);

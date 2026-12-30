@@ -713,6 +713,7 @@
       target_wear: "Ziel: {target}, {squares|Feld|Felder} entfernt. Dieses Schiff kann Ihre Flotte gemeinsam zu Fall bringen: Eine Runde nimmt ihm etwa {net} mehr, als Schild und Reparatur zurückgeben, und es hält {hits} aus. Die anderen Feinde halten länger durch.",
       target_planet: "Ziel: {target}, {squares|Feld|Felder} entfernt. Die Geschütze des Planeten treffen Sie mit {theirs} pro Runde und halten {hits} aus.",
       near_close: "Gehen Sie ganz nah heran: Von dort richtet Ihre Salve etwa {there} statt {here} an.",
+      near_close_safe: "Gehen Sie ganz nah heran: Von dort richtet Ihre Salve etwa {there} statt {here} an, und selbst dort kann der Gegner keines Ihrer Schiffe ausschalten.",
       near_middle: "Gehen Sie bis auf 15 Felder heran: Von dort richtet Ihre Salve etwa {there} statt {here} an.",
       near_close_plain: "Gehen Sie ganz nah heran: Von dort erreichen Raketen und Jäger den Gegner schneller.",
       near_middle_plain: "Gehen Sie bis auf 15 Felder heran: Von dort erreichen Raketen und Jäger den Gegner schneller.",

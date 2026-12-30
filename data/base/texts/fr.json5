@@ -713,6 +713,7 @@
       target_wear: "Cible: {target}, à {squares|case|cases}. C'est le vaisseau que votre flotte peut abattre ensemble: un round lui enlève environ {net} de plus que ce que bouclier et réparations lui rendent, et il encaisse {hits}. Les autres ennemis tiendraient plus longtemps.",
       target_planet: "Cible: {target}, à {squares|case|cases}. Les canons de la planète vous infligent {theirs} par round et encaissent {hits}.",
       near_close: "Approchez au contact: de là, votre salve inflige environ {there} au lieu de {here}.",
+      near_close_safe: "Approchez au contact: de là, votre salve inflige environ {there} au lieu de {here}, et même là, l'ennemi ne peut abattre aucun de vos vaisseaux.",
       near_middle: "Approchez à 15 cases: de là, votre salve inflige environ {there} au lieu de {here}.",
       near_close_plain: "Approchez au contact: de là, missiles et chasseurs atteignent l'ennemi plus vite.",
       near_middle_plain: "Approchez à 15 cases: de là, missiles et chasseurs atteignent l'ennemi plus vite.",

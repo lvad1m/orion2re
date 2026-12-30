@@ -329,10 +329,33 @@ namespace battle_plan {
         return can(weakest) ? s_wear{weakest.target, true} : s_wear{now, false};
     }
 
+    bool Attacker_Is_Harmless() {
+        const int16_t attacker = MOX::combat_attacker_player;
+        for (int16_t i = 0; i < MOX::combat_total_ship_count; ++i) {
+            if (MOX::combat_data[i].owner == attacker || !Fights_(i)) continue;
+            int32_t damage = 0;
+            for (int16_t own = 1; own < MOX::combat_total_ship_count; ++own) {
+                if (MOX::combat_data[own].owner == attacker && Fights_(own)) damage += Breaks_Percent_(own, i, 1);
+            }
+            if (damage > (Shield_Returns(i) + Repairs(i)) * 100) return false;
+        }
+        return true;
+    }
+
+    bool Nothing_To_Fear(int16_t ship) {
+        const int16_t side = MOX::combat_data[ship].owner;
+        return side != MOX::combat_attacker_player && Wears_(side) && Attacker_Is_Harmless();
+    }
+
+    std::pair<int32_t, int32_t> Breaks_Here_And_Near(int16_t ship, int16_t target) {
+        return {Breaks_Percent_(ship, target, Range_(ship, target)), Breaks_Percent_(ship, target, 1)};
+    }
+
     int8_t Wear_Place(int16_t ship, int16_t target, int8_t now) {
         const int16_t side = MOX::combat_data[ship].owner;
-        if (now <= 0 || now > 2 || side != MOX::combat_attacker_player || target <= 0 || Fires_At(ship) != target) return now;
-        return Best_Class_(ship, target, now, false);
+        if (now <= 0 || now > 2 || target <= 0) return now;
+        const bool may = side == MOX::combat_attacker_player ? Fires_At(ship) == target : Nothing_To_Fear(ship);
+        return may ? Best_Class_(ship, target, now, false) : now;
     }
 
     void Aimed(int16_t ship, const s_wear& wear) {
@@ -501,6 +524,10 @@ namespace battle_plan {
         plan.there = fire(stop);
         plan.close = fire(1);
         plan.nearer = stop < range && me.movement_left > 0;
+        plan.safe_near = Nothing_To_Fear(ship);
+        for (int16_t i = 1; i < MOX::combat_total_ship_count; ++i) {
+            if (Enemy_(i, side) && MOX::combat_data[i].special_status_flag == 4) plan.safe_near = false;  // cloaked: its arms are not to be told
+        }
 
         for (const s_combat_weapon_slot& slot : me.weapons) {
             if (slot.weapon_id <= WEAPON_NO_WEAPONS || slot.shots_left <= 0) continue;

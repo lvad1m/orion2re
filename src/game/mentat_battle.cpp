@@ -21,7 +21,7 @@ namespace mentat {
             const bool close = plan.place == battle_plan::CLOSE;
             if (plan.nearer) {
                 if (plan.there.own > plan.here.own) {
-                    return {close ? "mentat.battle.near_close" : "mentat.battle.near_middle",
+                    return {close ? plan.safe_near ? "mentat.battle.near_close_safe" : "mentat.battle.near_close" : "mentat.battle.near_middle",
                         {{"there", std::to_string(plan.there.own)}, {"here", std::to_string(plan.here.own)}}};
                 }
                 return {close ? "mentat.battle.near_close_plain" : "mentat.battle.near_middle_plain", {}};

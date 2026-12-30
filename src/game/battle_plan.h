@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 
 // What the engine would do with a ship that waits for a human's order (docs/LocalLLM/tactical.md 5b), worked out by the functions the
 // computer's own ships go by; the mentat puts it into words (mentat_battle.cpp). Nothing here draws from game_random or changes the battle.
@@ -71,6 +72,7 @@ namespace battle_plan {
         int32_t wears = 0;      // > 0: the side turns to it together (Wear); a round takes so much more than it gets back
         e_place place = HERE;   // where to stop
         bool nearer = false;    // it is not there yet and can move
+        bool safe_near = false; // a defender to whom nothing can happen even at point blank (formula 9), and all of the attacker's ships can be seen
         bool vain_seen = false; // balance.in_vain, and all of the defender's ships can be seen: shields and repairs are the reason
         s_fire here;            // from where it stands
         s_fire there;           // from where it is to stop
@@ -122,7 +124,12 @@ namespace battle_plan {
         bool together = false;
     };
     s_wear Wear(int16_t ship, int16_t now);
-    // How near the ship goes to such an enemy: the attacker, whom the time works against, to where its fire is greatest; `now` otherwise.
+    // Whether all the arms of the attacker together wear down nobody of the other side even at point blank: a defender that goes near loses nothing.
+    bool Attacker_Is_Harmless();
+    // A ship of such a defender (formula 9; combat ai_wear_down): no distance protects it from anything.
+    bool Nothing_To_Fear(int16_t ship);
+    // How near the ship goes: to where its fire is greatest, when it is the attacker's, whom the time works against, and fires at such an enemy,
+    // or the defender's and the attacker's arms wear down nobody even at point blank (formula 9); `now` otherwise.
     int8_t Wear_Place(int16_t ship, int16_t target, int8_t now);
     // The computer's choice for this ship's turn is made: the side keeps to it. The first of a round also notes where everybody is.
     void Aimed(int16_t ship, const s_wear& wear);
@@ -134,6 +141,7 @@ namespace battle_plan {
     void Battle_Starts();
     // What the loaded arms of one ship, or of all ships of a side together, do to a target in a round from where they shoot best.
     int32_t Breaks(int16_t ship, int16_t target);  // in hundredths
+    std::pair<int32_t, int32_t> Breaks_Here_And_Near(int16_t ship, int16_t target);  // the same from where it is and from point blank
     int32_t Side_Breaks(int16_t side, int16_t target);
     // The game waits for an order to this ship: works the plan out when anything has changed since. Only while somebody listens.
     void Ask(int16_t ship);
