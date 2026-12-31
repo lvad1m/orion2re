@@ -18,6 +18,7 @@
       title: "Colonies and economy",
       settings: [
         { namespace: "loyalty", name: "colony_stability" },
+        { namespace: "loyalty", name: "tax_temper" },
         { namespace: "loyalty", name: "leaders" },
         { namespace: "loyalty", name: "leader_rivalry" },
         { namespace: "loyalty", name: "ambitious_governors" },

@@ -49,6 +49,33 @@ namespace stability {
         }
     } // namespace
 
+    int32_t Tax_Temper(int16_t player) {
+        switch (MOX::player[player].race) {
+            case STOCK_RACE_BULRATHI:
+            case STOCK_RACE_KLACKON:
+            case STOCK_RACE_MEKLAR:
+            case STOCK_RACE_MRRSHAN:
+            case STOCK_RACE_SAKKRA:
+            case STOCK_RACE_SILICOID: return 50;
+            case STOCK_RACE_GNOLAM:
+            case STOCK_RACE_HUMAN:
+            case STOCK_RACE_PSILON: return 150;
+            default: return 100;
+        }
+    }
+
+    int32_t Tax_Burden(int16_t player) {
+        const int32_t step = MOX::player[player].tax_rate / 10;
+        return tax_temper ? (4 * step * step * Tax_Temper(player) + 500) / 1000 : step;
+    }
+
+    double Secession_Chance(int16_t colony, int32_t value) {
+        const s_colony& c = MOX::colony[colony];
+        if (!enabled || value > rebellion_threshold || Is_Capitol_(c) || Leaning_Neighbour(colony) < 0) return 0;
+        const int32_t chance = rebellion_chance * (rebellion_threshold - value + 1);
+        return std::min(1.0, (Has_Barracks_(c) ? chance / 2 : chance) / 1000.0);
+    }
+
     int32_t Compute(int16_t colony) {
         if (!Settled_(colony)) return 0;
         const s_colony& c = MOX::colony[colony];
@@ -64,7 +91,7 @@ namespace stability {
         }
         int32_t negative = std::min<int32_t>(10, weariness / 6);
         negative += std::clamp<int32_t>(p.food_shortage_duration, 0, 10);
-        negative += p.tax_rate / 10;
+        negative += Tax_Burden(owner);
         if (p.surplus_bc < 0) negative += 5;
         negative += spy_ops::Unrest(colony);  // stirred up by enemy spies (tier 3)
         negative += world_events::Unrest(colony);  // a mutiny (new events, tier 5)
@@ -99,7 +126,10 @@ namespace stability {
 
     int32_t Morale_Effect(const s_colony* colony) {
         if (!enabled || colony == nullptr) return 0;
-        const int32_t value = Of(static_cast<int16_t>(colony - MOX::colony));
+        return Morale_Of(Of(static_cast<int16_t>(colony - MOX::colony)));
+    }
+
+    int32_t Morale_Of(int32_t value) {
         return value < 0 ? std::max<int32_t>(MORALE_EFFECT_MIN, value / 2) : 0;
     }
 

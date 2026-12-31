@@ -10,6 +10,7 @@
 #include "game/building_worth.h"
 #include "game/fleet_worth.h"
 #include "game/race_taste.h"
+#include "game/tax_worth.h"
 
 namespace research_worth {
     namespace {
@@ -65,7 +66,7 @@ namespace research_worth {
             int32_t more = (then - now) * stations;
             if (me.traits[TRAIT_CURRENT_GOVERNMENT] == GOVERNMENT_IMPERIUM) more += more / 2;
             const int32_t over = fleet_worth::Command_Used(player) - me.command_points + 1;
-            return std::clamp(over, 0, more) * prudence::COMMAND_POINT_BC * building_worth::MONEY_RATE * advisor::building_horizon;
+            return std::clamp(over, 0, more) * prudence::COMMAND_POINT_BC * tax_worth::Price(player) * advisor::building_horizon;
         }
     } // namespace
 

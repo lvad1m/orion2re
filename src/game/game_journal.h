@@ -39,6 +39,15 @@ namespace game_journal {
         bool won = false;            // by the attacker
         bool told = false;           // in the rivals' file
     };
+    // An empty treasury took these, in units of industry (decision_log.cpp Treasury_After).
+    struct s_broke {
+        int16_t player = -1;
+        int32_t stardate = 0;
+        int32_t ships = 0;
+        int32_t ship_cost = 0;
+        int32_t buildings = 0;
+        int32_t build_cost = 0;
+    };
     struct s_act {
         int16_t player = -1;
         std::string key;  // the name of the act, of data/base/texts
@@ -53,6 +62,7 @@ namespace game_journal {
         std::string option;
     };
     inline std::vector<s_battle> battles;
+    inline std::vector<s_broke> broke;
     inline std::vector<s_act> acts;
     inline std::vector<s_answer> answers;
     // The orders behind every piece of advice the player was shown this turn (mentat.h s_order): the advice follows what the player has done already,
@@ -71,6 +81,7 @@ namespace game_journal {
     inline void Battle(const s_battle& battle) {
         if (mode != OFF) battles.push_back(battle);
     }
+    void Broke(const s_broke& what);
     inline void Act(s_act act) {
         if (mode != OFF) acts.push_back(std::move(act));
     }

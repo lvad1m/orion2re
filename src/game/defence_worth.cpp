@@ -14,6 +14,7 @@
 #include "game/race_taste.h"
 #include "game/colony_worth.h"
 #include "game/fleet_worth.h"
+#include "game/tax_worth.h"
 
 namespace defence_worth {
     namespace {
@@ -80,7 +81,7 @@ namespace defence_worth {
             // A point is worth what it saves: with the fleet at its limit, the upkeep of the ships over it or of the next one.
             const int32_t over = fleet_worth::Command_Used(player) - MOX::player[player].command_points + 1;
             const int32_t points = std::clamp(over, 0, std::max(0, Points_(*colony, building) - Points_(*colony, BUILDING_NO_BUILDING)));
-            more += points * prudence::COMMAND_POINT_BC * building_worth::MONEY_RATE * advisor::building_horizon;
+            more += points * prudence::COMMAND_POINT_BC * tax_worth::Price(player) * advisor::building_horizon;
         }
         const double worth = own.worth + more * building_worth::Discount(own.turns) / std::max(1, COLCALC::Colony_Product_Cost(colony, building));
         return worth * advisor::Building_Weight_Percent(static_cast<uint8_t>(player), building) / 100;

@@ -27,6 +27,10 @@ namespace decision_log {
     void Turn_Starts();
     std::vector<std::string> Turn_Is_Decided();
 
+    // Around COLCALC::Apply_All_Player_Changes: every empire's money ("treasury: ..."), and what one without any had to scrap.
+    void Treasury_Before();
+    void Treasury_After();
+
     // The log is on, or the journal of the rivals: what happens outside the computer's own turn is told straight.
     bool Open();
     // Whether a reason given now is kept: the log is on, and it is the computer's own turn (not the player's, for the mentat's words).

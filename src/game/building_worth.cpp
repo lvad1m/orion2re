@@ -46,7 +46,8 @@ namespace building_worth {
 
         double Value_(const s_colony& colony, const s_rates& rates) {
             return Net_(colony, ECON_INDUSTRY) + rates.research * colony.production[ECON_RESEARCH] + MONEY_RATE * Net_(colony, ECON_BC) +
-                rates.food * Net_(colony, ECON_FOOD);
+                rates.food * Net_(colony, ECON_FOOD) +
+                (1 - MONEY_RATE) * colony.n_industry_taxed;  // a tax does not change what the industry is worth: it is in the money already, at MONEY_RATE
         }
 
         // The colony and its planet as they were, whatever is tried on them.

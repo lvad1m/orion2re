@@ -21,6 +21,7 @@
 #include "game/shipmove.h"
 #include "game/shipstak.h"
 #include "game/struct.h"
+#include "game/tax_worth.h"
 #include "game/techdata.h"
 #include "game/world_events.h"
 
@@ -191,7 +192,7 @@ namespace prudence {
         const int32_t over = std::max(0, me.command_points_used - me.command_points);
         const int32_t after = std::max(0, me.command_points_used + COLCALC::ship_command_points_usage[size] - me.command_points);
         const int32_t rise = COMMAND_POINT_BC * (after - over);
-        return rise <= 0 || True_Income(player) - (queued ? 0 : Builder_Trade(player)) - rise >= 0 || Warships_Near_Colonies(player);
+        return rise <= 0 || True_Income(player) - tax_worth::Raised(player) - (queued ? 0 : Builder_Trade(player)) - rise >= 0 || Warships_Near_Colonies(player);
     }
 
     int32_t Reserve(int16_t player) {

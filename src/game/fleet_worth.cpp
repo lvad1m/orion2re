@@ -10,6 +10,7 @@
 #include "game/aibuild.h"
 #include "game/building_worth.h"
 #include "game/race_taste.h"
+#include "game/tax_worth.h"
 
 namespace fleet_worth {
     namespace {
@@ -26,7 +27,7 @@ namespace fleet_worth {
         for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
             const s_colony& colony = MOX::colony[i];
             if (colony.owner != player || colony.outpost_flag != 0) continue;
-            sum += colony.production[ECON_INDUSTRY] - static_cast<uint8_t>(colony.maintenance[ECON_INDUSTRY]) +
+            sum += colony.production[ECON_INDUSTRY] - static_cast<uint8_t>(colony.maintenance[ECON_INDUSTRY]) + colony.n_industry_taxed +
                 building_worth::RESEARCH_RATE * colony.production[ECON_RESEARCH];
         }
         return std::max(0.0, sum);
@@ -42,9 +43,9 @@ namespace fleet_worth {
         return used;
     }
 
-    double Of(double share, double economy, int32_t cost, int32_t turns, int32_t overdrawn) {
+    double Of(double share, double economy, int32_t cost, int32_t turns, int32_t overdrawn, double price) {
         if (cost <= 0) return 0;
-        const double a_turn = share * economy - building_worth::MONEY_RATE * prudence::COMMAND_POINT_BC * overdrawn;
+        const double a_turn = share * economy - price * prudence::COMMAND_POINT_BC * overdrawn;
         return a_turn * advisor::building_horizon * building_worth::Discount(turns) / cost;
     }
 
@@ -56,7 +57,7 @@ namespace fleet_worth {
         const int32_t cost = me.ship_designs[hull].cost;
         const int32_t over = Command_Used(player) - me.command_points;
         const int32_t overdrawn = std::max(0, over + COLCALC::ship_command_points_usage[hull]) - std::max(0, over);
-        return Of(Share(MOX::stardate - 35000), Economy(player), cost, (cost + making - 1) / making, overdrawn);
+        return Of(Share(MOX::stardate - 35000), Economy(player), cost, (cost + making - 1) / making, overdrawn, tax_worth::Price(player));
     }
 
     bool Before_Buildings(int16_t player, s_colony* colony, int32_t target_size, int32_t war_level, race_taste::s_favourite* favourite) {

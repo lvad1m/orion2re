@@ -80,7 +80,9 @@ namespace NEXTTURN {
                             NETMOX::net.net_host_id);
             COLCALC::All_Colony_Calculations();
         }
+        decision_log::Treasury_Before();
         COLCALC::Apply_All_Player_Changes();
+        decision_log::Treasury_After();
         COLCALC::Apply_All_Colony_Changes();
         COLCALC::Do_Surrenders();
         AIDATA::Complete_Turn(ai);

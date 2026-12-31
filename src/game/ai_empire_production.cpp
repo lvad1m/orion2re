@@ -10,6 +10,7 @@
 #include "game/defence_worth.h"
 #include "game/fleet_worth.h"
 #include "game/refit_rules.h"
+#include "game/tax_worth.h"
 #include "game/troops_worth.h"
 
 namespace aidudes {
@@ -446,7 +447,8 @@ namespace aidudes {
             int i = colony_queue_count - 1;
             s_colony* temp_colony = &world->colonies[legacy_world::Slot(colony_queue[i])];
 
-            if (AIBUILD::rules.strategic.economic_emergency.enabled && colony_queue_count > 0 &&
+            // Trade goods cost two units of industry a BC, the tax one: with that rule only what the tax does not cover (tax_worth.h).
+            if (AIBUILD::rules.strategic.economic_emergency.enabled && !tax_worth::Covers(*legacy_player) && colony_queue_count > 0 &&
                 p->bc + p->surplus_bc < p->total_maintenance &&
                 p->surplus_bc < 0 &&
                 temp_colony->maintenance[1] < temp_colony->production[1]) {

@@ -757,6 +757,7 @@
       choices: "Choice window",
       tab_spy: "Espionage tab",
       tab_diplomacy: "Diplomacy tab",
+      main: "Main screen",
       leaders: "Leaders",
     },
     advice: {
@@ -828,6 +829,9 @@
       swarm_back: "{screen}: in {turns|turn|turns} a stronger swarm of harvesters appears at {star}, sent by their base at {base}.",
       swarm_back_held: "{screen}: a stronger swarm of harvesters appears at {star} as soon as one of the {max} swarms alive falls; their base at {base} sends it.",
       economy: {
+        tax_raise: "{screen}: raise the tax from {now}% to {rate}% (click the treasury on the right).",
+        tax_lower: "{screen}: lower the tax from {now}% to {rate}% (click the treasury on the right).",
+        tax_end: "{screen}: end the tax, it is {now}% now (click the treasury on the right).",
         buy: "{screen}: buy {item} in the colony {star} for {price} BC: it is finished this turn.",
         expand: "{screen}: {count|settling ship waits|settling ships wait} in orbit: send the settlers to the free worlds in reach.",
         expand_to: "{screen}: {count|settling ship waits|settling ships wait} in orbit: send the settlers to the free worlds in reach; the nearest is {world}.",
@@ -968,6 +972,13 @@
       swarm_back: "The base answers each lost swarm {delay|turn|turns} later with a stronger one, at the star where the last was destroyed.",
       swarm_back_held: "The base answers each lost swarm {delay|turn|turns} later with a stronger one, at the star where the last was destroyed; but there are never more than {max} swarms at once, so it waits.",
       economy: {
+        tax_part: "With the other advice followed: without a tax the treasury is {short} BC short this very turn, and ships or buildings are scrapped until the debt is covered. With the tax only {lacks} BC are missing, and less is scrapped. The colonies' projects lose {cost} production a turn.{mood}",
+        tax_raise: "With the other advice followed: without a tax the treasury is {short} BC short this very turn, and ships or buildings are scrapped until the debt is covered. With the tax {left} BC stay in it. The colonies' projects lose {cost} production a turn: less than building anew what would be lost.{mood}",
+        tax_cushion: "With the other advice followed: without a tax the income is {income} BC a turn and only {without} BC stay in the treasury: one unexpected expense, and ships or buildings are scrapped. With the tax {left} BC stay in it. The colonies' projects lose {cost} production a turn.{mood}",
+        tax_lower: "The money suffices with this tax: after this turn {left} BC stay in the treasury. A higher tax only takes industry from the colonies' projects.",
+        tax_anger: "The people dislike the present tax: the colonies make {anger}% less for it. With the new one {left} BC stay in the treasury after this turn.",
+        tax_mood: "The people dislike the tax: the colonies will make {percent}% less.",
+        tax_trade: "{trade} BC of them come from Trade Goods, an advice of their own.",
         buy: "With its own industry the colony would need {turns|turn|turns}. The price is {price} BC. You have {bc} BC: {left} BC stay in the treasury.",
         buy_stalled: "The colony's own industry would never finish it. The price is {price} BC. You have {bc} BC: {left} BC stay in the treasury.",
         expand: "Free planets in reach: {planets}, outpost sites: {sites}. Every colony adds production and votes.",
@@ -1576,7 +1587,11 @@
       news: "news",
       end: "the end",
     },
-    turn: "Turn {turn} ({date}): colonies {colonies}, outposts {outposts}, population {population}, industry {industry}, research {research}, treasury {treasury} BC ({income} a turn), food {food}, warships {warships}, command points {used} of {command}",
+    turn: "Turn {turn} ({date}): colonies {colonies}, outposts {outposts}, population {population}, industry {industry}, research {research}, treasury {treasury} BC ({income} a turn{tax}), food {food}, warships {warships}, command points {used} of {command}",
+    turn_tax: ", tax {rate}%",
+    tax_stays: "keep the tax of {rate}%",
+    tax_stays_why: "After this turn the treasury holds {without} BC without a tax, {left} BC with it.",
+    broke: "the treasury is empty: scrapped ships {ships} (worth {ship_cost}), buildings {buildings} (worth {build_cost})",
     turn_short: "Turn {turn} ({date})",
     back: "A saved game was loaded: turn {turn} again, the lines above from this turn on no longer count",
     failed: "The journal of the game cannot be written: its folder or file refuses it. It is off until the game is started again.",
@@ -2261,6 +2276,10 @@
       colony_stability: {
         title: "Colony stability",
         body: "Every colony now has a stability that depends on war weariness, famine, taxes, a deficit, peace, recent victories, barracks, entertainment and the capitol; your government changes how hard each factor hits. Negative stability lowers the colony's morale, and a colony in deep unrest for three turns may secede to a neighbour its people lean toward. Watch the unrest alerts of the mentat and keep order with barracks, entertainment, lower taxes and peace.",
+      },
+      tax_temper: {
+        title: "Races bear taxes differently",
+        body: "A tax spoils the mood of the colonies the more, the higher it is: the first 10% are hardly felt, and each further 10% cost more than the last. Warlike races, the hive, the machines and the people of stone bear twice as much; humans, scholars and merchants a third less. When the stability of a colony falls below zero its morale drops, and with it what the colony makes. The rule holds for your rivals too. It needs colony stability.",
       },
       leaders: {
         title: "Leader loyalty",

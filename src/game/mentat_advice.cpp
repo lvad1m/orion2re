@@ -33,6 +33,7 @@
 #include "game/secrets.h"
 #include "game/spy_ops.h"
 #include "game/spy_ranks.h"
+#include "game/stability.h"
 #include "game/techdata.h"
 #include "game/vassals.h"
 #include "game/war_odds.h"
@@ -72,7 +73,7 @@ namespace mentat {
             "", "", "", "economy.expand",
             "clause", "", "", "embargo", "embargo_leave", "vassal_free", "", "rival_drop", "pirates_arm",
             "secret_sell", "harvesters", "rescue", "swarm_back", "economy.explore",
-            "saboteur", "proof",
+            "saboteur", "proof", "",
         };
         // The urgency of each kind: threats first, then decisions and the economy, spies, diplomacy, growth.
         const uint8_t URGENCY[ADVICE_COUNT] = {0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4,
@@ -206,7 +207,7 @@ namespace mentat {
             std::vector<s_cause> causes = {
                 {rebels ? "garrison" : "barracks", barracks ? 0 : 3, {}},
                 {"food", std::min<int32_t>(10, me.food_shortage_duration), {}},
-                {"tax", me.tax_rate / 10, {{"tax", Num_(me.tax_rate)}}},
+                {"tax", stability::Tax_Burden(player), {{"tax", Num_(me.tax_rate)}}},
                 {"deficit", me.surplus_bc < 0 ? 5 : 0, {{"income", Num_(me.surplus_bc)}}},
                 {"war", foe < 0 ? 0 : std::min(10, weariness / 6) + 3, {{"name", foe < 0 ? std::string() : Name_(static_cast<int16_t>(foe))}}},
             };

@@ -5819,6 +5819,21 @@
       },
     },
 
+    tax_temper: {
+      title: "Races bear taxes differently",
+      description: "A tax weighs on the colonies' stability by its square instead of evenly: 10 % is hardly felt, and each further 10 % weighs more than the last (0, 2, 4, 6 and 10 points at 10 to 50 % instead of 1 to 5). Warlike and unmoved races (Bulrathi, Mrrshan, Sakkra, Klackon, Meklar, Silicoid) feel half of it; Humans, Psilons and Gnolams half as much again. Stability below zero lowers morale and with it what the colonies make.",
+      remarks: "Effective only while loyalty colony_stability is true. It holds for every empire, the human's too. The government scales the sum as before.",
+      examples: ["loyalty tax_temper = true;"],
+      group: "gameplay",
+      namespace: "loyalty",
+      type: "bool",
+      default: false,
+      bind_root: {
+        header: "game/stability.h",
+        symbol: "stability::tax_temper",
+      },
+    },
+
     rebellion_threshold: {
       title: "Stability of unrest",
       description: "A colony whose stability is at or below this value is in unrest; after three such turns it may secede.",
@@ -10679,6 +10694,37 @@
       bind_root: {
         header: "game/advisor.h",
         symbol: "advisor::raid_worth_scope",
+      },
+    },
+
+    rules_tax_worth: {
+      title: "Advisor raises a tax before the treasury runs dry",
+      description: "An advised computer empire sets the tax the game offers to every player: the lowest rate that keeps it from having to scrap ships and buildings for lack of money, by what the industry taken is worth against what an empty treasury costs. The rate falls again as soon as the money suffices. With it the colonies with an empty queue no longer turn to trade goods in an emergency, which cost twice as much industry; only what the best tax leaves short comes from trade goods, for a turn. How much of a tax a race bears is in loyalty tax_temper.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. The original's computers never tax.",
+      examples: ["advisor rules_tax_worth = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_tax_worth",
+      },
+    },
+
+    tax_worth_scope: {
+      title: "Which empires raise a tax",
+      description: "For benches: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      remarks: "Effective only while advisor rules_tax_worth is true.",
+      examples: ["advisor tax_worth_scope = 1;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::tax_worth_scope",
       },
     },
 

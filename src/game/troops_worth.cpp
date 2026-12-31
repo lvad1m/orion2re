@@ -13,6 +13,7 @@
 #include "game/aimove.h"
 #include "game/building_worth.h"
 #include "game/colony_worth.h"
+#include "game/tax_worth.h"
 #include "game/war_odds.h"
 
 namespace troops_worth {
@@ -40,7 +41,7 @@ namespace troops_worth {
             const s_player& me = MOX::player[player];
             const int32_t points = COLCALC::ship_command_points_usage[INITSHIP::landers_size_class];
             const int32_t over = std::clamp(me.command_points_used + points - me.command_points, 0, points);
-            return Cost_(player) + static_cast<int32_t>(over * prudence::COMMAND_POINT_BC * WAIT * building_worth::MONEY_RATE);
+            return Cost_(player) + static_cast<int32_t>(over * prudence::COMMAND_POINT_BC * WAIT * tax_worth::Price(player));
         }
 
         // The telepaths take it with a great ship.

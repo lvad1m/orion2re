@@ -196,6 +196,7 @@ namespace mentat {
         bool settler_scouts = false;         // ... until the scouts are done (prudence::Colony_Ship_Waits)
         std::vector<s_design_plan> designs;  // worth more (damage times hits for the money) than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;
+        tax_worth::s_choice tax;             // the rate it sets, and what that leaves in the treasury (tax_worth.h)
         std::vector<s_queue_plan> queues;
         std::vector<s_queue_plan> sums;      // the sums' answer for the colonies whose race took its favourite (s_queue_plan::instead)
         std::vector<s_job_plan> jobs;

@@ -5,6 +5,7 @@
 #include "game/defence_worth.h"
 #include "game/fleet_worth.h"
 #include "game/raid_worth.h"
+#include "game/tax_worth.h"
 #include "game/research_worth.h"
 #include "game/troops_worth.h"
 
@@ -46,6 +47,10 @@ namespace troops_worth {
     bool Worth_Trying(int16_t*, int32_t, int32_t) { return false; }
     bool Stays(int16_t, int32_t) { return false; }
 } // namespace troops_worth
+
+namespace tax_worth {
+    bool Covers(int16_t) { return false; }
+} // namespace tax_worth
 
 namespace raid_worth {
     bool Enabled(int16_t) { return false; }

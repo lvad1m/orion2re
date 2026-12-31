@@ -172,6 +172,20 @@ namespace mentat {
                     {{.kind = ORDER_BUY, .colony = plan.colony, .product = item, .count = plan.price}});
             }
 
+            void Tax(const tax_worth::s_choice& tax) {
+                const int32_t now = MOX::player[player].tax_rate;
+                if (!tax.made || tax.rate == now) return;
+                const bool more = tax.rate > now, empty = tax.without < 0;
+                const std::string mood = tax.mood <= 0 ? std::string() : " " + texts::Expand("mentat.advice_why.economy.tax_mood", {{"percent", Num_(tax.mood)}}, false);
+                const std::string trade = tax.traded <= 0 ? std::string() : " " + texts::Expand("mentat.advice_why.economy.tax_trade", {{"trade", Num_(tax.traded)}}, false);
+                Add(ADVICE_ECON_TAX, more && empty ? URGENT : USUAL, std::string("mentat.advice.economy.") + (more ? "tax_raise" : tax.rate > 0 ? "tax_lower" : "tax_end"),
+                    {{"screen", texts::Get("mentat.screen.main")}, {"now", Num_(now)}, {"rate", Num_(tax.rate)}},
+                    std::string("mentat.advice_why.economy.") + (!more ? tax.anger > 0 ? "tax_anger" : "tax_lower" : !empty ? "tax_cushion" : tax.left < 0 ? "tax_part" : "tax_raise"),
+                    {{"left", Num_(tax.left)}, {"lacks", Num_(-tax.left)}, {"short", Num_(-tax.without)}, {"without", Num_(tax.without)}, {"income", Num_(tax.income)}, {"cost", Num_(tax.cost)},
+                        {"anger", Num_(tax.anger)}, {"mood", trade + mood}},
+                    {{.kind = ORDER_TAX, .count = tax.rate}});
+            }
+
             // Trade goods or housing at the head and something behind them, in a colony the computer would have build: nothing to queue, only to
             // take the head out (the author's game on turn 57: the Colony Base went in behind trade goods). False when that is not so.
             bool Blocked(const s_queue_plan& plan) {
@@ -549,6 +563,7 @@ namespace mentat {
         s_lines lines{player, out};
         const int32_t food_short = Food_Short_(player, true);
         for (const s_fleet_plan& plan : in.turn.fleets) lines.Fleet(plan);
+        lines.Tax(in.turn.tax);
         for (const s_purchase_plan& plan : in.turn.purchases) lines.Purchase(plan);
         for (const s_queue_plan& plan : in.turn.queues) {
             const auto sums = std::find_if(in.turn.sums.begin(), in.turn.sums.end(), [&plan](const s_queue_plan& s) { return s.colony == plan.colony; });

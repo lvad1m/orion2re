@@ -22,6 +22,8 @@ namespace stability {
     extern int32_t rebellion_threshold; // loyalty rebellion_threshold: stability at or below which unrest grows
     extern int32_t rebellion_chance;    // loyalty rebellion_chance: per mille per point below the threshold
 
+    extern bool tax_temper;             // loyalty tax_temper: high taxes weigh more than low ones, and not the same on every race
+
     constexpr int32_t MIN_STABILITY = -30;
     constexpr int32_t MAX_STABILITY = 20;
     constexpr int32_t UNREST_TURNS = 3;        // turns at or below the threshold before secession is possible
@@ -31,11 +33,21 @@ namespace stability {
     // The colony's stability as worked out this turn (0 with the flag off or for an invalid colony).
     int32_t Of(int16_t colony);
 
+    // How the race of `player` bears a tax, percent of the common weight: 50 the warlike and the unmoved, 150 free people, scholars and merchants.
+    int32_t Tax_Temper(int16_t player);
+    // What its present tax takes from the stability of its colonies, before the government: a point for every 10 %; with tax_temper
+    // 0.4 x (rate / 10)^2 by the race's temper.
+    int32_t Tax_Burden(int16_t player);
+    // The chance per turn that `colony` secedes when its stability stays at `value` (Turn); 0 for a capitol or when it has nobody to go to.
+    double Secession_Chance(int16_t colony, int32_t value);
+
     // The stability the factors give the colony now.
     int32_t Compute(int16_t colony);
 
     // What Colony_Morale adds: half of a negative stability, at most MORALE_EFFECT_MIN; 0 otherwise.
     int32_t Morale_Effect(const s_colony* colony);
+    // ... and what a stability of `value` would add.
+    int32_t Morale_Of(int32_t value);
 
     // `player` won a battle as the attacker (combfind Do_1_Combat).
     void Note_Victory(int16_t player);

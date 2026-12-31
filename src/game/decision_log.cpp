@@ -203,7 +203,10 @@ namespace decision_log {
                 (MOX::leaders[was.offer].player_index != player || MOX::leaders[was.offer].status == 4 || MOX::leaders[was.offer].status < 0)) {
                 say("leaders", "leader " + std::to_string(was.offer) + " is refused");
             }
-            if (was.tax != me.tax_rate) say("taxes", Print("%d after %d", (int)me.tax_rate, (int)was.tax));
+            // A rate that stays is a decision too; one that leaves the treasury empty says so (tax_worth.cpp Set).
+            const std::string sums = Reasons_(player, STRATEGY, 1), empty = Reasons_(player, STRATEGY, 2), still = empty.empty() ? "" : ", " + empty;
+            if (was.tax != me.tax_rate) say("taxes", Print("%d after %d", (int)me.tax_rate, (int)was.tax) + still, sums);
+            else if (g_why.contains({player, STRATEGY, 2})) say("taxes", Print("%d stays", (int)me.tax_rate) + still, sums);
             for (int16_t other = 0; other < MOX::NUM_PLAYERS; ++other) {
                 if (was.spies[other] != me.spies[other]) {
                     say("spies", Print("at player %d %d (mission %d) after %d (mission %d)", (int)other, me.spies[other] & 0x3F, me.spies[other] >> 6,
@@ -279,6 +282,69 @@ namespace decision_log {
         }
     }
 
+    namespace {
+        struct s_treasury {
+            int32_t bc = 0, surplus = 0;
+            int32_t ships = 0, ship_cost = 0;      // still in service
+            int32_t buildings = 0, build_cost = 0;
+        };
+        std::array<s_treasury, MAX_PLAYERS> g_decided;  // as the computer left it
+        std::array<s_treasury, MAX_PLAYERS> g_before;
+
+        s_treasury Treasury_(int16_t player) {
+            s_treasury now{MOX::player[player].bc, MOX::player[player].surplus_bc};
+            for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+                if (MOX::ship[i].owner != player || MOX::ship[i].status < 0 || MOX::ship[i].status >= 5) continue;
+                ++now.ships;
+                now.ship_cost += MOX::ship[i].d.cost;
+            }
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                if (MOX::colony[i].owner != player) continue;
+                for (int32_t b = 1; b < BUILDING_COUNT; ++b) {
+                    if (MOX::colony[i].buildings[b] == 0) continue;
+                    ++now.buildings;
+                    now.build_cost += TECHDATA::buildings[b].cost;
+                }
+            }
+            return now;
+        }
+    } // namespace
+
+    void Treasury_Before() {
+        if (!Open() && game_journal::mode == game_journal::OFF) return;
+        for (int16_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) g_before[i] = Treasury_(i);
+    }
+
+    void Treasury_After() {
+        if (!Open() && game_journal::mode == game_journal::OFF) return;
+        for (int16_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
+            const s_player& me = MOX::player[i];
+            if (me.eliminated != 0) continue;
+            const s_treasury& was = g_before[i];
+            const s_treasury now = Treasury_(i);
+            if (now.ships < was.ships || now.buildings < was.buildings) {
+                game_journal::Broke({.player = i, .stardate = MOX::stardate, .ships = was.ships - now.ships, .ship_cost = was.ship_cost - now.ship_cost,
+                    .buildings = was.buildings - now.buildings, .build_cost = was.build_cost - now.build_cost});
+            }
+            if (!Open()) continue;
+            int32_t trades = 0, traded = 0, taxed = 0, taxable = 0;
+            for (int32_t k = 0; k < MOX::NUM_COLONIES; ++k) {
+                const s_colony& c = MOX::colony[k];
+                if (c.owner != i || c.outpost_flag != 0) continue;
+                taxed += c.n_industry_taxed;
+                taxable += std::max(0, c.production[ECON_INDUSTRY] + c.n_industry_taxed - static_cast<uint8_t>(c.maintenance[ECON_INDUSTRY]));
+                if (c.producing[0] != COLONY_PRODUCTION_TRADE_GOODS && c.producing[0] != COLONY_PRODUCTION_AI_TRADE_GOODS) continue;
+                ++trades;
+                traded += std::max(0, c.production[ECON_INDUSTRY] - static_cast<uint8_t>(c.maintenance[ECON_INDUSTRY]));
+            }
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "treasury: stardate %d, player %d: %d BC, %+d a turn (decided: %d, %+d; kept %+d), upkeep %d, tax %d, %d taxed of %d industry, "
+                "%d colonies trade %d; scrapped %d ships of %d, %d buildings of %d; left %d BC, %+d a turn; command %d of %d", (int)MOX::stardate, (int)i, (int)was.bc,
+                (int)was.surplus, (int)g_decided[i].bc, (int)g_decided[i].surplus, (int)g_decided[i].ships, (int)me.total_maintenance, (int)me.tax_rate, (int)taxed, (int)taxable, (int)trades, (int)traded,
+                (int)(was.ships - now.ships), (int)(was.ship_cost - now.ship_cost), (int)(was.buildings - now.buildings), (int)(was.build_cost - now.build_cost),
+                (int)me.bc, (int)me.surplus_bc, (int)me.command_points_used, (int)me.command_points);
+        }
+    }
+
     bool Open() { return level != NOTHING || game_journal::Wants_Rivals(); }
 
     bool Listens() {
@@ -302,6 +368,16 @@ namespace decision_log {
 
     std::vector<std::string> Turn_Is_Decided() {
         game_journal::Seats_End();
+        if (Open()) {
+            const std::vector<s_colony> colonies(MOX::colony, MOX::colony + MOX::NUM_COLONIES);
+            const std::vector<s_player> players(MOX::player, MOX::player + MOX::NUM_PLAYERS);
+            for (int16_t i = 0; i < MOX::NUM_PLAYERS && i < MAX_PLAYERS; ++i) {
+                COLCALC::Do_Player_Colony_Calculations(i);
+                g_decided[i] = {MOX::player[i].bc, MOX::player[i].surplus_bc, players[i].surplus_bc};
+            }
+            std::copy(colonies.begin(), colonies.end(), MOX::colony);
+            std::copy(players.begin(), players.end(), MOX::player);
+        }
         std::vector<std::string> said;
         if (!g_open) return said;
         std::vector<s_line> lines;

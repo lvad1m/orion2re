@@ -2,6 +2,7 @@
 
 #include "ai_constants.h"
 #include "ai_prudence.h"
+#include "tax_worth.h"
 #include "troops_worth.h"
 #include "world_view.h"
 #include "consts.h"
@@ -332,6 +333,7 @@ namespace AIDATA {
             int32_t percent;  // what the building gives more for the same price
         };
         std::vector<s_by_taste> by_taste;
+        tax_worth::s_choice tax;  // set this turn (tax_worth.h)
     };
 
     struct s_refit_candidate {

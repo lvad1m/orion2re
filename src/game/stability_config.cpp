@@ -9,5 +9,6 @@ namespace stability {
     bool enabled = false;
     int32_t rebellion_threshold = -12;
     int32_t rebellion_chance = 20;
+    bool tax_temper = false;
 
 } // namespace stability

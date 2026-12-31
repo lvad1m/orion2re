@@ -312,7 +312,14 @@ namespace mentat {
         if (work.colonies.empty()) return turn;
         const bool new_tech = me.got_new_app != 0;  // then it throws queues anew (aidudes::Clear_Build_Queues_If_New_Tech)
         const bool poor = Poor_(me);
+        const auto own_tax = me.tax_rate;
         aidudes::Colony_AI_Steps(ai.get(), &context);
+        // The tax is a line of its own: the others count with the player's.
+        turn.tax = needs.tax;
+        if (me.tax_rate != own_tax) {
+            me.tax_rate = own_tax;
+            COLCALC::Do_Player_Colony_Calculations(player);
+        }
 
         const std::vector<s_colony>& before = kept.colonies.copy;
         for (int32_t i = 0; i < kept.colony_count.copy; ++i) {
@@ -334,7 +341,8 @@ namespace mentat {
                     const bool gone = std::find(std::begin(is.producing), std::end(is.producing), was.producing[0]) == std::end(is.producing);
                     if (!new_tech && gone && was.producing[0] != COLONY_PRODUCTION_NONE && !Goods_(was.producing[0])) {
                         const bool siege = COLCALC::Colony_Is_Blockaded(&is) || ai->colonies[legacy_world::Colony_Id(static_cast<int16_t>(i))].other_player_arrivals;
-                        plan.dropped = siege ? DROP_SIEGE : poor || Poor_(me) ? DROP_MONEY : DROP_NONE;
+                        const bool trades = std::find(needs.tax.traders.begin(), needs.tax.traders.end(), static_cast<int16_t>(i)) != needs.tax.traders.end();
+                        plan.dropped = siege ? DROP_SIEGE : trades || poor || Poor_(me) ? DROP_MONEY : DROP_NONE;
                     }
                     plan.cost = COLCALC::Colony_Product_Cost(&is, is.producing[0]);
                     // With the colonists where the player has them, as the build window counts: the computer has moved them already, and

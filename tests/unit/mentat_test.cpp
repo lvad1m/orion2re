@@ -47,6 +47,7 @@
 #include "game/allocate.h"
 #include "game/combat.h"
 #include "game/raid_worth.h"
+#include "game/tax_worth.h"
 #include "game/troops_worth.h"
 #include "game/vassals.h"
 #include "game/world_events.h"
@@ -5337,6 +5338,19 @@ DOCTEST_TEST_CASE("the log of the computer's decisions: what changed in its turn
     DOCTEST_CHECK_MESSAGE(said.find("for the mentat") == std::string::npos, said);
     DOCTEST_CHECK_MESSAGE(said.find("diplomacy: treaty 4 with player 1 after 0") != std::string::npos, said);
     DOCTEST_CHECK_MESSAGE(said.find("spies: at player 1 2 (mission 0) after 0") != std::string::npos, said);
+    // The tax: a new rate with the sums, and one that stays, for that is a decision too; without a word of the engine's, nothing.
+    said = turn([&] {
+        decision_log::Why(0, decision_log::STRATEGY, 1, "the sums");
+        decision_log::Why(0, decision_log::STRATEGY, 2, "");
+        me.tax_rate = 30;
+    });
+    DOCTEST_CHECK_MESSAGE(said.find("taxes: 30 after 0; why: the sums\n") != std::string::npos, said);
+    said = turn([&] {
+        decision_log::Why(0, decision_log::STRATEGY, 1, "the sums");
+        decision_log::Why(0, decision_log::STRATEGY, 2, "9 BC short all the same");
+    });
+    DOCTEST_CHECK_MESSAGE(said.find("taxes: 30 stays, 9 BC short all the same; why: the sums\n") != std::string::npos, said);
+    DOCTEST_CHECK(turn([] {}).empty());
     // What stands still: every ten turns.
     sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
     DOCTEST_CHECK(turn([] {}).empty());
@@ -6577,6 +6591,8 @@ DOCTEST_TEST_CASE("fleet worth: a warship by what it adds to the economy, within
     DOCTEST_CHECK(fleet_worth::Of(0.03, 64, 65, 20, 0) < fleet_worth::Of(0.03, 64, 65, 5, 0));
     DOCTEST_CHECK(fleet_worth::Of(0.03, 64, 65, 0, 1) < 0);  // 10 BC a turn for one point over it is more than the ship brings
     DOCTEST_CHECK(fleet_worth::Of(0.03, 64, 0, 0, 0) == 0);
+    DOCTEST_CHECK(fleet_worth::Of(0.03, 640, 65, 0, 2, 0.5) > 0);
+    DOCTEST_CHECK(fleet_worth::Of(0.03, 640, 65, 0, 2, 1) < 0);  // the same ship while a tax pays for the points over the limit
 
     s_player& me = state.players[0];
     s_colony& sol = state.colonies[0];
@@ -8304,7 +8320,7 @@ DOCTEST_TEST_CASE("the journal of the game: what the engine would do, what the p
     for (const char* const part : {"you | building | Sol I: ", "ordered (was: nothing)", "you | purchases | Sol I: bought outright: ", "you | taxes | tax 30% (was: 0%)",
              "you | spies | Bbbb: agents 3, mission: sabotage (was: agents 0, mission: theft of technology)", "you | diplomacy | Bbbb: war (was: peace)",
              "you | diplomacy | Dddd: trade treaty (was: no trade treaty)", "you | diplomacy | Dddd: ", "you | choice | Title: Take it | A long tale",
-             "OTHERWISE | diplomacy | Bbbb: the engine would not declare war", "OTHERWISE | purchases | Sol I: the engine would not buy the project outright"}) {
+             "OTHERWISE | taxes | the engine would take a tax of 0%; you take 30%", "OTHERWISE | diplomacy | Bbbb: the engine would not declare war", "OTHERWISE | purchases | Sol I: the engine would not buy the project outright"}) {
         DOCTEST_CHECK_MESSAGE(text.find(part) != std::string::npos, part << "\n" << text);
     }
     DOCTEST_CHECK_MESSAGE(text.find("Propose peace") == std::string::npos, text);
@@ -8318,8 +8334,25 @@ DOCTEST_TEST_CASE("the journal of the game: what the engine would do, what the p
     Known_Lines_(text);
     DOCTEST_CHECK_MESSAGE(text.find("game | battle | Sol I: the defender held. Bbbb (ships 5, left 0, retreated 1) against Own race (ships 2, left 2); rounds: 9 | the attacker's chance") !=
                               std::string::npos, text);
+    // The rate stands on the turn's line; the engine says again that it would end the tax, how the player decided is told already.
+    DOCTEST_CHECK_MESSAGE(text.find("a turn, tax 30%)") != std::string::npos, text);
+    DOCTEST_CHECK_MESSAGE(text.find("engine | taxes | ") != std::string::npos, text);
     game_journal::Turn_Ends(0);
     DOCTEST_CHECK(journal.Read("alkari-001-you.txt").size() == size + text.size());  // nothing was changed
+    // An empty treasury: what it took is told with the next turn, once.
+    {
+        const size_t told = journal.Read("alkari-001-you.txt").size();
+        game_journal::Broke({.player = 0, .stardate = 35101, .ships = 2, .ship_cost = 120, .buildings = 1, .build_cost = 60});
+        game_journal::Broke({.player = 1, .stardate = 35101, .ships = 1, .ship_cost = 40});  // a rival's: not in this file
+        MOX::stardate = 35102;
+        me.bc = 0;
+        game_journal::Turn_Starts(0);
+        const std::string after = journal.Read("alkari-001-you.txt").substr(told);
+        Known_Lines_(after);
+        DOCTEST_CHECK_MESSAGE(after.find("game | taxes | the treasury is empty: scrapped ships 2 (worth 120), buildings 1 (worth 60)") != std::string::npos, after);
+        DOCTEST_CHECK_MESSAGE(after.find("(worth 40)") == std::string::npos, after);
+        game_journal::Turn_Ends(0);
+    }
     game_journal::Game_Ends(0);
     text = journal.Read("alkari-001-you.txt").substr(size);
     Known_Lines_(text);
@@ -8466,6 +8499,226 @@ DOCTEST_TEST_CASE("the journal of the game: its files go on after a load, and an
     DOCTEST_CHECK_FALSE(game_journal::Failed(MOX::stardate + 2));
 }
 
+}
+
+DOCTEST_TEST_CASE("tax worth: what a BC in the treasury is worth, by the surprises of the next turn") {
+    using tax_worth::Cushion;
+    using tax_worth::Enough;
+    DOCTEST_CHECK(Enough(100, 10) == doctest::Approx(40));
+    DOCTEST_CHECK(Enough(100, -10) == doctest::Approx(40 + 5 * 10));  // ahead of five turns of the deficit
+    DOCTEST_CHECK(Enough(5, 0) == doctest::Approx(8));                // no empire is too small for a surprise
+    // Below zero every BC short costs three units of industry more, and the first of them sixty.
+    DOCTEST_CHECK(Cushion(-10, 100, -10) - Cushion(-20, 100, -10) > 10 * tax_worth::SCRAPPED_PER_BC);
+    DOCTEST_CHECK(Cushion(1, 100, -10) - Cushion(-1, 100, -10) > 0.9 * tax_worth::SCRAPPED);
+    // With money for every surprise a BC saves a later tax in a deficit, or buys something, and in the end is worth nothing.
+    DOCTEST_CHECK(Cushion(60, 100, -10) - Cushion(50, 100, -10) == doctest::Approx(10 * tax_worth::KEPT_IN_NEED));
+    DOCTEST_CHECK(Cushion(60, 100, 10) == doctest::Approx(Cushion(50, 100, 10)));
+    DOCTEST_CHECK(Cushion(500, 100, -10) == doctest::Approx(Cushion(90, 100, -10)));
+}
+
+DOCTEST_TEST_CASE("tax worth: the smallest rate that keeps the treasury, back to none when the money suffices, and the mentat's words for it") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    s_player& me = state.players[0];
+    s_colony& sol = state.colonies[0];
+    Hands_(&state, 0, 6, 14, 4);
+    state.planets[0].mineral_class = 4;
+    sol.industry_per_worker = COLCALC::minerals_per_mine[4];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 600, "Automated Factory", true);
+    sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+    const auto after = [&me](int32_t rate) {  // the game's own reckoning
+        me.tax_rate = static_cast<decltype(me.tax_rate)>(rate);
+        COLCALC::Do_Player_Colony_Calculations(0);
+        return static_cast<int32_t>(me.bc) + me.surplus_bc;
+    };
+    me.bc = 0;
+    const int32_t income = after(0), most = after(50) - income;
+    DOCTEST_REQUIRE(most >= 8);
+    // So much short that a part of the industry covers it.
+    me.bc = -(income + most / 3);
+    after(0);
+    tax_worth::s_choice choice = tax_worth::Set(0);
+    DOCTEST_CHECK(choice.made);
+    DOCTEST_CHECK(choice.rate > 0);
+    DOCTEST_CHECK(choice.rate < 50);
+    DOCTEST_CHECK(me.tax_rate == choice.rate);
+    DOCTEST_CHECK(choice.without == -(most / 3));
+    DOCTEST_CHECK(choice.left >= 0);
+    DOCTEST_CHECK(choice.left == me.bc + me.surplus_bc);
+    DOCTEST_CHECK(choice.cost > 0);
+    DOCTEST_CHECK(after(choice.rate - 10) < choice.left);
+    // The colony that trades anyway gives its BC for half the price: never a lower rate.
+    const int32_t busy = choice.rate;
+    after(0);
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    me.bc = 0;
+    me.bc = -(after(0) + most / 3);
+    after(0);
+    choice = tax_worth::Set(0);
+    DOCTEST_CHECK(choice.rate >= busy);
+    DOCTEST_CHECK(choice.cost == 0);
+    // What a BC costs meanwhile, for the command points over the limit.
+    {
+        test::s_saved_value<bool> on{advisor::enabled};
+        test::s_saved_value<bool> tax{advisor::rules_tax_worth};
+        test::s_saved_value<bool> computed{AIBUILD::best_play};
+        AIBUILD::best_play = true;  // the player's own advice
+        advisor::enabled = advisor::rules_tax_worth = true;
+        sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+        me.bc = 100;
+        const int32_t base = after(0) - me.bc;
+        DOCTEST_CHECK(tax_worth::Price(0) == building_worth::MONEY_RATE);
+        DOCTEST_CHECK(tax_worth::Raised(0) == 0);
+        const int32_t taxed = after(30) - me.bc;
+        DOCTEST_CHECK(tax_worth::Price(0) == 1);
+        DOCTEST_CHECK(tax_worth::Covers(0));
+        DOCTEST_CHECK(tax_worth::Raised(0) == taxed - base);  // the game's own sum
+        me.bc = -(after(30) - me.bc) - 5;  // the rate its people bear does not suffice
+        after(30);
+        DOCTEST_CHECK_FALSE(tax_worth::Covers(0));
+        DOCTEST_CHECK(tax_worth::Price(0) == 2);
+        after(0);
+        DOCTEST_CHECK(tax_worth::Covers(0));  // still to be set
+        me.bc = 100;
+        after(50);
+        DOCTEST_CHECK_FALSE(tax_worth::Covers(0));
+        DOCTEST_CHECK(tax_worth::Price(0) == 2);  // two units on trade goods for a BC
+        advisor::rules_tax_worth = false;
+        DOCTEST_CHECK(tax_worth::Price(0) == building_worth::MONEY_RATE);
+        DOCTEST_CHECK(tax_worth::Raised(0) == 0);
+    }
+    // What no rate covers comes from trade goods for one turn; what was made for the work stays with the colony.
+    {
+        sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+        sol.producing[1] = COLONY_PRODUCTION_NONE;
+        sol.production_spent = 77;
+        me.bc = 0;
+        me.bc = -after(50) - 3;
+        after(0);
+        const std::array<int16_t, 7> queue = std::to_array(sol.producing);
+        choice = tax_worth::Set(0);
+        DOCTEST_REQUIRE(choice.traders.size() == 1);
+        DOCTEST_CHECK(choice.traders[0] == 0);
+        DOCTEST_CHECK(sol.producing[0] == COLONY_PRODUCTION_TRADE_GOODS);
+        DOCTEST_CHECK(sol.production_spent == 77);
+        DOCTEST_CHECK(choice.left >= 0);
+        DOCTEST_CHECK(choice.left == me.bc + me.surplus_bc);
+        DOCTEST_CHECK(choice.traded >= 3);
+        // Half of every BC made goes to an overlord: it takes twice the industry, and what a BC costs is twice as much.
+        {
+            test::s_saved_value<bool> on{advisor::enabled};
+            test::s_saved_value<bool> tax{advisor::rules_tax_worth};
+            test::s_saved_value<bool> computed{AIBUILD::best_play};
+            AIBUILD::best_play = advisor::enabled = advisor::rules_tax_worth = true;
+            state.players[1].bc_produced = 0;
+            me.tribute_treaty[1] = 10;
+            sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+            me.bc = 100;
+            after(30);
+            DOCTEST_CHECK(tax_worth::Price(0) == 2);
+            me.bc = 0;
+            me.bc = -after(50) - 1;
+            after(0);
+            const tax_worth::s_choice vassal = tax_worth::Set(0);
+            DOCTEST_CHECK(vassal.traders.size() == 1);
+            DOCTEST_CHECK(vassal.left == me.bc + me.surplus_bc);
+            DOCTEST_CHECK(vassal.left >= 0);
+            me.tribute_treaty[1] = 0;
+            sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+            me.bc = 0;
+            me.bc = -after(50) - 3;
+        }
+        // Not with work behind it in the queue: trade goods never end.
+        std::copy(queue.begin(), queue.end(), sol.producing);
+        sol.producing[1] = BUILDING_AUTOMATED_FACTORY;
+        after(0);
+        choice = tax_worth::Set(0);
+        DOCTEST_CHECK(choice.traders.empty());
+        DOCTEST_CHECK(sol.producing[0] == BUILDING_AUTOMATED_FACTORY);
+        DOCTEST_CHECK(choice.left < 0);
+        std::copy(queue.begin(), queue.end(), sol.producing);
+        sol.production_spent = 0;
+    }
+    // A people that bears no tax pays less of it, and the words say what the rest costs.
+    {
+        test::s_saved_value<bool> unrest{stability::enabled};
+        test::s_saved_value<bool> temper{stability::tax_temper};
+        test::s_saved_value<decltype(me.race)> race{me.race};
+        const auto government = me.traits[TRAIT_CURRENT_GOVERNMENT];
+        stability::enabled = stability::tax_temper = true;
+        sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+        me.traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_DEMOCRACY;
+        me.bc = 0;
+        me.bc = -after(0) - most * 3 / 4;  // three quarters of what the highest rate brings
+        const auto rate = [&](uint8_t of) {
+            me.race = of;
+            after(0);
+            return tax_worth::Set(0);
+        };
+        const tax_worth::s_choice bears = rate(STOCK_RACE_BULRATHI), human = rate(STOCK_RACE_HUMAN);
+        DOCTEST_CHECK(bears.rate >= human.rate);
+        DOCTEST_CHECK(bears.mood <= human.mood);
+        me.traits[TRAIT_CURRENT_GOVERNMENT] = government;
+    }
+    // Money enough: the tax ends.
+    sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+    me.bc = 500;
+    after(30);
+    choice = tax_worth::Set(0);
+    DOCTEST_CHECK(choice.rate == 0);
+    DOCTEST_CHECK(me.tax_rate == 0);
+
+    // The mentat says what the computer would set in the player's place, and touches nothing.
+    test::s_saved_value<bool> advised{advisor::enabled};
+    test::s_saved_value<bool> rule{advisor::rules_tax_worth};
+    test::s_saved_value<bool> designs{advisor::rules_battle_lessons};
+    advisor::enabled = true;
+    advisor::rules_battle_lessons = false;
+    me.bc = -(income + most / 3);
+    after(0);
+    advisor::rules_tax_worth = false;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_ECON_TAX) == nullptr);
+    advisor::rules_tax_worth = true;
+    const int32_t surplus = me.surplus_bc;
+    std::vector<mentat::s_advice> advice = Advice_();
+    const mentat::s_advice* line = Find_(advice, mentat::ADVICE_ECON_TAX);
+    DOCTEST_REQUIRE(line != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->text), "Main screen: raise the tax from 0% to "));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "short this very turn"));
+    DOCTEST_REQUIRE(line->orders.size() == 1);
+    DOCTEST_CHECK(line->orders[0].kind == mentat::ORDER_TAX);
+    DOCTEST_CHECK(line->orders[0].count > 0);
+    DOCTEST_CHECK(me.tax_rate == 0);
+    DOCTEST_CHECK(me.surplus_bc == surplus);
+    // No rate covers it: a colony's work waits for a turn of trade goods, and the tax line says how much of the money that is.
+    sol.producing[1] = COLONY_PRODUCTION_NONE;
+    me.bc = 0;
+    me.bc = -after(50) - 3;
+    after(0);
+    advice = Advice_();
+    line = Find_(advice, mentat::ADVICE_ECON_TAX);
+    DOCTEST_REQUIRE(line != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "come from Trade Goods"));
+    bool waits = false;
+    for (const mentat::s_advice& a : advice) {
+        waits = waits || (Has_Text_(mentat::Utf8(a.text), "Trade Goods") && a.orders.size() == 1 && a.orders[0].kind == mentat::ORDER_BUILD_INSTEAD);
+    }
+    DOCTEST_CHECK(waits);
+    DOCTEST_CHECK(sol.producing[0] == BUILDING_AUTOMATED_FACTORY);  // it only speaks
+    me.bc = 500;
+    after(30);
+    advice = Advice_();
+    line = Find_(advice, mentat::ADVICE_ECON_TAX);
+    DOCTEST_REQUIRE(line != nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->text), "end the tax, it is 30% now"));
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), "The money suffices with this tax"));
+    DOCTEST_CHECK(line->orders[0].count == 0);
+    after(0);
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_ECON_TAX) == nullptr);
 }
 
 DOCTEST_TEST_CASE("raid worth: what the foretold hits destroy is what the game's own bombs destroy, armoured marines and heavy races too") {

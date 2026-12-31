@@ -3,6 +3,7 @@
 #include "game/advisor_apply.h"
 #include "game/building_worth.h"
 #include "game/mentat_pilot.h"
+#include "game/tax_worth.h"
 
 namespace aidudes {
 
@@ -169,6 +170,9 @@ namespace aidudes {
         AIBUILD::Empire_Buy_Outright(ai, world, ctx->i_ai);
         aidudes::Colony_AI_Given_Tax(ai, ctx);
         if (!ctx->gifts) Order_Freighters(ai, ctx);
+        if (const auto player = legacy_world::Index(ctx->i_ai); player && tax_worth::Enabled(*player)) {
+            ai->players[legacy_world::Slot(ctx->i_ai)].build.tax = tax_worth::Set(*player);
+        }
     }
 
     void __cdecl Clear_Build_Queues_If_New_Tech(s_ai_colony_context* ctx, bool force_clear) {

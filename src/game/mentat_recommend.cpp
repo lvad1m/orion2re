@@ -120,6 +120,7 @@ namespace mentat {
                 case ADVICE_ECON_BUILD:
                 case ADVICE_ECON_BLOCKED:
                 case ADVICE_ECON_BUY:
+                case ADVICE_ECON_TAX:
                     return AREA_BUILD;
                 case ADVICE_COLONIZE:
                 case ADVICE_ECON_WARSHIP:

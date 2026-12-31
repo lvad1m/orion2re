@@ -654,7 +654,7 @@ namespace game_journal {
             }
             return Say_("journal.turn", {{"turn", Num_(MOX::stardate - FIRST_DATE)}, {"date", Date_(MOX::stardate)}, {"colonies", Num_(colonies)},
                 {"outposts", Num_(outposts)}, {"population", Num_(people)}, {"industry", Num_(industry)}, {"research", Num_(me.research_produced)},
-                {"treasury", Num_(me.bc)}, {"income", Signed_(me.surplus_bc)}, {"food", Signed_(me.surplus_food)}, {"warships", Num_(warships)},
+                {"treasury", Num_(me.bc)}, {"income", Signed_(me.surplus_bc)}, {"tax", me.tax_rate > 0 ? Bytes_("journal.turn_tax", {{"rate", Num_(me.tax_rate)}}) : ""}, {"food", Signed_(me.surplus_food)}, {"warships", Num_(warships)},
                 {"used", Num_(me.command_points_used)}, {"command", Num_(me.command_points)}});
         }
 
@@ -666,6 +666,11 @@ namespace game_journal {
                 if (battle.stardate < MOX::stardate - 1 || (battle.side[0] != player && battle.side[1] != player)) continue;
                 const std::string id = "battle|" + Num_(battle.stardate) + "|" + Num_(battle.star) + "|" + Num_(battle.side[0]) + "|" + Num_(battle.side[1]) + "|" + Num_(battle.ships[0]);
                 if (New_(seat, id)) text += Record_(game, "battle", Battle_(battle), Battle_Why_(battle));
+            }
+            for (const s_broke& what : broke) {
+                if (what.stardate < MOX::stardate - 1 || what.player != player || !New_(seat, "broke|" + Num_(what.stardate))) continue;
+                text += Record_(game, "tax", Say_("journal.broke", {{"ships", Num_(what.ships)}, {"ship_cost", Num_(what.ship_cost)}, {"buildings", Num_(what.buildings)},
+                    {"build_cost", Num_(what.build_cost)}}));
             }
             std::array<news::s_item, news::NEWS_ITEMS> items;
             const int32_t count = news::Recent_For(player, items.data(), static_cast<int32_t>(items.size()));
@@ -723,6 +728,13 @@ namespace game_journal {
                 seat->orders.insert(seat->orders.end(), line.orders.begin(), line.orders.end());
                 if (!New_(seat, Id_(line.text, line.orders))) continue;
                 text += Record_(engine, Topic_(line), mentat::Utf8(line.text), line.why.key.empty() ? "" : Fresh_(&said, mentat::Utf8(line.why)));
+            }
+            // A rate that stays is no advice; the journal tells it.
+            const tax_worth::s_choice& tax = in.turn.tax;
+            const int32_t rate = MOX::player[player].tax_rate;
+            if (tax.made && rate > 0 && tax.rate == rate && New_(seat, "tax_stays|" + Num_(rate))) {
+                text += Record_(engine, "tax", Say_("journal.tax_stays", {{"rate", Num_(rate)}}),
+                    Say_("journal.tax_stays_why", {{"without", Num_(tax.without)}, {"left", Num_(tax.left)}}));
             }
             seat->turn = std::move(in.turn);
             return text;
@@ -1057,10 +1069,8 @@ namespace game_journal {
             const s_seat& was = *out->seat;
             const s_player& me = MOX::player[out->player];
             if (me.tax_rate != was.me.tax_rate) out->Did("tax", Say_("journal.you.tax", {{"now", Num_(me.tax_rate)}, {"before", Num_(was.me.tax_rate)}}));
-            for (const mentat::s_order& order : was.orders) {
-                if (order.kind == mentat::ORDER_TAX && me.tax_rate != order.count) {
-                    out->Differs("tax", "tax", Say_("journal.otherwise.tax", {{"wanted", Num_(order.count)}, {"now", Num_(me.tax_rate)}}));
-                }
+            if (was.turn.tax.made && was.turn.tax.rate != me.tax_rate) {
+                out->Differs("tax", "tax", Say_("journal.otherwise.tax", {{"wanted", Num_(was.turn.tax.rate)}, {"now", Num_(me.tax_rate)}}));
             }
             for (size_t slot = 0; slot < std::size(me.ship_designs); ++slot) {
                 s_ship_design now = me.ship_designs[slot], before = was.me.ship_designs[slot];
@@ -1150,6 +1160,7 @@ namespace game_journal {
         Write_(player, YOURS, text);
         Flush_Rivals_();
         std::erase_if(battles, [](const s_battle& battle) { return battle.stardate < MOX::stardate - 1; });
+        std::erase_if(broke, [](const s_broke& what) { return what.stardate < MOX::stardate - 1; });
         std::erase_if(acts, [player](const s_act& act) { return act.player == player; });
         std::erase_if(answers, [player](const s_answer& answer) { return answer.player == player; });
         std::erase_if(shown, [player](const s_shown& order) { return order.player == player; });
@@ -1206,6 +1217,15 @@ namespace game_journal {
 
     bool Wants_Rivals() {
         return mode == ALL && !g_off && !Network_();
+    }
+
+    void Broke(const s_broke& what) {
+        if (mode == OFF) return;
+        broke.push_back(what);
+        if (!Wants_Rivals() || !Ready_() || Human_(what.player)) return;
+        const s_plain_names plain;
+        Tell_(what.player, "tax", decision_log::Print("the treasury is empty: scrapped ships %d (worth %d), buildings %d (worth %d)", (int)what.ships, (int)what.ship_cost,
+            (int)what.buildings, (int)what.build_cost), "", what.stardate, true);
     }
 
     void Rivals(const std::vector<s_rival_line>& lines) {
@@ -1265,6 +1285,7 @@ namespace game_journal {
         g_off = false;
         g_seat_player = -1;
         battles.clear();
+        broke.clear();
         acts.clear();
         answers.clear();
         shown.clear();

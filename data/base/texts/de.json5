@@ -757,6 +757,7 @@
       choices: "Auswahlfenster",
       tab_spy: "Reiter Spionage",
       tab_diplomacy: "Reiter Diplomatie",
+      main: "Hauptbildschirm",
       leaders: "Anführer",
     },
     advice: {
@@ -828,6 +829,9 @@
       swarm_back: "{screen}: In {turns|Spielzug|Spielzügen} erscheint bei {star} ein stärkerer Schwarm der Sammler, geschickt von ihrer Basis bei {base}.",
       swarm_back_held: "{screen}: Bei {star} erscheint ein stärkerer Schwarm der Sammler, sobald einer der {max} lebenden Schwärme fällt; ihre Basis bei {base} schickt ihn.",
       economy: {
+        tax_raise: "{screen}: Erhöhen Sie die Steuer von {now}% auf {rate}% (klicken Sie rechts auf die Schatzkammer).",
+        tax_lower: "{screen}: Senken Sie die Steuer von {now}% auf {rate}% (klicken Sie rechts auf die Schatzkammer).",
+        tax_end: "{screen}: Schaffen Sie die Steuer ab, jetzt beträgt sie {now}% (klicken Sie rechts auf die Schatzkammer).",
         buy: "{screen}: Kaufen Sie {item} in der Kolonie {star} für {price} MC: Es wird in diesem Spielzug fertig.",
         expand: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite.",
         expand_to: "{screen}: {count|Siedlerschiff wartet|Siedlerschiffe warten} im Orbit: Schicken Sie die Siedler zu den freien Welten in Reichweite; die nächste ist {world}.",
@@ -968,6 +972,13 @@
       swarm_back: "Die Basis antwortet auf jeden verlorenen Schwarm nach {delay|Spielzug|Spielzügen} mit einem stärkeren, und zwar an dem Stern, an dem der letzte zerstört wurde.",
       swarm_back_held: "Die Basis antwortet auf jeden verlorenen Schwarm nach {delay|Spielzug|Spielzügen} mit einem stärkeren, und zwar an dem Stern, an dem der letzte zerstört wurde; es gibt aber nie mehr als {max} Schwärme gleichzeitig, also wartet sie.",
       economy: {
+        tax_part: "Wenn Sie auch den übrigen Rat befolgen: Ohne Steuer fehlen der Schatzkammer schon in diesem Spielzug {short} MC, und Schiffe oder Gebäude werden verschrottet, bis die Schuld gedeckt ist. Mit der Steuer fehlen nur {lacks} MC, und es wird weniger verschrottet. Die Bauvorhaben verlieren {cost} Produktion pro Spielzug.{mood}",
+        tax_raise: "Wenn Sie auch den übrigen Rat befolgen: Ohne Steuer fehlen der Schatzkammer schon in diesem Spielzug {short} MC, und Schiffe oder Gebäude werden verschrottet, bis die Schuld gedeckt ist. Mit der Steuer bleiben {left} MC. Die Bauvorhaben verlieren {cost} Produktion pro Spielzug: weniger, als das Verlorene neu zu bauen.{mood}",
+        tax_cushion: "Wenn Sie auch den übrigen Rat befolgen: Ohne Steuer beträgt das Einkommen {income} MC pro Spielzug, und in der Schatzkammer bleiben nur {without} MC: Eine unerwartete Ausgabe, und Schiffe oder Gebäude werden verschrottet. Mit der Steuer bleiben {left} MC. Die Bauvorhaben verlieren {cost} Produktion pro Spielzug.{mood}",
+        tax_lower: "Das Geld reicht auch mit dieser Steuer: Nach diesem Spielzug bleiben {left} MC in der Schatzkammer. Eine höhere Steuer nimmt den Bauvorhaben nur Industrie weg.",
+        tax_anger: "Das Volk ist mit der jetzigen Steuer unzufrieden: Ihretwegen leisten die Kolonien {anger}% weniger. Mit der neuen bleiben nach diesem Spielzug {left} MC in der Schatzkammer.",
+        tax_mood: "Das Volk ist mit der Steuer unzufrieden: Die Kolonien werden {percent}% weniger leisten.",
+        tax_trade: "{trade} MC davon bringt der Handel, dazu gibt es einen eigenen Rat.",
         buy: "Aus eigener Kraft bräuchte die Kolonie {turns|Spielzug|Spielzüge}. Der Preis beträgt {price} MC. Sie haben {bc} MC: {left} MC bleiben in der Schatzkammer.",
         buy_stalled: "Aus eigener Kraft stellt die Kolonie es nie fertig. Der Preis beträgt {price} MC. Sie haben {bc} MC: {left} MC bleiben in der Schatzkammer.",
         expand: "Freie Planeten in Reichweite: {planets}, Standorte für Außenposten: {sites}. Jede Kolonie bringt Produktion und Stimmen.",
@@ -1576,7 +1587,11 @@
       news: "Nachrichten",
       end: "Ende",
     },
-    turn: "Spielzug {turn} ({date}): Kolonien {colonies}, Außenposten {outposts}, Bevölkerung {population}, Industrie {industry}, Forschung {research}, Schatzkammer {treasury} MC ({income} pro Spielzug), Nahrung {food}, Kriegsschiffe {warships}, Kommandopunkte {used} von {command}",
+    turn: "Spielzug {turn} ({date}): Kolonien {colonies}, Außenposten {outposts}, Bevölkerung {population}, Industrie {industry}, Forschung {research}, Schatzkammer {treasury} MC ({income} pro Spielzug{tax}), Nahrung {food}, Kriegsschiffe {warships}, Kommandopunkte {used} von {command}",
+    turn_tax: ", Steuer {rate}%",
+    tax_stays: "die Steuer von {rate}% beibehalten",
+    tax_stays_why: "Nach diesem Spielzug sind ohne Steuer {without} MC in der Schatzkammer, mit ihr {left} MC.",
+    broke: "Die Schatzkammer ist leer: verschrottet Schiffe {ships} (Wert {ship_cost}), Gebäude {buildings} (Wert {build_cost})",
     turn_short: "Spielzug {turn} ({date})",
     back: "Ein Spielstand wurde geladen: wieder Spielzug {turn}, die Zeilen darüber ab diesem Spielzug gelten nicht mehr",
     failed: "Das Protokoll des Spiels kann nicht geschrieben werden: Ordner oder Datei sind nicht zugänglich. Es ist bis zum nächsten Start des Spiels aus.",
@@ -2261,6 +2276,10 @@
       colony_stability: {
         title: "Stabilität der Kolonien",
         body: "Jede Kolonie hat jetzt eine Stabilität, die von Kriegsmüdigkeit, Hunger, Steuern, Defizit, Frieden, jüngsten Siegen, Kasernen, Unterhaltung und der Hauptstadt abhängt; Ihre Regierungsform bestimmt, wie stark jeder Faktor wirkt. Negative Stabilität senkt die Moral der Kolonie, und eine Kolonie, die drei Spielzüge lang in tiefer Unruhe steckt, kann sich einem Nachbarn anschließen, zu dem ihre Bewohner neigen. Beachten Sie die Unruhe-Warnungen des Mentats und halten Sie mit Kasernen, Unterhaltung, niedrigeren Steuern und Frieden Ordnung.",
+      },
+      tax_temper: {
+        title: "Geduld mit Steuern",
+        body: "Eine Steuer verdirbt die Stimmung der Kolonien umso mehr, je höher sie ist: Die ersten 10% sind kaum zu spüren, und alle weiteren 10% kosten mehr als die vorigen. Kriegerische Völker, der Schwarm, die Maschinen und das Volk aus Stein ertragen doppelt so viel, Menschen, Gelehrte und Händler ein Drittel weniger. Fällt die Stabilität einer Kolonie unter null, sinkt ihre Moral und damit ihre Leistung. Die Regel gilt auch für Ihre Rivalen. Sie braucht die Stabilität der Kolonien.",
       },
       leaders: {
         title: "Loyalität der Anführer",

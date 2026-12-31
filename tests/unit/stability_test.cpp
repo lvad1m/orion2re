@@ -6,6 +6,7 @@
 #include "game/serialization.h"
 #include "game/stability.h"
 
+#include <array>
 #include <memory>
 
 namespace {
@@ -13,6 +14,7 @@ namespace {
         test::s_saved_value<bool> enabled{stability::enabled};
         test::s_saved_value<int32_t> threshold{stability::rebellion_threshold};
         test::s_saved_value<int32_t> chance{stability::rebellion_chance};
+        test::s_saved_value<bool> temper{stability::tax_temper};
 
         s_stability_scope() {
             stability::Clear();
@@ -84,6 +86,48 @@ DOCTEST_TEST_CASE("stability adds up the factors and the government scales the b
     DOCTEST_CHECK(stability::Compute(0) == 11);
     c.outpost_flag = 1;  // outposts have no people
     DOCTEST_CHECK(stability::Compute(0) == 0);
+}
+
+DOCTEST_TEST_CASE("a tax weighs by its square and by the race when loyalty tax_temper is on") {
+    s_stability_scope scope;
+    test::s_game_state state;
+    Setup_(&state);
+    s_player& owner = state.players[1];
+    const auto burden = [&owner](uint8_t race) {
+        std::array<int32_t, 6> out{};
+        owner.race = race;
+        for (int32_t i = 0; i < 6; ++i) {
+            owner.tax_rate = static_cast<decltype(owner.tax_rate)>(i * 10);
+            out[i] = stability::Tax_Burden(1);
+        }
+        return out;
+    };
+    using t_rates = std::array<int32_t, 6>;
+    stability::tax_temper = false;
+    DOCTEST_CHECK(burden(STOCK_RACE_HUMAN) == t_rates{0, 1, 2, 3, 4, 5});  // as before, for every race
+    DOCTEST_CHECK(burden(STOCK_RACE_BULRATHI) == t_rates{0, 1, 2, 3, 4, 5});
+    stability::tax_temper = true;
+    DOCTEST_CHECK(burden(STOCK_RACE_BULRATHI) == t_rates{0, 0, 1, 2, 3, 5});
+    DOCTEST_CHECK(burden(STOCK_RACE_ALKARI) == t_rates{0, 0, 2, 4, 6, 10});
+    DOCTEST_CHECK(burden(STOCK_RACE_HUMAN) == t_rates{0, 1, 2, 5, 10, 15});
+
+    // It goes into the stability, and from there into the morale.
+    owner.surplus_bc = 5;
+    const int32_t human = stability::Compute(0);
+    owner.tax_rate = 0;
+    DOCTEST_CHECK(stability::Compute(0) - human == 15);
+
+    // The chance to secede is the one Turn uses: nothing above the threshold, for a capitol, or with nobody to go to.
+    DOCTEST_CHECK(stability::Secession_Chance(0, -11) == 0);
+    state.players[1].within_range[2] = state.players[2].within_range[1] = 1;
+    state.players[2].traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_DEMOCRACY;
+    DOCTEST_REQUIRE(stability::Leaning_Neighbour(0) == 2);
+    DOCTEST_CHECK(stability::Secession_Chance(0, -12) == doctest::Approx(0.020));
+    DOCTEST_CHECK(stability::Secession_Chance(0, -14) == doctest::Approx(0.060));
+    state.colonies[0].buildings[BUILDING_MARINE_BARRACKS] = 1;
+    DOCTEST_CHECK(stability::Secession_Chance(0, -14) == doctest::Approx(0.030));
+    state.colonies[0].buildings[BUILDING_CAPITOL] = 1;
+    DOCTEST_CHECK(stability::Secession_Chance(0, -14) == 0);
 }
 
 DOCTEST_TEST_CASE("unrest lowers the colony's morale by half its stability, at most 50 percent") {

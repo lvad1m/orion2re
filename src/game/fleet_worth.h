@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "game/building_worth.h"
 #include "game/race_taste.h"
 
 // What one warship more is worth to an empire, beside the buildings of its economy (docs/LocalLLM/mentat.md 12.13).
@@ -25,8 +26,8 @@ namespace fleet_worth {
     double Economy(int16_t player);
     // The command points of all its ships, those still in the yards too.
     int32_t Command_Used(int16_t player);
-    // Per unit of `cost`; `overdrawn` command points more over the limit than without it.
-    double Of(double share, double economy, int32_t cost, int32_t turns, int32_t overdrawn);
+    // Per unit of `cost`; `overdrawn` command points more over the limit than without it, a BC at `price` units of industry (tax_worth::Price).
+    double Of(double share, double economy, int32_t cost, int32_t turns, int32_t overdrawn, double price = building_worth::MONEY_RATE);
     // A warship of `hull` by the player's design of it, built in `colony` with nothing before it; 0: no such design or no industry.
     double Of_Ship(int16_t player, const s_colony& colony, int32_t hull);
     // A warship of the hull the computer's dice like best (Assign_Empire_Building: `target_size`, `war_level`) is worth more to the colony

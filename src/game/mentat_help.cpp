@@ -27,6 +27,7 @@ namespace mentat {
             {"interface_and_presentation", "interface.auto_backup_player_names"},
             {"interface_and_presentation", "multiplayer.silent_player_drop"},
             {"colonies_and_economy", "loyalty.colony_stability"},
+            {"colonies_and_economy", "loyalty.tax_temper"},
             {"colonies_and_economy", "loyalty.leaders"},
             {"colonies_and_economy", "loyalty.leader_rivalry"},
             {"colonies_and_economy", "loyalty.ambitious_governors"},

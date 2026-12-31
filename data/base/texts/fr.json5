@@ -757,6 +757,7 @@
       choices: "Fenêtre de choix",
       tab_spy: "Onglet Espionnage",
       tab_diplomacy: "Onglet Diplomatie",
+      main: "Carte principale",
       leaders: "Leaders",
     },
     advice: {
@@ -828,6 +829,9 @@
       swarm_back: "{screen}: dans {turns|tour|tours}, un essaim plus fort de moissonneurs apparaît à {star}, envoyé par leur base à {base}.",
       swarm_back_held: "{screen}: un essaim plus fort de moissonneurs apparaît à {star} dès que tombe l'un des {max} essaims en vie; leur base à {base} l'envoie.",
       economy: {
+        tax_raise: "{screen}: augmentez l'impôt de {now}% à {rate}% (cliquez sur le trésor à droite).",
+        tax_lower: "{screen}: baissez l'impôt de {now}% à {rate}% (cliquez sur le trésor à droite).",
+        tax_end: "{screen}: supprimez l'impôt, il est de {now}% (cliquez sur le trésor à droite).",
         buy: "{screen}: achetez {item} dans la colonie {star} pour {price} BC: il sera terminé ce tour.",
         expand: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée.",
         expand_to: "{screen}: {count|vaisseau de colons attend|vaisseaux de colons attendent} en orbite: envoyez les colons vers les mondes libres à portée; le plus proche est {world}.",
@@ -968,6 +972,13 @@
       swarm_back: "La base répond à chaque essaim perdu, {delay|tour|tours} plus tard, par un essaim plus fort, à l'étoile du dernier essaim détruit.",
       swarm_back_held: "La base répond à chaque essaim perdu, {delay|tour|tours} plus tard, par un essaim plus fort, à l'étoile du dernier essaim détruit; mais il n'y a jamais plus de {max} essaims à la fois, donc elle attend.",
       economy: {
+        tax_part: "Si vous suivez aussi les autres conseils: sans impôt, il manque {short} BC au trésor dès ce tour, et des vaisseaux ou des bâtiments sont mis à la casse jusqu'à ce que la dette soit couverte. Avec l'impôt, il ne manque que {lacks} BC, et la casse est moindre. Les projets des colonies perdent {cost} de production par tour.{mood}",
+        tax_raise: "Si vous suivez aussi les autres conseils: sans impôt, il manque {short} BC au trésor dès ce tour, et des vaisseaux ou des bâtiments sont mis à la casse jusqu'à ce que la dette soit couverte. Avec l'impôt, il reste {left} BC. Les projets des colonies perdent {cost} de production par tour: moins que de reconstruire ce qui serait perdu.{mood}",
+        tax_cushion: "Si vous suivez aussi les autres conseils: sans impôt, le revenu est de {income} BC par tour et il ne reste que {without} BC dans le trésor: une dépense imprévue, et des vaisseaux ou des bâtiments sont mis à la casse. Avec l'impôt, il reste {left} BC. Les projets des colonies perdent {cost} de production par tour.{mood}",
+        tax_lower: "L'argent suffit avec cet impôt: après ce tour, il reste {left} BC dans le trésor. Un impôt plus élevé ne fait que prendre de l'industrie aux projets des colonies.",
+        tax_anger: "Le peuple n'aime pas l'impôt actuel: les colonies produisent {anger}% de moins à cause de lui. Avec le nouveau, il reste {left} BC dans le trésor après ce tour.",
+        tax_mood: "Le peuple n'aime pas l'impôt: les colonies produiront {percent}% de moins.",
+        tax_trade: "{trade} BC en viennent du commerce, qui a son propre conseil.",
         buy: "Par ses propres moyens, la colonie mettrait {turns|tour|tours}. Le prix est de {price} BC. Vous avez {bc} BC: {left} BC restent dans le trésor.",
         buy_stalled: "Par ses propres moyens, la colonie ne finirait jamais. Le prix est de {price} BC. Vous avez {bc} BC: {left} BC restent dans le trésor.",
         expand: "Planètes libres à portée: {planets}, sites d'avant-postes: {sites}. Chaque colonie apporte de la production et des voix.",
@@ -1576,7 +1587,11 @@
       news: "nouvelles",
       end: "bilan",
     },
-    turn: "Tour {turn} ({date}): colonies {colonies}, avant-postes {outposts}, population {population}, industrie {industry}, recherche {research}, trésor {treasury} MC ({income} par tour), nourriture {food}, vaisseaux de guerre {warships}, points de commandement {used} sur {command}",
+    turn: "Tour {turn} ({date}): colonies {colonies}, avant-postes {outposts}, population {population}, industrie {industry}, recherche {research}, trésor {treasury} MC ({income} par tour{tax}), nourriture {food}, vaisseaux de guerre {warships}, points de commandement {used} sur {command}",
+    turn_tax: ", impôt {rate}%",
+    tax_stays: "garder l'impôt de {rate}%",
+    tax_stays_why: "Après ce tour, le trésor contient {without} BC sans impôt, {left} BC avec lui.",
+    broke: "le trésor est vide: mis à la casse, vaisseaux {ships} (valeur {ship_cost}), bâtiments {buildings} (valeur {build_cost})",
     turn_short: "Tour {turn} ({date})",
     back: "Une partie sauvegardée a été chargée: de nouveau le tour {turn}, les lignes ci-dessus à partir de ce tour ne comptent plus",
     failed: "Le journal de la partie ne peut pas être écrit: son dossier ou son fichier est inaccessible. Il reste coupé jusqu'au prochain lancement du jeu.",
@@ -2261,6 +2276,10 @@
       colony_stability: {
         title: "Stabilité des colonies",
         body: "Chaque colonie a désormais une stabilité qui dépend de la lassitude de la guerre, de la famine, des impôts, d'un déficit, de la paix, des victoires récentes, des casernes, des distractions et du capitole; votre régime change la force de chaque facteur. Une stabilité négative réduit le moral de la colonie, et une colonie en proie à de graves troubles pendant trois tours peut faire sécession au profit d'un voisin vers lequel penche sa population. Surveillez les alertes de troubles du mentat et maintenez l'ordre avec des casernes, des distractions, des impôts plus bas et la paix.",
+      },
+      tax_temper: {
+        title: "Patience envers l'impôt",
+        body: "Un impôt gâte l'humeur des colonies d'autant plus qu'il est élevé: les premiers 10% se sentent à peine, et chaque tranche de 10% coûte plus que la précédente. Les races guerrières, la ruche, les machines et le peuple de pierre supportent le double; les humains, les savants et les marchands un tiers de moins. Quand la stabilité d'une colonie tombe sous zéro, son moral baisse, et sa production avec lui. La règle vaut aussi pour vos rivaux. Elle a besoin de la stabilité des colonies.",
       },
       leaders: {
         title: "Loyauté des leaders",
