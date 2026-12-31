@@ -212,7 +212,7 @@ namespace mentat {
                     Add(kind, USUAL, std::string("mentat.recommend.build.") + (colony.producing[1] == product ? "drop" : "instead"),
                         {{"star", Star_(plan.colony)}, {"head", item}, {"item", Product_Name(player, product)}},
                         plan.dropped == DROP_MONEY ? "mentat.recommend_why.build.drop_money" : "mentat.recommend_why.build.drop_siege",
-                        {{"star", Star_(plan.colony)}, {"head", item}, {"why", Text_(why, why_args)}},
+                        {{"star", Star_(plan.colony)}, {"head", item}, {"bc", Num_(MOX::player[player].bc)}, {"upkeep", Num_(MOX::player[player].total_maintenance)}, {"why", Text_(why, why_args)}},
                         {{.kind = ORDER_BUILD_INSTEAD, .colony = plan.colony, .product = product}});
                     return;
                 }
@@ -463,7 +463,7 @@ namespace mentat {
                         return;
                     case COLONY_PRODUCTION_TRADE_GOODS: {
                         const int32_t income = True_Income(player);
-                        Queue(plan, ADVICE_ECON_IDLE, plan.product, 0, why + (income < 0 ? "goods_poor" : "goods"),
+                        Queue(plan, ADVICE_ECON_IDLE, plan.product, 0, why + (income < 0 || plan.dropped == DROP_MONEY ? "goods_poor" : "goods"),
                             {{"star", Star_(plan.colony)}, {"trade", Num_(Trade_Income(colony))}, {"income", Num_(income)}});
                         return;
                     }

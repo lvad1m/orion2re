@@ -585,20 +585,19 @@ namespace mentat {
                     return std::clamp(score + 101, 0, 100);
                 };
                 const int16_t kind = diplomac::alternate_diplomacy != 0 ? 1 : 0;
-                // The diplomacy screen offers trade and research once there is a treaty.
-                const int8_t treaty = me.treaty[other];
-                if (treaty == 0 && wanted.pact) with.pact = chance(diplomac::PACT_BAR, 0);
-                if (treaty != 0 && wanted.trade) with.trade = chance(diplomac::TRADE_BAR, kind);
-                if (treaty != 0 && wanted.research) with.research = chance(diplomac::RESEARCH_BAR, kind);
+                // Trade and research need no pact, on the diplomacy screen (diplomac::Valid_Treaty_Proposal) as between two computers.
+                if (me.treaty[other] == 0 && wanted.pact) with.pact = chance(diplomac::PACT_BAR, 0);
+                if (wanted.trade) with.trade = chance(diplomac::TRADE_BAR, kind);
+                if (wanted.research) with.research = chance(diplomac::RESEARCH_BAR, kind);
                 if (wanted.alliance) {
                     with.alliance = chance(static_cast<int16_t>(MOX::player[other].broken_treaties_modifier[player] + diplomac::ALLIANCE_BAR), 0);
                     if (relations < diplomac::ALLIANCE_RELATIONS) with.alliance = 0;
                     if (with.trade == 0 && with.research == 0) next = std::max<int32_t>(next, diplomac::ALLIANCE_RELATIONS);
                 }
                 with.next = next;
-                // The biggest treaty first, one proposal a turn.
-                for (const auto& [treaty_kind, yes] : {std::pair{OFFER_ALLIANCE, with.alliance}, std::pair{OFFER_RESEARCH, with.research},
-                         std::pair{OFFER_TRADE, with.trade}, std::pair{OFFER_PACT, with.pact}}) {
+                // In the order of the computers' own treaties (npcdiplo::NPC_To_NPC_Treaty_Negotiations), one proposal a turn.
+                for (const auto& [treaty_kind, yes] : {std::pair{OFFER_ALLIANCE, with.alliance}, std::pair{OFFER_PACT, with.pact},
+                         std::pair{OFFER_RESEARCH, with.research}, std::pair{OFFER_TRADE, with.trade}}) {
                     if (yes < prudence::ASK_CHANCE || Audience_Turns(player, other) > 0) continue;
                     with.offer = treaty_kind;
                     break;
@@ -676,8 +675,6 @@ namespace mentat {
             const s_colony& colony = MOX::colony[i];
             if (colony.owner >= 0 && colony.planet >= 0 && At_War_With(player, colony.owner)) besieged[MOX::planet[colony.planet].star_index] = true;
         }
-        // Ships over an enemy's colony stay there, unless the computer asks them each turn whether that still pays.
-        const bool raids = raid_worth::Enabled(player);
         std::vector<int16_t> free, busy, settling, troops;
         std::vector<game::id_ship> attackers;  // the player's that besiege an enemy's colony or fly to one
         for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
@@ -688,18 +685,25 @@ namespace mentat {
             if (ship.d.ship_type == SHIP_TYPE_COMBAT && besieged[star]) attackers.push_back(legacy_world::Ship_Id(i));
             if (ship.status != SHIP_IN_ORBIT) continue;
             if (ship.d.ship_type == SHIP_TYPE_COLONY || ship.d.ship_type == SHIP_TYPE_OUTPOST) settling.push_back(i);
-            if (ship.d.ship_type == SHIP_TYPE_COMBAT) (besieged[ship.location] && !raids ? busy : free).push_back(i);
+            if (ship.d.ship_type == SHIP_TYPE_COMBAT) (besieged[ship.location] ? busy : free).push_back(i);
             if (ship.d.ship_type == SHIP_TYPE_TRANSPORT) troops.push_back(i);
         }
-        if (free.empty() && settling.empty() && troops.empty()) return plans;
+        if (free.empty() && busy.empty() && settling.empty() && troops.empty()) return plans;
 
         const s_kept_game kept(player);
         Hide_Ships_(player);
+        const game::s_view world = Sit_Down_(player, directive);
+        // Ships over an enemy's colony stay there, unless the computer asks them each turn whether that still pays. Asked once it sits in the
+        // seat: of a human player themselves no rule of the engine holds.
+        if (raid_worth::Enabled(player)) {
+            free.insert(free.end(), busy.begin(), busy.end());
+            std::sort(free.begin(), free.end());
+            busy.clear();
+        }
         for (const int16_t i : free) MOX::ship[i].mission = 0;
         for (const int16_t i : settling) MOX::ship[i].mission = 0;
         for (const int16_t i : busy) MOX::ship[i].mission = MISSION_BUSY;
         MOX::player[player].sneak_attack_planet = -1;
-        const game::s_view world = Sit_Down_(player, directive);
         const auto ai = std::make_unique<AIDATA::s_state>();
         if (!AIDATA::Compute_AI_Data(ai.get(), &world)) return plans;
         // An empire the player has not met reaches no star the player would know of.

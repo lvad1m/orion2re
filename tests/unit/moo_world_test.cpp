@@ -894,8 +894,17 @@ DOCTEST_TEST_CASE("refugees: a third empire takes them in and the aggressor reme
     DOCTEST_CHECK(Find_(moo_world::KIND_REFUGEES) == nullptr);
     DOCTEST_CHECK(state.colonies[2].n_pops == cap);
     DOCTEST_CHECK(POP::Get_Race(state.colonies[2].pop[cap - 1]) == 0);
+    DOCTEST_CHECK(POP::Is_Worker(state.colonies[2].pop[cap - 1]));
+    DOCTEST_CHECK(POP::Is_Assigned(state.colonies[2].pop[cap - 1]));  // else they never work
     DOCTEST_CHECK(opinion::Modifier(1, 2, opinion::REASON_BAD_RUMOURS) == moo_world::REFUGEE_AGGRESSOR_OPINION);
     DOCTEST_CHECK(opinion::Modifier(0, 2, opinion::REASON_ABANDONED_US) == 0);
+    // The idle refugees of an older game go to work in a player's colony; a computer empire sees to its own each turn.
+    for (const bool human : {false, true}) {
+        state.players[2].objectives = human ? PLAYER_OBJECTIVE_HUMAN : PLAYER_OBJECTIVE_EXPANSIONIST;
+        POP::Set_Assigned(&state.colonies[2].pop[cap - 1], false);
+        moo_world::Turn();
+        DOCTEST_CHECK(POP::Is_Assigned(state.colonies[2].pop[cap - 1]) == human);
+    }
 }
 
 DOCTEST_TEST_CASE("refugees: a ruthless empire turns them away and the old owner remembers it; a human takes them in")

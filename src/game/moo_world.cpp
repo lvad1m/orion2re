@@ -565,6 +565,7 @@ namespace moo_world {
                 POP::Set_Race(&pop, static_cast<uint32_t>(race));
                 POP::Set_Original_Owner(&pop, race < MAX_PLAYERS ? static_cast<uint32_t>(race) : static_cast<uint32_t>(old_owner));
                 POP::Set_Prof(&pop, POP::PROF_WORKER);
+                POP::Set_Assigned(&pop, true);
                 colony.pop[colony.n_pops] = pop;
                 ++colony.n_pops;
                 COLCALC::Colony_Calculation(colony_index);
@@ -577,6 +578,22 @@ namespace moo_world {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "moo_world: stardate %d, player %d turns the refugees of player %d away",
                     (int)MOX::stardate, (int)host, (int)old_owner);
                     chronicle::Add(host, chronicle::GROUP_COLONIES, "chronicle.moo_world.refugees_turned_away", {{"star", chronicle::Colony(colony_index)}, {"name", chronicle::Empire(old_owner)}});
+            }
+        }
+
+        // Games begun before 31.12.2026 hold refugees who were never put to work: a computer empire gives everybody work each turn, a player's
+        // stayed idle for good. (Androids are left alone: the computer idles them on purpose, aidudes::Assign_Required_Colonists.)
+        void Put_To_Work_() {
+            for (int16_t i = 0; i < MOX::NUM_COLONIES && i < MAX_COLONIES; ++i) {
+                s_colony& colony = MOX::colony[i];
+                if (colony.owner < 0 || colony.owner >= MAX_PLAYERS || MOX::player[colony.owner].objectives != PLAYER_OBJECTIVE_HUMAN) continue;
+                bool idle = false;
+                for (int32_t k = 0; k < colony.n_pops && k < MAX_COLONY_POPULATION; ++k) {
+                    if (POP::Is_Assigned(POP::Load(&colony.pop[k])) || POP::Is_Android_Or_Native(POP::Load(&colony.pop[k]))) continue;
+                    POP::Set_Assigned(&colony.pop[k], true);
+                    idle = true;
+                }
+                if (idle) COLCALC::Colony_Calculation(i);
             }
         }
 
@@ -1005,6 +1022,7 @@ namespace moo_world {
 
     void Turn() {
         if (!enabled) return;
+        Put_To_Work_();
         Run_Records();
         Exile_Step_();
         Council_Step_();

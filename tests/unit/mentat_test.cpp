@@ -1201,6 +1201,12 @@ DOCTEST_TEST_CASE("advice: the diplomacy screen's chances, one proposal per neig
     state.players[3].personality = PLAYER_PERSONALITY_ERRATIC;
     state.players[0].research_treaty[3] = 1;
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_TRADE)->why), "The chance of a yes is about 66%."));
+    // Too cool for a pact, but not for trade: it asks for the trade.
+    state.players[0].treaty[3] = 0;
+    state.players[0].relations[3] = 10;
+    DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PACT) == nullptr);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_TRADE)->why), "trade costs a few BC a turn at first and brings income from about the 6th turn on."));
+    state.players[0].relations[3] = 25;
     // A treaty already made is not proposed again; no treaty at all asks for a pact first.
     state.players[0].trade_treaty[3] = 1;
     state.players[0].research_treaty[3] = 1;
@@ -5156,7 +5162,7 @@ DOCTEST_TEST_CASE("turn: trade goods - in the way of a building, needed by the t
     lines = Worded_(Queue_(dropped));
     DOCTEST_CHECK(Has_Text_(One_(lines), "Colony: Sol I: take "));
     DOCTEST_CHECK(Has_Text_(One_(lines), " out of the queue (click it twice in the build list) and add Trade Goods."));
-    DOCTEST_CHECK(Has_Text_(One_(lines), "does not cover even one turn of the empire's upkeep"));
+    DOCTEST_CHECK(Has_Text_(One_(lines), "BC a turn: there is no reserve, so "));
     DOCTEST_CHECK(Has_Text_(One_(lines), "trade goods bring 5 BC and keep the empire out of debt"));
     DOCTEST_CHECK(lines[0].orders[0].kind == mentat::ORDER_BUILD_INSTEAD);
     // What stood behind it is next, and nothing need be added.
@@ -5499,8 +5505,11 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat settles its diplomacy
             return yes;
         };
         DOCTEST_CHECK(with.pact == (treaty == 0 ? chance(diplomac::PACT_BAR) : 0));
-        DOCTEST_CHECK(with.trade == (treaty == 0 ? 0 : chance(diplomac::TRADE_BAR)));
-        DOCTEST_CHECK(with.research == (treaty == 0 ? 0 : chance(diplomac::RESEARCH_BAR)));
+        DOCTEST_CHECK(with.trade == chance(diplomac::TRADE_BAR));  // they need no pact
+        DOCTEST_CHECK(with.research == chance(diplomac::RESEARCH_BAR));
+        DOCTEST_CHECK(diplomac::Valid_Treaty_Proposal(0, 1, 7) == 1);  // and the diplomacy screen takes both
+        DOCTEST_CHECK(diplomac::Valid_Treaty_Proposal(0, 1, 8) == 1);
+        DOCTEST_CHECK(with.offer == (treaty == 0 ? mentat::OFFER_PACT : mentat::OFFER_RESEARCH));
         DOCTEST_CHECK(with.alliance == 0);  // never under relations of 50
     }
     me.relations[1] = bbbb.relations[0] = 20;
@@ -5705,7 +5714,21 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     // Ships that lie there already go on with it. They won the sky last turn: the colony is blockaded.
     for (int i = 0; i < 2; ++i) warship(i, 0, 2, 6);
     state.stars[2].blockaded_by[1] = 1;
-    DOCTEST_CHECK(Computed_().fleets.empty());
+    {
+        test::s_saved_value<bool> raids{advisor::rules_raid_worth};
+        advisor::rules_raid_worth = false;
+        DOCTEST_CHECK(Computed_().fleets.empty());
+        // Bomb and go: this colony makes nothing, so there is nothing to stay for, and the player is told so.
+        advisor::rules_raid_worth = true;
+        fleets = Computed_().fleets;
+        DOCTEST_REQUIRE(fleets.size() == 1);
+        DOCTEST_CHECK(fleets[0].from == 2);
+        DOCTEST_CHECK(fleets[0].left == 1);
+        DOCTEST_CHECK(fleets[0].ships.size() == 2);
+        DOCTEST_CHECK(attacks(fleets) == fleets.end());
+        DOCTEST_CHECK(fleets[0].mission == mentat::FLEET_STAGE);
+        DOCTEST_CHECK(fleets[0].to == 0);
+    }
     // Troops at Vega follow them when the computer would attack there (AIMOVE::Compute_Attack_Worthiness). A colony that makes nothing is
     // blockaded only: the troops stay with the reserve.
     warship(3, 0, 1, 0);
@@ -7010,6 +7033,9 @@ DOCTEST_TEST_CASE("troops worth: transports only for a target of the war, a flee
     state.players[0].ship_range = 10;
 
     // The whole way: with one colonist left there the fleet goes on to Vega, and the mentat says why. Without the rule it stays.
+    // For a human player: nobody sits in their seat until the engine reckons the turn.
+    AIBUILD::best_play = false;
+    state.players[0].objectives = PLAYER_OBJECTIVE_HUMAN;
     MOX::NUM_SHIPS = 1;
     MOX::ship[0].location = 1;
     altair.production[ECON_INDUSTRY] = 1;
@@ -8632,14 +8658,30 @@ DOCTEST_TEST_CASE("tax worth: the smallest rate that keeps the treasury, back to
             me.bc = 0;
             me.bc = -after(50) - 3;
         }
-        // Not with work behind it in the queue: trade goods never end.
+        // With more work in the queue all of it waits behind the trade goods.
         std::copy(queue.begin(), queue.end(), sol.producing);
-        sol.producing[1] = BUILDING_AUTOMATED_FACTORY;
+        sol.producing[1] = BUILDING_MARINE_BARRACKS;
         after(0);
         choice = tax_worth::Set(0);
-        DOCTEST_CHECK(choice.traders.empty());
-        DOCTEST_CHECK(sol.producing[0] == BUILDING_AUTOMATED_FACTORY);
-        DOCTEST_CHECK(choice.left < 0);
+        DOCTEST_CHECK(choice.traders.size() == 1);
+        DOCTEST_CHECK(sol.producing[0] == COLONY_PRODUCTION_TRADE_GOODS);
+        DOCTEST_CHECK(sol.producing[1] == BUILDING_AUTOMATED_FACTORY);
+        DOCTEST_CHECK(sol.producing[2] == BUILDING_MARINE_BARRACKS);
+        DOCTEST_CHECK(sol.producing[3] == COLONY_PRODUCTION_NONE);
+        DOCTEST_CHECK(sol.production_spent == 77);
+        DOCTEST_CHECK(choice.left >= 0);
+        // Not when the queue is full, nor instead of freighters.
+        for (const bool full : {true, false}) {
+            std::copy(queue.begin(), queue.end(), sol.producing);
+            if (full) std::fill(std::begin(sol.producing), std::end(sol.producing), static_cast<int16_t>(BUILDING_AUTOMATED_FACTORY));
+            else sol.producing[0] = COLONY_PRODUCTION_FREIGHTERS;
+            const int16_t head = sol.producing[0];
+            after(0);
+            choice = tax_worth::Set(0);
+            DOCTEST_CHECK(choice.traders.empty());
+            DOCTEST_CHECK(sol.producing[0] == head);
+            DOCTEST_CHECK(choice.left < 0);
+        }
         std::copy(queue.begin(), queue.end(), sol.producing);
         sol.production_spent = 0;
     }
@@ -8709,6 +8751,15 @@ DOCTEST_TEST_CASE("tax worth: the smallest rate that keeps the treasury, back to
     }
     DOCTEST_CHECK(waits);
     DOCTEST_CHECK(sol.producing[0] == BUILDING_AUTOMATED_FACTORY);  // it only speaks
+    // A player's queue of several items: the trade goods go in front of them, and nothing is taken out.
+    sol.producing[1] = BUILDING_MARINE_BARRACKS;
+    waits = false;
+    for (const mentat::s_advice& a : Advice_()) {
+        if (a.orders.size() != 1 || a.orders[0].kind != mentat::ORDER_BUILD_FIRST || a.orders[0].product != COLONY_PRODUCTION_TRADE_GOODS) continue;
+        waits = Has_Text_(mentat::Utf8(a.text), "move Trade Goods to the head of the queue") && !Has_Text_(mentat::Utf8(a.text) + mentat::Utf8(a.why), "{");
+    }
+    DOCTEST_CHECK(waits);
+    sol.producing[1] = COLONY_PRODUCTION_NONE;
     me.bc = 500;
     after(30);
     advice = Advice_();

@@ -60,7 +60,8 @@ namespace tax_worth {
             double money;      // on trade goods, as the game counts it, less the tribute on it
         };
 
-        // The colonies that can leave their work for a turn: nothing bought, and nothing behind it in the queue, for trade goods never end.
+        // The colonies that can leave their work for a turn: nothing bought, and no freighters, which are ordered only while people starve or
+        // settlers wait. What stands behind the work in the queue waits with it.
         std::vector<s_trader> Traders_(int16_t player) {
             std::vector<s_trader> list;
             const int32_t percent = Trade_Percent_(MOX::player[player]);
@@ -70,7 +71,7 @@ namespace tax_worth {
                 if (colony.owner != player || colony.outpost_flag != 0 || colony.bought_outright != 0) continue;
                 const int16_t item = colony.producing[0];
                 if (item == COLONY_PRODUCTION_NONE || item == COLONY_PRODUCTION_TRADE_GOODS || item == COLONY_PRODUCTION_AI_TRADE_GOODS || item == COLONY_PRODUCTION_REFIT ||
-                    colony.producing[1] != COLONY_PRODUCTION_NONE || COLCALC::Colony_Can_Build_Product(&colony, COLONY_PRODUCTION_TRADE_GOODS) != 1) continue;
+                    item == COLONY_PRODUCTION_FREIGHTERS || std::end(colony.producing)[-1] != COLONY_PRODUCTION_NONE || COLCALC::Colony_Can_Build_Product(&colony, COLONY_PRODUCTION_TRADE_GOODS) != 1) continue;
                 const int32_t industry = colony.production[ECON_INDUSTRY] - static_cast<uint8_t>(colony.maintenance[ECON_INDUSTRY]);
                 if (industry > 0) list.push_back({i, industry, (industry * percent + 99) / 100 * kept});
             }
@@ -188,8 +189,15 @@ namespace tax_worth {
         choice.cost = static_cast<int32_t>(use[0] - use[best] + 0.5);
         choice.left = reckon(choice.rate);
         const auto trade = [&](const s_trader& trader) {
-            COLBLDG::Delete_From_Colony_Queue(trader.colony, 0);
-            MOX::colony[trader.colony].producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+            s_colony& colony = MOX::colony[trader.colony];
+            // Trade goods never end. Alone in the queue the work makes room, and next turn the engine gives the colony work again; of several
+            // items none is lost: they wait behind the trade goods, which are taken out next turn.
+            if (colony.producing[1] == COLONY_PRODUCTION_NONE) {
+                COLBLDG::Delete_From_Colony_Queue(trader.colony, 0);
+            } else {
+                std::copy_backward(std::begin(colony.producing), std::end(colony.producing) - 1, std::end(colony.producing));
+            }
+            colony.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
             choice.traders.push_back(trader.colony);
             if (decision_log::Listens()) {
                 decision_log::Why(player, decision_log::QUEUE, trader.colony, decision_log::Print("trade goods for a turn: %d BC short at a tax of %d %%, %.0f BC for %d industry",

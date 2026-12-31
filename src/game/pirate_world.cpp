@@ -340,6 +340,7 @@ namespace pirate_world {
             if (buyer < 0) return;
             Add_Bc_(buyer, -SLAVER_PRICE);
             s_colony& colony = MOX::colony[place];
+            POP::Set_Assigned(&captive, true);
             colony.pop[colony.n_pops] = captive;
             ++colony.n_pops;
             COLCALC::Colony_Calculation(place);
