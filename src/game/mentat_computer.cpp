@@ -421,6 +421,7 @@ namespace mentat {
                 jobs.food[k] = both[k]->production[ECON_FOOD];
                 jobs.industry[k] = both[k]->production[ECON_INDUSTRY] - both[k]->maintenance[ECON_INDUSTRY];
                 jobs.research[k] = both[k]->production[ECON_RESEARCH];
+                jobs.yard[k] = Product_(both[k]->producing[0]);
             }
             turn.jobs.push_back(jobs);
         }

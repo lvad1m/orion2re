@@ -1229,6 +1229,7 @@
         jobs_share_done: "D'autres recherches n'apporteraient presque plus rien: un joueur informatique de votre race met les autres à la production.",
         jobs_spare: "Après ce changement: {figures}. L'empire a plus de nourriture qu'il n'en mange ({surplus} en trop): ces bras sont plus utiles ailleurs.",
         jobs_trade: "Après ce changement: {figures}. La colonie ne construit rien, elle commerce, et la recherche y vaut plus que cet argent.",
+        jobs_work: "Après ce changement: {figures}. La colonie a de nouveau un chantier, et avec les bras actuels il prendrait plus de {limit|tour|tours}.",
         blocked: "L'élément {blocker} ne se termine jamais: tant qu'il est en tête de la file, rien derrière lui n'est construit.",
       },
       ships: {

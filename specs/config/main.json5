@@ -10790,6 +10790,37 @@
       },
     },
 
+    rules_steady_hands: {
+      title: "Advisor keeps the colonists at their work",
+      description: "The original computer arranges its colonists anew every turn, and a colony without a work sends everybody to science only to call them back for one that takes a turn. An advised computer empire keeps the arrangement of the turn before and moves people only for hunger, an idle yard, a work of more than five turns, or a clear gain. The advice to a human goes by the same rule, so its orders are not taken back a turn later.",
+      remarks: "Effective only while advisor enabled and advisor rules_building_worth are true and for the players in advisor active_players. Blockaded colonies are arranged as before.",
+      examples: ["advisor rules_steady_hands = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_steady_hands",
+      },
+    },
+
+    steady_hands_scope: {
+      title: "Which empires keep the colonists at their work",
+      description: "For benches: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      remarks: "Effective only while advisor rules_steady_hands is true.",
+      examples: ["advisor steady_hands_scope = 1;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::steady_hands_scope",
+      },
+    },
+
     rules_war_worth: {
       title: "Advisor begins wars by their expected outcome",
       description: "An advised computer empire begins a war, whatever the pretext, only when its chance to gain colonies is clearly above its chance to lose them (20 points; 10 for a warlike race, 30 for a peaceful one), by fleets, technology and population as the history graph shows them. Against an empire about to win the council it always may.",

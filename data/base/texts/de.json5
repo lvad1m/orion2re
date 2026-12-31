@@ -1229,6 +1229,7 @@
         jobs_share_done: "Weitere Forschung brächte fast nichts mehr, daher setzt ein Computerspieler Ihrer Rasse die übrigen in der Produktion ein.",
         jobs_spare: "Nach der Umstellung: {figures}. Das Imperium hat mehr Nahrung, als es verbraucht ({surplus} übrig): Diese Hände nützen anderswo mehr.",
         jobs_trade: "Nach der Umstellung: {figures}. Die Kolonie baut nichts, sie handelt nur, und Forschung ist hier mehr wert als dieses Geld.",
+        jobs_work: "Nach der Umstellung: {figures}. Die Kolonie hat wieder etwas zu bauen, und mit den jetzigen Kräften würde es mehr als {limit|Spielzug|Spielzüge} dauern.",
         blocked: "Der Posten {blocker} wird nie fertig: Solange er die Bauliste anführt, wird nichts dahinter gebaut.",
       },
       ships: {

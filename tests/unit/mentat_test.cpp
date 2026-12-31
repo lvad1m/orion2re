@@ -49,6 +49,7 @@
 #include "game/allocate.h"
 #include "game/combat.h"
 #include "game/raid_worth.h"
+#include "game/steady_hands.h"
 #include "game/tax_worth.h"
 #include "game/troops_worth.h"
 #include "game/vassals.h"
@@ -5313,6 +5314,21 @@ DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what cha
         state.players[0].n_freighters = 5;
         DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "Food is short (1), but this colony needs no more farmers."));
     }
+    {
+        // The computer orders trade goods this very turn, or a work for a yard that had none: that is why the hands move, whatever is in work now.
+        test::s_saved_value<bool> advised{advisor::enabled};
+        test::s_saved_value<bool> designs{advisor::rules_battle_lessons};  // needs the ships' names
+        advisor::enabled = true;
+        advisor::rules_battle_lessons = false;
+        state.players[0].surplus_food = 0;
+        turn.jobs = {{.colony = 0, .hands = {2, 4, 1}, .wanted = {2, 1, 4}, .industry = {9, 3}, .research = {3, 12}, .yard = {BUILDING_SPACEPORT, COLONY_PRODUCTION_TRADE_GOODS}}};
+        DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "The colony builds nothing but trade goods"));
+        turn.jobs = {{.colony = 0, .hands = {2, 1, 4}, .wanted = {2, 4, 1}, .industry = {3, 9}, .research = {12, 3}, .yard = {COLONY_PRODUCTION_TRADE_GOODS, BUILDING_SPACEPORT}}};
+        DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "something to build again, and with the present hands it would take more than 5 turns."));
+        test::s_saved_value<bool> rule{advisor::rules_steady_hands};
+        advisor::rules_steady_hands = false;
+        DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "Everyone is fed."));
+    }
     // Hands that change places and bring the same are no news.
     state.players[0].surplus_food = 0;
     turn.jobs = {{.colony = 0, .hands = {1, 3, 0}, .wanted = {0, 4, 0}}};
@@ -6421,10 +6437,99 @@ DOCTEST_TEST_CASE("settled hands: the works are chosen for a colony whose farmer
     // The rehearsal leaves nothing behind: the same hands in the end, the same freighters, the player's own colony untouched.
     DOCTEST_REQUIRE(with.jobs.size() == without.jobs.size());
     for (size_t i = 0; i < with.jobs.size(); ++i) {
-        DOCTEST_CHECK(std::memcmp(&with.jobs[i], &without.jobs[i], sizeof(mentat::s_job_plan)) == 0);
+        mentat::s_job_plan same = without.jobs[i];
+        std::copy(std::begin(with.jobs[i].yard), std::end(with.jobs[i].yard), same.yard);  // the work chosen is what may differ
+        DOCTEST_CHECK(std::memcmp(&with.jobs[i], &same, sizeof(mentat::s_job_plan)) == 0);
     }
     DOCTEST_CHECK(std::memcmp(&before, &sol, sizeof(s_colony)) == 0);
     DOCTEST_CHECK(std::memcmp(&owner, &state.players[0], sizeof(s_player)) == 0);
+}
+
+DOCTEST_TEST_CASE("steady hands: nobody moves without a reason") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    test::s_saved_value<bool> advised{advisor::enabled};
+    test::s_saved_value<bool> rule{advisor::rules_steady_hands};
+    test::s_saved_value<bool> designs{advisor::rules_battle_lessons};  // needs the ships' names
+    advisor::enabled = true;
+    advisor::rules_battle_lessons = false;
+    s_colony& sol = state.colonies[0];
+    sol.climate = PLANET_CLIMATE_TERRAN;
+    state.planets[sol.planet].climate = PLANET_CLIMATE_TERRAN;
+    Building_(&state, BUILDING_AUTOMATED_FACTORY, 60, "Automated Factory", true);
+
+    struct s_seen {
+        int32_t hands[3];
+        int32_t food;
+    };
+    // The colony as the computer leaves it, with these hands the turn before and this in its yard.
+    const auto placed = [&](int farmers, int workers, int scientists, int16_t work, int32_t cost, int32_t spent) {
+        for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+        Hands_(&state, 0, farmers, workers + scientists, 14);  // the morale of a colony without a capital takes two thirds
+        for (int i = 0; i < scientists; ++i) POP::Set_Prof(&sol.pop[farmers + workers + i], POP::PROF_SCIENTIST);
+        sol.producing[0] = work;
+        sol.production_spent = static_cast<decltype(sol.production_spent)>(spent);
+        TECHDATA::buildings[BUILDING_AUTOMATED_FACTORY].cost = static_cast<uint16_t>(cost);
+        COLCALC::Do_Player_Colony_Calculations(0);
+        const s_colony kept_colony = sol;
+        const s_player kept_player = state.players[0];
+        auto ai = std::make_unique<AIDATA::s_state>();
+        const game::s_view world = legacy_world::World();
+        test::s_saved_value<bool> best{AIBUILD::best_play};
+        AIBUILD::best_play = true;
+        aidudes::s_ai_colony_context ctx{legacy_world::Player_Id(0), &state.players[0], &ai->players[0].colony_work, &world, false};
+        aidudes::Collect_AI_Colonies(&ctx);
+        const auto before = steady_hands::Remember(ctx);
+        for (auto& info : ctx.work->colonies) aidudes::Do_Unblockaded_Colony(&world, &info);
+        aidudes::Assign_Additional_Research_Industry(&ctx);
+        aidudes::Industry_Sanity_Check(&ctx);
+        aidudes::Assign_Additional_Unblockaded_Farmers(&ctx);
+        steady_hands::Keep(&ctx, 0, before);
+        s_seen seen{};
+        for (int i = 0; i < sol.n_pops; ++i) ++seen.hands[POP::Get_Prof(POP::Load(&sol.pop[i]))];
+        seen.food = state.players[0].surplus_food;
+        sol = kept_colony;
+        state.players[0] = kept_player;
+        return seen;
+    };
+    const auto told = [](const s_seen& seen) {
+        return std::to_string(seen.hands[0]) + "/" + std::to_string(seen.hands[1]) + "/" + std::to_string(seen.hands[2]);
+    };
+
+    advisor::rules_steady_hands = true;
+    // Anew the computer would have three scientists: all but one of them go, and one is no reason to move anybody.
+    const s_seen shared = placed(5, 5, 0, BUILDING_AUTOMATED_FACTORY, 5000, 0);
+    DOCTEST_CHECK(shared.food >= 0);
+    DOCTEST_CHECK(told(shared) == "5/3/2");
+    DOCTEST_CHECK(told(placed(5, 3, 2, BUILDING_AUTOMATED_FACTORY, 5000, 0)) == "5/3/2");
+    // Nothing to build: everybody but the farmers and one in five to science.
+    DOCTEST_CHECK(told(placed(5, 5, 0, COLONY_PRODUCTION_TRADE_GOODS, 60, 0)) == "5/2/3");
+    // The empire wants no more research, so anew they would all be workers. A work that two of them finish within five turns calls nobody back;
+    // one that takes them longer does. So with a ship.
+    state.players[0].do_not_research = 1;
+    DOCTEST_CHECK(told(placed(5, 2, 3, BUILDING_AUTOMATED_FACTORY, 60, 58)) == "5/2/3");
+    DOCTEST_CHECK(told(placed(5, 2, 3, BUILDING_AUTOMATED_FACTORY, 5000, 0)) == "5/4/1");
+    DOCTEST_CHECK(told(placed(5, 4, 1, BUILDING_AUTOMATED_FACTORY, 5000, 0)) == "5/4/1");
+    DOCTEST_CHECK(told(placed(5, 2, 3, COLONY_PRODUCTION_TRANSPORT_SHIP, 60, 5000)) == "5/2/3");
+    state.players[0].do_not_research = 0;
+    // Hunger is: as many farmers as it takes.
+    const s_seen fed = placed(1, 5, 4, BUILDING_AUTOMATED_FACTORY, 5000, 0);
+    DOCTEST_CHECK(fed.food >= 0);
+    DOCTEST_CHECK(fed.hands[POP::PROF_FARMER] > 1);
+    // Farmers nobody needs leave the fields, but for the food of those who are born.
+    const s_seen freed = placed(9, 1, 0, BUILDING_AUTOMATED_FACTORY, 5000, 0);
+    DOCTEST_CHECK(freed.hands[POP::PROF_FARMER] < 9);
+    DOCTEST_CHECK(freed.food >= 0);
+    DOCTEST_CHECK(freed.hands[POP::PROF_WORKER] >= 2);
+
+    // Whom it is for.
+    DOCTEST_CHECK_FALSE(steady_hands::Enabled(0));
+    DOCTEST_CHECK(steady_hands::Enabled(1));
+    advisor::rules_steady_hands = false;
+    DOCTEST_CHECK_FALSE(steady_hands::Enabled(1));
 }
 
 DOCTEST_TEST_CASE("defence worth: a base by the risk it takes off, after the better buildings") {

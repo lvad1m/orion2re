@@ -4,6 +4,7 @@
 #include "game/advisor_apply.h"
 #include "game/building_worth.h"
 #include "game/mentat_pilot.h"
+#include "game/steady_hands.h"
 #include "game/tax_worth.h"
 
 namespace aidudes {
@@ -95,6 +96,8 @@ namespace aidudes {
         const auto legacy_player = legacy_world::Index(ctx->i_ai);
         if (!legacy_player) return;
         const auto* world = ctx->world;
+        const bool steady = steady_hands::Enabled(*legacy_player);
+        const auto before = steady ? steady_hands::Remember(*ctx) : std::vector<steady_hands::s_people>{};
         for (uint32_t i = 0; i < ctx->work->blockaded_count; ++i) {
             aidudes::Do_Blockaded_Colony(world, &ctx->work->colonies[i]);
         }
@@ -116,6 +119,7 @@ namespace aidudes {
         } else {
             COLCALC::Do_Player_Colony_Post_Production(*legacy_player);
         }
+        if (steady) steady_hands::Keep(ctx, *legacy_player, before);
     }
 
     void Colony_AI(AIDATA::s_state* ai, const game::s_view* world, game::id_player player_id) {

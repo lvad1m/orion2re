@@ -54,6 +54,8 @@ namespace advisor {
     extern int32_t purchase_worth_scope;     // for benches, as building_worth_scope
     extern bool rules_settled_hands;         // works are chosen with the farmers in the fields (aidudes.cpp)
     extern int32_t settled_hands_scope;      // for benches, as building_worth_scope
+    extern bool rules_steady_hands;          // colonists move only when something asks for it (steady_hands.h)
+    extern int32_t steady_hands_scope;       // for benches, as building_worth_scope
     extern bool rules_war_worth;             // a war is begun by its expected outcome (war_odds.h)
     extern bool rules_attack_worth;          // a sortie against a colony by what it wins and risks (war_odds.h)
     extern bool rules_fleet_worth;           // a warship before the buildings when it is worth more (fleet_worth.h)

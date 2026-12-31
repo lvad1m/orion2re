@@ -39,6 +39,7 @@ HANDLED = {
     ("advisor", "rules_tax_worth"),
     ("advisor", "rules_purchase_worth"),
     ("advisor", "rules_settled_hands"),
+    ("advisor", "rules_steady_hands"),
     ("advisor", "rules_war_worth"),
     ("advisor", "rules_attack_worth"),
     ("advisor", "rules_fleet_worth"),

@@ -35,6 +35,8 @@ namespace advisor {
     int32_t purchase_worth_scope = 0;
     bool rules_settled_hands = true;
     int32_t settled_hands_scope = 0;
+    bool rules_steady_hands = true;
+    int32_t steady_hands_scope = 0;
     bool rules_war_worth = true;
     bool rules_attack_worth = true;
     bool rules_fleet_worth = true;

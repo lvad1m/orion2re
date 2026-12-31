@@ -25,6 +25,7 @@ namespace mentat {
         int32_t food[2] = {};
         int32_t industry[2] = {};
         int32_t research[2] = {};
+        int32_t yard[2] = {};  // the head of the queue now and as the computer has it
     };
     // What the computer puts at the head of a queue: a building, a COLONY_PRODUCTION_* of the build list or a ship design.
     // It takes the head out for good (AIBUILD::Assign_Empire_Building) when the treasury does not cover a turn of upkeep, or the colony

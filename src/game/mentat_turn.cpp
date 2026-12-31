@@ -2,6 +2,7 @@
 
 #include "game/mentat_turn.h"
 
+#include "game/advisor.h"
 #include "game/battle_lessons.h"
 #include "game/colbldg.h"
 #include "game/colcalc.h"
@@ -13,6 +14,7 @@
 #include "game/mox.h"
 #include "game/pop.h"
 #include "game/refit_rules.h"
+#include "game/steady_hands.h"
 #include "game/techdata.h"
 #include "game/texts.h"
 #include "game/trade.h"
@@ -535,8 +537,12 @@ namespace mentat {
                     why = siege > 0 ? "jobs_siege" : "jobs_food";
                 } else if (spare > 0 && plan.wanted[POP::PROF_FARMER] < plan.hands[POP::PROF_FARMER]) {
                     why = "jobs_spare";
-                } else if (plan.wanted[POP::PROF_SCIENTIST] > plan.hands[POP::PROF_SCIENTIST] && Goods_(MOX::colony[plan.colony].producing[0])) {
+                } else if (plan.wanted[POP::PROF_SCIENTIST] > plan.hands[POP::PROF_SCIENTIST] && Goods_(static_cast<int16_t>(plan.yard[1]))) {
                     why = "jobs_trade";
+                } else if (plan.wanted[POP::PROF_WORKER] > plan.hands[POP::PROF_WORKER] && plan.wanted[POP::PROF_SCIENTIST] < plan.hands[POP::PROF_SCIENTIST] &&
+                           Goods_(static_cast<int16_t>(plan.yard[0])) && !Goods_(static_cast<int16_t>(plan.yard[1])) && advisor::enabled &&
+                           advisor::rules_building_worth && advisor::rules_steady_hands) {
+                    why = "jobs_work";
                 } else if (food_short > 0) {
                     // Somebody goes hungry: "everyone is fed" would be a lie (a new Human game on turn 13).
                     const bool fed = plan.food[1] >= static_cast<uint8_t>(MOX::colony[plan.colony].maintenance[ECON_FOOD]);
@@ -549,7 +555,8 @@ namespace mentat {
                     {{"ratio", Num_(industry_for_10_research)}, {"research", Num_(me.research_produced)}, {"industry", Num_(me.industry_produced)}});
                 Add(feeds ? ADVICE_ECON_FOOD : ADVICE_ECON_JOBS, feeds ? URGENT : USUAL, "mentat.recommend.build.jobs",
                     {{"star", Star_(plan.colony)}, {"moves", moves}}, std::string("mentat.recommend_why.build.") + why,
-                    {{"figures", list}, {"deficit", Num_(food_short)}, {"surplus", Num_(spare)}, {"share", share}, {"other", instead ? Star_(other->colony) : std::string()}}, std::move(orders));
+                    {{"figures", list}, {"deficit", Num_(food_short)}, {"surplus", Num_(spare)}, {"share", share}, {"other", instead ? Star_(other->colony) : std::string()},
+                        {"limit", Num_(steady_hands::SHORT_WORK)}}, std::move(orders));
             }
         };
     } // namespace

@@ -1229,6 +1229,7 @@
         jobs_share_done: "More research would bring next to nothing, so a computer player of your race puts the rest to production.",
         jobs_spare: "After the move: {figures}. The empire has more food than it eats ({surplus} to spare): these hands do more good at other work.",
         jobs_trade: "After the move: {figures}. The colony builds nothing but trade goods, and there research is worth more than the coins.",
+        jobs_work: "After the move: {figures}. The colony has something to build again, and with the present hands it would take more than {limit|turn|turns}.",
         blocked: "{blocker} never finishes: while it heads the queue, nothing behind it is built.",
       },
       ships: {
