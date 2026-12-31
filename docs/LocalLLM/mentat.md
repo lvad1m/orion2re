@@ -2571,8 +2571,9 @@ stays off by default and the formula is worked out anew from the records of the 
 | 5. broken promises; longest siege | 4 %; 13 turns | 3 %; 27 turns | 11 %, 25 turns, passed |
 
 **How to read it.** It was the fifth exam, not the first. The bound of point 2 was raised twice before the games (from 16 to 20 and to 24 %), each time because the forecast had left out
-a known term, and point 3 changed its meaning before the last games (a blockade of the neighbour colony counts). So the exams show that the formula now foretells what a raid does, and that
-fleets waste fewer days. They do not show that the rule wins more games.
+a known term, and point 3 changed its meaning before the last games (a blockade of the neighbour colony counts). So the exams show that the formula now foretells what a raid does. Days in
+vain were fewer with the rule in each of the last three exams (7.7 against 11.5, 10.5 against 11.3, 4.5 against 7.7 %), but the difference is within the error every time. They do not
+show that the rule wins more games.
 
 **All four benches together** (raid2 to raid5, 37 maps with a siege, pairs of games on one map; pool162.py; a map, both games):
 
