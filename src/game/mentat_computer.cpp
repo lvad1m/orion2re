@@ -434,6 +434,10 @@ namespace mentat {
                 if (advisor::enabled && advisor::rules_building_worth && building_worth::Of_Economy(plan.product)) {
                     plan.payback = building_worth::Reckon(&MOX::colony[plan.colony], plan.product).payback;
                 }
+                if (advisor::enabled && advisor::rules_building_worth && advisor::rules_defence_worth && defence_worth::Measured(MOX::colony[plan.colony], plan.product)) {
+                    plan.guard = defence_worth::Cut_Percent(MOX::colony[plan.colony], plan.product);
+                    plan.last = building_worth::Best(&MOX::colony[plan.colony], nullptr).building == BUILDING_NO_BUILDING;
+                }
             }
         }
         turn.valid = true;

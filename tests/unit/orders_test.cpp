@@ -15,6 +15,7 @@
 #include "game/serialization.h"
 #include "game/spy_ops.h"
 #include "game/vassals.h"
+#include "game/world_events.h"
 
 #include <algorithm>
 #include <memory>
@@ -693,6 +694,16 @@ namespace {
         state.players[1].relations[0] = 40;
         const uint32_t before = game_random::Get_Random_Seed();
         DOCTEST_CHECK(orders::Dip_Do(orders::DIP_MARRY, 0, 1) == orders::DIP_QUEUED);
+        // The computers marry on every tenth turn only, and the proposal waits for it: the turns told are those until the answer is seen.
+        const int32_t today = MOX::stardate;
+        for (MOX::stardate = 35120; MOX::stardate < 35130; ++MOX::stardate) {
+            const int32_t answered = MOX::stardate + orders::Turns_To_Answer(orders::DIP_MARRY);
+            DOCTEST_CHECK(answered - 1 >= MOX::stardate);
+            DOCTEST_CHECK((answered - 1) % covenants::PERIOD == covenants::PHASE);
+            DOCTEST_CHECK(orders::Turns_To_Answer(orders::DIP_MARRY) <= covenants::PERIOD);
+            DOCTEST_CHECK((MOX::stardate + orders::Turns_To_Answer(orders::DIP_HIRE_RAID) - 1) % world_events::HIRE_PERIOD == world_events::HIRE_PHASE);
+        }
+        MOX::stardate = today;
         DOCTEST_CHECK(game_random::Get_Random_Seed() == before);  // the order itself draws nothing
         DOCTEST_CHECK(covenants::Spouse(0) == -1);
         DOCTEST_CHECK(orders::Count(0) == 1);

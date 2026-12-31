@@ -65,4 +65,12 @@ namespace TRADE {
      * @param other_player_idx Index of the other player.
      */
     int32_t __cdecl Research_Agreement_Goal(s_player* player, int16_t other_player_idx);
+
+    /** What a treaty costs and brings at the most: the smaller empire of the two sets it, and here both are the player's own. */
+    struct s_terms {
+        int32_t first;  // BC a turn at the start; a fifth of `goal` less every turn
+        int32_t turns;  // until it brings more than nothing
+        int32_t goal;   // BC a turn in the end, research points for a research treaty; 0: it never brings anything
+    };
+    s_terms Own_Terms(s_player* player, bool research);
 } // namespace TRADE

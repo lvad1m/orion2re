@@ -164,6 +164,14 @@ namespace TRADE {
         }
     }
 
+    s_terms Own_Terms(s_player* player, bool research) {
+        const int16_t own = static_cast<int16_t>(player - MOX::player);
+        s_terms terms = {research ? Get_Combined_Research_Points(player, own) : Base_Trade_Agreement_Goal(player, own), 0,
+            research ? Research_Agreement_Goal(player, own) : Trade_Agreement_Goal(player, own)};
+        if (terms.goal > 0) terms.turns = 5 * terms.first / terms.goal + 1;
+        return terms;
+    }
+
     void __cdecl Compute_N_Trade_And_Research_Pops() {
         for (int32_t i = 0; i < MOX::NUM_PLAYERS; ++i) {
             MOX::player[i].n_trade_pops = 0;

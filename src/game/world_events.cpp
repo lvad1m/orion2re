@@ -1046,7 +1046,7 @@ namespace world_events {
         // Hired pirates (spy hired_pirates) work with or without the other new events.
         if (hired_pirates) {
             Hired_Pirates_Turn_();
-            if (MOX::stardate % HIRE_PERIOD == 4) {
+            if (MOX::stardate % HIRE_PERIOD == HIRE_PHASE) {
                 Hire_All_();
                 orders::Run_Hires();  // a human's hires (events human_actions), after the computers'
             }

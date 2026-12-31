@@ -66,6 +66,7 @@
 #include "game/refit_rules.h"
 #include "game/techdata.h"
 #include "game/texts.h"
+#include "game/trade.h"
 #include "game/msg.h"
 #include "game/news.h"
 #include "game/opinion.h"
@@ -1208,6 +1209,18 @@ DOCTEST_TEST_CASE("advice: the diplomacy screen's chances, one proposal per neig
     state.players[0].relations[3] = 10;
     DOCTEST_CHECK(Find_(Advice_(), mentat::ADVICE_PACT) == nullptr);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_TRADE)->why), "trade costs a few BC a turn at first and brings income from about the 6th turn on."));
+    // With people to trade: what it costs and brings at the most, by your own people alone (the other's are not told).
+    state.players[0].n_trade_pops = 20;
+    state.players[3].n_trade_pops = 4;
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(Advice_(), mentat::ADVICE_TRADE)->why),
+        "trade costs up to 10 BC a turn at first, less every turn, and in about 6 turns it begins to pay: up to 10 BC a turn in time."));
+    state.players[0].n_research_pops = 20;
+    state.players[0].traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_DEMOCRACY;  // half as much again, so sooner
+    const TRADE::s_terms knowledge = TRADE::Own_Terms(&state.players[0], true);
+    DOCTEST_CHECK(knowledge.first == 10);
+    DOCTEST_CHECK(knowledge.turns == 4);
+    DOCTEST_CHECK(knowledge.goal == 15);
+    state.players[0].traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_DICTATORSHIP;
     state.players[0].relations[3] = 25;
     // A treaty already made is not proposed again; no treaty at all asks for a pact first.
     state.players[0].trade_treaty[3] = 1;
@@ -2117,6 +2130,7 @@ DOCTEST_TEST_CASE("tab advice: a marriage to a friendly empire at peace, its opi
     advice = Advice_(mentat::DETAIL_DETAILED);
     DOCTEST_REQUIRE(Has_Kind_(advice, mentat::ADVICE_MARRY));
     DOCTEST_CHECK(Find_(advice, mentat::ADVICE_MARRY)->estimate);
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(Find_(advice, mentat::ADVICE_MARRY)->why), "while it lasts. The chance of a yes is 50%; a no costs nothing. The answer comes in "));
     // Bbbb thinks too little of you: the lower levels do not know it, the detailed one says nothing.
     state.players[1].relations[0] = 5;
     DOCTEST_CHECK(Has_Kind_(Advice_(mentat::DETAIL_BRIEF), mentat::ADVICE_MARRY));
@@ -4665,7 +4679,7 @@ DOCTEST_TEST_CASE("recommend leaders: a hired leader idle in the Officers HQ is 
     const std::vector<const mentat::s_recommendation*> lines = Area_(r, mentat::AREA_LEADERS);
     DOCTEST_REQUIRE(lines.size() == 3);
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[0]->text), "Gelis, a colony leader, idles in the Officers HQ"));
-    DOCTEST_CHECK(mentat::Utf8(lines[1]->text) == "Leaders: Altos, a ship leader, idles in the Officers HQ: give them the warship Frigate 2; the Ship "
+    DOCTEST_CHECK(mentat::Utf8(lines[1]->text) == "Leaders: Altos, a ship leader, idles in the Officers HQ: give them the warship Frigate 2 that has no leader; the Ship "
         "Officers tab, that ship in the grid, then the leader's portrait and YES (the leader takes a few turns to get there).");
     DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[1]->why), "Warships without a leader: 1."));
     // In the dock for a refit it cannot be picked on that screen.
@@ -5093,6 +5107,13 @@ DOCTEST_TEST_CASE("turn: a building goes into an empty queue or to the head of o
     Building_(&state, BUILDING_STAR_BASE, 400, "Star Base", true);
     plan = {.colony = 0, .product = BUILDING_STAR_BASE, .cost = 400, .turns = 16, .measured = true, .bc = 8, .command = 1};
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "command points +1, income +8 BC. It also guards the colony Sol I"));
+    // Weighed by the recorded games (defence_worth.h): how often it saves the colony, and that nothing better is left to build there.
+    plan.guard = 9;
+    plan.last = true;
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "income +8 BC. As a defence it saves the colony Sol I in 9 cases of 100 within 50 turns. "
+                                                         "No building that would repay its cost is left there now"));
+    plan = {.colony = 0, .product = BUILDING_MARINE_BARRACKS, .cost = 60, .turns = 6, .measured = true, .bc = -1, .guard = 0};
+    DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_(plan))), "It hardly changes the risk of losing the colony Sol I: so the recorded games say. 60 production, upkeep 1 BC a turn."));
     // The Space Academy has no figure in a turn at all.
     Building_(&state, BUILDING_SPACE_ACADEMY, 100, "Space Academy", true);
     plan = {.colony = 0, .product = BUILDING_SPACE_ACADEMY, .cost = 100, .turns = 7, .measured = true, .bc = -2};
@@ -5316,6 +5337,15 @@ DOCTEST_TEST_CASE("turn: a purchase with what stays in the treasury; spies, tran
     DOCTEST_CHECK(lines[0].orders[0].kind == mentat::ORDER_BUY);
     turn.purchases[0].turns = -1;  // Colony_N_Turns_To_Produce of a colony that makes nothing
     DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "would never finish it"));
+    DOCTEST_CHECK_FALSE(Has_Text_(One_(Worded_(turn)), "After all the purchases"));
+    // Two purchases a turn: each line names its own remainder and the one after both.
+    turn.purchases.push_back({.colony = 0, .price = 60, .turns = 4});
+    lines = Worded_(turn);
+    DOCTEST_REQUIRE(lines.size() == 2);
+    for (const mentat::s_advice& line : lines) {
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(line.why), "After all the purchases advised now (2) 350 BC stay in the treasury."));
+    }
+    turn.purchases.pop_back();
     sol.producing[0] = COLONY_PRODUCTION_NONE;
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_SPY, .cost = 100, .turns = 10}))), "The empire has few agents"));
     DOCTEST_CHECK(Has_Text_(One_(Worded_(Queue_({.colony = 0, .product = COLONY_PRODUCTION_TRANSPORT_SHIP, .cost = 100, .turns = 10}))), "Only landed troops take a foreign colony"));

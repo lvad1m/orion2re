@@ -37,6 +37,8 @@ namespace mentat {
         int32_t chance = 0;
     };
     s_treaty_offer Treaty_Offer(const s_neighbour_plan& with);
+    // What a trade or research treaty costs `player` at first and brings later, by the game's rule; "" for the others.
+    std::string Treaty_Terms(int16_t player, const s_treaty_offer& offer);
 
     // A design's fighting power from the tables, to compare the human's designs (AIPOWER measures built ships only): the
     // attack is the greatest damage of its ship weapons times their count (beams, missiles, torpedoes; a fighter bay: what the arms of

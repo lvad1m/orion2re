@@ -15,6 +15,7 @@
 #include "game/refit_rules.h"
 #include "game/techdata.h"
 #include "game/texts.h"
+#include "game/trade.h"
 
 #include <array>
 
@@ -161,13 +162,18 @@ namespace mentat {
                 out->push_back(std::move(line));
             }
 
-            void Purchase(const s_purchase_plan& plan) {
+            void Purchase(const s_purchase_plan& plan, const std::vector<s_purchase_plan>& all) {
                 const int16_t item = MOX::colony[plan.colony].producing[0];
                 const int32_t bc = MOX::player[player].bc;
                 const bool stalled = plan.turns <= 0 || plan.turns > 500;  // Colony_N_Turns_To_Produce of a colony that makes nothing
                 std::string worth;
                 if (plan.unit > 0) worth = std::string(" ") + texts::Get(plan.unit <= 2 ? "mentat.advice_why.economy.buy_half" : "mentat.advice_why.economy.buy_early");
                 if (plan.unit > 0 && plan.behind > 0) worth += " " + texts::Expand("mentat.advice_why.economy.buy_queue", {{"behind", Num_(plan.behind)}}, false);
+                if (all.size() > 1) {
+                    int32_t total = bc;
+                    for (const s_purchase_plan& other : all) total -= other.price;
+                    worth += " " + texts::Expand("mentat.advice_why.economy.buy_all", {{"count", Num_(static_cast<int32_t>(all.size()))}, {"total", Num_(total)}}, false);
+                }
                 Add(ADVICE_ECON_BUY, USUAL, "mentat.advice.economy.buy",
                     {{"star", Star_(plan.colony)}, {"item", Product_Name(player, item)}, {"price", Num_(plan.price)}},
                     stalled ? "mentat.advice_why.economy.buy_stalled" : "mentat.advice_why.economy.buy",
@@ -274,6 +280,14 @@ namespace mentat {
                             {{"defence", Product_Name(player, plan.defence)}, {"cut", Num_(plan.defence_cut)}, {"turns", Num_(defence_worth::SPAN)}});
                     }
                     why.emplace_back("pays", std::move(pays));
+                }
+                if (guards && plan.guard >= 0) {
+                    // What it is worth as a defence, by the recorded games, and why its turn has come.
+                    name = good ? "gains_guard" : "guard";
+                    std::string guard = Text_(base + (plan.guard > 0 ? "guard_cut" : "guard_little"),
+                        {{"star", Star_(plan.colony)}, {"cut", Num_(plan.guard)}, {"turns", Num_(defence_worth::SPAN)}});
+                    if (plan.last) guard += " " + Text_(base + "guard_last", {});
+                    why.emplace_back("guard", std::move(guard));
                 }
                 why.emplace_back("upkeep", Num_(std::max(0, -plan.bc)));
                 Queue(plan, kind, plan.product, plan.turns, base + name, std::move(why));
@@ -567,13 +581,22 @@ namespace mentat {
         }
     }
 
+    std::string Treaty_Terms(int16_t player, const s_treaty_offer& offer) {
+        const bool research = offer.kind == ADVICE_RESEARCH_TREATY;
+        if (!research && offer.kind != ADVICE_TRADE) return {};
+        const TRADE::s_terms terms = TRADE::Own_Terms(&MOX::player[player], research);
+        const std::string key = std::string("mentat.advice_why.treaty_terms.") + offer.name;
+        if (terms.first <= 0 || terms.goal <= 0) return Text_(key + "_little", {});
+        return Text_(key, {{"first", Num_(terms.first)}, {"turns", Num_(terms.turns)}, {"goal", Num_(terms.goal)}});
+    }
+
     void Turn_Advice(int16_t player, const s_advice_input& in, std::vector<s_advice>* out) {
         if (out == nullptr || !in.turn.valid || in.view == nullptr) return;
         s_lines lines{player, out};
         const int32_t food_short = Food_Short_(player, true);
         for (const s_fleet_plan& plan : in.turn.fleets) lines.Fleet(plan);
         lines.Tax(in.turn.tax);
-        for (const s_purchase_plan& plan : in.turn.purchases) lines.Purchase(plan);
+        for (const s_purchase_plan& plan : in.turn.purchases) lines.Purchase(plan, in.turn.purchases);
         for (const s_queue_plan& plan : in.turn.queues) {
             const auto sums = std::find_if(in.turn.sums.begin(), in.turn.sums.end(), [&plan](const s_queue_plan& s) { return s.colony == plan.colony; });
             // The race's answer first, then the sums' where it differs; the player told to hear only one gets the engine's other answer

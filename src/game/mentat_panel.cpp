@@ -585,7 +585,7 @@ namespace mentat {
                 {"hatred", Num_(covenants::SIGN_HATRED)}, {"tribute", Num_(vassals::VASSAL_TRIBUTE)},
                 {"rumour", Num_(covenants::RUMOUR_OPINION)}, {"family", Num_(covenants::FAMILY_OPINION)},
                 {"price", Num_(is_hire ? orders::Hire_Price(me, target, act == orders::DIP_HIRE_ARM) : 0)},
-                {"third", Empire_Name_(third)}}));
+                {"period", Num_(covenants::PERIOD)}, {"wait", Num_(is_marry ? orders::Turns_To_Answer(act) : 0)}, {"third", Empire_Name_(third)}}));
             ImGui::PopStyleColor();
             ImGui::BeginDisabled(why != orders::DIP_OK);
             if (ImGui::Button(Label_("actions.diplomacy.button_do", "do").c_str())) {
@@ -598,7 +598,7 @@ namespace mentat {
             if (answer >= 0) {
                 ImGui::SameLine();
                 if (answer == orders::DIP_QUEUED) {
-                    Wrapped_(texts::Get_Utf8("actions.diplomacy.answer.queued"));
+                    Wrapped_(Say_("actions.diplomacy.answer.queued", {{"wait", Num_(orders::Turns_To_Answer(act))}}));
                 } else if (answer == orders::DIP_OK) {
                     Wrapped_(texts::Get_Utf8(act == orders::DIP_PACT ? "actions.diplomacy.answer.ok" : act == orders::DIP_VASSAL_ASK ? "actions.diplomacy.answer.vassal"
                         : act == orders::DIP_CLAUSE ? "actions.diplomacy.answer.clause" : act == orders::DIP_PROOF ? "actions.diplomacy.answer.proof"
@@ -682,7 +682,8 @@ namespace mentat {
                 ImGui::PushID(6000 + n);
                 const char* key = order->kind == orders::KIND_MARRY ? "actions.diplomacy.order_marry" : order->op == 1 ? "actions.diplomacy.order_hire_arm"
                     : "actions.diplomacy.order_hire_raid";
-                Bullet_(Say_(key, {{"target", Empire_Name_(order->target)}}));
+                Bullet_(Say_(key, {{"target", Empire_Name_(order->target)},
+                    {"wait", Num_(orders::Turns_To_Answer(order->kind == orders::KIND_MARRY ? orders::DIP_MARRY : orders::DIP_HIRE_RAID))}}));
                 ImGui::SameLine();
                 if (ImGui::SmallButton(Label_("actions.spy.button_cancel", "cancel").c_str())) cancel = n;
                 ImGui::PopID();

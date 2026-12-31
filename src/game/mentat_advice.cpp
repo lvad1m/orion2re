@@ -432,13 +432,14 @@ namespace mentat {
         }
 
         // The treaty the computer would propose to each neighbour this turn.
-        void Treaty_Advice_(s_builder* b, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
+        void Treaty_Advice_(s_builder* b, int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
                 const s_treaty_offer offer = Treaty_Offer(plan.with[c.player]);
                 if (offer.name == nullptr) continue;
                 const std::string name = Name_(c.player);
-                b->Add(offer.kind, "diplomacy", {{"name", name}}, {{"name", name}, {"relations", Num_(c.relations.value)}, {"chance", Num_(offer.chance)}});
+                b->Add(offer.kind, "diplomacy", {{"name", name}}, {{"name", name}, {"relations", Num_(c.relations.value)}, {"chance", Num_(offer.chance)},
+                    {"terms", Treaty_Terms(player, offer)}});
             }
         }
 
@@ -781,7 +782,8 @@ namespace mentat {
                 if (c.relations.value < covenants::MARRY_FRIENDSHIP) continue;
                 if (!Available_(orders::DIP_MARRY, player, c.player, detailed, orders::DIP_REFUSE_OPINION)) continue;
                 const std::string name = Name_(c.player);
-                const texts::t_args why = {{"name", name}, {"relations", Num_(c.relations.value)}, {"opinion", Num_(covenants::FAMILY_OPINION)}};
+                const texts::t_args why = {{"name", name}, {"relations", Num_(c.relations.value)}, {"opinion", Num_(covenants::FAMILY_OPINION)},
+                    {"chance", Num_(covenants::MARRY_PERCENT)}, {"wait", Num_(orders::Turns_To_Answer(orders::DIP_MARRY))}};
                 if (detailed) {
                     b->Add(ADVICE_MARRY, "tab_diplomacy", {{"name", name}}, why, "marry_est", true, "marry_est");
                 } else {
@@ -949,7 +951,7 @@ namespace mentat {
         Peace_Advice_(&builder, view, in.turn.diplomacy);
         Spy_Advice_(&builder, view, in.turn);
         Agents_Advice_(&builder, player, view);
-        Treaty_Advice_(&builder, view, in.turn.diplomacy);
+        Treaty_Advice_(&builder, player, view, in.turn.diplomacy);
         Economy_Advice_(&builder, player, view);
         Turn_Advice(player, in, out);
         Economy_Advice(player, view.self.free_planets_in_reach, view.self.free_outpost_sites_in_reach, in.turn, out);

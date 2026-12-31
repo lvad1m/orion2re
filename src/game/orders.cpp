@@ -391,6 +391,12 @@ namespace orders {
         Run_(KIND_SECRET);
     }
 
+    int32_t Turns_To_Answer(uint8_t act) {
+        const int32_t period = act == DIP_MARRY ? covenants::PERIOD : world_events::HIRE_PERIOD;
+        const int32_t phase = act == DIP_MARRY ? covenants::PHASE : world_events::HIRE_PHASE;
+        return (phase - MOX::stardate % period + period) % period + 1;
+    }
+
     void Run_Marriages() {
         if (!enabled || State()->count == 0) return;
         Run_(KIND_MARRY);

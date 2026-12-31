@@ -556,7 +556,7 @@ namespace mentat {
         // ---- treaties ----
 
         // The treaties the computer proposes this turn, one to a neighbour, to the friendliest first.
-        std::vector<s_recommendation> Treaty_Lines_(const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
+        std::vector<s_recommendation> Treaty_Lines_(int16_t player, const advisor::s_empire_view& view, const s_diplomacy_plan& plan) {
             std::vector<std::pair<int32_t, s_recommendation>> offers;
             for (int32_t i = 0; i < view.contact_count && i < MAX_PLAYERS; ++i) {
                 const advisor::s_view_contact& c = view.contacts[i];
@@ -564,7 +564,8 @@ namespace mentat {
                 if (offer.name == nullptr) continue;
                 offers.emplace_back(c.relations.value, Line_(AREA_TREATIES, std::string("mentat.advice.") + offer.name,
                     {{"screen", Screen_("diplomacy")}, {"name", Name_(c.player)}}, std::string("mentat.advice_why.") + offer.name,
-                    {{"name", Name_(c.player)}, {"relations", Num_(c.relations.value)}, {"chance", Num_(offer.chance)}}));
+                    {{"name", Name_(c.player)}, {"relations", Num_(c.relations.value)}, {"chance", Num_(offer.chance)},
+                        {"terms", Treaty_Terms(player, offer)}}));
             }
             std::stable_sort(offers.begin(), offers.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
             std::vector<s_recommendation> lines;
@@ -665,7 +666,7 @@ namespace mentat {
 
         // Within an area the ranked lines come before the advice of that area.
         std::vector<s_recommendation> areas[AREA_COUNT];
-        areas[AREA_TREATIES] = Treaty_Lines_(view, in.turn.diplomacy);
+        areas[AREA_TREATIES] = Treaty_Lines_(player, view, in.turn.diplomacy);
         areas[AREA_RESEARCH] = Research_Lines_(player, in);
         areas[AREA_LEADERS] = Leader_Lines_(player, view);
         for (const s_advice& a : advice) {

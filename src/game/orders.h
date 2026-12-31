@@ -216,6 +216,8 @@ namespace orders {
     // Does it: DIP_OK when done; for DIP_PACT a refusal is the computer's answer (DIP_REFUSE_*, DIP_NO_THREAT, ...).
     // An act that is an order is queued (Add) and answers DIP_QUEUED.
     e_dip_why Dip_Do(uint8_t act, int16_t player, int16_t target, int16_t third = -1);
+    // A queued act (DIP_MARRY, DIP_HIRE_*) waits for the turn on which the computers do the same: the turns until its answer is seen, 1 at least.
+    int32_t Turns_To_Answer(uint8_t act);
     // The price a hire would cost now (world_events::Hire_Check).
     int32_t Hire_Price(int16_t player, int16_t target, bool arm);
 

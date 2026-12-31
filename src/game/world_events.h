@@ -123,7 +123,8 @@ namespace world_events {
     constexpr int32_t PROTECTION_FEE = 10;              // BC a turn
     constexpr int32_t PROTECTION_TURNS = 10;
     // Hired pirates (spy hired_pirates).
-    constexpr int32_t HIRE_PERIOD = 10;                 // computers hire when stardate % 10 == 4
+    constexpr int32_t HIRE_PERIOD = 10;                 // computers hire when stardate % HIRE_PERIOD == HIRE_PHASE
+    constexpr int32_t HIRE_PHASE = 4;
     constexpr int32_t HIRE_MIN_BC = 150;                // a computer keeps this much after paying
     constexpr int32_t HIRE_RELATIONS = -30;             // or at war
     constexpr int32_t RAID_PRICE = 50;
