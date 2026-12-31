@@ -21,7 +21,7 @@ namespace decision_log {
     extern int32_t level;
     constexpr int32_t STAND = 10;
 
-    enum e_topic : uint8_t { STRATEGY, QUEUE, PURCHASE, RESEARCH, FLEET, DIPLOMACY };
+    enum e_topic : uint8_t { STRATEGY, QUEUE, PURCHASE, RESEARCH, FLEET, DIPLOMACY, SETTLERS };
 
     // Around the computer's part of the turn (Next_Turn_Calc). The lines are written at its end.
     void Turn_Starts();
@@ -35,7 +35,7 @@ namespace decision_log {
     bool Open();
     // Whether a reason given now is kept: the log is on, and it is the computer's own turn (not the player's, for the mentat's words).
     bool Listens();
-    // `id`: the colony (QUEUE, PURCHASE), the star the fleet is at (FLEET), the other empire (DIPLOMACY), else 0. A few are kept for each.
+    // `id`: the colony (QUEUE, PURCHASE), the star the fleet is at (FLEET, SETTLERS), the other empire (DIPLOMACY), else 0. A few are kept for each.
     void Why(int16_t player, e_topic topic, int32_t id, const std::string& reason);
     std::string Print(const char* format, ...);
 

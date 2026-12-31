@@ -147,8 +147,14 @@ namespace mentat {
             }
         }
 
-        // A colony ship the computer keeps in orbit: for want of a free planet the player knows of, or until the scouts are done.
-        if (turn.settler_waits >= 0 && (turn.settler_scouts || free_planets == 0)) {
+        // A colony ship the computer keeps in orbit: for want of a free planet the player knows of, until the scouts are done, or for want
+        // of an escort.
+        if (turn.settler_waits >= 0 && !turn.settler_scouts && free_planets > 0 && turn.settler_goal >= 0 && turn.settler_threat >= 0) {
+            const s_player& threat = MOX::player[turn.settler_threat];
+            Add_(out, ADVICE_ECON_EXPAND, 3, "fleet", "expand_wait", {{"star", Star_Name(turn.settler_waits)}},
+                {{"goal", Star_Name(turn.settler_goal)}, {"star", Star_Name(turn.settler_waits)}, {"name", std::string(threat.race_name, strnlen(threat.race_name, sizeof(threat.race_name)))}},
+                "expand_wait_escort");
+        } else if (turn.settler_waits >= 0 && (turn.settler_scouts || free_planets == 0)) {
             Add_(out, ADVICE_ECON_EXPAND, 3, "fleet", "expand_wait", {{"star", Star_Name(turn.settler_waits)}}, {},
                 free_planets == 0 ? "expand_wait" : "expand_wait_scouts");
         }

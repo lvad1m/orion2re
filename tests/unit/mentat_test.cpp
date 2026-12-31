@@ -4870,6 +4870,36 @@ DOCTEST_TEST_CASE("economy: the computer in the player's seat lands and sends th
             DOCTEST_CHECK(plans[0].from == 1);
             DOCTEST_CHECK(plans[0].star == 1);
             DOCTEST_CHECK(plans[0].turns == 0);
+            // From Sol the original sends no ship there without warships. No ship of the neighbour's could be there by then: it goes alone.
+            state.ships[0].location = 0;
+            state.ships[0].x = state.stars[0].x;
+            state.stars[0].planet_index[2] = -1;
+            plans = Computed_().settlers;
+            DOCTEST_REQUIRE(plans.size() == 1);
+            DOCTEST_CHECK(plans[0].from == 0);
+            DOCTEST_CHECK(plans[0].star == 1);
+            DOCTEST_CHECK(plans[0].turns > 0);
+            {
+                // A warship of the neighbour's at that very star: with no treaty the settlers wait, and the line says for what.
+                Armed_Ship_(&state, 2, 1, 1, state.stars[1].x, state.stars[1].y);
+                state.players[1].ship_speed = 2;
+                test::s_saved_value<int8_t> treaty{me.treaty[1]};
+                me.treaty[1] = 0;
+                mentat::s_computer_turn turn = Computed_();
+                DOCTEST_CHECK(turn.settlers.empty());
+                DOCTEST_CHECK(turn.settler_waits == 0);
+                DOCTEST_CHECK(turn.settler_goal == 1);
+                DOCTEST_CHECK(turn.settler_threat == 1);
+                std::vector<mentat::s_advice> economy = Economy_(2, 0, turn);
+                DOCTEST_CHECK(Has_Text_(Line_Of_(economy, mentat::ADVICE_ECON_EXPAND), "keep the colony ship at Sol for now."));
+                DOCTEST_CHECK(Has_Text_(Why_Of_(economy, mentat::ADVICE_ECON_EXPAND), "The best free planet is at Vega, but the warships of the"));
+                // Bound by a pact it is no danger.
+                me.treaty[1] = 1;
+                turn = Computed_();
+                DOCTEST_CHECK(turn.settlers.size() == 1);
+                DOCTEST_CHECK(turn.settler_goal == -1);
+                state.ships[2].status = 5;
+            }
             state.colonies[1] = neighbour;
             MOX::NUM_COLONIES = colonies;
             state.stars[0].planet_index[2] = -1;
@@ -5216,6 +5246,19 @@ DOCTEST_TEST_CASE("turn: colonists to other work, how many of whom, and what cha
     DOCTEST_REQUIRE(lines[0].orders.size() == 2);
     DOCTEST_CHECK(lines[0].orders[0].count == 2);
     DOCTEST_CHECK(lines[0].orders[0].target == 1);
+    {
+        // Two farmers leave one colony and a worker takes to the fields of another: the second line names the first (the Human game, turn 126).
+        mentat::s_computer_turn both = turn;
+        state.colonies[1].owner = 0;
+        state.colonies[1].planet = 1;
+        both.jobs = {{.colony = 0, .hands = {4, 1, 0}, .wanted = {2, 3, 0}, .food = {8, 4}, .industry = {3, 9}},
+            {.colony = 1, .hands = {1, 3, 0}, .wanted = {2, 2, 0}, .food = {2, 4}, .industry = {9, 7}}};
+        lines = Worded_(both);
+        DOCTEST_REQUIRE(lines.size() == 2);
+        DOCTEST_CHECK_FALSE(Has_Text_(mentat::Utf8(lines[0].why), "lets farmers go"));
+        DOCTEST_CHECK(Has_Text_(mentat::Utf8(lines[1].why), ("The colony " + mentat::Planet_Name(state.colonies[0].planet) + " lets farmers go to work where they bring more").c_str()));
+        lines = Worded_(turn);
+    }
     // Food to spare is why farmers may leave; hunger is why others go to the farms, and that is urgent.
     state.players[0].surplus_food = 6;
     DOCTEST_CHECK(Has_Text_(One_(Worded_(turn)), "The empire has more food than it eats (6 to spare)"));
@@ -6259,6 +6302,22 @@ DOCTEST_TEST_CASE("building worth: the promise is the game's own figure, and not
     DOCTEST_CHECK(of[BUILDING_RESEARCH_LAB].research > 0);
     DOCTEST_CHECK(factory.worth > of[BUILDING_BIOSPHERES].worth);  // the original's scores say the other way round
     DOCTEST_CHECK(of[BUILDING_BIOSPHERES].colonists >= 0);
+
+    // Industry is weighed as industry alone. An empty queue brings the money of trade goods as well: counted with it, a unit was worth 1.25.
+    DOCTEST_CHECK(factory.money <= 0);  // its upkeep, no trade
+    const double tax = (after - before) * state.players[0].tax_rate / 100.0;
+    DOCTEST_CHECK(factory.gain <= after - before + building_worth::MONEY_RATE * (tax + 1));
+    const double at_work = [&sol]() {
+        sol.producing[0] = BUILDING_AUTOMATED_FACTORY;
+        COLCALC::Pre_Import_Computing(&sol);
+        return building_worth::Makes(sol.owner, sol);
+    }();
+    for (const int16_t idle : {COLONY_PRODUCTION_TRADE_GOODS, COLONY_PRODUCTION_AI_TRADE_GOODS, COLONY_PRODUCTION_NONE}) {
+        sol.producing[0] = idle;
+        COLCALC::Pre_Import_Computing(&sol);
+        DOCTEST_CHECK(building_worth::Makes(sol.owner, sol) == doctest::Approx(at_work));
+    }
+    sol = colony;
 }
 
 DOCTEST_TEST_CASE("building worth: the computer's dice keep the defence, the economy goes by what repays") {
@@ -6297,6 +6356,45 @@ DOCTEST_TEST_CASE("building worth: the computer's dice keep the defence, the eco
     test::s_saved_value<bool> rule{advisor::rules_building_worth};
     advisor::rules_building_worth = false;
     DOCTEST_CHECK_FALSE(building_worth::Enabled(1));
+}
+
+DOCTEST_TEST_CASE("settled hands: the works are chosen for a colony whose farmers are in the fields") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    test::s_saved_value<bool> advised{advisor::enabled};
+    test::s_saved_value<bool> rule{advisor::rules_settled_hands};
+    test::s_saved_value<bool> designs{advisor::rules_battle_lessons};  // needs the ships' names
+    advisor::enabled = true;
+    advisor::rules_battle_lessons = false;
+    s_colony& sol = state.colonies[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    // Eight people, half of them needed in the fields: the enrichment frees some of them, the computer's first arrangement has none there.
+    Hands_(&state, 0, 4, 4, 4);
+    sol.climate = PLANET_CLIMATE_TERRAN;
+    state.planets[sol.planet].climate = PLANET_CLIMATE_TERRAN;
+    Building_(&state, BUILDING_SOIL_ENRICHMENT, 10, "Soil Enrichment", true);
+    const auto chosen = [](const mentat::s_computer_turn& turn) {
+        const auto found = std::find_if(turn.queues.begin(), turn.queues.end(), [](const mentat::s_queue_plan& q) { return q.colony == 0; });
+        return found == turn.queues.end() ? COLONY_PRODUCTION_NONE : found->product;
+    };
+    const s_colony before = sol;
+    const s_player owner = state.players[0];
+    advisor::rules_settled_hands = false;
+    const mentat::s_computer_turn without = Computed_();
+    advisor::rules_settled_hands = true;
+    const mentat::s_computer_turn with = Computed_();
+    DOCTEST_CHECK(chosen(without) != BUILDING_SOIL_ENRICHMENT);
+    DOCTEST_CHECK(chosen(with) == BUILDING_SOIL_ENRICHMENT);
+    // The rehearsal leaves nothing behind: the same hands in the end, the same freighters, the player's own colony untouched.
+    DOCTEST_REQUIRE(with.jobs.size() == without.jobs.size());
+    for (size_t i = 0; i < with.jobs.size(); ++i) {
+        DOCTEST_CHECK(std::memcmp(&with.jobs[i], &without.jobs[i], sizeof(mentat::s_job_plan)) == 0);
+    }
+    DOCTEST_CHECK(std::memcmp(&before, &sol, sizeof(s_colony)) == 0);
+    DOCTEST_CHECK(std::memcmp(&owner, &state.players[0], sizeof(s_player)) == 0);
 }
 
 DOCTEST_TEST_CASE("defence worth: a base by the risk it takes off, after the better buildings") {

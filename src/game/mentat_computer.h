@@ -196,6 +196,8 @@ namespace mentat {
         std::vector<s_settler_plan> settlers;
         int32_t settler_waits = -1;          // the star where the computer leaves a colony ship in orbit
         bool settler_scouts = false;         // ... until the scouts are done (prudence::Colony_Ship_Waits)
+        int32_t settler_goal = -1;           // ... or for want of an escort to this star,
+        int32_t settler_threat = -1;         // where this empire could come (AIMOVE::Dispatch_Escorted_Colony_Ship)
         std::vector<s_design_plan> designs;  // worth more (damage times hits for the money) than the player's, the greatest gain first
         std::vector<s_purchase_plan> purchases;
         tax_worth::s_choice tax;             // the rate it sets, and what that leaves in the treasury (tax_worth.h)

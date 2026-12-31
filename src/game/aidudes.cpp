@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "legacy_world.h"
+#include "game/advisor.h"
 #include "game/advisor_apply.h"
 #include "game/building_worth.h"
 #include "game/mentat_pilot.h"
@@ -58,6 +59,38 @@ namespace aidudes {
         }
     }
 
+    // The original calls up its farmers only after the works are chosen: until then everybody who need not farm makes industry or research.
+    // A formula that reckons with that arrangement takes a colony for up to twice as quick as it is, and a building of the fields for useless
+    // (mentat.md 12.26). So for the formulas the farmers are called up first, and once the works are chosen everybody goes back.
+    class s_fields_first {
+    public:
+        s_fields_first(s_ai_colony_context* ctx, int16_t player) : ctx_(ctx), player_(player) {
+            if (ctx->work->colonies.size() <= ctx->work->blockaded_count || !building_worth::Enabled(player) ||
+                !building_worth::Seated(player, advisor::rules_settled_hands, advisor::settled_hands_scope)) return;
+            infos_ = ctx->work->colonies;
+            for (const auto& info : infos_) people_.emplace_back(std::begin(Colony_(info).pop), std::end(Colony_(info).pop));
+            s_ai_colony_context rehearsal = *ctx;
+            rehearsal.gifts = false;  // the gift of freighters and its dice come with the farmers themselves
+            aidudes::Assign_Additional_Unblockaded_Farmers(&rehearsal);
+        }
+        ~s_fields_first() {
+            if (infos_.empty()) return;
+            for (size_t i = 0; i < infos_.size(); ++i) std::copy(people_[i].begin(), people_[i].end(), std::begin(Colony_(infos_[i]).pop));
+            ctx_->work->colonies = infos_;
+            COLCALC::Do_Player_Colony_Calculations(player_);
+        }
+        s_fields_first(const s_fields_first&) = delete;
+        s_fields_first& operator=(const s_fields_first&) = delete;
+
+    private:
+        s_colony& Colony_(const AIDATA::s_colony_assignment& info) const { return ctx_->world->colonies[legacy_world::Slot(info.colony_id)]; }
+
+        s_ai_colony_context* ctx_;
+        int16_t player_;
+        std::vector<AIDATA::s_colony_assignment> infos_;
+        std::vector<std::vector<uint32_t>> people_;
+    };
+
     void __cdecl Colony_AI_Given_Tax(AIDATA::s_state* ai, s_ai_colony_context* ctx) {
         const auto legacy_player = legacy_world::Index(ctx->i_ai);
         if (!legacy_player) return;
@@ -71,8 +104,11 @@ namespace aidudes {
         }
 
         aidudes::Assign_Additional_Research_Industry(ctx);
-        aidudes::Assign_Empire_Building(ai, world, ctx->i_ai);
-        aidudes::Assign_Buildings(ai, world, ctx->work);
+        {
+            const s_fields_first fields(ctx, *legacy_player);
+            aidudes::Assign_Empire_Building(ai, world, ctx->i_ai);
+            aidudes::Assign_Buildings(ai, world, ctx->work);
+        }
         aidudes::Industry_Sanity_Check(ctx);
 
         if (ctx->work->colonies.size() > ctx->work->blockaded_count) {

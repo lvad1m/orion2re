@@ -479,7 +479,7 @@ namespace mentat {
                 }
             }
 
-            void Jobs(const s_job_plan& plan, int32_t food_short, int32_t industry_for_10_research) {
+            void Jobs(const s_job_plan& plan, const std::vector<s_job_plan>& all, int32_t food_short, int32_t industry_for_10_research) {
                 static constexpr const char* WORK[] = {"farmers", "workers", "scientists"};
                 std::vector<s_order> orders;
                 std::string moves;
@@ -512,6 +512,10 @@ namespace mentat {
                 const bool feeds = food_short > 0 && plan.wanted[POP::PROF_FARMER] > plan.hands[POP::PROF_FARMER];
                 const int32_t spare = MOX::player[player].surplus_food;
                 if (list.empty()) return;  // hands that change places and bring the same are no news
+                // Everybody is fed and a farmer more is wanted here: the colony whose farmers go to other work, the most of them.
+                const auto leaves = [](const s_job_plan& p) { return p.hands[POP::PROF_FARMER] - p.wanted[POP::PROF_FARMER]; };
+                const auto other = std::max_element(all.begin(), all.end(), [&leaves](const s_job_plan& a, const s_job_plan& b) { return leaves(a) < leaves(b); });
+                const bool instead = leaves(plan) < 0 && other != all.end() && leaves(*other) > 0;
                 const char* why = "jobs";
                 if (feeds) {
                     why = siege > 0 ? "jobs_siege" : "jobs_food";
@@ -523,13 +527,15 @@ namespace mentat {
                     // Somebody goes hungry: "everyone is fed" would be a lie (a new Human game on turn 13).
                     const bool fed = plan.food[1] >= static_cast<uint8_t>(MOX::colony[plan.colony].maintenance[ECON_FOOD]);
                     why = fed && siege <= 0 && MOX::player[player].n_freighters == 0 ? "jobs_carry" : "jobs_short";
+                } else if (instead) {
+                    why = "jobs_instead";
                 }
                 const s_player& me = MOX::player[player];
                 const std::string share = Text_(std::string("mentat.recommend_why.build.") + (industry_for_10_research > 0 ? "jobs_share" : "jobs_share_done"),
                     {{"ratio", Num_(industry_for_10_research)}, {"research", Num_(me.research_produced)}, {"industry", Num_(me.industry_produced)}});
                 Add(feeds ? ADVICE_ECON_FOOD : ADVICE_ECON_JOBS, feeds ? URGENT : USUAL, "mentat.recommend.build.jobs",
                     {{"star", Star_(plan.colony)}, {"moves", moves}}, std::string("mentat.recommend_why.build.") + why,
-                    {{"figures", list}, {"deficit", Num_(food_short)}, {"surplus", Num_(spare)}, {"share", share}}, std::move(orders));
+                    {{"figures", list}, {"deficit", Num_(food_short)}, {"surplus", Num_(spare)}, {"share", share}, {"other", instead ? Star_(other->colony) : std::string()}}, std::move(orders));
             }
         };
     } // namespace
@@ -580,7 +586,7 @@ namespace mentat {
             if (plan.instead >= 0 && taste != TASTE_SUMS && COLBLDG::Colony_Production_Is_Building(plan.product)) lines.By_Taste(plan);
             if (other && taste == TASTE_BOTH) lines.By_Sums(*sums, plan, in, food_short);
         }
-        for (const s_job_plan& plan : in.turn.jobs) lines.Jobs(plan, food_short, in.turn.industry_for_10_research);
+        for (const s_job_plan& plan : in.turn.jobs) lines.Jobs(plan, in.turn.jobs, food_short, in.turn.industry_for_10_research);
         const s_research_plan* change = Research_Change(in.turn);
         const int32_t points = MOX::player[player].research_produced;
         if (change != nullptr) {

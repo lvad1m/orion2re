@@ -21,6 +21,7 @@ namespace building_worth {
     constexpr double RESEARCH_RATE = 0.65;
     // For one BC: the cheapest production money buys costs 2 BC (COLCALC::Production_Cost_To_Buy).
     constexpr double MONEY_RATE = 0.5;
+    constexpr int16_t SOME_WORK = COLONY_PRODUCTION_AI_UNASSIGNED;  // in a queue: neither trade goods nor housing
     constexpr double FOOD_MOST = 4.0;  // food that no farmer of the empire could grow
 
     struct s_worth {
@@ -53,6 +54,8 @@ namespace building_worth {
     bool Enabled(int16_t player);
     // A building whose use is food, industry, research, money, morale or people.
     bool Of_Economy(int16_t building);
+    // What the finished building does to the colony and its planet (ericnet.cpp Add_Building), of what the colony's figures go by.
+    void Finish(s_colony* colony, int16_t building);
     // `building` in the colony of the real table; the colony and its planet are left as they were.
     s_worth Reckon(s_colony* colony, int16_t building);
     // Every building of the economy the colony can build, and the one in its yard: the cost, and `yields` of s_worth.

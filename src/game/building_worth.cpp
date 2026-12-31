@@ -51,6 +51,17 @@ namespace building_worth {
                 (1 - MONEY_RATE) * colony.n_industry_taxed;  // a tax does not change what the industry is worth: it is in the money already, at MONEY_RATE
         }
 
+        // The money an idle colony makes of its industry (COLCALC's trade goods, which an empty queue brings as well). Industry is weighed
+        // as industry, so this is left out: with it a unit counted for 1.25, for the fantastic traders 1.5.
+        double Trade_(const s_colony& colony) {
+            const int16_t item = colony.producing[0];
+            if (item != COLONY_PRODUCTION_NONE && item != COLONY_PRODUCTION_TRADE_GOODS && item != COLONY_PRODUCTION_AI_TRADE_GOODS) return 0;
+            const int32_t ratio = MOX::player[colony.owner].traits[TRAIT_FANTASTIC_TRADERS] == 0 ? COLCALC::trade_goods_ratio.normal
+                                                                                                 : COLCALC::trade_goods_ratio.fantastic_traders;
+            const int32_t surplus = static_cast<int32_t>(Net_(colony, ECON_INDUSTRY));
+            return surplus > 0 ? (surplus * ratio + 99) / 100 : 0;
+        }
+
         // The colony and its planet as they were, whatever is tried on them.
         class s_kept {
         public:
@@ -75,29 +86,6 @@ namespace building_worth {
             planet.food_per_farmer += MOX::food_per_farmer_table[climate] - MOX::food_per_farmer_table[colony->climate];
             planet.climate = climate;
             colony->climate = climate;
-        }
-
-        // What the finished building does (ericnet.cpp Add_Building), of what the colony's figures go by.
-        void Finish_(s_colony* colony, int16_t building) {
-            switch (building) {
-                case BUILDING_SOIL_ENRICHMENT:
-                    MOX::planet[colony->planet].food_per_farmer += COLCALC::food_farmer_bonus.soil_enrichment;
-                    break;
-                case BUILDING_GAIA_TRANSFORMATION:
-                    Climate_(colony, PLANET_CLIMATE_GAIA);
-                    break;
-                case BUILDING_TERRAFORMING:
-                    switch (colony->climate) {
-                        case PLANET_CLIMATE_BARREN: Climate_(colony, PLANET_CLIMATE_DESERT); break;
-                        case PLANET_CLIMATE_DESERT: Climate_(colony, PLANET_CLIMATE_ARID); break;
-                        case PLANET_CLIMATE_TUNDRA: Climate_(colony, PLANET_CLIMATE_SWAMP); break;
-                        default: Climate_(colony, PLANET_CLIMATE_TERRAN); break;
-                    }
-                    break;
-                default:
-                    colony->buildings[building] = 1;
-                    break;
-            }
         }
 
         int32_t Most_People_(const s_colony& colony) {
@@ -137,7 +125,7 @@ namespace building_worth {
 
         // The colony without any new building: the same for each that is weighed in it.
         struct s_before {
-            s_colony colony;      // with its figures, the queue empty
+            s_colony colony;      // with its figures, at SOME_WORK
             double value = 0;
             int32_t most = 0;     // people
             int32_t making = 1;   // industry a turn
@@ -147,8 +135,8 @@ namespace building_worth {
 
         s_before Before_(s_colony* colony, const s_rates& rates) {
             s_kept kept(colony);
-            // Trade goods and housing turn the industry into something else: the queue stands empty while the colony is weighed.
-            colony->producing[0] = COLONY_PRODUCTION_NONE;
+            // Trade goods, housing and an empty queue turn the industry into something else: the colony is weighed as one with a work.
+            colony->producing[0] = SOME_WORK;
             COLCALC::Pre_Import_Computing(colony);
             s_before before{.colony = *colony};
             before.value = Value_(*colony, rates);
@@ -170,7 +158,7 @@ namespace building_worth {
             const int32_t left = std::max(0, cost - colony->production_spent);
             out.turns = std::max(1, (left + before.making - 1) / before.making);
 
-            Finish_(colony, building);
+            Finish(colony, building);
             COLCALC::Pre_Import_Computing(colony);
             out.gain = Value_(*colony, rates) - before.value;
             const auto more_of = [&](int32_t kind) { return static_cast<int32_t>(Net_(*colony, kind) - Net_(before.colony, kind)); };
@@ -190,6 +178,28 @@ namespace building_worth {
             return out;
         }
     } // namespace
+
+    void Finish(s_colony* colony, int16_t building) {
+        switch (building) {
+            case BUILDING_SOIL_ENRICHMENT:
+                MOX::planet[colony->planet].food_per_farmer += COLCALC::food_farmer_bonus.soil_enrichment;
+                break;
+            case BUILDING_GAIA_TRANSFORMATION:
+                Climate_(colony, PLANET_CLIMATE_GAIA);
+                break;
+            case BUILDING_TERRAFORMING:
+                switch (colony->climate) {
+                    case PLANET_CLIMATE_BARREN: Climate_(colony, PLANET_CLIMATE_DESERT); break;
+                    case PLANET_CLIMATE_DESERT: Climate_(colony, PLANET_CLIMATE_ARID); break;
+                    case PLANET_CLIMATE_TUNDRA: Climate_(colony, PLANET_CLIMATE_SWAMP); break;
+                    default: Climate_(colony, PLANET_CLIMATE_TERRAN); break;
+                }
+                break;
+            default:
+                colony->buildings[building] = 1;
+                break;
+        }
+    }
 
     bool Seated(int16_t player, bool rule, int32_t scope) {
         if (!advisor::enabled || !rule || player < 0 || player >= MAX_PLAYERS) return false;
@@ -256,7 +266,7 @@ namespace building_worth {
                 continue;
             }
             s_kept kept(colony);
-            colony->producing[0] = COLONY_PRODUCTION_NONE;
+            colony->producing[0] = SOME_WORK;
             COLCALC::Pre_Import_Computing(colony);
             const double without = Value_(*colony, rates);
             const int32_t most = Most_People_(*colony);
@@ -273,7 +283,7 @@ namespace building_worth {
         return std::max(0.0, sum);
     }
 
-    double Makes(int16_t player, const s_colony& colony) { return std::max(0.0, Value_(colony, Rates(player))); }
+    double Makes(int16_t player, const s_colony& colony) { return std::max(0.0, Value_(colony, Rates(player)) - MONEY_RATE * Trade_(colony)); }
 
     s_best Best(s_colony* colony, const uint16_t* can_build) {
         const s_rates rates = Rates(colony->owner);

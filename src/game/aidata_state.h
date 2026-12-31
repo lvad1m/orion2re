@@ -378,6 +378,9 @@ namespace AIDATA {
     };
 
     struct s_movement_workspace {
+        // The free planet's star no colony ship was sent to for want of warships, and the empire without a treaty that could come there; -1 none.
+        int32_t escort_star = -1;
+        int32_t escort_threat = -1;
         std::vector<s_colonization_candidate> colonizable;
         std::vector<s_sortie> sorties;
         int32_t defence_percent = 0;  // of the colony Compute_Attack_Worthiness weighed last

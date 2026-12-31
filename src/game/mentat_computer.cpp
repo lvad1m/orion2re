@@ -184,12 +184,17 @@ namespace mentat {
                     me.research_produced, me.surplus_bc, colony.morale, Colony_Max_Population(colony), growth,
                     me.command_points};
             };
+            const s_colony was = colony;
+            const s_planet_data planet_was = MOX::planet[colony.planet];
+            // Trade goods, and an empty queue as well, would turn the industry gained into money, and the line would count it twice.
+            colony.producing[0] = building_worth::SOME_WORK;
             COLCALC::Do_Player_Colony_Calculations(player);
             const auto without = figures();
-            colony.buildings[plan->product] = 1;
+            building_worth::Finish(&colony, plan->product);
             COLCALC::Do_Player_Colony_Calculations(player);
             const auto with = figures();
-            colony.buildings[plan->product] = 0;
+            colony = was;
+            MOX::planet[was.planet] = planet_was;
             plan->measured = true;
             plan->food = with[0] - without[0];
             plan->industry = with[1] - without[1];
@@ -755,6 +760,8 @@ namespace mentat {
             }
             turn->settlers.push_back(plan);
         }
+        turn->settler_goal = ai->players[player].movement.escort_star;
+        turn->settler_threat = ai->players[player].movement.escort_threat;
         // People before outposts, a landing before a flight.
         std::stable_sort(turn->settlers.begin(), turn->settlers.end(), [](const s_settler_plan& a, const s_settler_plan& b) {
             return a.outpost != b.outpost ? b.outpost : a.turns < b.turns;

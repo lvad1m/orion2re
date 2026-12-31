@@ -149,6 +149,7 @@ namespace decision_log {
                 }
                 std::string why = type == SHIP_TYPE_COMBAT ? Reasons_(owner, FLEET, star) : type == SHIP_TYPE_TRANSPORT ? "troops go where warships attack, else to where the fleet gathers"
                     : moves ? "the free planet worth most of those within reach" : "no free planet within reach, or it waits for the scouts";
+                if (const std::string waits = moves || type != SHIP_TYPE_COLONY ? "" : Reasons_(owner, SETTLERS, star); !waits.empty()) why = waits;
                 if (why.empty()) why = At_War_(owner) ? "no enemy colony within reach" : "at war with nobody";
                 lines->push_back({owner, "fleet", line, why});
             }

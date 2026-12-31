@@ -10759,6 +10759,37 @@
       },
     },
 
+    rules_settled_hands: {
+      title: "Advisor chooses the works with the farmers in the fields",
+      description: "The original computer chooses what its colonies build before it calls up the farmers, so until then nearly everybody counts as a worker or a scientist. For the formulas an advised computer empire calls the farmers up first: it knows how long a work really takes, and what a building of the fields is good for.",
+      remarks: "Effective only while advisor enabled and advisor rules_building_worth are true and for the players in advisor active_players. Who works where at the end of the turn is decided as before.",
+      examples: ["advisor rules_settled_hands = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_settled_hands",
+      },
+    },
+
+    settled_hands_scope: {
+      title: "Which empires call up the farmers first",
+      description: "For benches: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      remarks: "Effective only while advisor rules_settled_hands is true.",
+      examples: ["advisor settled_hands_scope = 1;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::settled_hands_scope",
+      },
+    },
+
     rules_war_worth: {
       title: "Advisor begins wars by their expected outcome",
       description: "An advised computer empire begins a war, whatever the pretext, only when its chance to gain colonies is clearly above its chance to lose them (20 points; 10 for a warlike race, 30 for a peaceful one), by fleets, technology and population as the history graph shows them. Against an empire about to win the council it always may.",
@@ -11920,7 +11951,7 @@
 
     situations: {
       title: "Situations: war weariness and the academy contest",
-      description: "Adds two situations that run over many turns. War weariness is a scale from 0 to 100 for each empire: it grows 6 a turn while the empire is at war and falls 4 a turn at peace; at 50 the capital's output of the turn is lost, at 75 a fine of 100 BC is taken, at 100 a general strike takes the capital's output for 5 turns and the scale falls to 60. An approach with a price paid every turn eases it: propaganda (5 BC, 3 off the growth), martial law (3 research points, 2 off) or carrying on; a computer takes martial law when aggressive or ruthless and propaganda when it can pay, a human takes propaganda, or picks in the choice window when events human_choices is on. The academy: every empire, a human one too, competes in a contest of three stages of 10 turns (growth of science, of industry, of BC output); each turn with no contest running it starts with a 0.4 percent chance from turn 30, and the empire with the greatest growth at the end of a stage wins a prize of 150 (research points, the capital's production points, BC).",
+      description: "Adds two situations that run over many turns. War weariness is a scale from 0 to 100 for each empire: it grows about 3 a turn while the empire is in a war that is long (15 turns) or against a stronger enemy, and falls 2 a turn otherwise; at 50 the capital loses the production stored in its work, at 75 a fine of 100 BC is taken, at 100 a general strike takes the capital's output for 5 turns and the scale falls to 60. An approach with a price paid every turn eases it: propaganda (5 BC, 3 off the growth), martial law (3 research points, 2 off) or carrying on; a computer takes martial law when aggressive or ruthless and propaganda when it can pay, a human takes propaganda, or picks in the choice window when events human_choices is on. The academy: every empire, a human one too, competes in a contest of three stages of 10 turns (growth of science, of industry, of BC output); each turn with no contest running it starts with a 0.4 percent chance from turn 30, and the empire with the greatest growth at the end of a stage wins a prize of 150 (research points, the capital's production points, BC).",
       remarks: "False preserves classic behavior. Kept in the optional crises save section that older builds skip.",
       examples: ["events situations = true;"],
       group: "gameplay",

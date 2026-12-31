@@ -1475,6 +1475,10 @@ namespace AIMOVE {
 
             for (uint32_t i = 0; i < my_colony_ships.size(); i++) {
                 const auto orbit = legacy_world::Orbit_Star(&world->ships[legacy_world::Slot(my_colony_ships[i])]);
+                if (orbit && ctx->work->escort_star >= 0 && decision_log::Listens()) {
+                    decision_log::Why(static_cast<int16_t>(i_ai), decision_log::SETTLERS, static_cast<int32_t>(legacy_world::Slot(*orbit)), decision_log::Print(
+                        "no escort for the flight to star %d: player %d, with no treaty, could come there", ctx->work->escort_star, ctx->work->escort_threat));
+                }
                 if (orbit && prudence::Colony_Ship_Waits(static_cast<int16_t>(i_ai), static_cast<int32_t>(legacy_world::Slot(*orbit)))) continue;
                 ai_compat::Shuffle_Stars({candidate_stars.data(), (size_t)num_candidates});
 
@@ -2463,7 +2467,7 @@ namespace AIMOVE {
             }
         }
 
-        enum class e_strategy { current_route, redirect_transit, assign_escorts };
+        enum class e_strategy { current_route, redirect_transit, assign_escorts, alone };
         struct s_escort_choice {
             uint32_t colony_position;
             uint16_t turns;
@@ -2607,6 +2611,31 @@ namespace AIMOVE {
                 }
                 ++c;
             } while (c < colony_ships->size());
+        }
+
+        // The original asks for warships at every star another empire reaches, be there a treaty with all of them. Where nobody could bring
+        // an armed ship before the settlers have landed, waiting for an escort costs turns and saves nothing.
+        const bool by_worth = AIBUILD::best_play || colony_worth::Enabled(static_cast<int16_t>(i_ai));
+        const bool guarded = by_worth && Star_Has_Monster(world, star_id);
+        for (uint32_t c = 0; by_worth && !guarded && !best && c < colony_ships->size(); ++c) {
+            fleet.assign(1, (*colony_ships)[c]);
+            const auto route = AIMOVE::Move_Ships_With_Possible_Intermediate(ctx, fleet, star_id);
+            if (!route || route->turns + 1 >= ENEMY_STRENGTH_TURN_WINDOW || route->turns > max_turns) continue;
+            if (total_enemy_strength[route->turns + 1] <= 0) {
+                best = s_escort_choice{c, route->turns, e_strategy::alone, route->next_star, 0, 0};
+                break;
+            }
+            if (ctx->work->escort_star >= 0) continue;
+            // Who it is that could be there by then: the strongest of them.
+            int32_t strongest = 0;
+            for (int p = 0; p < world->Player_Count(); ++p) {
+                const int32_t strength = ai->stars[star_id].possible_strengths[p][i_ai][route->turns + 1];
+                const bool bound = p_ai->treaty[p] >= 1 && p_ai->treaty[p] <= 3 && world->players[p].objectives != PLAYER_OBJECTIVE_HUMAN;
+                if (p == static_cast<int>(i_ai) || bound || strength <= strongest) continue;
+                strongest = strength;
+                ctx->work->escort_star = static_cast<int32_t>(star_idx);
+                ctx->work->escort_threat = p;
+            }
         }
 
         if (best) {
