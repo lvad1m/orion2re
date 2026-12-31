@@ -44,6 +44,8 @@ namespace advisor {
     extern bool rules_research_worth;        // the economy's fields by their worth a turn of research (research_worth.h)
     extern bool rules_arms_worth;            // ... and of the ships' fields on the same scale, whole branches ahead (research_worth.h)
     extern int32_t arms_worth_scope;         // for benches, as building_worth_scope
+    extern bool rules_troops_worth;          // transports for a siege, as many as its ground fight takes (troops_worth.h)
+    extern int32_t troops_worth_scope;       // for benches, as building_worth_scope
     extern bool rules_war_worth;             // a war is begun by its expected outcome (war_odds.h)
     extern bool rules_attack_worth;          // a sortie against a colony by what it wins and risks (war_odds.h)
     extern bool rules_fleet_worth;           // a warship before the buildings when it is worth more (fleet_worth.h)

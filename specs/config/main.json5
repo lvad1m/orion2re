@@ -10620,6 +10620,37 @@
       },
     },
 
+    rules_troops_worth: {
+      title: "Advisor sends troops to its sieges",
+      description: "Advised computer empires build transports for a target only: at war, as many as the ground fight for the besieged colony, or for the best one in reach, takes by its exact odds, when the colony is worth more than they cost. Every transport serves one siege, the one worth most first; a fleet that holds the sky over a colony stays and waits up to 10 turns for its troops instead of bombing it. In peace none are built, and those not finished when a war ends are dropped.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. Worth is counted as in advisor rules_colony_worth.",
+      examples: ["advisor rules_troops_worth = true;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_troops_worth",
+      },
+    },
+
+    troops_worth_scope: {
+      title: "Which empires send troops to their sieges",
+      description: "For benches: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      remarks: "Effective only while advisor rules_troops_worth is true.",
+      examples: ["advisor troops_worth_scope = 1;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::troops_worth_scope",
+      },
+    },
+
     rules_war_worth: {
       title: "Advisor begins wars by their expected outcome",
       description: "An advised computer empire begins a war, whatever the pretext, only when its chance to gain colonies is clearly above its chance to lose them (20 points; 10 for a warlike race, 30 for a peaceful one), by fleets, technology and population as the history graph shows them. Against an empire about to win the council it always may.",

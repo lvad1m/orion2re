@@ -418,6 +418,12 @@ namespace mentat {
                 const std::string why = "mentat.recommend_why.build.";
                 const s_colony& colony = MOX::colony[plan.colony];
                 const s_player& me = MOX::player[player];
+                if (plan.target >= 0) {
+                    Queue(plan, ADVICE_ECON_WARSHIP, plan.product, plan.turns,
+                        why + (plan.product == BUILDING_MARINE_BARRACKS ? "barracks_troops" : plan.siege ? "transport_siege" : "transport_target"),
+                        {{"world", Planet_Name(MOX::colony[plan.target].planet)}, {"ships", Num_(plan.troops)}, {"percent", Num_(plan.troops_chance)}});
+                    return;
+                }
                 switch (plan.product) {
                     case COLONY_PRODUCTION_REFIT: Refit(plan); return;
                     case BUILDING_COLONY_BASE:

@@ -42,6 +42,8 @@
 #include "game/rivalry.h"
 #include "game/secrets.h"
 #include "game/spy_ops.h"
+#include "game/invasion.h"
+#include "game/troops_worth.h"
 #include "game/vassals.h"
 #include "game/world_events.h"
 #include "game/crises.h"
@@ -3404,6 +3406,22 @@ DOCTEST_TEST_CASE("recommend: research - the field in work, what comes after it,
     me.research_produced = 0;  // no points: no estimate
     me.research_accumulated = 0;
     DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "Field Now gets no research points; next take"));
+    {
+        // The last field of a branch leads to no other: the game hung here (a bench game, turn 374).
+        test::s_saved_value<s_tech_field_data> last{TECHDATA::technology_fields[TECH_FIELD_BIOLOGY]}, none{TECHDATA::technology_fields[TECH_FIELD_XENON_TECHNOLOGY]};
+        Field_(&state, TECH_FIELD_BIOLOGY, "Field Last", 100, TECH_APP_BIOLOGY, "Biology");
+        TECHDATA::technology_fields[TECH_FIELD_BIOLOGY].next_field_id = TECH_FIELD_XENON_TECHNOLOGY;
+        TECHDATA::technology_fields[TECH_FIELD_XENON_TECHNOLOGY].next_field_id = TECH_FIELD_XENON_TECHNOLOGY;
+        me.research_produced = 10;
+        me.current_research_field = TECH_FIELD_BIOLOGY;
+        me.current_research_application = TECH_APP_BIOLOGY;
+        DOCTEST_CHECK(Has_Text_(First_(Recommend_(), mentat::AREA_RESEARCH), "Field Last is in progress"));
+        DOCTEST_CHECK(me.hyper_advanced_tech[0] == 0);  // read only
+        me.tech_fields[TECH_FIELD_BIOLOGY] = 0;
+        me.tech_applications[TECH_APP_BIOLOGY] = 0;
+        me.current_research_field = TECH_FIELD_OPTRONICS;
+        me.current_research_application = TECH_APP_AUTOMATED_FACTORIES;
+    }
     // Far longer than the field the computer would take today (the author's save of turn 0: 325 turns of Ion Fission at 3
     // points): the change, with the reason and the turns of both; the points gathered are kept.
     me.research_produced = 10;
@@ -5666,8 +5684,9 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     state.stars[2].planet_index[1] = -1;
     MOX::NUM_COLONIES = 2;
     MOX::planet_count = 2;
-    // Ships that lie there already go on with it.
+    // Ships that lie there already go on with it. They won the sky last turn: the colony is blockaded.
     for (int i = 0; i < 2; ++i) warship(i, 0, 2, 6);
+    state.stars[2].blockaded_by[1] = 1;
     DOCTEST_CHECK(Computed_().fleets.empty());
     // Troops at Vega follow them when the computer would attack there (AIMOVE::Compute_Attack_Worthiness). A colony that makes nothing is
     // blockaded only: the troops stay with the reserve.
@@ -5697,6 +5716,7 @@ DOCTEST_TEST_CASE("turn: the computer in the player's seat sends the warships, b
     DOCTEST_CHECK(troops->orders[0].target == 2);
     MOX::ship[3].status = 5;
     state.colonies[1].production[ECON_INDUSTRY] = 0;
+    state.stars[2].blockaded_by[1] = 0;
     // At peace nobody is attacked: ships apart gather at the point the computer keeps, and stay there.
     for (int i = 0; i < 2; ++i) warship(i, 0, 1, 6);
     me.treaty[1] = state.players[1].treaty[0] = 3;
@@ -6636,6 +6656,177 @@ DOCTEST_TEST_CASE("fleet worth: with no rival in reach the computer builds a war
     test::s_saved_value<decltype(COLCALC::command_points.starting)> start{COLCALC::command_points.starting};
     COLCALC::command_points.starting = 0;  // the computer counts the points anew: none is free
     DOCTEST_CHECK(for_worth(&adds) == 0);
+}
+
+DOCTEST_TEST_CASE("troops worth: the exact chance of a landing is the game's own dice, and a second transport only when it pays") {
+    // Against the game's fight itself: 4,000 landings of each kind.
+    struct s_kind { int16_t ours, marines, hits, tanks, tank_strength, infantry, infantry_strength, militia, militia_strength; int8_t tank_hits; };
+    const s_kind kinds[] = {{10, 4, 1, 0, 0, 2, 10, 2, 0, 1}, {30, 8, 2, 2, 50, 6, 40, 3, 20, 3}, {0, 4, 1, 0, 0, 8, 25, 0, 0, 1}, {120, 4, 1, 0, 0, 12, 0, 0, 0, 1}};
+    for (const s_kind& k : kinds) {
+        s_invasion_side_info ours = {};
+        s_invasion_side_info theirs = {};
+        ours.unit_counts[UNIT_MARINES] = k.marines, ours.unit_strengths[UNIT_MARINES] = k.ours, ours.unit_hps[UNIT_MARINES] = static_cast<int8_t>(k.hits);
+        theirs.unit_counts[0] = k.tanks, theirs.unit_strengths[0] = k.tank_strength, theirs.unit_hps[0] = k.tank_hits;
+        theirs.unit_counts[1] = k.infantry, theirs.unit_strengths[1] = k.infantry_strength, theirs.unit_hps[1] = 1;
+        theirs.unit_counts[2] = k.militia, theirs.unit_strengths[2] = k.militia_strength, theirs.unit_hps[2] = 1;
+        int won = 0;
+        for (int i = 0; i < 4000; ++i) {
+            s_invasion_side_info a = ours;
+            s_invasion_side_info b = theirs;
+            invasion::Find_Troops(&a);
+            invasion::Find_Troops(&b);
+            invasion::Resolve_Ground_Combat(&a, &b);
+            won += static_cast<uint8_t>(a.current_troop_type_idx) < UNIT_COUNT ? 1 : 0;
+        }
+        DOCTEST_CHECK(troops_worth::Chance(ours, theirs) == doctest::Approx(won / 4000.0).epsilon(0.001).scale(30));  // +-0.03
+    }
+    s_invasion_side_info nobody = {};
+    s_invasion_side_info empty = {};
+    DOCTEST_CHECK(troops_worth::Chance(nobody, empty) == 0);
+    nobody.unit_counts[UNIT_MARINES] = 4;
+    DOCTEST_CHECK(troops_worth::Chance(nobody, empty) == 1);
+}
+
+DOCTEST_TEST_CASE("troops worth: transports only for a target of the war, a fleet waits for its troops, and the mentat names the colony") {
+    s_scope scope;
+    s_recommend_scope tables;
+    s_weapon_scope weapons;
+    s_hull_scope hulls;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    s_colony& sol = state.colonies[0];
+    s_player& me = state.players[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Hands_(&state, 0, 6, 12, 4);
+    state.planets[0].mineral_class = 4;
+    sol.industry_per_worker = COLCALC::minerals_per_mine[4];
+    sol.buildings[BUILDING_MARINE_BARRACKS] = 1;
+    sol.production[ECON_INDUSTRY] = 30;
+    state.stars[0].has_colony = 1;
+    me.ship_range = 10;
+    me.ship_speed = 1;
+    me.command_points = 100;
+    me.tech_applications[TECH_APP_TRANSPORT] = TECH_RESEARCH_STATUS_RESEARCHED;
+    strcpy(state.stars[1].name, "Altair");
+    state.stars[1].x = 130;
+    state.stars[1].y = 100;
+    state.stars[1].has_colony = 2;
+    state.stars[1].visited = 1;
+    MOX::NUM_STARS = 2;
+    state.planets[1] = state.planets[0];
+    state.planets[1].star_index = 1;
+    state.planets[1].colony_index = 1;
+    state.stars[1].planet_index[0] = 1;
+    MOX::planet_count = 2;
+    s_colony& altair = state.colonies[1];
+    altair = sol;
+    altair.owner = 1;
+    altair.planet = 1;
+    altair.production[ECON_INDUSTRY] = 40;
+    for (uint8_t& building : altair.buildings) building = 0;
+    altair.military[0] = 2;
+    altair.military[1] = 0;
+    MOX::NUM_COLONIES = 2;
+    test::s_saved_value<decltype(MOX::stardate)> date{MOX::stardate};
+    test::s_saved_value<bool> advised{advisor::enabled}, rule{advisor::rules_troops_worth}, designs{advisor::rules_battle_lessons};
+    advisor::enabled = advisor::rules_troops_worth = true;
+    advisor::rules_battle_lessons = false;  // no new designs: the scene has no tables for them
+    MOX::stardate = 35140;
+
+    // In peace no transports are begun, at war as many as the colony takes; more marines there take more.
+    DOCTEST_CHECK(troops_worth::Orders(0, {0}, {}, false).empty());
+    War_(&state, 0, 1);
+    const troops_worth::s_need need = troops_worth::Need(0, 1, 0);
+    DOCTEST_REQUIRE(need.ships > 0);
+    DOCTEST_CHECK(need.percent > 50);
+    DOCTEST_CHECK(need.worth > 0);
+    altair.military[0] = 12;
+    DOCTEST_CHECK(troops_worth::Need(0, 1, 0).ships > need.ships);
+    altair.military[0] = 2;
+    std::vector<troops_worth::s_order> orders = troops_worth::Orders(0, {0}, {}, false);
+    DOCTEST_REQUIRE(orders.size() == 1);
+    DOCTEST_CHECK(orders[0].product == COLONY_PRODUCTION_TRANSPORT_SHIP);
+    DOCTEST_CHECK(orders[0].target == 1);
+    DOCTEST_CHECK_FALSE(orders[0].siege);
+    DOCTEST_CHECK(troops_worth::Orders(0, {0}, {}, true).empty());  // an empty treasury begins no reserve
+    DOCTEST_CHECK(troops_worth::Orders(0, {}, {0}, false).empty()); // ... and no building is put off for one
+    sol.buildings[BUILDING_MARINE_BARRACKS] = 0;
+    Building_(&state, BUILDING_MARINE_BARRACKS, 60, "Marine Barracks", true);
+    orders = troops_worth::Orders(0, {0}, {}, false);
+    DOCTEST_REQUIRE(orders.size() == 1);
+    DOCTEST_CHECK(orders[0].product == BUILDING_MARINE_BARRACKS);
+    sol.buildings[BUILDING_MARINE_BARRACKS] = 1;
+
+    // The mentat says what the engine worked out.
+    {
+        const mentat::s_computer_turn turn = Computed_();
+        const auto plan = std::find_if(turn.queues.begin(), turn.queues.end(), [](const mentat::s_queue_plan& p) { return p.product == COLONY_PRODUCTION_TRANSPORT_SHIP; });
+        DOCTEST_REQUIRE(plan != turn.queues.end());
+        DOCTEST_CHECK(plan->target == 1);
+        DOCTEST_CHECK(plan->troops > 0);
+        const std::string why = Why_Of_(Advice_(), mentat::ADVICE_ECON_WARSHIP);
+        DOCTEST_CHECK(Has_Text_(why, "Altair I is worth the most"));
+        DOCTEST_CHECK(Has_Text_(why, ("a chance of about " + std::to_string(plan->troops_chance) + "%").c_str()));
+        DOCTEST_CHECK_FALSE(Has_Text_(why, "{"));
+    }
+
+    // A fleet over the colony since last turn: without troops on their way it bombs, with them it waits, with them there they land.
+    Armed_Ship_(&state, 0, 0, 1, 130, 100);
+    MOX::NUM_SHIPS = std::max<int16_t>(MOX::NUM_SHIPS, 1);
+    state.stars[1].blockaded_by[1] = 1;
+    int16_t fleet[8] = {0};
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 1) == troops_worth::BOMBS);
+    DOCTEST_CHECK_FALSE(troops_worth::Stays(0, 1));
+    int32_t count = 1;
+    for (; count <= need.ships + 1; ++count) {
+        Armed_Ship_(&state, count, 0, -1, 120, 100);
+        MOX::ship[count].d.ship_type = SHIP_TYPE_TRANSPORT;
+        MOX::ship[count].status = 1;
+        MOX::ship[count].location = SHIP_LOCATION_MOVING_OFFSET + 1;
+        MOX::ship[count].turns_left = 2;
+        fleet[count] = static_cast<int16_t>(count);
+    }
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 1) == troops_worth::WAITS);
+    DOCTEST_CHECK(troops_worth::Stays(0, 1));
+    DOCTEST_REQUIRE(!troops_worth::Errands(0).empty());
+    DOCTEST_CHECK(troops_worth::Errands(0)[0].star == 1);
+    for (int32_t i = 1; i < count; ++i) MOX::ship[i].turns_left = 11;  // too late for this siege
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 1) == troops_worth::BOMBS);
+    for (int32_t i = 1; i < count; ++i) MOX::ship[i].status = 0, MOX::ship[i].location = 1;
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, count, 1) == troops_worth::LANDS);
+    DOCTEST_CHECK(troops_worth::Will_Win(fleet, count, 1));
+    altair.military[0] = 60;
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, count, 1) == troops_worth::BOMBS);
+    DOCTEST_CHECK_FALSE(troops_worth::Will_Win(fleet, count, 1));
+    altair.military[0] = 2;
+
+    // Two colonies besieged and troops for one: they are promised to the one worth more, and only its fleet waits.
+    strcpy(state.stars[2].name, "Vega");
+    state.stars[2].x = 100;
+    state.stars[2].y = 130;
+    state.stars[2].has_colony = 2;
+    state.stars[2].visited = 1;
+    state.stars[2].blockaded_by[1] = 1;
+    MOX::NUM_STARS = 3;
+    state.planets[2] = state.planets[1];
+    state.planets[2].star_index = 2;
+    state.planets[2].colony_index = 2;
+    state.stars[2].planet_index[0] = 2;
+    MOX::planet_count = 3;
+    state.colonies[2] = altair;
+    state.colonies[2].planet = 2;
+    state.colonies[2].production[ECON_INDUSTRY] = 80;
+    MOX::NUM_COLONIES = 3;
+    DOCTEST_REQUIRE(troops_worth::Need(0, 2, 0).worth > troops_worth::Need(0, 1, 0).worth);
+    for (int32_t i = 1; i < count; ++i) MOX::ship[i].location = 0, MOX::ship[i].x = MOX::ship[i].y = 100;
+    MOX::NUM_SHIPS = static_cast<int16_t>(1 + need.ships);
+    const std::vector<troops_worth::s_errand> errands = troops_worth::Errands(0);
+    DOCTEST_REQUIRE(!errands.empty());
+    for (const troops_worth::s_errand& errand : errands) DOCTEST_CHECK(errand.star == 2);
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 2) == troops_worth::WAITS);
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 1) == troops_worth::BOMBS);
+    DOCTEST_CHECK_FALSE(troops_worth::Stays(0, 1));
 }
 
 DOCTEST_TEST_CASE("defence worth: the engine marks the defence that waits, the mentat says so") {

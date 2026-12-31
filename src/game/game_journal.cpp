@@ -383,10 +383,10 @@ namespace game_journal {
             {"advisor", "diplomacy"}, {"ambition", "council"}, {"beasts", "events"}, {"beliefs", "spies"}, {"council", "council"},
             {"counterspy", "spies"}, {"covenants", "diplomacy"}, {"crises", "crises"}, {"diplomacy", "diplomacy"}, {"discoveries", "events"},
             {"embargo", "diplomacy"}, {"espionage", "spies"}, {"frame", "secrets"}, {"habit", "diplomacy"}, {"heroes", "leaders"},
-            {"hostages", "leaders"}, {"incidents", "events"}, {"intrigue", "diplomacy"}, {"loyalty", "leaders"}, {"moo_world", "events"},
+            {"hostages", "leaders"}, {"incidents", "events"}, {"intrigue", "diplomacy"}, {"landing", "battle"}, {"loyalty", "leaders"}, {"moo_world", "events"},
             {"news", "news"}, {"overtures", "diplomacy"}, {"pacts", "diplomacy"}, {"pirate_world", "events"}, {"projects", "events"},
-            {"reputation", "diplomacy"}, {"resolutions", "council"}, {"rivalry", "diplomacy"}, {"secrets", "secrets"}, {"spy_ops", "spies"},
-            {"spy_ranks", "spies"}, {"stability", "crises"}, {"ultimatums", "diplomacy"}, {"vassals", "diplomacy"}, {"wanderers", "events"},
+            {"reputation", "diplomacy"}, {"resolutions", "council"}, {"rivalry", "diplomacy"}, {"secrets", "secrets"}, {"siege", "battle"}, {"spy_ops", "spies"},
+            {"spy_ranks", "spies"}, {"stability", "crises"}, {"troops", "battle"}, {"ultimatums", "diplomacy"}, {"vassals", "diplomacy"}, {"wanderers", "events"},
             {"war choice", "diplomacy"}, {"war worth", "diplomacy"}, {"world_events", "events"},
         };
 

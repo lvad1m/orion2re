@@ -96,6 +96,7 @@ namespace AIMOVE {
      * @param min_pop Minimum remaining population threshold used by attack scoring.
      */
     void __cdecl Launch_Attacks(AIDATA::s_state* ai, s_ai_movement_context* ctx, int mission_type, int min_pop);
+    void Stand_By_Sieges(AIDATA::s_state* ai, s_ai_movement_context* ctx);
 
     /**
      * Evaluates the best attack target reachable from a staging star.

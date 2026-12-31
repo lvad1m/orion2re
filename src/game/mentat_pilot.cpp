@@ -443,6 +443,7 @@ namespace mentat_pilot {
         for (int16_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
             const s_player& me = MOX::player[p];
             int32_t colonies = 0, outposts = 0, pops = 0, food = 0, industry = 0, hungry = 0, idle = 0, trade = 0, warships = 0, refits = 0, techs = 0, leaders = 0;
+            int32_t transports[3] = {};  // at a star, flying, in the yards
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
                 if (colony.owner != p) continue;
@@ -462,6 +463,11 @@ namespace mentat_pilot {
                 const s_ship_data& ship = MOX::ship[i];
                 warships += ship.owner == p && ship.status >= 0 && ship.status < SHIP_STATUS_GONE && ship.d.ship_type == SHIP_TYPE_COMBAT ? 1 : 0;
                 refits += ship.owner == p && ship.status == SHIP_IN_REFIT ? 1 : 0;
+                if (ship.owner == p && ship.d.ship_type == SHIP_TYPE_TRANSPORT) {
+                    if (ship.status == 0) ++transports[0];
+                    else if (ship.status == 1 || ship.status == 2) ++transports[1];
+                    else if (ship.status == 6) ++transports[2];
+                }
             }
             for (int32_t i = 0; i < TECH_APP_COUNT; ++i) techs += me.tech_applications[i] == TECH_RESEARCH_STATUS_RESEARCHED ? 1 : 0;
             for (int32_t i = 0; i < MAX_LEADERS; ++i) {
@@ -475,7 +481,9 @@ namespace mentat_pilot {
                    << ",\"hungry\":" << hungry << ",\"idle\":" << idle << ",\"trade\":" << trade << ",\"leaders\":" << leaders
                    << ",\"upkeep\":[" << me.maintenance[0] << "," << me.maintenance[1] << "," << me.maintenance[2] << "," << me.maintenance[3]
                    << "," << me.maintenance[4] << "," << me.maintenance[5] << "],\"command\":[" << me.command_points_used << "," << me.command_points << "]"
-                   << ",\"freighters\":" << me.n_freighters << ",\"field\":" << static_cast<int32_t>(static_cast<uint8_t>(me.current_research_field)) << "}";
+                   << ",\"freighters\":" << me.n_freighters << ",\"field\":" << static_cast<int32_t>(static_cast<uint8_t>(me.current_research_field))
+                   << ",\"transports\":[" << transports[0] << "," << transports[1] << "," << transports[2] << "],\"war\":" << AIBUILD::Player_War_Level(&game::current, legacy_world::Player_Id(p))
+                   << ",\"buildup\":" << static_cast<int32_t>(me.war_buildup_duration) << "}";
         }
         record << "],\"colonies\":[";
         bool first = true;

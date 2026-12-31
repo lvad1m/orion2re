@@ -246,7 +246,7 @@ namespace decision_log {
 
     void Turn_Starts() {
         game_journal::Seats_Start();
-        g_open = level != NOTHING || game_journal::Wants_Rivals();
+        g_open = Open();
         g_why.clear();
         if (!g_open) return;
         g_colonies.assign(static_cast<size_t>(std::max<int32_t>(0, MOX::NUM_COLONIES)), {});
@@ -278,6 +278,8 @@ namespace decision_log {
             for (int32_t i = 0; i < MAX_LEADERS; ++i) g_leaders.push_back({MOX::leaders[i].player_index, MOX::leaders[i].status, MOX::leaders[i].location});
         }
     }
+
+    bool Open() { return level != NOTHING || game_journal::Wants_Rivals(); }
 
     bool Listens() {
         return g_open && !AIBUILD::best_play;

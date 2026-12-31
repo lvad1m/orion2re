@@ -2,6 +2,7 @@
 
 #include "ai_constants.h"
 #include "ai_prudence.h"
+#include "troops_worth.h"
 #include "world_view.h"
 #include "consts.h"
 #include "orion2_consts.h"
@@ -315,6 +316,7 @@ namespace AIDATA {
         // The settlers ordered this turn with their reasons: by their worth (colony_worth::Orders), or in the place of a colony ship that
         // takes too long (prudence::Instead_Of_Colony_Ship).
         std::vector<prudence::s_settling> settling;
+        std::vector<troops_worth::s_order> troops;  // the transports ordered this turn for a target (troops_worth.h)
         struct s_waiting {
             int32_t colony;
             int16_t defence;   // drawn for the colony

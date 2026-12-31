@@ -27,6 +27,8 @@ namespace decision_log {
     void Turn_Starts();
     std::vector<std::string> Turn_Is_Decided();
 
+    // The log is on, or the journal of the rivals: what happens outside the computer's own turn is told straight.
+    bool Open();
     // Whether a reason given now is kept: the log is on, and it is the computer's own turn (not the player's, for the mentat's words).
     bool Listens();
     // `id`: the colony (QUEUE, PURCHASE), the star the fleet is at (FLEET), the other empire (DIPLOMACY), else 0. A few are kept for each.

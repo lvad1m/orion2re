@@ -5,6 +5,7 @@
 #include "game/defence_worth.h"
 #include "game/fleet_worth.h"
 #include "game/research_worth.h"
+#include "game/troops_worth.h"
 
 // The rules of prudence and those by worth switched off, for the tests that link a part of the computer without the rest of the game.
 namespace prudence {
@@ -30,6 +31,17 @@ namespace fleet_worth {
     bool Enabled(int16_t) { return false; }
     bool Before_Buildings(int16_t, s_colony*, int32_t, int32_t, race_taste::s_favourite*) { return false; }
 } // namespace fleet_worth
+
+namespace troops_worth {
+    bool Enabled(int16_t) { return false; }
+    std::vector<s_order> Orders(int16_t, std::vector<int32_t>, const std::vector<int32_t>&, bool) { return {}; }
+    std::vector<s_errand> Errands(int16_t) { return {}; }
+    bool At_War(int16_t) { return false; }
+    e_siege Siege(int16_t, int16_t*, int32_t, int32_t) { return BOMBS; }
+    bool Will_Win(int16_t*, int32_t, int32_t) { return false; }
+    bool Worth_Landing(int16_t*, int32_t, int32_t) { return false; }
+    bool Stays(int16_t, int32_t) { return false; }
+} // namespace troops_worth
 
 namespace defence_worth {
     int16_t Sooner(s_colony*, int16_t, const uint16_t*, bool, race_taste::s_favourite*) { return BUILDING_NO_BUILDING; }

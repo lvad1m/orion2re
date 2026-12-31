@@ -51,6 +51,10 @@ namespace mentat {
         int32_t food = 0, industry = 0, research = 0, bc = 0, morale = 0, population = 0, growth = 0, command = 0;
         int16_t defence = -1;      // a defence of the colony that waits for this building, which is worth more (defence_worth.h); -1: none
         int32_t defence_cut = 0;   // the losses it would take off, in a hundred colonies within defence_worth::SPAN turns
+        int32_t target = -1;       // a transport, or barracks to train its marines: the enemy's colony it is for (troops_worth.h); -1: none
+        int32_t troops = 0;        // ... the transports it takes and their chance in per cent
+        int32_t troops_chance = 0;
+        bool siege = false;        // ... a fleet is there or on its way
         int32_t payback = 0;  // turns after it stands until it has repaid its cost (building_worth.h, by which the computer chose it); 0: not reckoned
     };
     struct s_purchase_plan {

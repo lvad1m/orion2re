@@ -10,6 +10,7 @@
 #include "game/defence_worth.h"
 #include "game/fleet_worth.h"
 #include "game/refit_rules.h"
+#include "game/troops_worth.h"
 
 namespace aidudes {
 
@@ -82,6 +83,11 @@ namespace aidudes {
             war_level = is_militarist + 1;
         }
 
+        // By need (troops_worth.h): troops ordered for a war are finished on an empty treasury too, the money is in their price; when the war is
+        // over they are not.
+        const bool troops_by_need = troops_worth::Enabled(*legacy_player);
+        const bool troops_have_war = troops_by_need && troops_worth::At_War(*legacy_player);
+
         bool recalculate_colony = false;
         std::vector<game::id_colony> colony_queue_storage(world->Colony_Count());
         game::id_colony* colony_queue = colony_queue_storage.data();
@@ -94,14 +100,16 @@ namespace aidudes {
                     temp_colony->outpost_flag == 0 &&
                     temp_colony->n_pops != 0) {
                     if (EVENTS::Event_Check_Space_Anomaly(current_colony_idx) == 0) {
-                        if (COLCALC::Colony_Is_Blockaded(temp_colony) ||
-                            ai->colonies[legacy_world::Colony_Id(current_colony_idx)].other_player_arrivals ||
-                            low_money) {
+                        const bool endangered = COLCALC::Colony_Is_Blockaded(temp_colony) ||
+                            ai->colonies[legacy_world::Colony_Id(current_colony_idx)].other_player_arrivals;
+                        const bool troops = troops_by_need && COLBLDG::Colony_Production_Is_Queued_Ship(temp_colony->producing[0]) &&
+                            world->ships[COLBLDG::Colony_Production_Ship_Index(temp_colony->producing[0])].d.ship_type == SHIP_TYPE_TRANSPORT;
+                        if (endangered || low_money || (troops && !troops_have_war && needs.transports.additional_wanted <= 0)) {
                             bool delete_from_queue = false;
                             int16_t prod = temp_colony->producing[0];
                             if (COLBLDG::Colony_Production_Is_Queued_Ship(prod)) {
                                 const int8_t queued_type = world->ships[COLBLDG::Colony_Production_Ship_Index(prod)].d.ship_type;
-                                if (queued_type != SHIP_TYPE_COMBAT && !(colonization_push && queued_type == SHIP_TYPE_COLONY)) {
+                                if (queued_type != SHIP_TYPE_COMBAT && !(troops && troops_have_war && !endangered) && !(colonization_push && queued_type == SHIP_TYPE_COLONY)) {
                                     delete_from_queue = true;
                                 }
                             } else if (prod > COLONY_PRODUCTION_REFIT) {
@@ -204,6 +212,29 @@ namespace aidudes {
                     put_ship_first(static_cast<int16_t>(order.colony), &settler);
                 }
                 needs.settling.push_back({.colony = order.colony, .product = order.product, .planet = order.planet, .opens = order.opens, .repaid = order.repaid});
+            }
+        }
+
+        // Troops for a siege or the next target (troops_worth.h), before the dice. A siege under way may put a building off.
+        needs.troops.clear();
+        if (troops_worth::Enabled(*legacy_player)) {
+            std::vector<int32_t> idle, busy;
+            for (int16_t ci = 0; ci < world->Colony_Count(); ++ci) {
+                const s_colony& yard = world->colonies[ci];
+                if (yard.owner != (char)player_idx || yard.outpost_flag != 0 || yard.n_pops == 0 || COLCALC::Colony_Is_Blockaded(&world->colonies[ci]) ||
+                    ai->colonies[legacy_world::Colony_Id(ci)].other_player_arrivals || EVENTS::Event_Check_Space_Anomaly(ci) != 0) continue;
+                if (yard.producing[0] == COLONY_PRODUCTION_AI_UNASSIGNED) idle.push_back(ci);
+                else if (yard.producing[6] == COLONY_PRODUCTION_NONE && !COLBLDG::Colony_Production_Is_Queued_Ship(yard.producing[0])) busy.push_back(ci);
+            }
+            for (const troops_worth::s_order& order : troops_worth::Orders(*legacy_player, idle, busy, low_money)) {
+                if (order.product == BUILDING_MARINE_BARRACKS) {
+                    put_first(static_cast<int16_t>(order.colony), BUILDING_MARINE_BARRACKS);
+                } else {
+                    s_ship_design transport = {};
+                    INITSHIP::Load_Transport_Ship_Design(*legacy_player, &transport);
+                    put_ship_first(static_cast<int16_t>(order.colony), &transport);
+                }
+                needs.troops.push_back(order);
             }
         }
 

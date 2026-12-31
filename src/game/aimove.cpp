@@ -11,6 +11,7 @@
 #include "ai_compat.h"
 
 #include "legacy_world.h"
+#include "game/troops_worth.h"
 
 #include <map>
 
@@ -127,6 +128,8 @@ namespace AIMOVE {
         Delete_Already_Assigned_Planets(ctx, &work.colonizable);
 
         Launch_Sneak_Attack(ai, ctx);
+
+        Stand_By_Sieges(ai, ctx);
 
         Launch_Attacks(ai, ctx, 6, 2);
 
@@ -322,6 +325,33 @@ namespace AIMOVE {
                 if (ai->players[i_ai].Find_Combat_Ships(legacy_world::Star_Id(star_idx))) {
                     AIMOVE::Find_Best_Attack_From_Star(ai, ctx, legacy_world::Star_Id(star_idx), nullptr, mission_type, min_pop);
                 }
+            }
+        }
+    }
+
+    // Fleets over a colony whose troops are on their way stay there (troops_worth.h), before the raids and attacks call them off.
+    void Stand_By_Sieges(AIDATA::s_state* ai, s_ai_movement_context* ctx) {
+        const auto* world = ctx->world;
+        const uint32_t i_ai = legacy_world::Slot(ctx->player_idx);
+        const int16_t player = static_cast<int16_t>(i_ai);
+        if (!troops_worth::Enabled(player)) return;
+        std::vector<id_ship> ships;
+        for (int16_t i = 0; i < world->Colony_Count(); ++i) {
+            const s_colony& colony = world->colonies[i];
+            if (colony.owner < 0 || colony.outpost_flag != 0 || !AI_May_Attack_Player(world, ctx->player_idx, legacy_world::Player_Id(colony.owner))) continue;
+            const id_star star = legacy_world::Star_Id(world->planets[colony.planet].star_index);
+            if (!ai->players[i_ai].Find_Combat_Ships(star) || !troops_worth::Stays(player, i)) continue;
+            Gather_Player_Ships_At_Star(ai, ctx, ctx->player_idx, star, &ships);
+            int8_t mission = 0;
+            uint8_t flees = 0;
+            const uint16_t score = Compute_Attack_Worthiness(ai, ctx, legacy_world::Colony_Id(i), ships, 0, &mission, &flees, nullptr, 0);
+            if (score == 0 || (mission != 1 && mission != 6)) continue;  // too weak for what comes there
+            ai->players[i_ai].combat_ship_groups.erase(star);
+            for (const id_ship id : ships) world->ships[legacy_world::Slot(id)].mission = mission;
+            ctx->work->sorties.push_back({star, static_cast<int32_t>(i), mission, ctx->work->defence_percent});
+            if (decision_log::Listens()) {
+                decision_log::Why(player, decision_log::FLEET, static_cast<int32_t>(legacy_world::Slot(star)),
+                    decision_log::Print("stays over colony %d of player %d: its troops are coming", (int)i, (int)colony.owner));
             }
         }
     }
@@ -1025,6 +1055,11 @@ namespace AIMOVE {
                                                     if (ai->colonies[legacy_world::Colony_Id(colony_idx)].other_player_arrivals ||
                                                         colony->military[0] < ai->colonies[legacy_world::Colony_Id(colony_idx)].conquered_population * 2) {
                                                         if (invasion::Unload_Transports(colony, &ship_idx, 1) == 1) {
+                                                            if (decision_log::Listens()) {
+                                                                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "landing: stardate %d, player %d leaves the troops of a transport in its colony %d: %s",
+                                                                    (int)MOX::stardate, (int)ai_idx, (int)colony_idx,
+                                                                    ai->colonies[legacy_world::Colony_Id(colony_idx)].other_player_arrivals ? "an enemy comes" : "it guards conquered people");
+                                                            }
                                                             break;
                                                         }
                                                     }
@@ -1044,6 +1079,13 @@ namespace AIMOVE {
             }
         }
 
+        // By need (troops_worth.h): each to the siege it serves; those that come after the battle are sent as well.
+        const bool by_need = troops_worth::Enabled(static_cast<int16_t>(i_ai));
+        std::unordered_map<uint32_t, int32_t> errands;
+        if (by_need) {
+            for (const troops_worth::s_errand& errand : troops_worth::Errands(static_cast<int16_t>(i_ai))) errands[static_cast<uint32_t>(errand.ship)] = errand.star;
+        }
+
         while (num_transports > 0) {
             num_transports--;
             const uint32_t ship_idx = legacy_world::Slot(transport_ships[num_transports]);
@@ -1058,6 +1100,8 @@ namespace AIMOVE {
             if (location->kind == e_ship_location::at_star) {
                 uint8_t need_to_move = 1;
                 auto dest_star = targets.at(legacy_world::Star_Id(loc)).destination;
+                const auto errand = errands.find(ship_idx);
+                if (errand != errands.end() && errand->second != static_cast<int32_t>(loc)) dest_star.reset();
 
                 if (dest_star) {
                     auto route = Move_Ships_With_Possible_Intermediate(ctx, ship_arr, legacy_world::Star_Id(*dest_star));
@@ -1085,6 +1129,7 @@ namespace AIMOVE {
                     int16_t best_eta = 0x7FFF;
 
                     for (int16_t i = 0; i < world->Star_Count(); i++) {
+                        if (by_need && (errand == errands.end() || errand->second != i)) continue;
                         uint8_t t_colony = targets.at(legacy_world::Star_Id(i)).colony_turn;
                         uint8_t t_outpost = targets.at(legacy_world::Star_Id(i)).outpost_turn;
 
@@ -1116,7 +1161,7 @@ namespace AIMOVE {
                                 better = true;
                                 out_eta = (int16_t)t_colony - 1;
                             } else {
-                                if ((t_colony_minus_1 < out_eta && t_outpost == 0) || out_eta >= FORECAST_TURN_COUNT || AIDATA::Is_Fleeing(ctx->work, legacy_world::Star_Id(i), out_eta)) {
+                                if ((t_colony_minus_1 < out_eta && t_outpost == 0 && !by_need) || out_eta >= FORECAST_TURN_COUNT || AIDATA::Is_Fleeing(ctx->work, legacy_world::Star_Id(i), out_eta)) {
                                     worse = true;
                                 }
                             }

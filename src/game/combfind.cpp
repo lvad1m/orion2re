@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "game/decision_log.h"
 #include "game/moo_world.h"
 #include "game/reputation.h"
 #include "legacy_ids.h"
@@ -10,8 +11,34 @@
 #include "game/loyalty.h"
 #include "game/stability.h"
 #include "game/resolutions.h"
+#include "game/troops_worth.h"
 
 namespace COMBFIND {
+    // A colony whose sky is won, for the log of the decisions: what stood there and what became of it this turn.
+    struct s_siege_log {
+        int32_t stardate = 0, attacker = -1, colony = -1, owner = -1, people = 0, makes = 0, tanks = 0, marines = 0, militia = 0, transports = 0;
+        bool outpost = false;
+        bool open = false;
+        s_siege_log(const int16_t* ship_list, int n_ships, int16_t colony_idx) {
+            open = decision_log::Open() && n_ships > 0;
+            if (!open) return;
+            s_colony& c = MOX::colony[colony_idx];
+            stardate = MOX::stardate, attacker = MOX::ship[ship_list[0]].owner, colony = colony_idx, owner = c.owner, outpost = c.outpost_flag != 0;
+            people = c.n_pops, makes = c.production[ECON_INDUSTRY] + c.production[ECON_RESEARCH];
+            tanks = c.military[1], marines = c.military[0], militia = invasion::Colony_N_Militia(&c);
+            for (int i = 0; i < n_ships; ++i) transports += MOX::ship[ship_list[i]].d.ship_type == SHIP_TYPE_TRANSPORT ? 1 : 0;
+        }
+        void Tell() const {
+            if (!open) return;
+            const s_colony& c = MOX::colony[colony];
+            const char* what = c.owner == -1 ? "destroyed" : c.owner == attacker ? "taken" : c.n_pops < people ? "bombed" : "nothing done to it";
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                "siege: stardate %d, player %d over %s %d of player %d, %d people making %d, %d tanks, %d marines, %d militia; %d transports: %s, %d people left",
+                (int)stardate, (int)attacker, outpost ? "outpost" : "colony", (int)colony, (int)owner, (int)people, (int)makes, (int)tanks, (int)marines, (int)militia,
+                (int)transports, what, c.owner == -1 ? 0 : (int)c.n_pops);
+        }
+    };
+
 
     namespace {
         bool combat_in_progress;
@@ -1594,7 +1621,9 @@ namespace COMBFIND {
                     }
                 }
                 if (colony_idx != -1 && MOX::colony[colony_idx].owner != -1) {
+                    const s_siege_log siege(&ships[plr2_ship_offset], plr2_ship_count, colony_idx);
                     Do_Attacker_Beat_Colony_Stuff(&ships[plr2_ship_offset], plr2_ship_count, colony_idx, result);
+                    siege.Tell();
                 }
             }
         }
@@ -2059,6 +2088,18 @@ namespace COMBFIND {
         }
     }
 
+    // A landing as it was fought, for the log of the decisions: the troops of both sides before it (tanks, marines, militia) and how it went.
+    static void Log_Landing(const s_battle_results_info& info, int16_t colony_idx, int8_t attacker) {
+        if (!decision_log::Open()) return;
+        const s_invasion_side_info& in = info.attacker_invasion;
+        const s_invasion_side_info& out = info.defender_invasion;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+            "landing: stardate %d, player %d lands %d marines on colony %d of player %d: against %d tanks, %d marines, %d militia; strength %d against %d, %d, %d; hits %d against %d, %d, %d: %s",
+            (int)MOX::stardate, (int)attacker, (int)in.unit_counts[1], (int)colony_idx, (int)out.player_id, (int)out.unit_counts[0], (int)out.unit_counts[1],
+            (int)out.unit_counts[2], (int)in.unit_strengths[1], (int)out.unit_strengths[0], (int)out.unit_strengths[1], (int)out.unit_strengths[2], (int)in.unit_hps[1],
+            (int)out.unit_hps[0], (int)out.unit_hps[1], (int)out.unit_hps[2], MOX::colony[colony_idx].owner == attacker ? "taken" : "repelled");
+    }
+
     void __cdecl Do_Attacker_Beat_Colony_Stuff(int16_t* ship_list, int n_ships, int16_t colony_idx, s_battle_results* results) {
         s_ship_data* ships = MOX::ship;
         int16_t ship_idx = *ship_list;
@@ -2133,6 +2174,7 @@ namespace COMBFIND {
                             }
                             case 3: { // Invasion
                                 invasion::Invade(ship_list, n_ships, colony_idx, &results->info);
+                                Log_Landing(results->info, colony_idx, attacker_id);
                                 int combat_seed = game_random::Get_Random_Seed();
                                 ERIC::Force_Fade_To_Colony_Palette(1);
                                 COLGCBT::Colony_Combat_Screen(&results->info.attacker_invasion, &results->info.defender_invasion, results->info.ground_defense_strength, colony_idx);
@@ -2189,6 +2231,15 @@ namespace COMBFIND {
                     COMBFIND::current_star_has_player[attacker_id].colony_count++;
                     COMBFIND::current_star_has_player[colony_owner].colony_count--;
                 } else {
+                    // Troops by need (troops_worth.h): the colony is taken whole when they can, and spared while they are coming.
+                    const bool by_need = troops_worth::Enabled(attacker_id);
+                    const troops_worth::e_siege siege = by_need ? troops_worth::Siege(attacker_id, ship_list, n_ships, colony_idx) : troops_worth::BOMBS;
+                    const bool with_troops = by_need && invasion::Has_Defending_Troops(attacker_id, ship_list, n_ships, colony_idx);
+                    const auto will_succeed = [&] {
+                        return by_need ? with_troops && troops_worth::Will_Win(ship_list, n_ships, colony_idx)
+                                       : aibomb::AI_Invasion_Will_Succeed(attacker_id, ship_list, n_ships, colony);
+                    };
+
                     bool has_stellar = Has_Stellar_Converter(ship_list, n_ships);
                     int16_t enemy_star_idx = MOX::planet[colony->planet].star_index;
                     bool knows_attacker = false;
@@ -2224,11 +2275,13 @@ namespace COMBFIND {
                                 MOX::star[star_idx].surrender_to[colony_owner] = attacker_id + MAX_PLAYERS;
                                 diplomac::Declare_Peace(colony_owner, attacker_id);
                             }
+                        } else if (siege != troops_worth::BOMBS) {
+                            // it is left as it stands
                         } else if (knows_attacker) {
                             bool success = false;
                             bool done = false;
                             do {
-                                if (aibomb::AI_Invasion_Will_Succeed(attacker_id, ship_list, n_ships, colony)) {
+                                if (will_succeed()) {
                                     success = true;
                                 } else {
                                     if (colony->n_pops == 1 && (colony->pop[0] & 0xF) == (uint32_t)attacker_id &&
@@ -2248,11 +2301,11 @@ namespace COMBFIND {
                             } while (!success && !done && (bio_hits + bomb_hits != 0));
                         } else {
                             int stars_in_range = N_Enemy_Stars_In_Range(attacker_id, colony_owner);
-                            if (stars_in_range < 2 && N_Enemy_Stars(colony_owner) != 1) {
+                            if (with_troops || (stars_in_range < 2 && N_Enemy_Stars(colony_owner) != 1)) {
                                 bool success = false;
                                 bool done = false;
                                 do {
-                                    if (aibomb::AI_Invasion_Will_Succeed(attacker_id, ship_list, n_ships, colony)) {
+                                    if (will_succeed()) {
                                         success = true;
                                     } else {
                                         if (colony->n_pops == 1) {
@@ -2300,9 +2353,12 @@ namespace COMBFIND {
                         }
                     }
 
-                    if (!terminal_destroyed && !surrendered &&
+                    const bool lands = !by_need || siege == troops_worth::LANDS ||
+                        (siege == troops_worth::BOMBS && with_troops && !terminal_destroyed && !surrendered && troops_worth::Worth_Landing(ship_list, n_ships, colony_idx));
+                    if (!terminal_destroyed && !surrendered && lands &&
                         invasion::Has_Defending_Troops(attacker_id, ship_list, n_ships, colony_idx)) {
                         invasion::Invade(ship_list, n_ships, colony_idx, &results->info);
+                        Log_Landing(results->info, colony_idx, attacker_id);
                         if (MOX::player[colony_owner].objectives == PLAYER_OBJECTIVE_HUMAN &&
                             (MOX::settings.strategic_combat_flag == 0 || (MOX::game_type != 2 && MOX::game_type != 3) ||
                                 MOX::player[colony_owner].network_player_id == NETMOX::net.local_net_id)) {

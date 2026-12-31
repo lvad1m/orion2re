@@ -360,6 +360,13 @@ namespace mentat {
                         plan.defence = w.defence;
                         plan.defence_cut = defence_worth::Cut_Percent(was, w.defence);
                     }
+                    for (const troops_worth::s_order& t : needs.troops) {
+                        if (t.colony != i || t.product != plan.product) continue;
+                        plan.target = t.target;
+                        plan.troops = t.ships;
+                        plan.troops_chance = t.percent;
+                        plan.siege = t.siege;
+                    }
                     const auto settling = std::find_if(needs.settling.begin(), needs.settling.end(),
                         [&plan](const prudence::s_settling& s) { return s.colony == plan.colony && s.product == plan.product; });
                     if (settling != needs.settling.end()) {
@@ -439,7 +446,11 @@ namespace mentat {
         s_player& me = MOX::player[player];
         Sit_Down_(player, directive);
         const int32_t current = static_cast<uint8_t>(me.current_research_field);
-        if (!now && current > 0 && current < TECH_FIELD_COUNT && me.tech_fields[current] != RESEARCH_DONE) {
+        if (!now && current >= TECH_FIELD_BIOLOGY && current < TECH_FIELD_COUNT) {
+            // The last field of a branch stays open, a level higher (COLCALC::Give_Player_Field): no field follows it, and to look for one never ends.
+            ++me.hyper_advanced_tech[current - TECH_FIELD_BIOLOGY];
+            me.research_accumulated = 0;
+        } else if (!now && current > 0 && current < TECH_FIELD_BIOLOGY && me.tech_fields[current] != RESEARCH_DONE) {
             for (const int16_t app : TECHDATA::technology_fields[current].tech) {
                 if (app <= 0 || app >= TECH_APP_COUNT || me.tech_applications[app] != TECH_RESEARCH_STATUS_AVAILABLE) continue;
                 const bool learned = me.traits[TRAIT_CREATIVE] == 1 || app == static_cast<uint8_t>(me.current_research_application);

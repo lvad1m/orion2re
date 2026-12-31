@@ -8,6 +8,7 @@
 #include "game/ai_prudence.h"
 #include "game/building_worth.h"
 #include "game/defence_worth.h"
+#include "game/troops_worth.h"
 
 namespace AIBUILD {
 
@@ -295,11 +296,12 @@ namespace AIBUILD {
             int32_t colony_limit = (info.colony_count + 2) / 3;
             int32_t transport_avg = (max_transports + 1 + total_transports / total_contacts) / 2;
 
-            if (needs.transports.current < transport_avg) {
+            const bool by_target = troops_worth::Enabled(static_cast<int16_t>(player_idx));  // then ai_empire_production.cpp orders them
+            if (!by_target && needs.transports.current < transport_avg) {
                 needs.transports.additional_wanted = (int8_t)(transport_avg - needs.transports.current);
             }
 
-            if (info.reachable_player_count > 0) {
+            if (!by_target && info.reachable_player_count > 0) {
                 int32_t missing_need = (is_militarist ? 1 : 0) + info.reachable_player_count + (int32_t)special::isqrt(info.colony_count);
                 if (needs.transports.current < missing_need) {
                     int32_t transport_shortfall = missing_need - needs.transports.current;
