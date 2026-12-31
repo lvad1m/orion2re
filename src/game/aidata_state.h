@@ -381,6 +381,8 @@ namespace AIDATA {
         double raid_rate = 0;
         bool raid_stands = false;
         bool troops_come = false;  // the fleet weighed now waits for its troops: it is no raid
+        troops_worth::s_reserve reserve;                             // for the sieges to come
+        std::unordered_map<id_ship, std::array<double, 4>> hits;     // raid_worth::Ship_Hits
         std::unordered_map<id_star, std::array<int8_t, FORECAST_TURN_COUNT>> flee_stars;
         std::unordered_map<id_star, id_player> nonplayer_here;
         s_interception_workspace interception;

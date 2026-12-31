@@ -1070,6 +1070,8 @@ namespace COMBAT {
     int16_t __cdecl Strategic_Bombardment(int16_t* attacker_ship_indices, int16_t attacker_count, int16_t colony_id) {
         MOX::cmbt_colony_id = colony_id;
         MOX::qcombat_data = (s_qship*)allocate::Allocate_First_Block(MOX::screen_seg, kQCombatDataSize);
+        // As in the battle above: nothing sets the shield of the colony, and what the block held before was taken for it.
+        struct_::Clear_Structure(MOX::qcombat_data, kQCombatDataSize);
         MOX::combat_attacker_count = attacker_count;
         MOX::combat_defender_count = 0;
 

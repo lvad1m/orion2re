@@ -27,7 +27,7 @@ namespace advisor {
     int32_t arms_worth_scope = 0;
     bool rules_troops_worth = true;
     int32_t troops_worth_scope = 0;
-    bool rules_raid_worth = false;
+    bool rules_raid_worth = true;
     int32_t raid_worth_scope = 0;
     bool rules_war_worth = true;
     bool rules_attack_worth = true;

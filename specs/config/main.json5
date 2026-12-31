@@ -10659,7 +10659,7 @@
       group: "gameplay",
       namespace: "advisor",
       type: "bool",
-      default: false,
+      default: true,
       bind_root: {
         header: "game/advisor.h",
         symbol: "advisor::rules_raid_worth",

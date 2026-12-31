@@ -11,31 +11,52 @@
 #include "game/loyalty.h"
 #include "game/stability.h"
 #include "game/resolutions.h"
+#include "game/raid_worth.h"
 #include "game/troops_worth.h"
 
 namespace COMBFIND {
     // A colony whose sky is won, for the log of the decisions: what stood there and what became of it this turn.
     struct s_siege_log {
         int32_t stardate = 0, attacker = -1, colony = -1, owner = -1, people = 0, makes = 0, tanks = 0, marines = 0, militia = 0, transports = 0;
+        inline static int32_t made = 0;  // hits of the bombs
+        int32_t work = 0;
+        int32_t beside = 0;  // people of this enemy's other colonies at the star: they are blockaded too
+        int32_t built = 0;
+        static int32_t Buildings(const s_colony& c) {
+            int32_t count = 0;
+            for (int32_t i = 1; i < BUILDING_COUNT; ++i) count += c.buildings[i] != 0;
+            return count;
+        }
+        double foretold = 0;             // ... by raid_worth::Ship_Hits
         bool outpost = false;
         bool open = false;
         s_siege_log(const int16_t* ship_list, int n_ships, int16_t colony_idx) {
+            made = 0;
             open = decision_log::Open() && n_ships > 0;
             if (!open) return;
             s_colony& c = MOX::colony[colony_idx];
             stardate = MOX::stardate, attacker = MOX::ship[ship_list[0]].owner, colony = colony_idx, owner = c.owner, outpost = c.outpost_flag != 0;
+            built = Buildings(c);
+            work = c.production_spent;
+            for (const int16_t planet : MOX::star[MOX::planet[c.planet].star_index].planet_index) {
+                const int16_t other = planet < 0 ? int16_t{-1} : MOX::planet[planet].colony_index;
+                if (other >= 0 && other != colony && MOX::colony[other].owner == c.owner) beside += MOX::colony[other].n_pops;
+            }
             people = c.n_pops, makes = c.production[ECON_INDUSTRY] + c.production[ECON_RESEARCH];
             tanks = c.military[1], marines = c.military[0], militia = invasion::Colony_N_Militia(&c);
             for (int i = 0; i < n_ships; ++i) transports += MOX::ship[ship_list[i]].d.ship_type == SHIP_TYPE_TRANSPORT ? 1 : 0;
+            for (int i = 0; i < n_ships; ++i) foretold += MOX::ship[ship_list[i]].d.ship_type == SHIP_TYPE_COMBAT ? raid_worth::Ship_Hits(ship_list[i])[COLCALC::Colony_Planetary_Shield(&c)] : 0;
         }
         void Tell() const {
             if (!open) return;
             const s_colony& c = MOX::colony[colony];
             const char* what = c.owner == -1 ? "destroyed" : c.owner == attacker ? "taken" : c.n_pops < people ? "bombed" : "nothing done to it";
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                "siege: stardate %d, player %d over %s %d of player %d, %d people making %d, %d tanks, %d marines, %d militia; %d transports: %s, %d people left",
+                "siege: stardate %d, player %d over %s %d of player %d, %d people making %d, %d tanks, %d marines, %d militia; %d transports: %s, %d people left, %d hits, %.1f foretold; %d of %d troops, %d of %d buildings left%s; %d people beside%s",
                 (int)stardate, (int)attacker, outpost ? "outpost" : "colony", (int)colony, (int)owner, (int)people, (int)makes, (int)tanks, (int)marines, (int)militia,
-                (int)transports, what, c.owner == -1 ? 0 : (int)c.n_pops);
+                (int)transports, what, c.owner == -1 ? 0 : (int)c.n_pops, (int)made, std::max(0.0, foretold - 0.5),
+                c.owner == owner ? (int)(c.military[0] + c.military[1]) : 0, (int)(tanks + marines), c.owner == owner ? (int)Buildings(c) : 0, (int)built,
+                work != 0 && c.production_spent == 0 ? ", the work in hand lost" : "", (int)beside, EVENTS::Event_Check_Hyperspace_Flux() != 0 ? "; hyperspace flux" : "");
         }
     };
 
@@ -1993,8 +2014,19 @@ namespace COMBFIND {
         int16_t best_pref_colony = -1;
 
         // Troops by need (troops_worth.h): the transports are on their way to one of them.
-        const int32_t siege = target.num_colony_targets > 1 && troops_worth::Enabled(player_idx) ? troops_worth::Target_At(player_idx, star_idx) : -1;
+        const bool raids = target.num_colony_targets > 1 && raid_worth::Enabled(player_idx);
+        const int32_t siege = target.num_colony_targets > 1 && troops_worth::Enabled(player_idx) ? troops_worth::Target_At(player_idx, star_idx, raids) : -1;
         bool siege_holds = false;
+        // Bomb and go (raid_worth.h): the fleet came for what a turn over one of them brings, and fights that one first, not the dearest.
+        const bool by_raid = raids && siege < 0;
+        std::array<double, 4> hits{};
+        troops_worth::s_reserve reserve;
+        for (int32_t i = 0; by_raid && i < MOX::NUM_SHIPS; ++i) {
+            const s_ship_data& ship = MOX::ship[i];
+            if (ship.owner != player_idx || ship.location != star_idx || ship.status != 0 || ship.d.ship_type != SHIP_TYPE_COMBAT) continue;
+            const auto more = raid_worth::Ship_Hits(i);
+            for (size_t k = 0; k < hits.size(); ++k) hits[k] += more[k];
+        }
 
         if (target.num_colony_targets > 0) {
             for (int16_t i = 0; i < target.num_colony_targets; ++i) {
@@ -2042,6 +2074,11 @@ namespace COMBFIND {
 
                 if (is_valid) {
                     uint32_t worth = (uint32_t)AIMOVE::Enemy_Colony_Worth_To_Player(&AIDATA::state, &game::current, legacy_world::Colony_Id(colony_idx), legacy_world::Player_Id(player_idx));
+
+                    if (by_raid) {
+                        const double rate = raid_worth::Go(player_idx, colony_idx, hits[shield_val], 0, {1, 0}, 0, troops_worth::Landing(player_idx, colony_idx, 0, &reserve));
+                        worth = static_cast<uint32_t>(std::clamp(10 * rate, 1.0, 50000.0));
+                    }
 
                     if (enemy_space_str * 3 < our_space_str) {
                         our_space_str = 3;
@@ -2264,6 +2301,7 @@ namespace COMBFIND {
                     results->bomb.attacker_idx = attacker_id;
                     results->bomb.colony_idx = colony_idx;
                     COMBAT::Bombardment(&results->bomb);
+                    s_siege_log::made = results->bomb.bomb_hits_remaining;
 
                     int bomb_hits = results->bomb.bomb_hits_remaining;
                     int bio_hits = results->bomb.bio_hits_remaining;
@@ -2361,7 +2399,8 @@ namespace COMBFIND {
                     }
 
                     const bool lands = !by_need || siege == troops_worth::LANDS ||
-                        (siege == troops_worth::BOMBS && with_troops && !terminal_destroyed && !surrendered && troops_worth::Worth_Landing(ship_list, n_ships, colony_idx));
+                        (siege == troops_worth::BOMBS && with_troops && !terminal_destroyed && !surrendered && (troops_worth::Worth_Landing(ship_list, n_ships, colony_idx) ||
+                            (results->bomb.damage_occurred == 0 && troops_worth::Worth_Trying(ship_list, n_ships, colony_idx))));
                     if (!terminal_destroyed && !surrendered && lands &&
                         invasion::Has_Defending_Troops(attacker_id, ship_list, n_ships, colony_idx)) {
                         invasion::Invade(ship_list, n_ships, colony_idx, &results->info);

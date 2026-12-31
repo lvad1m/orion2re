@@ -22,6 +22,9 @@
 //
 //   worth of a field = the most of (sum of what the first n fields of its branch give * discount) / (their turns), n = 1, 2, ...
 //
+// Communications are worth the upkeep their command points save (31.12.2026): in 20 recorded games no empire took the first of them by its worth,
+// while they paid 45 BC a turn for ships over the limit between turns 150 and 200, twice their income.
+//
 // The dice keep their say: what they draw stands when it is worth at least half of the best.
 namespace research_worth {
     constexpr double DRAWN = 0.5;  // the dice's field stands from this share of the best on, as a favourite of the race (race_taste.h)

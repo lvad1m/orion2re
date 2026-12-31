@@ -94,15 +94,16 @@ namespace war_odds {
 
     bool Attacks_By_Worth(int16_t player) { return building_worth::Seated(player, advisor::rules_attack_worth, advisor::worth_scope); }
 
+    s_battle Battle(double ours, double theirs, bool tactical) {
+        if (ours <= 0) return {};
+        if (theirs <= 0) return {0.98, 0};
+        const s_fit& fit = FITS[tactical ? 1 : 0][1];
+        return {std::clamp(1 / (1 + std::exp(-(fit.base + (fit.cost + fit.ships) * std::log(ours / theirs)))), 0.02, 0.98),
+            1 - std::sqrt(1 - std::min(1.0, (theirs / ours) * (theirs / ours)))};  // Lanchester's square law
+    }
+
     double Sortie(double ours, double theirs, double cost, double colony, bool tactical) {
-        if (ours <= 0) return -cost;
-        double win = 0.98;
-        double lost = 0;  // of the ships of a winner: Lanchester's square law
-        if (theirs > 0) {
-            const s_fit& fit = FITS[tactical ? 1 : 0][1];
-            win = std::clamp(1 / (1 + std::exp(-(fit.base + (fit.cost + fit.ships) * std::log(ours / theirs)))), 0.02, 0.98);
-            lost = 1 - std::sqrt(1 - std::min(1.0, (theirs / ours) * (theirs / ours)));
-        }
-        return win * (CHANGES_HANDS * colony - lost * cost) - (1 - win) * cost;
+        const s_battle battle = Battle(ours, theirs, tactical);
+        return battle.win * (CHANGES_HANDS * colony - battle.lost * cost) - (1 - battle.win) * cost;
     }
 } // namespace war_odds

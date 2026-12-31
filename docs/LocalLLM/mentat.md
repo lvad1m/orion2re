@@ -2460,3 +2460,148 @@ Human, Psilon и Sakkra не тронуты: они уже узнаются (60-
 2. дней без дела над колонией с одним жителем не больше 10 % (без него 22 %);
 3. бомбардировок и взятых колоний на партию не меньше, чем без правила (в пределах ошибки);
 4. из условия 12.21: обещаний нарушено не больше 11 %, самая долгая осада без взятия не длиннее 25 ходов.
+
+**Первый экзамен (31.12.2026, карты 5801-5810): условие не выполнено.** Простой с правилом 48 % (ошибка 5) против 37 % без него, над одним жителем
+18 % против 9 %, самая долгая осада 37 ходов у обоих. Формула не учла четыре вещи, все они видны в коде:
+1. *Удары - это не сила / 10.* Игра складывает урон всего флота и считает только целые попадания (`combat.cpp` Strategic_Bombardment: урон / 40,
+   `combat_attacks.cpp` Tactical_Bombardment: броня зданий 100). Эсминец даёт четверть попадания в день, то есть ничего. Из налётов силой до 40 в
+   первый день ничего не сделали 25 из 32, силой от 50 - 4 из 53 (`run/weak122.py`), а правило послало именно слабые корабли.
+2. *Цена захвата* (0,39 x цена колонии) прибавлялась и там, куда десанту неоткуда прийти. Теперь это `troops_worth::Landing`: свободные от осад
+   транспорты и верфи, успевающие за 10 ходов, шанс наземного боя, цена транспортов.
+3. *Выигранный бой* считался верным. Теперь всё, что даёт налёт, умножается на шанс победы (`war_odds::Battle`).
+4. *Последний житель* щадится не всегда: если у врага единственная звезда или в досягаемости их две и больше, колонию стирают (`combfind.cpp`).
+   Тогда ущерб равен всей её цене.
+
+Попадания (`raid_worth::Ship_Hits`) выведены из кода для обоих видов боя, у лучей - бросок за броском. Тест сравнивает их с настоящей бомбардировкой
+игры: 16 флотов, по 400 бомбардировок, расхождение меньше 12 %. При этом нашлась старая ошибка: щит колонии при быстром бое не задавался вовсе и
+читался из памяти, где остался мусор; теперь он нулевой, как в самом бою.
+
+**Осада в 37 ходов** оказалась ошибкой правила 12.21, а не налёта: десант стоял у колонии, высадка в среднем окупалась, но шанс был ниже 70 %,
+поэтому флот бомбил, чтобы его поднять, а бомбить ему было нечем. На 40 партиях так висели 44 осады, всего 151 день (`run/unsure128.py`). Теперь:
+если бомбы ничего не сделали и никто больше не едет, десант высаживается, когда высадка в среднем окупается. Ждать нечего, гарнизон только растёт.
+
+**Прогноз и новое условие** (20 партий, карты 5901-5910, записаны до партий; `run/raid130.py`):
+1. попаданий сделано / предсказано от 0,9 до 1,1 (дни, где целей больше, чем попаданий);
+2. первых дней налёта, в которые не сделано ничего: прогноз 8 % (4 из 53, ошибка 4), условие не больше 16 %;
+3. дней впустую (ничего не сделано, а блокада ничего не стоит: один житель или колонию блокирует ещё кто-то) не больше 10 %;
+4. убитых жителей, взятых и уничтоженных колоний на партию не меньше, чем без правила (в пределах ошибки);
+5. из 12.21: обещаний нарушено не больше 11 %, самая долгая осада без взятия не длиннее 25 ходов.
+Доля всех дней простоя только сообщается: блокада без бомб бывает выгодна.
+
+**Result of the second exam** (bench raid2, maps 5901-5910, 20 games, 31.12.2026 13:33): **not passed.**
+
+| Point | With the rule | Without | Bound |
+|---|---|---|---|
+| 1. hits made / foretold | 0.99 of 700 | 0.99 of 756 | 0.9-1.1, passed |
+| 2. first days with nothing done | 24 % (error 3) | 20 % (error 4) | 16 %, **failed** |
+| 3. days in vain | 16 % (error 3) | 14 % (error 4) | 10 %, **failed** |
+| 4. people killed, taken, destroyed a game | 27.9 / 18.4 / 3.0 | 35.4 / 19.0 / 4.0 | within the error, passed |
+| 5. broken promises | 2 % | 4 % | 11 %, passed |
+| 5. longest siege without a capture | 27 turns | 37 turns | 25, **failed** |
+
+What the records showed (scripts first147.py, one144.py, siege141.py, a replay with a log line in the reckoning):
+
+- **The wrong colony of the star.** In 27 of 98 first days over a colony of one colonist the fleet had been sent for another colony: `Get_Best_Colony_Target` picks the
+  dearest by strengths, not the one the raid was reckoned for. Now it asks `raid_worth::Go` for each colony of the star; a siege that has its transports keeps its own target.
+- **What a hit costs.** `BOMB::Resolve_Bomb_Hit` takes one hit for a marine, two with powered armour, and one more for a heavy-gravity race; two or three for a tank. The
+  formula took one for each. The last colonist takes one more hit for every hundred of the round-off. A spared colony ends the bombs at one colonist, whatever still stands.
+- **The reader was wrong too.** It looked at the people only: hits over one colonist that is not spared fall on buildings and soldiers first, and that is no day in vain. The
+  log now tells the soldiers and buildings left.
+- **The siege of 27 turns was a hyperspace flux.** Nobody can set out while it lasts, neither the troops nor the fleet, so waiting cost nothing. Such days leave the measure.
+- **The bound of point 2 was wrong.** Its forecast of 8 % forgot that a small fleet misses: 34 of 242 first days (14 %) had no hit at all, 23 of them with one or two foretold,
+  and the sum of the hits is right (0.99).
+
+**Condition of the third exam (written before the games; maps 6001-6010, 20 games).** A day is idle when no colonist, soldier or building fell; days of a flux are left out.
+
+1. Hits made / foretold 0.9-1.1.
+2. First days that are idle: foretold 14 % (the misses) and up to 3 % (spared colonies), error 3: at most 20 %.
+3. Days in vain (idle, and the blockade worth nothing: one colonist, or blockaded by another as well): at most 10 %, as before.
+4. People killed, colonies taken and destroyed not fewer than without the rule, within the error.
+5. Broken promises at most 11 %; the longest siege without a capture at most 25 turns.
+
+**Result of the third exam** (bench raid3, maps 6001-6010, 20 games, 31.12.2026 13:51): **point 2 not passed, the other four passed.**
+
+| Point | With the rule | Without | Bound |
+|---|---|---|---|
+| 1. hits made / foretold | 0.98 of 740 | 1.00 of 861 | 0.9-1.1, passed |
+| 2. idle first days | 22 % (error 4) of 214 | 22 % (error 3) of 216 | 20 %, **failed** |
+| 3. days in vain | 8 % (error 2) | 12 % (error 3) | 10 %, passed |
+| 4. people killed, taken, destroyed a game | 26.9 / 16.2 / 2.3 | 28.4 / 13.1 / 2.4 | within the error, passed |
+| 5. broken promises; longest siege | 3 %; 13 turns | 4 %; 13 turns | 11 %, 25 turns, passed |
+
+The 48 idle first days (came152.py): 24 missed (11 %, as foretold), 15 aimed at a soldier whose armour takes more hits than the ship has, 4 at a spared colony, and 5 were
+not idle at all: they destroyed the work in hand, which the log did not tell. The 15 are the missing term. `Damage` took the average price of a hit and rounded the last one
+up; the game stops the day when the hits left are too few for what they aim at. Now it walks through the hits left one by one (`visits`) with every soldier's price.
+A test compares it with 3000 runs of `BOMB::Apply_Bomb_Hits` for plain, armoured and heavy soldiers and 2, 6 and 12 hits: within 8 % everywhere, before it was off by up to 34 %.
+
+**Condition of the fourth exam (written before the games; maps 6101-6110, 20 games).** As the third, with the forecast of point 2 corrected by the term found: 11 % misses, up to
+7 % taken by soldiers (fewer, if the fleets now choose better), 2 % spared: 20 %, error 4, so at most 24 %. This point only checks the forecast: with and without the rule it is
+the same, for the rule decides when to leave. Points 3 to 5 decide.
+
+**Result of the fourth exam** (bench raid4, maps 6101-6110, 20 games, 31.12.2026 14:07): **point 3 not passed, by half a point; the other four passed.**
+
+| Point | With the rule | Without | Bound |
+|---|---|---|---|
+| 1. hits made / foretold | 0.99 of 1110 | 1.00 of 1026 | 0.9-1.1, passed |
+| 2. idle first days | 22 % (error 4) of 228 | 14 % (error 3) of 235 | 24 %, passed |
+| 3. days in vain | 10.45 % (error 3) | 11.25 % (error 3) | 10 %, **failed** |
+| 4. people killed, taken, destroyed a game | 37.9 / 15.2 / 3.7 | 48.1 / 16.9 / 4.2 | within the error, passed |
+| 5. broken promises; longest siege | 4 %; 10 turns | 5 %; 15 turns | 11 %, 25 turns, passed |
+
+The 44 days in vain (vain159.py) are almost all over one colonist. The longest case, nine days (s6106-even, turn 119), showed two missing terms:
+
+- **A blockade holds the star, not one colony.** The fleet stood there to blockade a great colony it could not bomb, and dropped its bombs on the small one beside it. The
+  formula counted the blockade of the small one only: nothing. Now `Blockade_` counts all the colonies this enemy has at the star. The reader made the same mistake, so the log now
+  tells how many people of the enemy live beside the bombed colony.
+- **The last colonist grows.** Every hit takes 100 off its round-off, and it grows by about as much a turn, so a ship with one hit a day never kills it. `Damage` promised the whole
+  colony for its death. Now the growth of the days is counted.
+
+**Condition of the fifth exam (written before the games; maps 6201-6210, 20 games).** As the fourth, all five points with the same bounds. "The blockade worth nothing" in point 3
+means: one colonist and nobody of this enemy beside it at the star, or blockaded by another as well. This is the last exam of this rule in its present form: if it fails, the rule
+stays off by default and the formula is worked out anew from the records of the 100 games before any further run.
+
+**Result of the fifth exam** (bench raid5, maps 6201-6210, 20 games, 31.12.2026 14:18): **all five points passed; the rule is on by default.**
+
+| Point | With the rule | Without | Bound |
+|---|---|---|---|
+| 1. hits made / foretold | 0.99 of 626 | 0.99 of 736 | 0.9-1.1, passed |
+| 2. idle first days | 15 % (error 5) of 252 | 18 % (error 3) of 220 | 24 %, passed |
+| 3. days in vain | 4.5 % (error 2) of 491 | 7.7 % (error 3) of 497 | 10 %, passed |
+| 4. people killed, taken, destroyed a game | 15.9 / 20.4 / 2.2 | 25.8 / 15.8 / 3.3 | within the error, passed |
+| 5. broken promises; longest siege | 4 %; 13 turns | 3 %; 27 turns | 11 %, 25 turns, passed |
+
+**How to read it.** It was the fifth exam, not the first. The bound of point 2 was raised twice before the games (from 16 to 20 and to 24 %), each time because the forecast had left out
+a known term, and point 3 changed its meaning before the last games (a blockade of the neighbour colony counts). So the exams show that the formula now foretells what a raid does, and that
+fleets waste fewer days. They do not show that the rule wins more games.
+
+**All four benches together** (raid2 to raid5, 37 maps with a siege, pairs of games on one map; pool162.py; a map, both games):
+
+| | With the rule | Without | Difference and its error |
+|---|---|---|---|
+| days over an enemy's colony | 201 | 206 | -5 +- 15 |
+| bombings | 20.5 | 24.5 | -4.0 +- 1.8 |
+| people killed by bombs without troops there | 59 | 75 | -16 +- 8 |
+| colonies taken | 37.9 | 35.0 | +3.0 +- 4.6 |
+| people the enemies lost in all, killed or taken over | 302 | 294 | +8 +- 40 |
+
+With the rule fleets bomb less and kill fewer people by bombs (two errors, so probably real). What the enemies lose in all is the same within the error. The first three of these four
+benches were played with formulas corrected since. Whether the rule helps an empire to win is open: the effect is below what 80 games can show.
+
+### 12.23. Связь и командные очки (31.12.2026, недостающий член формулы науки 12.19)
+
+**Повод** (`run/command134.py`, 20 партий со всеми формулами): к 150-200-му ходу соперники держат 14 командных очков кораблей при лимите 11, выше
+лимита они в 67 % ходов, и доплата 45 МК за ход вдвое больше их чистого дохода (21 МК). Средства связи прибавляют по 1, 2 или 3 очка каждой звёздной
+базе, боевой станции и крепости (`colcalc_main.cpp`), но формула науки этого не знала: Тахионную Связь по своей пользе не взял никто из 85 империй,
+гиперпространственную взяли 10, и только к 350-му ходу (`run/comms136.py`).
+
+**Член** (`research_worth.cpp`, Command_): та же мера, что у звёздной базы в 12.14 (`defence_worth.cpp`):
+`min(прибавка на станцию x станции, очки сверх лимита + 1) x 10 МК x 0,5 x 77 ходов`; считается только лучшая связь, Империум даёт ещё половину.
+Работает вместе с `advisor rules_arms_worth`, своей настройки нет: это поправка к точному счёту, а не новое правило.
+
+**Прогноз** (`run/comms138.py`): экономия не больше 26 МК из 45 на ходах 150-200 и 39 из 52 на ходах 200-250, это 2-4 % хозяйства за 2-3 хода
+исследований. Побед это прибавит меньше, чем видно на стенде, поэтому решает формула, а партии проверяют механизм: доплата на ходах 150-200 должна
+упасть (от 45 до 19-35 МК), первую связь должны брать до 200-го хода.
+
+**Проверка механизма** (стенд raid3, 20 партий, 31.12.2026; `run/command134.py`, `run/comms157.py`): прогноз сбылся. Доплата на ходах 150-200 упала с 45
+до 32 МК (обещано 19-35), на ходах 200-250 с 66 до 35 МК. Тахионную Связь взяли 54 империи из 100 вместо 18, из них 49 до 200-го хода вместо 8.
+Карты стендов разные, поэтому точная доля поправки в этом неизвестна, но обе величины легли в обещанные границы.

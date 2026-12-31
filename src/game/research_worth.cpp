@@ -8,6 +8,7 @@
 #include "game/advisor.h"
 #include "game/arms_worth.h"
 #include "game/building_worth.h"
+#include "game/fleet_worth.h"
 #include "game/race_taste.h"
 
 namespace research_worth {
@@ -41,6 +42,31 @@ namespace research_worth {
                 default: return -1;
             }
         }
+
+        // Communications give points to every station (colcalc_main.cpp), the best of them alone counting. A point is worth what it saves, as with
+        // a Star Base (defence_worth.cpp): with the fleet at its limit, the upkeep of the ships over it or of the next one.
+        double Command_(int16_t player, int16_t application) {
+            const s_player& me = MOX::player[player];
+            const std::pair<int16_t, int32_t> kinds[] = {{TECH_APP_TACHYON_COMMUNICATIONS, COLCALC::command_points.tachyon_communications},
+                {TECH_APP_SUB_SPACE_COMMUNICATIONS, COLCALC::command_points.sub_space_communications},
+                {TECH_APP_HYPERSPACE_COMMUNICATIONS, COLCALC::command_points.hyperspace_communications}};
+            int32_t now = 0, then = -1;
+            for (const auto& [kind, points] : kinds) {
+                if (kind == application) then = points;
+                else if (me.tech_applications[kind] == TECH_RESEARCH_STATUS_RESEARCHED) now = points;
+            }
+            if (then <= now) return 0;
+            int32_t stations = 0;
+            for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
+                const s_colony& colony = MOX::colony[i];
+                if (colony.owner != player || colony.outpost_flag != 0) continue;
+                stations += colony.buildings[BUILDING_STAR_BASE] != 0 || colony.buildings[BUILDING_BATTLESTATION] != 0 || colony.buildings[BUILDING_STAR_FORTRESS] != 0;
+            }
+            int32_t more = (then - now) * stations;
+            if (me.traits[TRAIT_CURRENT_GOVERNMENT] == GOVERNMENT_IMPERIUM) more += more / 2;
+            const int32_t over = fleet_worth::Command_Used(player) - me.command_points + 1;
+            return std::clamp(over, 0, more) * prudence::COMMAND_POINT_BC * building_worth::MONEY_RATE * advisor::building_horizon;
+        }
     } // namespace
 
     bool Enabled(int16_t player) { return building_worth::Seated(player, advisor::rules_research_worth, advisor::worth_scope); }
@@ -48,7 +74,8 @@ namespace research_worth {
 
     double Of_Application(int16_t player, int16_t application) {
         if (application <= 0 || application >= TECH_APP_BIOLOGY) return 0;
-        return building_worth::Of_Technology(player, application, Building_Of_(application), One_Scale(player) ? Government_Of_(application) : -1);
+        if (!One_Scale(player)) return building_worth::Of_Technology(player, application, Building_Of_(application));
+        return building_worth::Of_Technology(player, application, Building_Of_(application), Government_Of_(application)) + Command_(player, application);
     }
 
     namespace {

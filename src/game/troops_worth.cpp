@@ -154,9 +154,18 @@ namespace troops_worth {
             ALL     // ... and what the other yards begin next turn: the sky was won just now, they have not heard of it yet
         };
 
+        // The turns until the transport is at `star`, where the fleet is in `fleet` turns; -1: it does not come, or too late.
+        int32_t Comes_In_(int16_t player, const s_unit& t, int32_t star, int32_t fleet, const s_need& need) {
+            if (t.at != star && (t.bound || !In_Reach_(player, star))) return -1;
+            const int32_t flight = t.at == star ? 0 : Flight_(player, t.at, star);
+            if (t.turns + flight > fleet + WAIT) return -1;
+            if (t.builds > 0 && Each_(Whole_(player, need), true, t.builds + flight) <= t.instead) return -1;
+            return t.turns + flight;
+        }
+
         // Every transport serves one siege, shared out so that all sieges together gain the most.
-        // `now`: a star whose sky was won this turn.
-        std::vector<s_siege> Sieges_(int16_t player, int32_t now, e_yards yards) {
+        // `now`: a star whose sky was won this turn; `spare`: takes those that are left, for a siege to come.
+        std::vector<s_siege> Sieges_(int16_t player, int32_t now, e_yards yards, std::vector<s_unit>* spare = nullptr) {
             const game::s_view world = legacy_world::World();
             std::vector<int32_t> fleet(MOX::NUM_STARS, -1);
             for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
@@ -181,15 +190,7 @@ namespace troops_worth {
                 else if (same->need.worth < siege.need.worth) *same = std::move(siege);
             }
 
-            struct s_transport {
-                int32_t ship = -1;   // -1: in a yard
-                int32_t at = -1;     // the star it is at, or comes to
-                int32_t turns = 0;   // until it is there and free to go
-                bool bound = false;  // on its way to another siege, it cannot turn back
-                int32_t builds = 0;  // not begun yet: the turns its yard takes for it once it is ordered
-                double instead = 0;  // ... and what the yard would build otherwise
-            };
-            std::vector<s_transport> pool;
+            std::vector<s_unit> pool;
             for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) {
                 s_ship_data& ship = MOX::ship[i];
                 if (!Transport_(ship, player) || ship.status == SHIP_QUEUED) continue;
@@ -206,7 +207,7 @@ namespace troops_worth {
                 const int32_t first = prudence::Queue_Turns(colony, cost, true);
                 if (first <= 0 || (begun != nullptr && begun->d.ship_type != SHIP_TYPE_TRANSPORT)) continue;
                 if (begun != nullptr) pool.push_back({-1, Star_Of_(colony), first, false});
-                if (yards == BEGUN || (begun == nullptr && yards != ALL) || open.empty() || !Knows_(player)) continue;
+                if (yards == BEGUN || (begun == nullptr && yards != ALL) || (open.empty() && spare == nullptr) || !Knows_(player)) continue;
                 const int32_t net = colony.production[ECON_INDUSTRY] - colony.maintenance[ECON_INDUSTRY];  // above 0: `first` is
                 const int32_t each = std::max(1, (cost + net - 1) / net);
                 const int32_t next = begun != nullptr ? first + each : 1 + first;
@@ -217,16 +218,9 @@ namespace troops_worth {
                 }
             }
 
-            // The turns until the transport is at the siege; -1: it does not come, or too late.
-            const auto comes_in = [&](const s_transport& t, const s_siege& siege) {
-                if (t.at != siege.star && (t.bound || !In_Reach_(player, siege.star))) return -1;
-                const int32_t flight = t.at == siege.star ? 0 : Flight_(player, t.at, siege.star);
-                if (t.turns + flight > siege.fleet + WAIT) return -1;
-                if (t.builds > 0 && Each_(Whole_(player, siege.need), true, t.builds + flight) <= t.instead) return -1;
-                return t.turns + flight;
-            };
+            const auto comes_in = [player](const s_unit& t, const s_siege& siege) { return Comes_In_(player, t, siege.star, siege.fleet, siege.need); };
             // The sieges in the order in which they take their transports, by the gain of each of them or by the whole gain.
-            const auto share = [&](std::vector<s_siege> left, std::vector<s_transport>* free, bool by_each) {
+            const auto share = [&](std::vector<s_siege> left, std::vector<s_unit>* free, bool by_each) {
                 std::vector<s_siege> served;
                 while (!left.empty()) {
                     size_t best = 0;
@@ -269,7 +263,7 @@ namespace troops_worth {
                 for (const s_siege& siege : sieges) sum += siege.plan.worth;
                 return sum;
             };
-            std::vector<s_transport> rest = pool;
+            std::vector<s_unit> rest = pool;
             std::vector<s_siege> served = share(open, &rest, false);
             if (open.size() > 1) {  // too few for all: seven for a great colony may be worse spent than four for one nearly as great
                 std::vector<s_siege> by_each = share(open, &pool, true);
@@ -286,15 +280,46 @@ namespace troops_worth {
                     rest.erase(rest.begin() + static_cast<std::ptrdiff_t>(i));
                 }
             }
+            if (spare != nullptr) *spare = std::move(rest);
             return served;
         }
     } // namespace
 
     bool Enabled(int16_t player) { return building_worth::Seated(player, advisor::rules_troops_worth, advisor::troops_worth_scope); }
 
-    int32_t Target_At(int16_t player, int32_t star) {
+    s_landing Landing(int16_t player, int32_t colony, int32_t fleet, s_reserve* reserve) {
+        if (!reserve->known) {
+            reserve->known = true;
+            Sieges_(player, -1, ALL, &reserve->free);
+            reserve->landings.assign(MOX::NUM_COLONIES, {});
+            reserve->reckoned.assign(MOX::NUM_COLONIES, {});
+        }
+        const int32_t kind = fleet == 0 ? 0 : 1;
+        s_landing& landing = reserve->landings[colony][kind];
+        if (reserve->reckoned[colony][kind]) return landing;
+        reserve->reckoned[colony][kind] = true;
+        const s_colony& target = MOX::colony[colony];
+        if (!Settled_(target)) return landing;
+        if (!Needs_Troops_(player, colony)) return landing = {Prize_(player, target, 0), 0};
+        const int32_t there = kind == 0 ? 0 : FLIGHT;
+        const s_need need = Need(player, colony, there);
+        if (need.ships == 0) return landing;
+        std::vector<int32_t> arrivals;
+        for (const s_unit& unit : reserve->free) {
+            const int32_t turns = Comes_In_(player, unit, Star_Of_(target), there, need);
+            if (turns >= 0) arrivals.push_back(turns);
+        }
+        std::sort(arrivals.begin(), arrivals.end());
+        s_invasion_side_info attacker;
+        s_invasion_side_info defender;
+        Sides_(player, colony, &attacker, &defender);
+        const s_plan plan = Plan_(player, target, attacker, defender, arrivals, there);
+        return landing = {plan.worth, std::max(0, plan.turns - there)};
+    }
+
+    int32_t Target_At(int16_t player, int32_t star, bool served) {
         for (const s_siege& siege : Sieges_(player, star, BEGUN)) {
-            if (siege.star == star) return siege.colony;
+            if (siege.star == star && (!served || siege.served > 0)) return siege.colony;
         }
         return -1;
     }
@@ -506,6 +531,14 @@ namespace troops_worth {
         s_invasion_side_info defender;
         invasion::Get_Invasion_Info(ships, static_cast<int16_t>(count), &MOX::colony[colony], &attacker, &defender);
         return Chance(attacker, defender) >= SURE;
+    }
+
+    bool Worth_Trying(int16_t* ships, int32_t count, int32_t colony) {
+        s_invasion_side_info attacker;
+        s_invasion_side_info defender;
+        s_colony& target = MOX::colony[colony];
+        invasion::Get_Invasion_Info(ships, static_cast<int16_t>(count), &target, &attacker, &defender);
+        return Chance(attacker, defender) * Prize_(attacker.player_id, target, 0) > Price_(attacker.player_id) * (attacker.unit_counts[UNIT_MARINES] / MARINES);
     }
 
     bool Worth_Landing(int16_t* ships, int32_t count, int32_t colony) {

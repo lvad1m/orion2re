@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -62,8 +63,30 @@ namespace troops_worth {
     // The empire has an enemy it may attack, or is about to fall upon one.
     bool At_War(int16_t player);
 
+    // What the troops could make of a colony no fleet is at yet: those that no siege needs, and what the yards would build for it. Reckoned from the
+    // same list a siege goes by, once a turn (`reserve` keeps it).
+    struct s_unit {
+        int32_t ship = -1;   // -1: in a yard
+        int32_t at = -1;     // the star it is at, or comes to
+        int32_t turns = 0;   // until it is there and free to go
+        bool bound = false;  // on its way to another siege, it cannot turn back
+        int32_t builds = 0;  // not begun yet: the turns its yard takes for it once it is ordered
+        double instead = 0;  // ... and what the yard would build otherwise
+    };
+    struct s_landing {
+        double worth = 0;   // clear of the price of the transports; 0: no troops can come in time
+        int32_t turns = 0;  // after the fleet is there
+    };
+    struct s_reserve {
+        bool known = false;
+        std::vector<s_unit> free;
+        std::vector<std::array<s_landing, 2>> landings;  // by colony; a fleet that is there, and one that comes in a few turns
+        std::vector<std::array<bool, 2>> reckoned;
+    };
+    s_landing Landing(int16_t player, int32_t colony, int32_t fleet, s_reserve* reserve);
+
     // Of several enemy colonies at one star the fleet turns to the one its troops are meant for; -1: none is worth troops.
-    int32_t Target_At(int16_t player, int32_t star);
+    int32_t Target_At(int16_t player, int32_t star, bool served = false);  // `served`: only one that has transports already
 
     // A fleet that holds the sky over a colony.
     enum e_siege { BOMBS, LANDS, WAITS };
@@ -71,6 +94,9 @@ namespace troops_worth {
     // The troops with the fleet win at least 7 times in 10 / and the colony is worth them.
     bool Will_Win(int16_t* ships, int32_t count, int32_t colony);
     bool Worth_Landing(int16_t* ships, int32_t count, int32_t colony);
+    // ... and where the bombs do nothing and no more troops come there is nothing to wait for, the garrison only grows: a landing that pays on the
+    // average is made, whatever its chance. Of 40 recorded games 44 sieges hung there with their troops, one of them for 36 turns.
+    bool Worth_Trying(int16_t* ships, int32_t count, int32_t colony);
     // The fleet that held the sky over the colony last turn goes on doing so: its troops are coming, and what they are to take is worth more
     // than the delay of the best other target. Who stays loses that target for those turns only, not for good.
     bool Stays(int16_t player, int32_t colony);

@@ -11,6 +11,7 @@
 #include "game/decision_log.h"
 #include "game/game_journal.h"
 #include "game/mentat_battle.h"
+#include "game/bomb.h"
 #include "game/building_worth.h"
 #include "game/colony_worth.h"
 #include "game/defence_worth.h"
@@ -43,6 +44,8 @@
 #include "game/secrets.h"
 #include "game/spy_ops.h"
 #include "game/invasion.h"
+#include "game/allocate.h"
+#include "game/combat.h"
 #include "game/raid_worth.h"
 #include "game/troops_worth.h"
 #include "game/vassals.h"
@@ -6800,6 +6803,17 @@ DOCTEST_TEST_CASE("troops worth: transports only for a target of the war, a flee
     altair.military[0] = 60;
     DOCTEST_CHECK(troops_worth::Siege(0, fleet, count, 1) == troops_worth::BOMBS);
     DOCTEST_CHECK_FALSE(troops_worth::Will_Win(fleet, count, 1));
+    DOCTEST_CHECK_FALSE(troops_worth::Worth_Trying(fleet, count, 1));
+    {
+        // The garrison between the two: they would lose more often than win, and yet it pays; nothing else is coming.
+        int32_t tries = 0;
+        for (int8_t marines = 1; marines < 20; ++marines) {
+            altair.military[0] = marines;
+            tries += troops_worth::Worth_Trying(fleet, count, 1) && !troops_worth::Worth_Landing(fleet, count, 1);
+            DOCTEST_CHECK((!troops_worth::Worth_Landing(fleet, count, 1) || troops_worth::Worth_Trying(fleet, count, 1)));
+        }
+        DOCTEST_CHECK(tries > 0);
+    }
     altair.military[0] = 2;
 
     // Two colonies besieged and troops for one: they are promised to the one worth more, and only its fleet waits.
@@ -6905,6 +6919,7 @@ DOCTEST_TEST_CASE("troops worth: transports only for a target of the war, a flee
     const auto people = [&](int32_t player, uint8_t count) { std::fill(std::begin(state.players[player].population_history), std::end(state.players[player].population_history), count); };
     people(0, 40);
     people(1, 40);
+    const war_odds::s_battle sure{1, 0};
     // Among two what the enemy loses is ours, among five equals a quarter of it, and less of a dwarf than of an equal.
     DOCTEST_CHECK(raid_worth::Share(0, 1) == doctest::Approx(1.0).epsilon(0.01));
     {
@@ -6920,9 +6935,9 @@ DOCTEST_TEST_CASE("troops worth: transports only for a target of the war, a flee
         // A third at war with the same enemy may pick the colony up: that counts against the raid when it leads, and for it when it is a dwarf.
         const auto raid = [&](uint8_t third) {
             people(2, third);
-            const double alone = raid_worth::Go(0, 1, 60, 2, 0, 0);
+            const double alone = raid_worth::Go(0, 1, 6, 2, sure, 0, {});
             War_(&state, 2, 1);
-            const double watched = raid_worth::Go(0, 1, 60, 2, 0, 0);
+            const double watched = raid_worth::Go(0, 1, 6, 2, sure, 0, {});
             state.players[2].treaty[1] = state.players[1].treaty[2] = 0;
             return watched - alone;
         };
@@ -6936,25 +6951,54 @@ DOCTEST_TEST_CASE("troops worth: transports only for a target of the war, a flee
         state.stars[0].has_colony = 1;
     }
     altair.n_pops = 8;
-    const double day = raid_worth::Damage(0, 1, 60, 1), five = raid_worth::Damage(0, 1, 60, 5);
+    const double day = raid_worth::Damage(0, 1, 4, 1), five = raid_worth::Damage(0, 1, 4, 5);
     DOCTEST_CHECK(day > 0);
     DOCTEST_CHECK(five > day);
     DOCTEST_CHECK(five < 5 * day);  // fewer and fewer targets are left
-    DOCTEST_CHECK(raid_worth::Go(0, 1, 60, 6, 0, 0) < raid_worth::Go(0, 1, 60, 2, 0, 0));
-    DOCTEST_CHECK(raid_worth::Go(0, 1, 60, 2, 100, 0) < raid_worth::Go(0, 1, 60, 2, 0, 0));
-    DOCTEST_CHECK(raid_worth::Stay(0, 1, 60) > raid_worth::Stay(0, 1, 0));
+    DOCTEST_CHECK(raid_worth::Damage(0, 1, 0.4, 5) == 0);  // no whole hit a day: a destroyer does nothing, however long it stays
+    DOCTEST_CHECK(raid_worth::Go(0, 1, 6, 6, sure, 0, {}) < raid_worth::Go(0, 1, 6, 2, sure, 0, {}));
+    DOCTEST_CHECK(raid_worth::Go(0, 1, 6, 2, {1, 0.5}, 100, {}) < raid_worth::Go(0, 1, 6, 2, sure, 100, {}));
+    DOCTEST_CHECK(raid_worth::Go(0, 1, 6, 2, {0.5, 0}, 0, {}) < raid_worth::Go(0, 1, 6, 2, sure, 0, {}));
+    DOCTEST_CHECK(raid_worth::Go(0, 1, 0, 2, sure, 0, {2000, 1}) > raid_worth::Go(0, 1, 0, 2, sure, 0, {2000, 8}));  // the troops that come sooner
+    DOCTEST_CHECK(raid_worth::Go(0, 1, 0, 2, sure, 0, {2000, 8}) > raid_worth::Go(0, 1, 0, 2, sure, 0, {}));
+    DOCTEST_CHECK(raid_worth::Stay(0, 1, 6) > raid_worth::Stay(0, 1, 0));
     DOCTEST_CHECK(raid_worth::Stay(0, 1, 0) > 0);  // the blockade
     state.stars[1].blockaded_by[1] |= 4;
     DOCTEST_CHECK(raid_worth::Stay(0, 1, 0) == 0);  // ... which another empire holds as well
     state.stars[1].blockaded_by[1] = 1;
+    {   // the blockade holds the star: a second colony of this enemy there counts as well
+        const double alone = raid_worth::Stay(0, 1, 0);
+        const int16_t planet = MOX::star[1].planet_index[1];
+        MOX::star[1].planet_index[1] = MOX::star[1].planet_index[0];
+        DOCTEST_CHECK(raid_worth::Stay(0, 1, 0) == doctest::Approx(2 * alone));
+        MOX::star[1].planet_index[1] = planet;
+    }
     altair.n_pops = 1;
-    DOCTEST_CHECK(raid_worth::Damage(0, 1, 60, 5) == 0);  // the last colonist is spared
+    state.stars[2].has_colony = 0;
+    DOCTEST_CHECK(raid_worth::Damage(0, 1, 6, 5) > 0);  // the enemy's only star: the colony is wiped out
+    {   // ... unless the last colonist grows as fast as the ship hits
+        s_colony plain = altair;
+        for (uint8_t& building : altair.buildings) building = 0;
+        altair.military[0] = altair.military[1] = 0;
+        altair.production_spent = 0;
+        altair.pop_roundoff[altair.pop[0] & 0xF] = 300;
+        altair.pop_growth[altair.pop[0] & 0xF] = 0;
+        DOCTEST_CHECK(raid_worth::Damage(0, 1, 1.5, 6) > 0);
+        altair.pop_growth[altair.pop[0] & 0xF] = 100;
+        DOCTEST_CHECK(raid_worth::Damage(0, 1, 1.5, 6) == 0);
+        altair = plain;
+    }
+    state.stars[2].has_colony = 2;
+    state.players[0].ship_range = 0;
+    DOCTEST_CHECK(raid_worth::Damage(0, 1, 6, 5) == 0);  // it has others, but none in range: the last colonist is spared (COMBFIND)
+    state.players[0].ship_range = 10;
 
     // The whole way: with one colonist left there the fleet goes on to Vega, and the mentat says why. Without the rule it stays.
     MOX::NUM_SHIPS = 1;
     MOX::ship[0].location = 1;
     altair.production[ECON_INDUSTRY] = 1;
     state.colonies[2].n_pops = 8;
+    advisor::rules_raid_worth = false;
     DOCTEST_CHECK(Computed_().fleets.empty());
     advisor::rules_raid_worth = true;
     {
@@ -7179,6 +7223,39 @@ DOCTEST_TEST_CASE("research worth: the field that adds most to the colonies, the
     };
     DOCTEST_CHECK(weigh(15, 20) == std::vector<int16_t>{9, 7, 1, 8});
     DOCTEST_CHECK(weigh(5, 20) == std::vector<int16_t>{9, 1, 7, 8});
+}
+
+DOCTEST_TEST_CASE("research on one scale: communications are worth the upkeep their command points save") {
+    s_scope scope;
+    s_recommend_scope recommend;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    test::s_saved_value<bool> advised{advisor::enabled}, science{advisor::rules_research_worth}, arms{advisor::rules_arms_worth}, best_play{AIBUILD::best_play};
+    advisor::enabled = advisor::rules_research_worth = advisor::rules_arms_worth = AIBUILD::best_play = true;
+    DOCTEST_REQUIRE(research_worth::One_Scale(0));
+    s_player& me = state.players[0];
+    for (const int32_t application : {TECH_APP_TACHYON_COMMUNICATIONS, TECH_APP_SUB_SPACE_COMMUNICATIONS, TECH_APP_HYPERSPACE_COMMUNICATIONS})
+        me.tech_applications[application] = TECH_RESEARCH_STATUS_AVAILABLE;
+    MOX::NUM_COLONIES = 3;
+    for (int32_t i = 0; i < 3; ++i) {
+        if (i > 0) state.colonies[i] = state.colonies[0];
+        for (uint8_t& building : state.colonies[i].buildings) building = 0;
+        state.colonies[i].buildings[i == 0 ? BUILDING_STAR_BASE : BUILDING_BATTLESTATION] = 1;
+    }
+    const int32_t used = fleet_worth::Command_Used(0);
+    const double point = prudence::COMMAND_POINT_BC * building_worth::MONEY_RATE * advisor::building_horizon;
+    const auto worth = [&](int32_t limit, int32_t application) {
+        me.command_points = static_cast<int16_t>(limit);
+        return research_worth::Of_Application(0, static_cast<int16_t>(application));
+    };
+    const double none = worth(used + 5, TECH_APP_TACHYON_COMMUNICATIONS);  // points to spare: nothing is saved
+    DOCTEST_CHECK(worth(used, TECH_APP_TACHYON_COMMUNICATIONS) == doctest::Approx(none + point));                // the next ship
+    DOCTEST_CHECK(worth(used - 9, TECH_APP_TACHYON_COMMUNICATIONS) == doctest::Approx(none + 3 * point));        // one for each of three stations
+    DOCTEST_CHECK(worth(used - 9, TECH_APP_SUB_SPACE_COMMUNICATIONS) == doctest::Approx(none + 6 * point));
+    me.tech_applications[TECH_APP_SUB_SPACE_COMMUNICATIONS] = TECH_RESEARCH_STATUS_RESEARCHED;
+    DOCTEST_CHECK(worth(used - 9, TECH_APP_HYPERSPACE_COMMUNICATIONS) == doctest::Approx(none + 3 * point));     // the best alone counts
+    DOCTEST_CHECK(worth(used - 9, TECH_APP_TACHYON_COMMUNICATIONS) == doctest::Approx(none));
 }
 
 DOCTEST_TEST_CASE("research on one scale: a field is worth what it leads to, and the dice keep what is worth half of the best") {
@@ -8389,4 +8466,133 @@ DOCTEST_TEST_CASE("the journal of the game: its files go on after a load, and an
     DOCTEST_CHECK_FALSE(game_journal::Failed(MOX::stardate + 2));
 }
 
+}
+
+DOCTEST_TEST_CASE("raid worth: what the foretold hits destroy is what the game's own bombs destroy, armoured marines and heavy races too") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    state.colonies[1] = state.colonies[0];
+    s_colony& target = state.colonies[1];
+    target.owner = 1;
+    target.planet = 1;
+    state.planets[1] = state.planets[0];
+    state.planets[1].star_index = 1;
+    state.planets[1].colony_index = 1;
+    MOX::NUM_COLONIES = 2;
+    MOX::star[1].has_colony = 1 << 1;  // the enemy's only star: nobody is spared
+    const auto rest = [](const s_colony& c) {
+        double price = 0, buildings = 0;
+        for (int16_t i = 1; i < BUILDING_COUNT; ++i) {
+            if (c.buildings[i] != 0) ++buildings, price += COLCALC::Colony_Product_Cost(const_cast<s_colony*>(&c), i);
+        }
+        return std::pair{buildings, price};
+    };
+    for (const int32_t armour : {0, 1, 2}) {
+        state.players[1].tech_applications[TECH_APP_POWERED_ARMOR] = armour > 0 ? TECH_RESEARCH_STATUS_RESEARCHED : 0;
+        state.players[1].tech_applications[TECH_APP_BATTLEOIDS] = armour > 0 ? TECH_RESEARCH_STATUS_RESEARCHED : 0;
+        state.players[1].traits[TRAIT_HEAVY_G_WORLD] = armour > 1 ? 1 : 0;
+        for (const int32_t hits : {2, 6, 12}) {
+            target.n_pops = 8;
+            target.military[0] = 6;
+            target.military[1] = 4;
+            target.production_spent = 0;
+            for (uint8_t& building : target.buildings) building = 0;
+            for (const int32_t building : {BUILDING_MARINE_BARRACKS, BUILDING_AUTOMATED_FACTORY, BUILDING_RESEARCH_LAB}) target.buildings[building] = 1;
+            const s_colony before = target;
+            const auto [built, price] = rest(before);
+            const double head = building_worth::Makes(0, target) / target.n_pops * 0.9 * advisor::building_horizon;  // REGROWN
+            const double foretold = raid_worth::Damage(0, 1, hits + 0.5, 1);
+            double sum = 0;
+            constexpr int32_t GAMES = 3000;
+            for (int32_t i = 0; i < GAMES; ++i) {
+                target = before;
+                s_combat_bomb_result result{};
+                result.attacker_idx = 0;
+                result.colony_idx = 1;
+                result.bomb_hits_remaining = hits;
+                BOMB::Apply_Bomb_Hits(&result);
+                sum += (before.n_pops - target.n_pops) * head + (built - rest(target).first) * price / built;
+            }
+            DOCTEST_INFO("armour ", armour, ", hits ", hits, ": foretold ", foretold, ", destroyed ", sum / GAMES);
+            DOCTEST_CHECK(sum / GAMES == doctest::Approx(foretold).epsilon(0.08));
+        }
+    }
+}
+
+DOCTEST_TEST_CASE("raid worth: the hits foretold for a day of bombs are those the bombardment makes, in both kinds of combat") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    test::s_saved_value<uint8_t> combat_flag{MOX::settings.strategic_combat_flag};
+    test::s_saved_value<s_animation_header*> screen{MOX::screen_seg};
+    static void* const memory = allocate::Allocate_Space(4000000);  // once: the game never gives it back either
+    MOX::screen_seg = static_cast<s_animation_header*>(memory);
+    state.colonies[1] = state.colonies[0];
+    state.colonies[1].owner = 1;
+    state.colonies[1].planet = 1;
+    state.colonies[1].n_pops = 42;
+    state.colonies[1].military[0] = 60;  // with fewer targets than hits the ships stop, there is nothing left
+    state.planets[1] = state.planets[0];
+    state.planets[1].star_index = 1;
+    state.planets[1].colony_index = 1;
+    MOX::NUM_COLONIES = 2;
+    state.players[0].tech_applications[TECH_APP_NUCLEAR_BOMB] = TECH_RESEARCH_STATUS_RESEARCHED;
+    const auto fleet = [](int32_t count, int8_t size, std::initializer_list<s_ship_weapons> arms) {
+        MOX::NUM_SHIPS = static_cast<int16_t>(count);
+        for (int32_t i = 0; i < MAX_SHIPS; ++i) {  // the bombardment looks at every slot
+            s_ship_data& ship = MOX::ship[i];
+            ship = {};
+            ship.owner = -1;
+            if (i >= count) continue;
+            ship.owner = 0;
+            ship.location = 1;
+            ship.officer_index = -1;
+            ship.d.ship_type = SHIP_TYPE_COMBAT;
+            ship.d.size = size;
+            int32_t slot = 0;
+            for (const s_ship_weapons& arm : arms) ship.d.ship_weapon[slot++] = arm;
+        }
+    };
+    const auto compare = [&](std::string what, int32_t shield) {
+        for (uint8_t& building : state.colonies[1].buildings) building = 0;
+        if (shield == 1) state.colonies[1].buildings[BUILDING_RADIATION_SHIELD] = 1;
+        double foretold = 0;
+        for (int32_t i = 0; i < MOX::NUM_SHIPS; ++i) foretold += raid_worth::Ship_Hits(i)[shield];
+        foretold = std::max(0.0, foretold - 0.5);
+        double sum = 0;
+        for (int32_t i = 0; i < 400; ++i) {
+            s_combat_bomb_result result{};
+            result.attacker_idx = 0;
+            result.colony_idx = 1;
+            COMBAT::Bombardment(&result);
+            sum += result.bomb_hits_remaining;
+        }
+        DOCTEST_INFO(what, ", shield ", shield, ": foretold ", foretold, ", made ", sum / 400);
+        DOCTEST_CHECK(sum / 400 == doctest::Approx(foretold).epsilon(0.12).scale(3));
+    };
+    const s_ship_weapons laser{WEAPON_LASER_CANNON, 6, 6, WEAPON_FIRING_ARC_360, 0, -1}, heavy{WEAPON_LASER_CANNON, 6, 6, WEAPON_FIRING_ARC_360, WEAPON_MOD_FLAG_HEAVY_MOUNT, -1},
+        bomb{WEAPON_NUCLEAR_BOMB, 4, 4, WEAPON_FIRING_ARC_360, 0, 10}, missile{WEAPON_NUCLEAR_MISSILE, 4, 4, WEAPON_FIRING_ARC_360, 0, 5};
+    MOX::settings.strategic_combat_flag = 1;
+    for (const auto& [count, size] : {std::pair<int32_t, int8_t>{1, 1}, {4, 1}, {1, 2}, {1, 3}, {4, 3}, {2, 4}}) {
+        fleet(count, size, {});
+        compare("strategic, " + std::to_string(count) + " of size " + std::to_string(size), 0);
+    }
+    MOX::settings.strategic_combat_flag = 0;
+    for (const int32_t shield : {0, 1}) {
+        fleet(3, 2, {bomb});
+        compare("bombs", shield);
+        fleet(3, 2, {missile});
+        compare("missiles", shield);
+        fleet(8, 2, {laser});
+        compare("lasers", shield);
+        fleet(8, 2, {heavy});
+        compare("heavy lasers", shield);
+        fleet(2, 3, {bomb, missile, laser});
+        compare("all of them", shield);
+    }
 }

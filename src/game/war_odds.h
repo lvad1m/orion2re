@@ -64,4 +64,10 @@ namespace war_odds {
     // What sending ships of `cost` against a colony worth `colony` is expected to bring, in units of industry: the colony changes hands after
     // 39 in 100 sieges won; the ships lost are what the forces make of each other. `ours` and `theirs`: strengths on one scale.
     double Sortie(double ours, double theirs, double cost, double colony, bool tactical);
+    // The same battle for any other prize.
+    struct s_battle {
+        double win = 0;   // the chance
+        double lost = 0;  // of the ships of a winner, a share; a loser loses all of them
+    };
+    s_battle Battle(double ours, double theirs, bool tactical);
 } // namespace war_odds

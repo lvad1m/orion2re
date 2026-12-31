@@ -1,6 +1,10 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+
+#include "game/troops_worth.h"
+#include "game/war_odds.h"
 
 // Bomb and go (docs/LocalLLM/mentat.md 12.22, approved by the author on 31.12.2026): what a turn of a fleet is worth over an enemy colony, and
 // what at another one with the way there. A fleet leaves when the next turn here brings less than the best other target does a turn.
@@ -18,12 +22,16 @@ namespace raid_worth {
     // What the loss of a unit of `foe`'s economy is worth to `player` in units of its own. 1 in a game of two equals, 0.25 among five; more for a
     // leader than for a dwarf.
     double Share(int16_t player, int16_t foe);
-    // What `days` of bombs of `strength` (AIPOWER::Ship_Strength_Vs_Planetary_Shield) destroy, in units of industry. The last colonist is spared.
-    double Damage(int16_t player, int32_t colony, double strength, int32_t days);
+    // The hits a warship is expected to add to a day of bombs (COMBAT::Bombardment, both kinds of it), by the shield of the planet. The game counts
+    // the whole hits of the fleet together: a destroyer has a quarter of one. AIPOWER::Ship_Strength_Vs_Planetary_Shield is no measure of them: the
+    // first exam of this rule failed on that, of the raids by 40 and less of that strength 24 in 31 did nothing.
+    std::array<double, 4> Ship_Hits(int32_t ship);
+    // What `days` of a fleet with so many hits a day destroy, in units of industry. The last colonist may be spared.
+    double Damage(int16_t player, int32_t colony, double hits, int32_t days);
 
     // A turn more over a colony whose sky is ours and which no troops are coming for.
-    double Stay(int16_t player, int32_t colony, double strength);
-    // A turn of the way there, `turns` long, and of what the fleet does there. `lost`: the ships it is expected to lose; `prize`: what the colony is
-    // worth when taken, times the chance that it changes hands.
-    double Go(int16_t player, int32_t colony, double strength, int32_t turns, double lost, double prize);
+    double Stay(int16_t player, int32_t colony, double hits);
+    // A turn of the way there, `turns` long, and of what the fleet does there: the battle for the sky with ships of `cost`, the bombs, the blockade,
+    // and the troops that can follow it.
+    double Go(int16_t player, int32_t colony, double hits, int32_t turns, const war_odds::s_battle& battle, double cost, const troops_worth::s_landing& landing);
 } // namespace raid_worth
