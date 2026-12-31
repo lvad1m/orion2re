@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "game/game_journal.h"
 #include "game/mentat.h"
 #include "game/mentat_advice.h"
 #include "game/mentat_economy.h"
@@ -627,6 +628,8 @@ namespace mentat {
         }
     } // namespace
 
+    static void Recommendations_(int16_t player, uint8_t detail_level, const s_advice_input& in, size_t most, s_recommendations* out);
+
     void Build_Recommendations(int16_t player, uint8_t detail_level, s_recommendations* out) {
         if (out == nullptr) return;
         *out = s_recommendations{};
@@ -637,6 +640,22 @@ namespace mentat {
         const s_read_only_scope read_only;
         s_advice_input in;
         if (!Advice_Input(player, &in)) return;
+        Recommendations_(player, detail_level, in, detail_level >= DETAIL_DETAILED ? static_cast<size_t>(RECOMMEND_LINES) : 1, out);
+        for (const s_recommendation& line : out->lines) {
+            for (const s_order& order : line.orders) game_journal::Shown({player, order.kind, order.colony, order.product, order.leader, order.target});
+        }
+    }
+
+    void Every_Recommendation(int16_t player, const s_advice_input& in, s_recommendations* out) {
+        *out = s_recommendations{};
+        out->stardate = MOX::stardate;
+        out->player = player;
+        out->detail = DETAIL_DETAILED;
+        Recommendations_(player, DETAIL_DETAILED, in, SIZE_MAX, out);
+    }
+
+    // `most`: the lines of an area.
+    static void Recommendations_(int16_t player, uint8_t detail_level, const s_advice_input& in, size_t most, s_recommendations* out) {
         const advisor::s_empire_view& view = *in.view;
 
         std::vector<s_advice> advice;
@@ -681,7 +700,7 @@ namespace mentat {
         for (uint8_t area = 0; area < AREA_COUNT; ++area) {
             std::vector<s_recommendation>& lines = areas[area];
             const size_t limit = area == AREA_BUILD ? (detailed ? lines.size() : static_cast<size_t>(RECOMMEND_BUILD_LINES))
-                                                    : (detailed ? static_cast<size_t>(RECOMMEND_LINES) : 1);
+                                                    : most;
             for (size_t i = 0; i < lines.size() && i < limit; ++i) out->lines.push_back(std::move(lines[i]));
         }
         // M2c: the panel's "?" after a line of a new mechanic (the keys only; nothing the line says changes).

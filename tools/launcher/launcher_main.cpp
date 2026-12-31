@@ -100,6 +100,21 @@ namespace {
         "Ce n'est pas un niveau de difficulté. Selon le caractère: chaque race a son ennemi et ses travaux préférés, et peut prendre un bon choix au lieu du meilleur. "
         "A pleine puissance: chaque race prend toujours le meilleur selon le calcul, et les races diffèrent moins."};
     const s_text TEXT_MENTAT_SHOWN = {"Shown from the start of the game (folded)", "Показывать со старта игры (свернутым)", "Von Spielbeginn an zeigen (eingeklappt)", "Visible dès le début de la partie (replié)"};
+    const s_text TEXT_JOURNAL = {"Journal of the game", "Журнал партии", "Protokoll des Spiels", "Journal de la partie"};
+    const s_text TEXT_JOURNAL_ON = {"Keep a journal of the game for a review", "Вести журнал партии для разбора", "Ein Protokoll des Spiels zur Auswertung führen", "Tenir un journal de la partie pour l'analyser"};
+    const s_text TEXT_JOURNAL_RIVALS = {"With the decisions of the rivals (gives their plans away)", "С решениями соперников (выдает их планы)", "Mit den Entscheidungen der Rivalen (verrät ihre Pläne)",
+        "Avec les décisions des rivaux (révèle leurs plans)"};
+    const s_text TEXT_JOURNAL_FOLDER = {"Folder (empty: game_journal beside the game)", "Папка (пусто: game_journal рядом с игрой)", "Ordner (leer: game_journal neben dem Spiel)", "Dossier (vide: game_journal à côté du jeu)"};
+    const s_text TEXT_JOURNAL_OPEN = {"Open the folder", "Открыть папку", "Ordner öffnen", "Ouvrir le dossier"};
+    const s_text TEXT_JOURNAL_NOTE = {
+        "Plain text: every turn what the engine would do in your place and why, what you did, and where the two differ. Read it yourself or hand it to an AI. "
+        "There are no names you typed, no folders, dates or data of your computer in it, and the game sends it nowhere.",
+        "Обычный текст: каждый ход, что сделал бы движок игры на вашем месте и почему, что сделали вы и где это расходится. Его можно прочитать самому или отдать на разбор ИИ. "
+        "В нем нет введенных вами имен, папок, дат и сведений о компьютере, и игра его никуда не отправляет.",
+        "Einfacher Text: jeden Spielzug, was die Engine an Ihrer Stelle tun würde und warum, was Sie getan haben und wo sich beides unterscheidet. Lesen Sie ihn selbst oder geben Sie ihn einer KI. "
+        "Er enthält keine von Ihnen eingegebenen Namen, keine Ordner, Daten oder Angaben zu Ihrem Computer, und das Spiel sendet ihn nirgendwohin.",
+        "Du texte simple: à chaque tour, ce que le moteur ferait à votre place et pourquoi, ce que vous avez fait et là où les deux diffèrent. Lisez-le vous-même ou confiez-le à une IA. "
+        "Il ne contient ni les noms que vous avez saisis, ni dossiers, ni dates, ni données de votre ordinateur, et le jeu ne l'envoie nulle part."};
     const s_text TEXT_MENTAT_PERIOD = {"Every N turns", "Раз в N ходов", "Alle N Spielzüge", "Tous les N tours"};
     const s_text TEXT_MENTAT_FONT = {"Text size (11: as the game's text)", "Размер текста (11: как текст игры)", "Textgröße (11: wie der Text des Spiels)", "Taille du texte (11: comme le texte du jeu)"};
     const s_text TEXT_MENTAT_MODES[launcher::MENTAT_MODE_COUNT] = {
@@ -144,6 +159,7 @@ namespace {
         bool have_catalog = false;
         bool have_list = false;
         char folder[launcher::LANGUAGE_COUNT][1024] = {};
+        char journal_folder[201] = {};
         std::string status;
     };
 
@@ -226,6 +242,7 @@ namespace {
         for (int i = 0; i < launcher::LANGUAGE_COUNT; ++i) {
             std::strncpy(app->folder[i], app->settings.game_dir[i].c_str(), sizeof(app->folder[i]) - 1);
         }
+        std::strncpy(app->journal_folder, app->settings.journal_folder.c_str(), sizeof(app->journal_folder) - 1);
         std::error_code code;
         for (const auto& entry : fs::directory_iterator(app->base / "data" / "mods", code)) {
             if (entry.path().extension() == ".zip") app->available_mods.push_back(Utf8_From_Path_(entry.path().stem()));
@@ -234,6 +251,7 @@ namespace {
 
     bool Save_(s_app* app) {
         for (int i = 0; i < launcher::LANGUAGE_COUNT; ++i) app->settings.game_dir[i] = app->folder[i];
+        app->settings.journal_folder = launcher::Journal_Folder(app->journal_folder);
         if (app->foreign_user_cfg) {
             std::error_code code;
             fs::copy_file(app->user_cfg, app->base / "data" / "user.cfg.bak", fs::copy_options::overwrite_existing, code);
@@ -243,6 +261,17 @@ namespace {
         Write_File_(app->launcher_ini, launcher::Build_Launcher_Ini(app->settings));
         app->status = cfg ? T(*app, TEXT_SAVED) : T(*app, TEXT_WRITE_FAILED);
         return cfg;
+    }
+
+    // The journal's folder in the system's file window; made first, so that it can be looked at before the first game.
+    void Open_Journal_(s_app* app) {
+        const fs::path wanted = Path_From_Utf8_(launcher::Journal_Folder(app->journal_folder).c_str());
+        const fs::path folder = wanted.empty() ? app->base / "game_journal" : wanted.is_absolute() ? wanted : app->base / wanted;
+        std::error_code code;
+        fs::create_directories(folder, code);
+        std::string url = Utf8_From_Path_(folder);
+        std::replace(url.begin(), url.end(), '\\', '/');
+        if (code || !SDL_OpenURL((std::string(url.starts_with("/") ? "file://" : "file:///") + url).c_str())) app->status = code ? code.message() : SDL_GetError();
     }
 
     bool Start_(s_app* app) {
@@ -416,6 +445,19 @@ namespace {
                 ImGuiSliderFlags_AlwaysClamp);
             ImGui::EndDisabled();
         }
+
+        ImGui::Separator();
+        ImGui::TextUnformatted(T(*app, TEXT_JOURNAL));
+        ImGui::Checkbox(T(*app, TEXT_JOURNAL_ON), &app->settings.journal);
+        ImGui::BeginDisabled(!app->settings.journal);
+        ImGui::Checkbox(T(*app, TEXT_JOURNAL_RIVALS), &app->settings.journal_rivals);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
+        ImGui::InputText(T(*app, TEXT_JOURNAL_FOLDER), app->journal_folder, sizeof(app->journal_folder));
+        ImGui::EndDisabled();
+        if (ImGui::Button(T(*app, TEXT_JOURNAL_OPEN))) Open_Journal_(app);
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", T(*app, TEXT_JOURNAL_NOTE));
+        ImGui::PopTextWrapPos();
 
         ImGui::Separator();
         ImGui::TextUnformatted(T(*app, TEXT_RULES));

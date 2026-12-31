@@ -4,6 +4,7 @@
 
 #include "game/covenants.h"
 #include "game/embargo.h"
+#include "game/game_journal.h"
 #include "game/frame_trail.h"
 #include "game/mentat_review.h"
 #include "game/pacts.h"
@@ -237,6 +238,9 @@ namespace orders {
 
     e_dip_why Dip_Do(uint8_t act, int16_t player, int16_t target, int16_t third) {
         const e_dip_why result = Dip_Do_Run_(act, player, target, third);
+        if (act < DIP_ACT_COUNT) {
+            game_journal::Act({player, std::string("actions.diplomacy.") + DIP_NAMES[act] + ".name", target, third, result == DIP_OK || result == DIP_QUEUED ? "" : Dip_Key(result)});
+        }
         if (result == DIP_OK) mentat::review::Note(player, mentat::review::NOTE_ORDER_DIP);  // the mentat's history (M3)
         return result;
     }

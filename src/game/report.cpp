@@ -2,6 +2,7 @@
 
 #include "game/choices.h"
 #include "game/chronicle.h"
+#include "game/game_journal.h"
 #include "game/mentat.h"
 
 namespace REPORT {
@@ -345,6 +346,7 @@ namespace REPORT {
 
         // The mentat (off by default) builds the human's summary once at the start of the turn, before anything is shown.
         mentat::Turn_Start(player_idx);
+        game_journal::Turn_Starts(player_idx);
 
         if (((done_player_reports >> (uint8_t)player_idx) & 1) != 0) {
             return 0;

@@ -529,10 +529,13 @@ namespace aidudes {
             }
 
             if (decision_log::Listens()) {
-                decision_log::Why(*legacy_player, decision_log::QUEUE, *legacy_colony, decision_log::Print(
-                    "the empire's needs draw by weight: warships %u, freighters %u, a refit %u, spies %u, transports %u, buildings %u (war level %d, fleet %d, %d short)", choice_weights[0],
-                    choice_weights[1], choice_weights[2], choice_weights[3], choice_weights[4], choice_weights[5], (int)war_level, (int)needs.combat_strength.total,
-                    (int)needs.combat_strength.shortfall));
+                constexpr const char* NEEDS[] = {"warships", "freighters", "a refit", "spies", "transports", "buildings"};
+                std::string wanted;
+                for (int32_t need = 0; need < 6; ++need) {
+                    if (choice_weights[need] != 0) wanted += (wanted.empty() ? "" : ", ") + std::string(NEEDS[need]) + " " + std::to_string(choice_weights[need]);
+                }
+                decision_log::Why(*legacy_player, decision_log::QUEUE, *legacy_colony, decision_log::Print("the empire's needs draw by weight: %s (war level %d, fleet %d, %d short)",
+                    wanted.empty() ? "none" : wanted.c_str(), (int)war_level, (int)needs.combat_strength.total, (int)needs.combat_strength.shortfall));
             }
 
             bool warship_for_worth = false;

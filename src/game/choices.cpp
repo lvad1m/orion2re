@@ -6,6 +6,7 @@
 #include "game/beasts.h"
 #include "game/crises.h"
 #include "game/discoveries.h"
+#include "game/game_journal.h"
 #include "game/hostages.h"
 #include "game/mentat_review.h"
 #include "game/incidents.h"
@@ -55,6 +56,10 @@ namespace choices {
         }
 
         void Apply_(const s_choice& c, int32_t option) {
+            s_text asked;
+            if (game_journal::mode != game_journal::OFF && Text_(c, &asked)) {
+                game_journal::Answer({c.player, asked.title, asked.body, option >= 0 && option < asked.count ? asked.option[option] : std::to_string(option + 1)});
+            }
             mentat::review::Note(c.player, mentat::review::NOTE_CHOICE);  // the mentat's history (M3)
             switch (c.module) {
                 case MODULE_INCIDENTS: incidents::Choice_Apply(c, option); break;

@@ -3,6 +3,7 @@
 #include "legacy_world.h"
 
 #include "game/savegame.h"
+#include "game/game_journal.h"
 #include "game/auto_backup.h"
 #include "game/config_refresh.h"
 #include "game/build_queue.h"
@@ -197,6 +198,7 @@ namespace FILEDEF {
         memcpy(MOX::save_game_description[description_slot_index].description, metadata.description, sizeof(metadata.description));
         MOX::stardate = metadata.stardate;
         MOX::game_type = metadata.game_type;
+        ++game_journal::loads;
         std::string queue_problem;
         const bool queues_valid = BUILD_QUEUE::Validate_Queued_Ships(&game::current, &queue_problem);
         COLONIZE::Restore_Colony_Slot_Reservations();

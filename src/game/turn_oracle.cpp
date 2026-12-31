@@ -2,6 +2,8 @@
 
 #include "game/turn_oracle.h"
 
+#include "game/game_journal.h"
+
 #if defined(ORION2RE_DEBUG_BUILD)
 #include <chrono>
 #include <filesystem>
@@ -138,6 +140,7 @@ namespace turn_oracle {
                         }
                     }
                     if (kind != nullptr) {
+                        game_journal::Game_Ends(winner);
                         printf("oracle: victory %s player %d at stardate %d (turn %d)\n", kind, (int)winner, (int)MOX::stardate, turn);
                         fflush(stdout);
                         turns = turn;
@@ -145,6 +148,7 @@ namespace turn_oracle {
                     }
                 }
             }
+            game_journal::Flush();
             if (recording) {
                 std::ofstream manifest(history_directory / "history.txt");
                 manifest << "orion2re-turn-oracle 1\n"

@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "game/text_language.h"
+#include "game/game_journal.h"
 #include "game/pacts.h"
 #include "game/ultimatums.h"
 
@@ -66,6 +67,11 @@ namespace DIP_SCRN {
                 response_message = 0x8A;
                 success = 0;
             }
+        }
+        if (MOX::player[proposer_idx].objectives == PLAYER_OBJECTIVE_HUMAN && game_journal::mode != game_journal::OFF) {
+            const char* const what = treaty_type == 1 ? "journal.act.pact" : treaty_type == 2 ? "journal.act.alliance" : treaty_type == 3 ? "journal.act.peace"
+                : treaty_type == 7 ? "journal.act.trade" : treaty_type == 8 ? "journal.act.research" : "journal.act.other";
+            game_journal::Act({proposer_idx, what, target_idx, -1, success == 1 ? "journal.answer.yes" : "journal.answer.no"});
         }
 
         if (MOX::player[target_idx].objectives == PLAYER_OBJECTIVE_HUMAN) {

@@ -391,6 +391,32 @@ DOCTEST_TEST_CASE("the choice of rivals: their character or full strength") {
     }
 }
 
+DOCTEST_TEST_CASE("the journal of the game is written and read back, with its folder") {
+    launcher::s_settings settings = Settings_(launcher::PRESET_CLASSIC);
+    DOCTEST_CHECK(!Has_(launcher::Build_User_Cfg(settings), "journal:"));  // off: the default
+    settings.journal_rivals = true;
+    settings.journal_folder = "D:\\My \"games\"\\journal ";
+    DOCTEST_CHECK(!Has_(launcher::Build_User_Cfg(settings), "journal:"));
+    settings.journal = true;
+    const std::string text = launcher::Build_User_Cfg(settings);
+    DOCTEST_CHECK(Has_(text, "\ninterface game_journal = all;\n"));
+    DOCTEST_CHECK(Has_(text, "\ninterface game_journal_folder = \"D:/My games/journal\";\n"));
+    launcher::s_settings read;
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(text, &read));
+    DOCTEST_CHECK(read.journal);
+    DOCTEST_CHECK(read.journal_rivals);
+    DOCTEST_CHECK(read.journal_folder == "D:/My games/journal");
+    DOCTEST_CHECK(read.kept.empty());  // its lines have a control
+    DOCTEST_CHECK(launcher::Build_User_Cfg(read) == text);
+    settings.journal_rivals = false;
+    settings.journal_folder.clear();
+    const std::string yours = launcher::Build_User_Cfg(settings);
+    DOCTEST_CHECK(Has_(yours, "\ninterface game_journal = you;\n"));
+    DOCTEST_CHECK(!Has_(yours, "game_journal_folder"));
+    DOCTEST_REQUIRE(launcher::Read_User_Cfg(launcher::Build_User_Cfg(Settings_(launcher::PRESET_CLASSIC)), &read));
+    DOCTEST_CHECK_FALSE(read.journal);
+}
+
 DOCTEST_TEST_CASE("the mentat combos are written and read back") {
     launcher::s_settings settings = Settings_(launcher::PRESET_CLASSIC);
     settings.mentat.mode = launcher::MENTAT_SUMMARY;

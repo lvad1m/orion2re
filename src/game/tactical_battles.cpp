@@ -3,6 +3,7 @@
 #include "game/tactical_battles.h"
 
 #include "game/battle_log.h"
+#include "game/game_journal.h"
 
 #include <algorithm>
 #include <vector>
@@ -385,6 +386,26 @@ namespace tacbattle {
         Format_Battle_Line(text, sizeof(text), line);
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "%s", text);
         battle_log::Battle_Over(line.rounds > COMBAT1::max_combat_turns);
+        if (game_journal::mode != game_journal::OFF) {
+            game_journal::s_battle battle;
+            battle.stardate = line.stardate;
+            battle.star = line.star;
+            battle.colony = line.colony;
+            battle.side[0] = line.attacker;
+            battle.side[1] = line.defender;
+            battle.ships[0] = line.attacker_before.ships;
+            battle.ships[1] = line.defender_before.ships;
+            battle.left[0] = line.attacker_left.ships;
+            battle.left[1] = line.defender_left.ships;
+            battle.retreated[0] = line.attacker_retreated;
+            battle.retreated[1] = line.defender_retreated;
+            battle.cost[0] = line.attacker_before.cost;
+            battle.cost[1] = line.defender_before.cost;
+            battle.tactical = line.tactical;
+            battle.rounds = line.rounds;
+            battle.won = line.result > 0;
+            game_journal::Battle(battle);
+        }
     }
 
 } // namespace tacbattle

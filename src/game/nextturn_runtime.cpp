@@ -2,6 +2,7 @@
 
 #include "legacy_world.h"
 
+#include "game/game_journal.h"
 #include "game/mentat_review.h"
 
 namespace NEXTTURN {
@@ -40,6 +41,7 @@ namespace NEXTTURN {
     void Next_Turn() {
         const auto world = legacy_world::World();
         if (!Validate_Turn_Inputs(&world)) return;
+        game_journal::Turn_Ends_For_Humans();
         if (MOX::game_type == 0 || MOX::game_type == 1) {
             Do_Autosave();
         }
@@ -52,6 +54,7 @@ namespace NEXTTURN {
         if (MOX::game_type != 2 && MOX::game_type != 3 && RUSS::all_ai_game == 0) {
             if (COLCALC::N_Living_Human_Players() < 1) {
                 mentat::review::Game_Over(-1);  // the mentat's review opens (M3)
+                game_journal::Game_Ends(-1);
                 ERIC::Fast_Fade_Out();
                 video::Set_Page_Off();
                 graphics::Fill(0, 0, 0x27f, 0x1df, 0);
@@ -65,12 +68,14 @@ namespace NEXTTURN {
                 if (COLCALC::N_Living_Players() < 2) {
                     int16_t winner = Get_Winner();
                     mentat::review::Game_Over(winner);
+                    game_journal::Game_Ends(winner);
                     ERIC::Fast_Fade_Out();
                     ERIC::Play_Normal_Win_Flic();
                     SCORE::End_Of_Game_Hi_Score(winner);
                     MOX::current_screen = SCREEN_MAIN_MENU;
                 } else if (diplodef::council_winner != -1) {
                     mentat::review::Game_Over(diplodef::council_winner);
+                    game_journal::Game_Ends(static_cast<int16_t>(diplodef::council_winner));
                     if (MOX::PLAYER_NUM != diplodef::council_winner) {
                         ERIC::Play_Loose_Flic();
                     }
@@ -80,6 +85,7 @@ namespace NEXTTURN {
                     for (int i = 0; i < MOX::NUM_PLAYERS; ++i) {
                         if (MOX::player[i].captured_antares != 0) {
                             mentat::review::Game_Over(static_cast<int16_t>(i));
+                            game_journal::Game_Ends(static_cast<int16_t>(i));
                             fields::Deactivate_Auto_Function();
                             ERIC::Play_All_Flics();
                             SCORE::End_Of_Game_Hi_Score((int16_t)i);

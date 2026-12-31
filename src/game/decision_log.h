@@ -4,10 +4,13 @@
 #include <string>
 #include <vector>
 
+struct s_ship_design;
+
 // The orders of the computer's empires and why they were given (advisor decision_log; docs/LocalLLM/mentat.md 12.20). The state is compared
 // before and after the computer's part of the turn, so no order can be missed, whichever rule gave it; the rules leave their reasons with Why.
 // What stands still is written too, every STAND turns: a fleet in a war, a colony that builds nothing, a treasury nobody spends.
-// Lines go to the game's log ("decision: stardate ..."), like those of a battle (battle_log.h). It reads only: no dice, nothing in saves.
+// Lines go to the game's log ("decision: stardate ..."), like those of a battle (battle_log.h), and to the journal of the game when the
+// player wants the rivals in it (game_journal.h). It reads only: no dice, nothing in saves.
 namespace decision_log {
 
     enum e_level : int32_t {
@@ -29,5 +32,8 @@ namespace decision_log {
     // `id`: the colony (QUEUE, PURCHASE), the star the fleet is at (FLEET), the other empire (DIPLOMACY), else 0. A few are kept for each.
     void Why(int16_t player, e_topic topic, int32_t id, const std::string& reason);
     std::string Print(const char* format, ...);
+
+    // The same ship but for its name, date and price: the computers remake their designs again and again.
+    bool Same_Design(const s_ship_design& a, const s_ship_design& b);
 
 } // namespace decision_log

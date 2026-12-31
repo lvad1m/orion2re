@@ -34,6 +34,11 @@ namespace war_odds {
             fit.ships * std::log(1.0 * attacker.ships / defender.ships));
     }
 
+    tacbattle::s_fleet Priced(tacbattle::s_fleet fleet, int32_t unpriced, const tacbattle::s_fleet& own, int32_t ours) {
+        fleet.cost += static_cast<int32_t>(std::min<int64_t>(int64_t{own.cost} * unpriced / std::max(1, ours), 1'000'000));
+        return fleet;
+    }
+
     s_power Graph(int16_t player) {
         const s_player& empire = MOX::player[player];
         const int32_t now = (MOX::bill_savegame[1] + 349) % 350;  // the last turn recorded (BILL::Record_History)

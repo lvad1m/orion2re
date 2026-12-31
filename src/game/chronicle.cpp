@@ -26,12 +26,16 @@ namespace chronicle {
             return std::clamp<int32_t>(MOX::NUM_PLAYERS, 0, MAX_PLAYERS);
         }
 
-        // A line about `player` from the news: the one about the human goes to its own group.
-        void News_Line_(int16_t player, bool about_you, const char* key, t_args args) {
-            Add(player, about_you ? GROUP_YOU : GROUP_GALAXY, key, std::move(args));
-        }
-
-        void News_For_(int16_t viewer, const news::s_item& item) {
+        // Fills `out` with the item as `viewer` reads it; false when it has no words here.
+        bool News_Of_(int16_t viewer, const news::s_item& item, s_entry* out) {
+            out->key.clear();
+            const auto News_Line_ = [&](int16_t, bool about_you, const char* key, t_args args) {
+                out->stardate = item.stardate;
+                out->player = static_cast<int8_t>(viewer);
+                out->group = about_you ? GROUP_YOU : GROUP_GALAXY;
+                out->key = key;
+                out->args = std::move(args);
+            };
             const int16_t a = item.subject;
             const int16_t b = item.object;
             switch (item.kind) {
@@ -106,6 +110,7 @@ namespace chronicle {
                     // Founded colonies are many and dull; new events and crises are written by their modules.
                     break;
             }
+            return !out->key.empty();
         }
     } // namespace
 
@@ -176,8 +181,13 @@ namespace chronicle {
             if (!Keeps(viewer)) continue;
             if (item.reader >= 0 && item.reader != viewer) continue;
             if (!news::Visible_To(item, viewer)) continue;
-            News_For_(viewer, item);
+            s_entry entry;
+            if (News_Of_(viewer, item, &entry)) Add(viewer, static_cast<e_group>(entry.group), entry.key.c_str(), std::move(entry.args));
         }
+    }
+
+    bool Of_News(int16_t viewer, const news::s_item& item, s_entry* out) {
+        return News_Of_(viewer, item, out);
     }
 
     std::string Game(const s_entry& entry) {

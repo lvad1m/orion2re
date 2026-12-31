@@ -256,14 +256,10 @@ namespace mentat {
 
         // ---- the Espionage tab (docs/LocalLLM/human-ui.md section 6, R3-A) ----
 
-        constexpr const char* k_op_keys[spy_ops::OP_COUNT] = {"unrest", "kill_scientist", "bribery", "frame_leader", "data",
-            "false_flag", "assassination", "poison_feast", "sabotage_shipyard", "sabotage_research", "sabotage_food",
-            "sabotage_trade", "strike", "poison_water"};
+        static_assert(std::size(orders::OP_NAMES) == spy_ops::OP_COUNT);
         constexpr const char* k_mode_keys[espionage::MODE_COUNT] = {"actions.spy.mode.normal", "actions.spy.mode.heightened",
             "actions.spy.mode.witch_hunt"};
 
-        constexpr const char* k_secret_keys[orders::SECRET_OP_COUNT] = {"sell", "sell_third", "blackmail_tribute", "blackmail_tech",
-            "blackmail_vote", "make_public"};
         constexpr const char* k_secret_kind_keys[secrets::KIND_COUNT] = {"", "plan", "bribe", "treaty", "bio"};
 
         int16_t g_blame[8] = {-1, -1, -1, -1, -1, -1, -1, -1};  // the empire to blame in a false flag, per target
@@ -284,8 +280,8 @@ namespace mentat {
 
         std::string Op_Key_(uint8_t kind, uint8_t op, const char* part) {
             if (kind == orders::KIND_SMEAR) return std::string("actions.spy.smear_") + (part[0] == 'n' ? "name" : "desc");
-            if (kind == orders::KIND_SECRET) return std::string("actions.secrets.") + k_secret_keys[op] + "." + part;
-            return std::string("actions.spy.op.") + k_op_keys[op] + "." + part;
+            if (kind == orders::KIND_SECRET) return std::string("actions.secrets.") + orders::SECRET_NAMES[op] + "." + part;
+            return std::string("actions.spy.op.") + orders::OP_NAMES[op] + "." + part;
         }
 
         std::string Order_Name_(uint8_t kind, uint8_t op) {
@@ -549,9 +545,6 @@ namespace mentat {
 
         // ---- the Diplomacy tab (docs/LocalLLM/human-ui.md section 6, R4-A) ----
 
-        constexpr const char* k_dip_keys[orders::DIP_ACT_COUNT] = {"rival", "rival_drop", "pact", "pact_end", "guarantee",
-            "guarantee_end", "embargo", "embargo_join", "embargo_leave", "marry", "divorce", "clause", "clause_end",
-            "vassal_ask", "vassal_free", "hire_raid", "hire_arm", "proof"};
         // The last answer to an act of the human, per target (-1 none); shown under the act. A clause's answer is kept
         // with the empire it was aimed at.
         int16_t g_dip_answer[8][orders::DIP_ACT_COUNT] = {};
@@ -568,7 +561,7 @@ namespace mentat {
                 ++g_hidden;
                 return;
             }
-            const std::string base = std::string("actions.diplomacy.") + k_dip_keys[act];
+            const std::string base = std::string("actions.diplomacy.") + orders::DIP_NAMES[act];
             ImGui::PushID(5000 + act * 16 + (third + 1));
             std::string line = Say_((base + ".name").c_str(), {{"third", Empire_Name_(third)}});
             if (why != orders::DIP_OK) line += " (" + std::string(texts::Get_Utf8(orders::Dip_Key(why))) + ")";

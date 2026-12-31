@@ -10,6 +10,11 @@ namespace war_odds {
     // The attacker's chance in per cent to win against a fleet; at a colony the winner holds its sky. Without a fleet to beat: 98.
     int32_t Battle_Percent(const tacbattle::s_fleet& attacker, const tacbattle::s_fleet& defender, bool tactical, bool at_colony);
 
+    // A fleet with monsters in it, as the odds want it: the game gives monsters no cost, so each counts as much as `own` ships of its strength cost.
+    // `unpriced`: the strength of the monsters, `ours`: that of `own`, on one scale (AIPOWER). Without it a scout was promised 98 in 100 against a
+    // monster forty times as strong (found by the journal of a game, 31.12.2026).
+    tacbattle::s_fleet Priced(tacbattle::s_fleet fleet, int32_t unpriced, const tacbattle::s_fleet& own, int32_t ours);
+
     // An empire as the game's history graph (INFO) shows it to whoever has met it.
     struct s_power {
         int32_t fleet = 0;

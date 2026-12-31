@@ -8,6 +8,7 @@
 #include <fstream>
 
 #include "game/advisor.h"
+#include "game/text_language.h"
 #include "game/user_paths.h"
 
 namespace advisor {
@@ -51,7 +52,7 @@ namespace advisor {
 
         void Append_Quoted(const std::string& text, std::string* out) {
             out->push_back('"');
-            Append_Json_Escaped(text, out);
+            Append_Json_Escaped(text_language::To_Utf8(text), out);  // the names of the races are in the game's bytes
             out->push_back('"');
         }
 

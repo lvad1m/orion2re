@@ -9,6 +9,7 @@
 #include "game/battle_log.h"
 #include "game/battle_plan.h"
 #include "game/decision_log.h"
+#include "game/game_journal.h"
 #include "game/mentat_battle.h"
 #include "game/building_worth.h"
 #include "game/colony_worth.h"
@@ -68,6 +69,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <random>
+#include <sstream>
+#include <fstream>
+#include <filesystem>
 #include <set>
 #include <string>
 
@@ -7763,6 +7768,288 @@ DOCTEST_TEST_CASE("a battle: the mentat words the engine's plan for the ship tha
     DOCTEST_CHECK(Win_Chance({0, 30, 100, 30, 100, false, true}) == 90);
     DOCTEST_CHECK(Win_Chance({1, 30, 100, 30, 0}) == 100);
     DOCTEST_CHECK(Win_Chance({1, 0, 0, 30, 100}) == 0);
+}
+
+DOCTEST_TEST_CASE("the odds against monsters go by their strength: the game gives them no cost") {
+    const tacbattle::s_fleet scout{1, 30}, monster{1, 0};
+    DOCTEST_CHECK(war_odds::Battle_Percent(scout, monster, true, false) > 90);  // what a cost of nothing promised
+    DOCTEST_CHECK(war_odds::Priced(monster, 4000, scout, 100).cost == 1200);
+    DOCTEST_CHECK(war_odds::Battle_Percent(scout, war_odds::Priced(monster, 4000, scout, 100), true, false) < 10);
+    DOCTEST_CHECK(war_odds::Battle_Percent(scout, war_odds::Priced(monster, 100, scout, 100), true, false) == war_odds::Battle_Percent(scout, scout, true, false));
+    DOCTEST_CHECK(war_odds::Priced({2, 300}, 0, scout, 0).cost == 300);  // an empire's fleet has its own cost
+}
+
+// ---- the journal of the game (game_journal.h) ----
+namespace {
+    // A folder of its own for the journal's files, removed at the end.
+    struct s_journal_scope {
+        std::filesystem::path dir;
+        std::string at;
+        test::s_saved_value<uint8_t> mode{game_journal::mode};
+        test::s_saved_value<char*> folder{game_journal::folder};
+        test::s_saved_value<int32_t> date{MOX::stardate};
+        explicit s_journal_scope(uint8_t what) {
+            static int32_t number = 0;
+            dir = std::filesystem::temp_directory_path() / ("orion2re-journal-" + std::to_string(std::random_device{}()) + "-" + std::to_string(++number));
+            at = dir.string();
+            game_journal::Clear();
+            game_journal::mode = what;
+            game_journal::folder = at.data();
+            game_journal::Set_Star_Names({"Sol", "Vega"});
+        }
+        ~s_journal_scope() {
+            game_journal::Clear();
+            std::error_code ignored;
+            std::filesystem::remove_all(dir, ignored);
+        }
+        std::vector<std::string> Names() const {
+            std::vector<std::string> names;
+            std::error_code ignored;
+            for (const auto& entry : std::filesystem::directory_iterator(dir, ignored)) names.push_back(entry.path().filename().string());
+            std::sort(names.begin(), names.end());
+            return names;
+        }
+        std::string Read(const std::string& name) const {
+            std::ifstream file(dir / name, std::ios::binary);
+            return {std::istreambuf_iterator<char>(file), {}};
+        }
+    };
+
+    bool Valid_Utf8_(const std::string& text) {
+        for (size_t i = 0; i < text.size();) {
+            const unsigned char c = static_cast<unsigned char>(text[i]);
+            const size_t more = c < 0x80 ? 0 : (c >> 5) == 6 ? 1 : (c >> 4) == 14 ? 2 : (c >> 3) == 30 ? 3 : 9;
+            if (more == 9 || i + more >= text.size() + (more == 0 ? 1 : 0)) return false;
+            for (size_t k = 1; k <= more; ++k) {
+                if ((static_cast<unsigned char>(text[i + k]) & 0xC0) != 0x80) return false;
+            }
+            i += more + 1;
+        }
+        return true;
+    }
+
+    // Every line is of a kind the head explains: a remark, a turn, a return to an earlier one, or a record of three or four columns.
+    void Known_Lines_(const std::string& text) {
+        DOCTEST_CHECK(Valid_Utf8_(text));
+        std::istringstream lines(text);
+        for (std::string line; std::getline(lines, line);) {
+            if (line.empty() || line.starts_with("# ") || (line.starts_with("=== ") && line.ends_with(" ===")) || (line.starts_with("--- ") && line.ends_with(" ---"))) continue;
+            const auto bars = std::count(line.begin(), line.end(), '|');
+            DOCTEST_CHECK_MESSAGE((bars == 2 || bars == 3), line);
+        }
+        DOCTEST_CHECK_MESSAGE(text.find("journal.") == std::string::npos, text);  // a key without its text
+        DOCTEST_CHECK_MESSAGE(text.find('{') == std::string::npos, text);         // a value that was not filled in
+    }
+
+    std::vector<char> Bytes_Of_(const test::s_game_state& state) {
+        std::vector<char> bytes;
+        const auto add = [&](const void* at, size_t size) { bytes.insert(bytes.end(), static_cast<const char*>(at), static_cast<const char*>(at) + size); };
+        add(MOX::player, sizeof(s_player) * MAX_PLAYERS);
+        add(MOX::star, sizeof(s_star_data) * static_cast<size_t>(MOX::NUM_STARS));
+        add(MOX::colony, sizeof(s_colony) * static_cast<size_t>(MOX::NUM_COLONIES));
+        add(MOX::ship, sizeof(s_ship_data) * static_cast<size_t>(MOX::NUM_SHIPS));
+        (void)state;
+        return bytes;
+    }
+} // namespace
+
+DOCTEST_TEST_CASE("the journal of the game: what the engine would do, what the player did, and where they differ") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_journal_scope journal(game_journal::YOU);
+    s_colony& sol = state.colonies[0];
+    s_player& me = state.players[0];
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    Building_(&state, BUILDING_SPACEPORT, 80, "Spaceport", true);
+    Field_(&state, 40, "Astro Engineering", 80, 141, "Spaceports");
+    const std::vector<char> before = Bytes_Of_(state);
+    game_journal::Turn_Starts(0);
+    game_journal::Turn_Starts(0);  // the report is shown more than once: written once
+    DOCTEST_CHECK(Bytes_Of_(state) == before);
+    DOCTEST_REQUIRE(journal.Names() == std::vector<std::string>{"alkari-001-you.txt"});
+    std::string text = journal.Read("alkari-001-you.txt");
+    DOCTEST_CHECK_MESSAGE(text.find("=== Turn 100 (3510.0): colonies 1, outposts 0,") != std::string::npos, text);
+    DOCTEST_CHECK(text.find("=== Turn 100") == text.rfind("=== Turn 100"));
+    DOCTEST_CHECK_MESSAGE(text.find("\nengine | ") != std::string::npos, text);
+    DOCTEST_CHECK(text.find("\nyou | ") == std::string::npos);
+
+    sol.producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    sol.bought_outright = 1;
+    me.tax_rate = 30;
+    me.spies[1] = (1 << 6) | 3;
+    me.treaty[1] = 4;
+    me.trade_treaty[3] = 1;
+    game_journal::Act({0, std::string("actions.diplomacy.") + orders::DIP_NAMES[orders::DIP_RIVAL] + ".name", 3, -1, {}});
+    game_journal::Act({1, "journal.act.peace", 3, -1, {}});  // a rival's: not in this file
+    game_journal::Answer({0, "Title", "A long tale", "Take it"});
+    game_journal::Turn_Ends(0);
+    text = journal.Read("alkari-001-you.txt");
+    Known_Lines_(text);
+    for (const char* const part : {"you | building | Sol I: ", "ordered (was: nothing)", "you | purchases | Sol I: bought outright: ", "you | taxes | tax 30% (was: 0%)",
+             "you | spies | Bbbb: agents 3, mission: sabotage (was: agents 0, mission: theft of technology)", "you | diplomacy | Bbbb: war (was: peace)",
+             "you | diplomacy | Dddd: trade treaty (was: no trade treaty)", "you | diplomacy | Dddd: ", "you | choice | Title: Take it | A long tale",
+             "OTHERWISE | diplomacy | Bbbb: the engine would not declare war", "OTHERWISE | purchases | Sol I: the engine would not buy the project outright"}) {
+        DOCTEST_CHECK_MESSAGE(text.find(part) != std::string::npos, part << "\n" << text);
+    }
+    DOCTEST_CHECK_MESSAGE(text.find("Propose peace") == std::string::npos, text);
+
+    // The next turn: a battle, and the engine's words that stand are not repeated.
+    const size_t size = text.size();
+    MOX::stardate = 35101;
+    game_journal::Battle({.stardate = 35100, .star = 0, .colony = 0, .side = {1, 0}, .ships = {5, 2}, .left = {0, 2}, .retreated = {1, 0}, .cost = {500, 300}, .rounds = 9});
+    game_journal::Turn_Starts(0);
+    text = journal.Read("alkari-001-you.txt").substr(size);
+    Known_Lines_(text);
+    DOCTEST_CHECK_MESSAGE(text.find("game | battle | Sol I: the defender held. Bbbb (ships 5, left 0, retreated 1) against Own race (ships 2, left 2); rounds: 9 | the attacker's chance") !=
+                              std::string::npos, text);
+    game_journal::Turn_Ends(0);
+    DOCTEST_CHECK(journal.Read("alkari-001-you.txt").size() == size + text.size());  // nothing was changed
+    game_journal::Game_Ends(0);
+    text = journal.Read("alkari-001-you.txt").substr(size);
+    Known_Lines_(text);
+    DOCTEST_CHECK_MESSAGE(text.find("game | the end | you won the game") != std::string::npos, text);
+    DOCTEST_CHECK_MESSAGE(text.find("how often you decided otherwise than the engine: ") != std::string::npos, text);
+}
+
+DOCTEST_TEST_CASE("the journal of the game holds nothing that was typed") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_journal_scope journal(game_journal::ALL);
+    s_player& me = state.players[0];
+    me.race = 200;  // a race of the player's own
+    strcpy(me.name, "SECRETRULER");
+    strcpy(me.race_name, "SECRETRACE");
+    strcpy(state.stars[0].name, "SECRETSTAR");
+    for (s_ship_design& design : me.ship_designs) strcpy(design.name, "SECRETSHIP");
+    MOX::NUM_SHIPS = 2;
+    Armed_Ship_(&state, 0, 0, 0, 100, 100);
+    Armed_Ship_(&state, 1, 0, 0, 100, 100);
+    strcpy(state.ships[0].d.name, "SECRETSHIP");
+    strcpy(state.ships[1].d.name, "SECRETOLD");
+    const std::vector<char> before = Bytes_Of_(state);
+    {
+        const game_journal::s_plain_names plain;
+        DOCTEST_CHECK(std::string(me.race_name) == "Own race");
+        DOCTEST_CHECK(std::string(state.stars[0].name) == "Star 0");
+        DOCTEST_CHECK(std::string(state.ships[0].d.name) == "Design 1");
+        DOCTEST_CHECK(std::string(state.ships[1].d.name) == "Old design");
+        const game_journal::s_plain_names inner;  // the names are plain already
+        DOCTEST_CHECK(std::string(state.players[1].race_name) == "Bbbb");
+        DOCTEST_CHECK(plain.Clean("SECRETRULER of SECRETSTAR") == "Ruler of Star 0");
+    }
+    DOCTEST_CHECK(Bytes_Of_(state) == before);
+    game_journal::Turn_Starts(0);
+    state.colonies[0].producing[0] = COLONY_PRODUCTION_TRADE_GOODS;
+    std::swap(me.ship_designs[0].cost, me.ship_designs[1].cost);
+    me.ship_designs[0].size = 3;
+    game_journal::Answer({0, "News for SECRETRULER", "The SECRETRACE of SECRETSTAR built a SECRETSHIP", "Yes, SECRETRULER"});
+    game_journal::Battle({.stardate = 35100, .star = 0, .side = {0, 1}, .ships = {5, 2}, .left = {0, 2}, .cost = {500, 300}, .rounds = 9});
+    game_journal::Turn_Ends(0);
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pacts: stardate 35100, player 1 proposes a pact to player 0 at star 0");
+    game_journal::Rivals({{1, "queue", "colony 0 builds 1 Spaceport", "it is worth most"}});
+    game_journal::Game_Ends(1);
+    DOCTEST_REQUIRE(journal.Names() == std::vector<std::string>{"own-001-rivals.txt", "own-001-you.txt"});
+    for (const std::string& name : journal.Names()) {
+        const std::string text = journal.Read(name);
+        Known_Lines_(text);
+        DOCTEST_CHECK_MESSAGE(text.find("SECRET") == std::string::npos, text);
+        DOCTEST_CHECK_MESSAGE(text.find(journal.at) == std::string::npos, text);
+    }
+    DOCTEST_CHECK(journal.Read("own-001-you.txt").find("The Own race of Star 0 built a Design 1") != std::string::npos);
+}
+
+DOCTEST_TEST_CASE("the journal of the game: the rivals' decisions come from the modules on the list alone") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_journal_scope journal(game_journal::ALL);
+    game_journal::Turn_Starts(0);
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "spy_ops: stardate 35100, player 1 sends a poisoner to player 2 (star 0): 2d10 = 12 (5+7) + 2 (spies) = 14 vs 11 - success (+3)");
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pacts: stardate 35100, players 1 and 3 sign a defence pact against player 2");
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pacts: stardate 35101, players 1 and 3 sign a defence pact against player 2");  // the same again
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "war choice: stardate 35101, player 3: war on player 1, chance 61%%, against -1");
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "savegame: stardate 35100, written to C:/Users/somebody/SAVE1.GAM");
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "pacts of C:/Users/somebody: stardate 35100, x");
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "loading C:/Users/somebody/data");
+    MOX::stardate = 35101;
+    game_journal::Rivals({{2, "queue", "colony 0 (Sol I) builds 7 Spaceport after nothing", "it is worth most"}, {2, "fleet", "3 warships from star 0 to star 0", ""}});
+    const std::string text = journal.Read("alkari-001-rivals.txt");
+    Known_Lines_(text);
+    for (const char* const part : {"=== Turn 100 (3510.0) ===", "Bbbb | spies | sends a poisoner to Cccc (star 0 (Sol)) | 2d10 = 12 (5+7) + 2 (spies) = 14 vs 11 - success (+3)",
+             "galaxy | diplomacy | Bbbb and Dddd sign a defence pact against Cccc", "=== Turn 101 (3510.1) ===", "Dddd | diplomacy | war on Bbbb, chance 61%",
+             "Cccc | building | colony 0 (Sol I) builds 7 Spaceport after nothing | it is worth most", "Cccc | fleet | 3 warships from star 0 (Sol) to star 0 (Sol)\n"}) {
+        DOCTEST_CHECK_MESSAGE(text.find(part) != std::string::npos, part << "\n" << text);
+    }
+    DOCTEST_CHECK(text.find("sign a defence pact") == text.rfind("sign a defence pact"));
+    DOCTEST_CHECK_MESSAGE(text.find("somebody") == std::string::npos, text);
+    DOCTEST_CHECK(journal.Read("alkari-001-you.txt").find("poisoner") == std::string::npos);  // no plans of theirs in the player's own file
+    // Without the rivals' file nothing is heard.
+    game_journal::mode = game_journal::YOU;
+    DOCTEST_CHECK_FALSE(game_journal::Wants_Rivals());
+}
+
+DOCTEST_TEST_CASE("the journal of the game: its files go on after a load, and another game has its own") {
+    s_scope scope;
+    s_economy_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    s_journal_scope journal(game_journal::YOU);
+    MOX::stardate = 35000;
+    game_journal::Turn_Starts(0);
+    game_journal::Turn_Ends(0);
+    MOX::stardate = 35001;
+    game_journal::Turn_Starts(0);
+    ++game_journal::loads;  // a saved game of the turn before
+    MOX::stardate = 35000;
+    game_journal::Turn_Ends(0);  // of the turn that is no more: nothing to compare
+    game_journal::Turn_Starts(0);
+    std::string text = journal.Read("alkari-001-you.txt");
+    Known_Lines_(text);
+    DOCTEST_CHECK_MESSAGE(text.find("--- A saved game was loaded: turn 0 again") != std::string::npos, text);
+    // The program is started anew, and the game of turn 1 loaded: the same file.
+    char* const at = game_journal::folder;
+    game_journal::Clear();
+    game_journal::Set_Star_Names({"Sol", "Vega"});
+    game_journal::folder = at;
+    MOX::stardate = 35001;
+    game_journal::Turn_Starts(0);
+    DOCTEST_CHECK(journal.Names().size() == 1);
+    // The same map from its first turn, and another map: files of their own.
+    game_journal::Clear();
+    MOX::stardate = 35000;
+    game_journal::Turn_Starts(0);
+    DOCTEST_CHECK(journal.Names() == std::vector<std::string>{"alkari-001-you.txt", "alkari-002-you.txt"});
+    state.stars[0].x = 321;
+    MOX::stardate = 35007;
+    game_journal::Turn_Starts(0);
+    DOCTEST_CHECK(journal.Names() == std::vector<std::string>{"alkari-001-you.txt", "alkari-002-you.txt", "alkari-003-you.txt"});
+    // No journal of a network game, none of a computer, none when it is off.
+    const std::string third = journal.Read("alkari-003-you.txt");
+    MOX::stardate = 35008;
+    MOX::game_type = 2;
+    game_journal::Turn_Starts(0);
+    MOX::game_type = 0;
+    game_journal::Turn_Starts(1);
+    game_journal::mode = game_journal::OFF;
+    game_journal::Turn_Starts(0);
+    DOCTEST_CHECK(journal.Read("alkari-003-you.txt") == third);
+    DOCTEST_CHECK(journal.Names().size() == 3);
+    // A folder that cannot be made (a file stands there): said once, the game goes on.
+    game_journal::Clear();
+    game_journal::mode = game_journal::YOU;
+    std::string blocked = (journal.dir / "alkari-001-you.txt").string();
+    game_journal::folder = blocked.data();
+    game_journal::Turn_Starts(0);
+    DOCTEST_CHECK(game_journal::Failed(MOX::stardate));
+    mentat::s_summary summary;
+    mentat::Build_Summary(0, mentat::DETAIL_BRIEF, &summary);
+    DOCTEST_CHECK_MESSAGE(Has_Text_(All_Lines_(summary), "The journal of the game cannot be written"), All_Lines_(summary));
+    DOCTEST_CHECK_FALSE(game_journal::Failed(MOX::stardate + 2));
 }
 
 }

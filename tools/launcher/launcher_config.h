@@ -30,6 +30,8 @@ namespace launcher {
     };
 
     // "en", "ru", "de", "fr" (an unknown value: "en"), and back (an unknown id: English).
+    // The journal's folder as user.cfg can hold it: forward slashes, no quotes, at most 200 bytes.
+    std::string Journal_Folder(const std::string& typed);
     const char* Language_Id(e_language language);
     e_language Language_From_Id(const std::string& id);
 
@@ -86,6 +88,10 @@ namespace launcher {
         // The rivals play without the tastes and leanings of their races (advisor rules_race_taste, rules_race_habits, rules_race): always the best by the sums.
         // Not a difficulty level. For every preset whose rivals adapt (the author, 28.12.2026).
         bool full_strength = false;
+        // The journal of the game (interface game_journal, docs/LocalLLM/game-journal.md), for every preset.
+        bool journal = false;
+        bool journal_rivals = false;  // the second file, with the rivals' decisions
+        std::string journal_folder;   // UTF-8; empty: game_journal beside the game
         // Settings of the former user.cfg that no control of the launcher stands for ("spy operations = 16383;"): written back for
         // PRESET_ALL_NEW and PRESET_CUSTOM, only remembered in a comment for the presets that stand for fixed rules.
         std::vector<std::string> kept;

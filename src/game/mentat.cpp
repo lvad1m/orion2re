@@ -1,6 +1,8 @@
 #include "pch.h"
 
 #include "game/mentat.h"
+
+#include "game/game_journal.h"
 #include "game/mentat_economy.h"
 #include "game/mentat_review.h"
 #include "game/texts.h"
@@ -928,6 +930,11 @@ namespace mentat {
         Build_Summary_From_(player, detail_level, player >= 0 && player < MAX_PLAYERS ? memory[player] : none, out);
     }
 
+    // The journal of the game (game_journal.h) could not be written: said once, on that turn.
+    static void Journal_Line_(s_section* section) {
+        if (game_journal::Failed(MOX::stardate)) section->lines.push_back({"journal.failed", {}, {}});
+    }
+
     static void Build_Summary_Lines_(int16_t player, uint8_t detail_level, const s_memory& mem, s_summary* out) {
         *out = s_summary{};
         if (player < 0 || player >= Players_() || MOX::player == nullptr) return;
@@ -939,11 +946,13 @@ namespace mentat {
         if (detail_level == DETAIL_BRIEF) {
             s_section section{"mentat.section.summary", {}};
             Fill_Brief_(player, detail_level, mem, &section);
+            Journal_Line_(&section);
             out->sections.push_back(std::move(section));
             return;
         }
         s_section summary{"mentat.section.summary", {}};
         Fill_Brief_(player, detail_level, mem, &summary);
+        Journal_Line_(&summary);
         // The medium level goes by field; the brief's first lines stay the opening of the turn.
         out->sections.push_back(std::move(summary));
         s_section economy{"mentat.section.economy", {}};

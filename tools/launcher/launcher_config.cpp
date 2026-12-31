@@ -616,6 +616,16 @@ namespace launcher {
                 Line_(&out, "interface mentat_font_size = " + std::to_string(mentat.font_size) + ";");
             }
         }
+        // The journal of the game (local to the player, any preset).
+        if (settings.journal) {
+            const std::string folder = Journal_Folder(settings.journal_folder);
+            Line_(&out, std::string("# journal: ") + (settings.journal_rivals ? "all" : "you"));
+            Line_(&out, std::string("interface game_journal = ") + (settings.journal_rivals ? "all" : "you") + ";");
+            if (!folder.empty()) {
+                Line_(&out, "# journal_folder: " + folder);
+                Line_(&out, "interface game_journal_folder = \"" + folder + "\";");
+            }
+        }
         if (Language_From_Id(Language_Id(settings.language)) != LANGUAGE_ENGLISH) {
             Line_(&out, std::string("interface language = ") + Language_Id(settings.language) + ";");
         }
@@ -631,6 +641,7 @@ namespace launcher {
         s_settings read = *settings;
         read.kept.clear();
         read.full_strength = false;
+        read.journal = false;
         // What the controls write by themselves: a file with every one of them in use.
         s_settings all;
         all.preset = PRESET_CUSTOM;
@@ -640,6 +651,8 @@ namespace launcher {
         all.mentat.font_size = MENTAT_FONT_MAX;
         all.mentat.shown = false;
         all.mentat.taste = MENTAT_TASTE_RACE;
+        all.journal = true;
+        all.journal_folder = "folder";
         const std::vector<std::string> controls = Lines_(Build_User_Cfg(all));
         bool have_preset = false;
         for (const std::string& line : Lines_(text)) {
@@ -655,6 +668,11 @@ namespace launcher {
                 Read_Mechanics_(rest, &read.mechanics);
             } else if (Starts_With_(line, "# rivals:", &rest)) {
                 read.full_strength = rest == "full";
+            } else if (Starts_With_(line, "# journal:", &rest)) {
+                read.journal = true;
+                read.journal_rivals = rest == "all";
+            } else if (Starts_With_(line, "# journal_folder:", &rest)) {
+                read.journal_folder = Journal_Folder(rest);
             } else if (Starts_With_(line, "# language:", &rest)) {
                 read.language = Language_From_Id(rest);
             } else if (Starts_With_(line, "# mentat:", &rest)) {
@@ -690,6 +708,18 @@ namespace launcher {
         }), read.kept.end());
         *settings = read;
         return true;
+    }
+
+    std::string Journal_Folder(const std::string& typed) {
+        std::string folder;
+        for (const char c : typed) {
+            if (c == '\\') folder += '/';
+            else if (static_cast<unsigned char>(c) >= 0x20 && c != '"' && folder.size() < 200) folder += c;
+        }
+        while (!folder.empty() && folder.back() == ' ') folder.pop_back();
+        folder.erase(0, folder.find_first_not_of(' ') == std::string::npos ? folder.size() : folder.find_first_not_of(' '));
+        while (!folder.empty() && (static_cast<unsigned char>(folder.back()) & 0xC0) == 0x80 && folder.size() >= 200) folder.pop_back();  // no half of a letter
+        return folder;
     }
 
     const char* Language_Id(e_language language) {

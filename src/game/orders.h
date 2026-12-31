@@ -49,6 +49,10 @@ namespace orders {
         SECRET_PUBLIC = 5,
         SECRET_OP_COUNT = 6,
     };
+    // The acts by their names in data/base/texts: actions.secrets.<name>, actions.spy.op.<name> (spy_ops::e_op), actions.diplomacy.<name>.
+    inline constexpr const char* SECRET_NAMES[SECRET_OP_COUNT] = {"sell", "sell_third", "blackmail_tribute", "blackmail_tech", "blackmail_vote", "make_public"};
+    inline constexpr const char* OP_NAMES[] = {"unrest", "kill_scientist", "bribery", "frame_leader", "data", "false_flag", "assassination", "poison_feast",
+        "sabotage_shipyard", "sabotage_research", "sabotage_food", "sabotage_trade", "strike", "poison_water"};
 
     struct s_order {
         uint8_t kind = KIND_NONE;
@@ -162,6 +166,8 @@ namespace orders {
         DIP_PROOF = 17,       // prove who committed the deed this empire blames you for (frame_trail.h)
         DIP_ACT_COUNT = 18,
     };
+    inline constexpr const char* DIP_NAMES[DIP_ACT_COUNT] = {"rival", "rival_drop", "pact", "pact_end", "guarantee", "guarantee_end", "embargo", "embargo_join",
+        "embargo_leave", "marry", "divorce", "clause", "clause_end", "vassal_ask", "vassal_free", "hire_raid", "hire_arm", "proof"};
     enum e_dip_why : uint8_t {
         DIP_OK = 0,
         DIP_OFF = 1,              // the mechanic is off

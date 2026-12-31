@@ -38,4 +38,8 @@ namespace mentat {
     // level's count. Call it inside a s_read_only_scope with the input of Advice_Input.
     void Collect_Advice(int16_t player, uint8_t detail, const s_advice_input& in, std::vector<s_advice>* out);
 
+    // "Recommend" (Build_Recommendations) at the detailed level with every line of every area, from an input that is there already: the journal of
+    // the game (game_journal.h) keeps the engine's whole turn. Call it inside a s_read_only_scope.
+    void Every_Recommendation(int16_t player, const s_advice_input& in, s_recommendations* out);
+
 } // namespace mentat

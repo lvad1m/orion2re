@@ -4,6 +4,7 @@
 
 #include "game/ambition.h"
 #include "game/bill.h"
+#include "game/game_journal.h"
 #include "game/chronicle.h"
 #include "game/counterspy.h"
 #include "game/council.h"
@@ -300,6 +301,7 @@ namespace orders {
         if (!Human_Acts(order.player) || s->count >= MAX_ORDERS) return false;
         if (order.kind == KIND_SECRET) {
             if (Secret_Why(order.player, order.target, order.op, -1, true) != WHY_OK) return false;
+            game_journal::Act({order.player, std::string("actions.secrets.") + SECRET_NAMES[order.op] + ".name", -1, -1, {}});
             s_order& slot = s->order[s->count++];
             slot = order;
             slot.third = -1;
@@ -334,6 +336,7 @@ namespace orders {
             slot.third = -1;
             slot.issued = MOX::stardate;
             slot.value = 0;
+            game_journal::Act({order.player, "journal.act.mole_hunt", -1, -1, {}});
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d orders a mole hunt", (int)MOX::stardate, (int)order.player);
             mentat::review::Note(order.player, mentat::review::NOTE_ORDER_SPY);
             return true;
@@ -352,6 +355,8 @@ namespace orders {
         s_order& slot = s->order[s->count++];
         slot = order;
         slot.issued = MOX::stardate;
+        game_journal::Act({order.player, order.kind == KIND_SMEAR ? std::string("actions.spy.smear_name") : std::string("actions.spy.op.") + OP_NAMES[order.op] + ".name",
+            order.target, order.third, {}});
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "orders: stardate %d, player %d orders %s (%d) against player %d",
             (int)MOX::stardate, (int)order.player, What_(order), (int)order.op, (int)order.target);
         mentat::review::Note(order.player, mentat::review::NOTE_ORDER_SPY);

@@ -107,6 +107,8 @@ namespace chronicle {
     // A fact of the news ring (news.h Add): a line of GROUP_GALAXY for every empire that keeps a chronicle and may read
     // it (news::Visible_To). Facts another module writes itself (new events, crises) are not copied.
     void On_News(const news::s_item& item);
+    // The same fact as `viewer` reads it, whether or not a chronicle is kept; false: it has no line (whether they may know it is not asked).
+    bool Of_News(int16_t viewer, const news::s_item& item, s_entry* out);
 
     // A line's text: the game's bytes (the window) or UTF-8 (the panel).
     std::string Game(const s_entry& entry);

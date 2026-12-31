@@ -482,6 +482,7 @@ namespace mentat {
         int32_t owner = -1;
         uint16_t mask = 0;
         tacbattle::s_fleet fleet;
+        int32_t unpriced = 0;  // the strength of the monsters among them: the game gives those no cost
     };
     s_hostile Hostile_At_(const game::s_view* world, int16_t player, int32_t star, bool at_peace = false) {
         s_hostile found;
@@ -497,6 +498,7 @@ namespace mentat {
             found.mask |= static_cast<uint16_t>(1u << ship.owner);
             ++found.fleet.ships;
             found.fleet.cost += ship.d.cost;
+            if (ship.d.cost == 0) found.unpriced += strength;
             if (strength > most) {
                 most = strength;
                 found.owner = ship.owner;
@@ -755,7 +757,8 @@ namespace mentat {
                 const s_colony& colony = MOX::colony[c];
                 home = colony.owner == player && colony.planet >= 0 && MOX::planet[colony.planet].star_index == star;
             }
-            return 100 - war_odds::Battle_Percent(met.fleet, tacbattle::Count_Warships(plan.ships.data(), static_cast<int16_t>(plan.ships.size())), tactical, home);
+            const tacbattle::s_fleet own = tacbattle::Count_Warships(plan.ships.data(), static_cast<int16_t>(plan.ships.size()));
+            return 100 - war_odds::Battle_Percent(war_odds::Priced(met.fleet, met.unpriced, own, ours(plan, met.mask, star)), own, tactical, home);
         };
         const std::vector<AIDATA::s_sortie>& sorties = ai->players[player].movement.sorties;
         std::erase_if(plans, [&](s_fleet_plan& plan) {
@@ -797,8 +800,8 @@ namespace mentat {
                     plan.rival = MOX::colony[sortie->colony].owner;
                     plan.percent = sortie->defence_percent;
                     if (const s_hostile met = Hostile_At_(&world, player, plan.to); met.fleet.ships > 0) {
-                        plan.chance = war_odds::Battle_Percent(tacbattle::Count_Warships(plan.ships.data(), static_cast<int16_t>(plan.ships.size())),
-                            met.fleet, tactical, plan.mission != FLEET_BLOCKADE);
+                        const tacbattle::s_fleet own = tacbattle::Count_Warships(plan.ships.data(), static_cast<int16_t>(plan.ships.size()));
+                        plan.chance = war_odds::Battle_Percent(own, war_odds::Priced(met.fleet, met.unpriced, own, ours(plan, met.mask, plan.to)), tactical, plan.mission != FLEET_BLOCKADE);
                     }
                     return false;
                 }

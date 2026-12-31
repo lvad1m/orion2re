@@ -3,6 +3,7 @@
 #include "game/decision_log.h"
 
 #include "game/aibuild.h"
+#include "game/game_journal.h"
 #include "game/legacy_location.h"
 #include "game/mentat.h"
 #include "game/text_language.h"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdarg>
+#include <cstring>
 #include <map>
 #include <tuple>
 
@@ -38,11 +40,23 @@ namespace decision_log {
             uint8_t tax = 0;
             std::array<uint8_t, MAX_PLAYERS> spies{};
             std::array<int32_t, MAX_PLAYERS> treaty{};
+            std::array<int32_t, MAX_PLAYERS> trade{};
+            std::array<int32_t, MAX_PLAYERS> research{};
+            std::array<int32_t, MAX_PLAYERS> tribute{};
+            std::array<s_ship_design, 6> designs{};
+            int8_t offer = -1;  // the leader who asks for service
         };
+        struct s_leader_was {
+            int8_t owner = -1;
+            int8_t status = 0;
+            int16_t location = -1;
+        };
+        using s_line = game_journal::s_rival_line;
         bool g_open = false;
         std::vector<s_colony_was> g_colonies;
         std::vector<s_ship_was> g_ships;
         std::array<s_empire_was, MAX_PLAYERS> g_empires;
+        std::vector<s_leader_was> g_leaders;
         std::map<std::tuple<int16_t, uint8_t, int32_t>, std::vector<std::string>> g_why;
 
         bool Computer_(int32_t player) {
@@ -52,7 +66,7 @@ namespace decision_log {
         std::string Reasons_(int16_t player, e_topic topic, int32_t id) {
             const auto found = g_why.find({player, topic, id});
             if (found == g_why.end()) return "";
-            std::string text = "; why: ";
+            std::string text;
             for (size_t i = 0; i < found->second.size(); ++i) text += (i ? " | " : "") + found->second[i];
             return text;
         }
@@ -92,28 +106,27 @@ namespace decision_log {
             return mission >= 0 && mission < static_cast<int8_t>(std::size(NAMES)) ? NAMES[mission] : "?";
         }
 
-        void Colonies_(const std::string& stamp, bool stands, std::vector<std::string>* lines) {
+        void Colonies_(bool stands, std::vector<s_line>* lines) {
             for (int32_t i = 0; i < MOX::NUM_COLONIES; ++i) {
                 const s_colony& colony = MOX::colony[i];
                 if (!Computer_(colony.owner) || colony.outpost_flag != 0) continue;
                 const s_colony_was was = static_cast<size_t>(i) < g_colonies.size() ? g_colonies[i] : s_colony_was{};
                 const int16_t head = colony.producing[0];
-                const std::string who = stamp + " player " + std::to_string(colony.owner);
                 const std::string why = Reasons_(colony.owner, QUEUE, i);
                 const bool idle = head == COLONY_PRODUCTION_NONE || head == COLONY_PRODUCTION_TRADE_GOODS || head == COLONY_PRODUCTION_HOUSING ||
                     head == COLONY_PRODUCTION_AI_TRADE_GOODS || head == COLONY_PRODUCTION_AI_UNASSIGNED;
                 if (was.owner == colony.owner && was.head != head) {
-                    lines->push_back(who + " queue: colony " + Colony_(i) + " builds " + Product_(head) + " after " + Product_(was.head) + why);
+                    lines->push_back({colony.owner, "queue", "colony " + Colony_(i) + " builds " + Product_(head) + " after " + Product_(was.head), why});
                 } else if (idle && stands) {
-                    lines->push_back(who + " queue: colony " + Colony_(i) + " still builds " + Product_(head) + why);
+                    lines->push_back({colony.owner, "queue", "colony " + Colony_(i) + " still builds " + Product_(head), why});
                 }
                 if (was.owner == colony.owner && was.bought == 0 && colony.bought_outright != 0) {
-                    lines->push_back(who + " purchase: " + Product_(head) + " in colony " + Colony_(i) + Reasons_(colony.owner, PURCHASE, i));
+                    lines->push_back({colony.owner, "purchase", Product_(head) + " in colony " + Colony_(i), Reasons_(colony.owner, PURCHASE, i)});
                 }
             }
         }
 
-        void Ships_(const std::string& stamp, bool stands, std::vector<std::string>* lines) {
+        void Ships_(bool stands, std::vector<s_line>* lines) {
             // From a star, of one kind: where to, on what errand; the ones that stay last.
             std::map<std::tuple<int8_t, int32_t, int32_t>, std::map<std::tuple<int32_t, int8_t, int32_t>, int32_t>> groups;
             for (int32_t i = 0; i < MOX::NUM_SHIPS && static_cast<size_t>(i) < g_ships.size(); ++i) {
@@ -129,22 +142,45 @@ namespace decision_log {
                 const auto [owner, star, type] = group;
                 const bool moves = std::any_of(parts.begin(), parts.end(), [](const auto& part) { return std::get<0>(part.first) >= 0; });
                 if (!moves && !(stands && (type != SHIP_TYPE_COMBAT || At_War_(owner)))) continue;
-                std::string line = stamp + " player " + std::to_string(owner) + " fleet: at star " + Star_(star) + ":";
+                std::string line = "at star " + Star_(star) + ":";
                 for (const auto& [errand, count] : parts) {
                     const auto [to, mission, turns] = errand;
                     line += " " + std::to_string(count) + (to >= 0 ? " to star " + Star_(to) + " in " + std::to_string(turns) + " turns" : " stay") + " (" + Mission_(type, mission) + ")";
                 }
-                std::string why = type == SHIP_TYPE_COMBAT ? Reasons_(owner, FLEET, star) : type == SHIP_TYPE_TRANSPORT ? "; why: troops go where warships attack, else to where the fleet gathers"
-                    : moves ? "; why: the free planet worth most of those within reach" : "; why: no free planet within reach, or it waits for the scouts";
-                if (why.empty()) why = At_War_(owner) ? "; why: no enemy colony within reach" : "; why: at war with nobody";
-                lines->push_back(line + why);
+                std::string why = type == SHIP_TYPE_COMBAT ? Reasons_(owner, FLEET, star) : type == SHIP_TYPE_TRANSPORT ? "troops go where warships attack, else to where the fleet gathers"
+                    : moves ? "the free planet worth most of those within reach" : "no free planet within reach, or it waits for the scouts";
+                if (why.empty()) why = At_War_(owner) ? "no enemy colony within reach" : "at war with nobody";
+                lines->push_back({owner, "fleet", line, why});
             }
         }
 
-        void Empire_(const std::string& stamp, int16_t player, bool stands, std::vector<std::string>* lines) {
+        // Taken into service, sent away, given a post. The reason is the engine's own (aileader.cpp): the post where it brings most.
+        void Leaders_(std::vector<s_line>* lines) {
+            for (int32_t i = 0; i < MAX_LEADERS && static_cast<size_t>(i) < g_leaders.size(); ++i) {
+                const s_leader_data& leader = MOX::leaders[i];
+                const s_leader_was& was = g_leaders[i];
+                const std::string name = "leader " + std::to_string(i);
+                // In an empire's service: one who only waits for hire there is not (officer.cpp Set_Officer_To_Player).
+                constexpr int8_t WAITS = 4;
+                const int32_t served = was.status >= 0 && was.status != WAITS ? was.owner : -1;
+                const int32_t serves = leader.status >= 0 && leader.status != WAITS ? leader.player_index : -1;
+                if (served != serves) {
+                    if (Computer_(served)) lines->push_back({static_cast<int16_t>(served), "leaders", name + " leaves its service", ""});
+                    if (Computer_(serves)) lines->push_back({static_cast<int16_t>(serves), "leaders", name + " is hired", ""});
+                } else if (Computer_(serves) && leader.location >= 0 && (was.location != leader.location || was.status != leader.status)) {
+                    if (leader.type == LEADER_TYPE_SHIP && leader.location < MOX::NUM_SHIPS) {
+                        lines->push_back({leader.player_index, "leaders", name + " takes command of ship " + std::to_string(leader.location), ""});
+                    } else if (leader.type != LEADER_TYPE_SHIP && leader.location < MOX::NUM_STARS) {
+                        lines->push_back({leader.player_index, "leaders", name + " governs star " + Star_(leader.location), ""});
+                    }
+                }
+            }
+        }
+
+        void Empire_(int16_t player, bool stands, std::vector<s_line>* lines) {
             const s_player& me = MOX::player[player];
             const s_empire_was& was = g_empires[player];
-            const std::string who = stamp + " player " + std::to_string(player);
+            const auto say = [&](const char* topic, std::string text, std::string why = {}) { lines->push_back({player, topic, std::move(text), std::move(why)}); };
             const std::string strategy = Reasons_(player, STRATEGY, 0);
             if (stands || was.objective != me.objectives || !strategy.empty()) {
                 int32_t hands[4] = {};
@@ -156,34 +192,61 @@ namespace decision_log {
                         ++hands[POP::Is_Farmer(pop) ? 0 : POP::Is_Worker(pop) ? 1 : POP::Is_Scientist(pop) ? 2 : 3];
                     }
                 }
-                lines->push_back(who + Print(" empire: race %d, objective %d, treasury %d (%+d a turn), food %+d, farmers %d, workers %d, scientists %d, others %d", (int)me.race,
-                    (int)me.objectives, (int)me.bc, (int)me.surplus_bc, (int)me.surplus_food, (int)hands[0], (int)hands[1], (int)hands[2], (int)hands[3]) + strategy);
+                say("empire", Print("race %d, objective %d, treasury %d (%+d a turn), food %+d, farmers %d, workers %d, scientists %d, others %d", (int)me.race,
+                    (int)me.objectives, (int)me.bc, (int)me.surplus_bc, (int)me.surplus_food, (int)hands[0], (int)hands[1], (int)hands[2], (int)hands[3]), strategy);
             }
             if (was.field != me.current_research_field || was.application != me.current_research_application) {
-                lines->push_back(who + Print(" research: field %d application %d after %d application %d", (int)me.current_research_field, (int)me.current_research_application,
-                    (int)was.field, (int)was.application) + Reasons_(player, RESEARCH, 0));
+                say("research", Print("field %d application %d after %d application %d", (int)me.current_research_field, (int)me.current_research_application,
+                    (int)was.field, (int)was.application), Reasons_(player, RESEARCH, 0));
             }
-            if (was.tax != me.tax_rate) lines->push_back(who + Print(" taxes: %d after %d", (int)me.tax_rate, (int)was.tax));
+            if (was.offer >= 0 && was.offer < MAX_LEADERS && me.officer_for_hire < 0 && MOX::leaders != nullptr &&
+                (MOX::leaders[was.offer].player_index != player || MOX::leaders[was.offer].status == 4 || MOX::leaders[was.offer].status < 0)) {
+                say("leaders", "leader " + std::to_string(was.offer) + " is refused");
+            }
+            if (was.tax != me.tax_rate) say("taxes", Print("%d after %d", (int)me.tax_rate, (int)was.tax));
             for (int16_t other = 0; other < MOX::NUM_PLAYERS; ++other) {
                 if (was.spies[other] != me.spies[other]) {
-                    lines->push_back(who + Print(" spies: at player %d %d (mission %d) after %d (mission %d)", (int)other, me.spies[other] & 0x3F, me.spies[other] >> 6,
+                    say("spies", Print("at player %d %d (mission %d) after %d (mission %d)", (int)other, me.spies[other] & 0x3F, me.spies[other] >> 6,
                         was.spies[other] & 0x3F, was.spies[other] >> 6));
                 }
                 if (other == player || MOX::player[other].eliminated != 0) continue;
                 const std::string why = Reasons_(player, DIPLOMACY, other);
                 if (was.treaty[other] != me.treaty[other]) {
-                    lines->push_back(who + Print(" diplomacy: treaty %d with player %d after %d", (int)me.treaty[other], (int)other, (int)was.treaty[other]) + why);
+                    say("diplomacy", Print("treaty %d with player %d after %d", (int)me.treaty[other], (int)other, (int)was.treaty[other]), why);
                 } else if (!why.empty() && stands) {
-                    lines->push_back(who + Print(" diplomacy: treaty %d with player %d stays", (int)me.treaty[other], (int)other) + why);
+                    say("diplomacy", Print("treaty %d with player %d stays", (int)me.treaty[other], (int)other), why);
+                }
+                // Both sides hold the same treaty: said once.
+                if (other > player || !Computer_(other)) {
+                    if (was.trade[other] != me.trade_treaty[other]) {
+                        say("diplomacy", Print("%s with player %d", me.trade_treaty[other] != 0 ? "a trade treaty" : "no trade treaty any more", (int)other));
+                    }
+                    if (was.research[other] != me.research_treaty[other]) {
+                        say("diplomacy", Print("%s with player %d", me.research_treaty[other] != 0 ? "a research treaty" : "no research treaty any more", (int)other));
+                    }
+                }
+                if (was.tribute[other] != me.tribute_treaty[other]) {
+                    say("diplomacy", Print("tribute with player %d: %d after %d", (int)other, (int)me.tribute_treaty[other], (int)was.tribute[other]));
                 }
             }
             const std::string unspent = Reasons_(player, PURCHASE, -1);
-            if (stands && !unspent.empty()) lines->push_back(who + " purchase: nothing" + unspent);
+            if (stands && !unspent.empty()) say("purchase", "nothing", unspent);
+            for (size_t slot = 0; slot < was.designs.size(); ++slot) {
+                const s_ship_design& design = me.ship_designs[slot];
+                if (Same_Design(was.designs[slot], design) || design.cost <= 0) continue;
+                std::string arms;
+                for (const s_ship_weapons& weapon : design.ship_weapon) {
+                    if (weapon.type > 0 && weapon.count > 0) arms += (arms.empty() ? "" : ", ") + Print("%d x weapon %d", (int)weapon.count, (int)weapon.type);
+                }
+                say("designs", Print("design %d: hull %d, armour %d, shield %d, computer %d, cost %d: ", (int)slot, (int)design.size, (int)design.armor_type,
+                    (int)design.shield_type, (int)design.computer_type, (int)design.cost) + (arms.empty() ? "no arms" : arms));
+            }
         }
     } // namespace
 
     void Turn_Starts() {
-        g_open = level != NOTHING;
+        game_journal::Seats_Start();
+        g_open = level != NOTHING || game_journal::Wants_Rivals();
         g_why.clear();
         if (!g_open) return;
         g_colonies.assign(static_cast<size_t>(std::max<int32_t>(0, MOX::NUM_COLONIES)), {});
@@ -203,7 +266,16 @@ namespace decision_log {
             for (int16_t other = 0; other < MAX_PLAYERS; ++other) {
                 was.spies[other] = me.spies[other];
                 was.treaty[other] = me.treaty[other];
+                was.trade[other] = me.trade_treaty[other];
+                was.research[other] = me.research_treaty[other];
+                was.tribute[other] = me.tribute_treaty[other];
             }
+            std::copy(std::begin(me.ship_designs), std::end(me.ship_designs), was.designs.begin());
+            was.offer = me.officer_for_hire;
+        }
+        g_leaders.clear();
+        if (MOX::leaders != nullptr) {
+            for (int32_t i = 0; i < MAX_LEADERS; ++i) g_leaders.push_back({MOX::leaders[i].player_index, MOX::leaders[i].status, MOX::leaders[i].location});
         }
     }
 
@@ -227,19 +299,37 @@ namespace decision_log {
     }
 
     std::vector<std::string> Turn_Is_Decided() {
-        std::vector<std::string> lines;
-        if (!g_open) return lines;
-        const std::string stamp = "decision: stardate " + std::to_string(MOX::stardate);
+        game_journal::Seats_End();
+        std::vector<std::string> said;
+        if (!g_open) return said;
+        std::vector<s_line> lines;
         const bool stands = level == ALL || MOX::stardate % STAND == 0;
         for (int16_t player = 0; player < std::min<int16_t>(MAX_PLAYERS, MOX::NUM_PLAYERS); ++player) {
-            if (Computer_(player)) Empire_(stamp, player, stands, &lines);
+            if (Computer_(player)) Empire_(player, stands, &lines);
         }
-        Colonies_(stamp, stands, &lines);
-        Ships_(stamp, stands, &lines);
-        for (const std::string& line : lines) SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "%s", text_language::To_Utf8(line).c_str());
+        Colonies_(stands, &lines);
+        Ships_(stands, &lines);
+        Leaders_(&lines);
+        if (level != NOTHING) {
+            for (const s_line& line : lines) {
+                said.push_back("decision: stardate " + std::to_string(MOX::stardate) + " player " + std::to_string(line.player) + " " + line.topic + ": " + line.text +
+                    (line.why.empty() ? "" : "; why: " + line.why));
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "%s", text_language::To_Utf8(said.back()).c_str());
+            }
+        }
+        game_journal::Rivals(lines);
         g_open = false;
         g_why.clear();
-        return lines;
+        return said;
     }
 
+    bool Same_Design(const s_ship_design& a, const s_ship_design& b) {
+        if (a.size != b.size || a.shield_type != b.shield_type || a.computer_type != b.computer_type || a.armor_type != b.armor_type ||
+            std::memcmp(a.special_device_flags, b.special_device_flags, sizeof(a.special_device_flags)) != 0) {
+            return false;
+        }
+        return std::equal(std::begin(a.ship_weapon), std::end(a.ship_weapon), std::begin(b.ship_weapon), [](const s_ship_weapons& x, const s_ship_weapons& y) {
+            return x.count == y.count && (x.count <= 0 || (x.type == y.type && x.firing_arc == y.firing_arc && x.specials == y.specials));
+        });
+    }
 } // namespace decision_log

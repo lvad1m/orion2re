@@ -181,6 +181,14 @@
       base_type: "uint8",
       values: { off: 0, decisions: 1, full: 2 },
     },
+    game_journal_mode: {
+      title: "Game journal mode",
+      description: "Selects what the journal of a game keeps.",
+      remarks: "off writes nothing, you writes your own game with what the engine would have done in your place, and all adds a second file with the rivals' decisions.",
+      kind: "enum",
+      base_type: "uint8",
+      values: { off: 0, you: 1, all: 2 },
+    },
     antaran_difficulty_band: {
       title: "Antaran difficulty band",
       description: "Selects the difficulty band used by Antaran resource and retirement policy.",
@@ -4311,6 +4319,31 @@
       type: "mentat_open_when",
       default: "critical",
       bind_root: { header: "game/mentat.h", symbol: "mentat::open_when" },
+    },
+
+    game_journal: {
+      title: "Journal of the game",
+      description: "Writes a journal of your game as plain text: every turn what the engine would do in your place and why, what you did, and where the two differ; battles, news and the end of the game. all adds a second file with the decisions of your rivals and their reasons, which gives their plans away. The files are for you to read or to hand to an AI for a review.",
+      remarks: "Local to this machine; the game itself is unchanged and sends nothing. The files hold figures and the game's own names only: what you type (your ruler, your race, ship designs, renamed stars) is replaced, and there are no paths, dates or data of your computer in them. There is no journal of a network game.",
+      examples: ["interface game_journal = you;", "interface game_journal = all;"],
+      group: "interface",
+      namespace: "interface",
+      type: "game_journal_mode",
+      default: "off",
+      bind_root: { header: "game/game_journal.h", symbol: "game_journal::mode" },
+    },
+
+    game_journal_folder: {
+      title: "Folder of the game journal",
+      description: "Sets the folder the journal of the game is written to. Empty: the subfolder game_journal beside the game. A relative folder is taken from the game's own.",
+      remarks: "Local to this machine. Write the folder with forward slashes. Files that are there are never deleted.",
+      examples: ["interface game_journal_folder = \"D:/moo2-journal\";"],
+      group: "interface",
+      namespace: "interface",
+      type: "string",
+      constraints: { max_length: 200 },
+      default: "",
+      bind_root: { header: "game/game_journal.h", symbol: "game_journal::folder" },
     },
 
     mentat_shown: {
