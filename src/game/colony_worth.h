@@ -39,6 +39,10 @@ namespace colony_worth {
     // `at_war`: one settler at a time, the rest of the production is the fleet's.
     std::vector<s_order> Orders(int16_t player, std::vector<int32_t> yards, bool ships, bool at_war);
 
+    // The colony base, colony ship or outpost ship `colony` is building now: the worth of the best site left to it by the other settlers, as
+    // of the day it is finished, with the race's leaning as in Orders. 0: no site.
+    double In_Yard(int32_t colony);
+
     // The best site for an outpost ship at `star` that flies there, -1: none is worth it. `spoken_for`: per star, another one is on its way.
     int32_t Outpost_Site(int16_t player, int16_t star, const std::vector<uint8_t>& spoken_for);
 } // namespace colony_worth

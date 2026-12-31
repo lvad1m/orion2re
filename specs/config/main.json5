@@ -10728,6 +10728,37 @@
       },
     },
 
+    rules_purchase_worth: {
+      title: "Advisor buys by what a purchase is worth",
+      description: "An advised computer empire spends its money where it brings most: a unit of industry bought in a colony moves the whole queue of that colony forward, so it is worth most in a young colony with many useful buildings ahead, and it costs 2, 5 or 10 BC by how far the work has come. Money is kept only for a reserve, for a leader worth hiring, and for a better purchase in the turns ahead. Off: the original rule, which keeps three quarters of the treasury.",
+      remarks: "Effective only while advisor enabled is true and for the players in advisor active_players. Warships and defences in a colony that foreign ships fly to are bought by the original rule either way.",
+      examples: ["advisor rules_purchase_worth = false;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: true,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_purchase_worth",
+      },
+    },
+
+    purchase_worth_scope: {
+      title: "Which empires buy by worth",
+      description: "For benches: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      remarks: "Effective only while advisor rules_purchase_worth is true.",
+      examples: ["advisor purchase_worth_scope = 1;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::purchase_worth_scope",
+      },
+    },
+
     rules_war_worth: {
       title: "Advisor begins wars by their expected outcome",
       description: "An advised computer empire begins a war, whatever the pretext, only when its chance to gain colonies is clearly above its chance to lose them (20 points; 10 for a warlike race, 30 for a peaceful one), by fleets, technology and population as the history graph shows them. Against an empire about to win the council it always may.",

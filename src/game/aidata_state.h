@@ -2,6 +2,7 @@
 
 #include "ai_constants.h"
 #include "ai_prudence.h"
+#include "purchase_worth.h"
 #include "tax_worth.h"
 #include "troops_worth.h"
 #include "world_view.h"
@@ -334,6 +335,7 @@ namespace AIDATA {
         };
         std::vector<s_by_taste> by_taste;
         tax_worth::s_choice tax;  // set this turn (tax_worth.h)
+        std::vector<purchase_worth::s_offer> bought;  // this turn, by worth (purchase_worth.h)
     };
 
     struct s_refit_candidate {

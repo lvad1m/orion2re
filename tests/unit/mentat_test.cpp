@@ -16,12 +16,14 @@
 #include "game/colony_worth.h"
 #include "game/defence_worth.h"
 #include "game/fleet_worth.h"
+#include "game/purchase_worth.h"
 #include "game/research_worth.h"
 #include "game/war_odds.h"
 #include "game/aidata.h"
 #include "game/aimove.h"
 #include "game/shipstak.h"
 #include "game/advisor.h"
+#include "game/advisor_apply.h"
 #include "game/ambition.h"
 #include "game/advisor_directive.h"
 #include "game/advisor_intel.h"
@@ -6228,6 +6230,14 @@ DOCTEST_TEST_CASE("building worth: the promise is the game's own figure, and not
         DOCTEST_CHECK(memcmp(&colony, &sol, sizeof(colony)) == 0);
         DOCTEST_CHECK(memcmp(&planet, &MOX::planet[sol.planet], sizeof(planet)) == 0);
     }
+    // The same sums for all of them at once, for the purchases (purchase_worth.h).
+    const std::vector<building_worth::s_work> works = building_worth::Works(&sol, building_worth::Rates(sol.owner));
+    for (const int16_t building : {BUILDING_AUTOMATED_FACTORY, BUILDING_RESEARCH_LAB, BUILDING_BIOSPHERES, BUILDING_TERRAFORMING}) {
+        const auto work = std::find_if(works.begin(), works.end(), [building](const auto& w) { return w.building == building; });
+        DOCTEST_REQUIRE(work != works.end());
+        DOCTEST_CHECK(work->yields == doctest::Approx(of[building].yields));
+    }
+    DOCTEST_CHECK(memcmp(&colony, &sol, sizeof(colony)) == 0);
     DOCTEST_CHECK(game_random::Get_Random_Seed() == 77);
 
     s_colony without = sol, with = sol;
@@ -7200,8 +7210,15 @@ DOCTEST_TEST_CASE("colony worth: a planet by what its colony will yield, a settl
     TECHDATA::buildings[BUILDING_COLONY_BASE].cost = 30000;  // more than the colony will ever give back
     DOCTEST_CHECK(colony_worth::Orders(1, {0}, false, false).empty());
     TECHDATA::buildings[BUILDING_COLONY_BASE].cost = 200;
+    // In the yard it is worth the best planet left to it, and to a purchase that much beyond its cost.
+    sol.producing[0] = BUILDING_COLONY_BASE;
+    const double leaning = advisor::Weight_Percent(1, advisor::WEIGHT_COLONIZATION) / 100.0;
+    DOCTEST_CHECK(colony_worth::In_Yard(0) == doctest::Approx(leaning * huge * building_worth::Discount(1)));
+    DOCTEST_CHECK(purchase_worth::Queue(0).steps[0].beyond == doctest::Approx(leaning * huge * building_worth::Discount(1) - 200));
+    sol.producing[1] = BUILDING_COLONY_BASE;  // another one takes the huge planet
+    DOCTEST_CHECK(colony_worth::In_Yard(0) == doctest::Approx(leaning * small * building_worth::Discount(1)));
+    sol.producing[0] = COLONY_PRODUCTION_NONE;
     // At war the second settler waits for the first.
-    sol.producing[1] = BUILDING_COLONY_BASE;
     DOCTEST_CHECK(colony_worth::Orders(1, {0}, false, true).empty());
 
     DOCTEST_CHECK(colony_worth::Enabled(1));  // on by default since the exam of 28.12.2026
@@ -8525,6 +8542,121 @@ DOCTEST_TEST_CASE("the journal of the game: its files go on after a load, and an
     DOCTEST_CHECK_FALSE(game_journal::Failed(MOX::stardate + 2));
 }
 
+}
+
+DOCTEST_TEST_CASE("purchase worth: a unit of industry by what it brings forward, and the price of money") {
+    using namespace purchase_worth;
+    test::s_saved_value<int32_t> horizon{advisor::building_horizon};
+    advisor::building_horizon = 77;
+    const auto queue = [](double makes, double spent, std::vector<s_step> steps) {
+        s_queue q{.colony = 0, .spent = spent, .makes = std::vector<double>(78, makes), .steps = std::move(steps)};
+        Reckon(&q);
+        return q;
+    };
+    // A colony with nothing better ahead: a unit is a unit, at 10, 5 and 2 BC.
+    const s_queue ships = queue(10, 50, {{.cost = 100}});
+    DOCTEST_CHECK(Now(ships, 0, 5) == doctest::Approx(0.1));
+    DOCTEST_CHECK(Now(ships, 0, 20) == doctest::Approx(0.2));
+    DOCTEST_CHECK(Now(ships, 0, 50) == doctest::Approx(0.5));
+    DOCTEST_CHECK(Whole(ships, 0, 0) == doctest::Approx(100.0 / 400));
+    DOCTEST_CHECK(Whole(ships, 0, 50) == doctest::Approx(0.5));
+    // Two units a turn and a building that yields 240 beyond its cost: every unit brings it half a turn forward.
+    const s_queue young = queue(2, 30, {{.cost = 60, .beyond = 240}});
+    DOCTEST_CHECK(Now(young, 0, 0) == doctest::Approx((1 + 240 / (2 * 77.0)) / 10));
+    DOCTEST_CHECK(Whole(young, 0, 30) == doctest::Approx((30 + 240 * (1 - std::exp(-15 / 77.0))) / 60));
+    // The building behind the one in the yard counts too, less for the turns it is off.
+    const s_queue behind = queue(2, 0, {{.cost = 60}, {.cost = 60, .beyond = 240}});
+    DOCTEST_CHECK(behind.steps[0].ahead == doctest::Approx(240 * std::exp(-30 / 77.0)));
+    DOCTEST_CHECK(Now(behind, 0, 0) < Now(young, 0, 0));
+    DOCTEST_CHECK(Now(behind, 0, 0) > Now(ships, 0, 0));
+    // A colony that will soon make more does not need the money so much.
+    s_queue grows = behind;
+    for (size_t i = 0; i < grows.makes.size(); ++i) grows.makes[i] = 2 + 0.5 * static_cast<double>(i);
+    Reckon(&grows);
+    DOCTEST_CHECK(grows.steps[0].industry > 2);
+    DOCTEST_CHECK(Now(grows, 0, 0) < Now(behind, 0, 0));
+    // The price of money: the least with plenty; with little, what keeps it for the better purchase (60 BC of 100, the ships cost 100).
+    DOCTEST_CHECK(Price({ships, young}, 1000, 0, 0.5, 0.98) == 0.5);
+    // More money than the works of the horizon can take: a BC is worth less and less, down to what it will be worth at the end.
+    DOCTEST_CHECK(Price({ships}, 100000, 0, 0.1, 0.98) == 0.1);
+    const double rich = Price({ships}, 1000, 0, 0.1, 0.98);
+    DOCTEST_CHECK(rich < 0.5);
+    DOCTEST_CHECK(rich > 0.1);
+    DOCTEST_CHECK(rich < Price({ships}, 300, 0, 0.1, 0.98));
+    const double dear = Price({ships, young}, 100, 0, 0.5, 0.98);
+    DOCTEST_CHECK(dear > 0.5);
+    DOCTEST_CHECK(dear <= Whole(young, 0, 30));
+    // ... and also when that purchase can be paid only a few turns later.
+    DOCTEST_CHECK(Price({queue(10, 80, {{.cost = 100}}), queue(2, 0, {{.cost = 60, .beyond = 2000}})}, 100, 20, 0.5, 0.98) > 0.5);
+}
+
+DOCTEST_TEST_CASE("purchase worth: the computer in the player's seat spends all but its reserve, and the mentat says why") {
+    s_scope scope;
+    s_recommend_scope tables;
+    test::s_game_state state;
+    Setup_(&state);
+    Basics_(&state);
+    test::s_saved_value<bool> on{advisor::enabled};
+    test::s_saved_value<bool> rule{advisor::rules_purchase_worth};
+    test::s_saved_value<bool> designs{advisor::rules_battle_lessons};  // needs the ships' names
+    advisor::enabled = true;
+    advisor::rules_battle_lessons = false;
+    s_player& me = state.players[0];
+    s_colony& sol = state.colonies[0];
+    me.surplus_bc = 20;
+    // An outpost ship, 60 of 100 made: 80 BC.
+    Ship_(&state, 1, 0, 0, 100, 100);
+    state.ships[1].status = 6;
+    state.ships[1].d.ship_type = SHIP_TYPE_OUTPOST;
+    state.ships[1].d.cost = 100;
+    for (int16_t& item : sol.producing) item = COLONY_PRODUCTION_NONE;
+    sol.producing[0] = COLBLDG::Colony_Production_From_Ship_Index(1);
+    sol.production_spent = 60;
+    const int32_t keeps = purchase_worth::Keeps(0);
+    DOCTEST_CHECK(keeps >= prudence::Reserve(0));
+    // The original keeps three quarters: 80 BC take more than 320.
+    me.bc = keeps + 80;
+    advisor::rules_purchase_worth = false;
+    DOCTEST_CHECK(Computed_().purchases.empty());
+    advisor::rules_purchase_worth = true;
+    mentat::s_computer_turn turn = Computed_();
+    DOCTEST_REQUIRE(turn.purchases.size() == 1);
+    DOCTEST_CHECK(turn.purchases[0].price == 80);
+    DOCTEST_CHECK(turn.purchases[0].unit == 2);
+    DOCTEST_CHECK(me.bc == keeps + 80);  // the player's own money is left alone
+    std::vector<mentat::s_advice> advice;
+    {
+        mentat::s_read_only_scope read_only;
+        mentat::s_advice_input in;
+        DOCTEST_REQUIRE(mentat::Advice_Input(0, &in));
+        mentat::Turn_Advice(0, in, &advice);
+    }
+    const auto line = std::find_if(advice.begin(), advice.end(), [](const mentat::s_advice& a) { return a.kind == mentat::ADVICE_ECON_BUY; });
+    DOCTEST_REQUIRE(line != advice.end());
+    DOCTEST_CHECK(Has_Text_(mentat::Utf8(line->why), ("80 BC. You have " + std::to_string(keeps + 80) + " BC: " + std::to_string(keeps) + " BC stay in the treasury. More than half of it is done").c_str()));
+    // One BC less, and the reserve comes first.
+    me.bc = keeps + 79;
+    DOCTEST_CHECK(Computed_().purchases.empty());
+    // Two thirds of the work still to do: later it is cheaper. With more money than there are uses for it, why wait.
+    sol.production_spent = 30;
+    sol.production[ECON_INDUSTRY] = 8;
+    sol.maintenance[ECON_INDUSTRY] = 0;
+    me.surplus_bc = 0;
+    me.bc = keeps + 200;
+    purchase_worth::s_plan plan = purchase_worth::Plan(0, {});
+    DOCTEST_CHECK(plan.buys.empty());
+    DOCTEST_CHECK(plan.best.colony == 0);
+    DOCTEST_CHECK(plan.price > 0.2);
+    me.bc = 20000;
+    plan = purchase_worth::Plan(0, {});
+    DOCTEST_REQUIRE(plan.buys.size() == 1);
+    DOCTEST_CHECK(plan.buys[0].unit == 5);
+    DOCTEST_CHECK(plan.price < 0.2);
+    // In a deficit a BC is kept for the tax it saves, unless the treasury outlasts it anyway.
+    me.surplus_bc = -20;
+    DOCTEST_CHECK(purchase_worth::Plan(0, {}).price < 0.2);
+    me.bc = keeps + 400;
+    DOCTEST_CHECK(purchase_worth::Plan(0, {}).price >= tax_worth::KEPT_IN_NEED);
 }
 
 DOCTEST_TEST_CASE("tax worth: what a BC in the treasury is worth, by the surprises of the next turn") {

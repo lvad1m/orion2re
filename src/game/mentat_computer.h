@@ -61,6 +61,8 @@ namespace mentat {
         int32_t colony = -1;
         int32_t price = 0;
         int32_t turns = 0;  // to the end without the purchase
+        int32_t unit = 0;    // bought by worth (purchase_worth.h): BC a unit of industry, 0: by the dice
+        int32_t behind = 0;  // ... and the buildings waiting behind it
     };
     // A field to research, and the application to take in it, in the order of prudence::Research_Order: food for an empire that starves,
     // then range for one whose ships reach no unexplored star, then by the computer's weights.

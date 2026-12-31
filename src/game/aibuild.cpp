@@ -3,11 +3,13 @@
 #include "game/decision_log.h"
 
 #include "legacy_world.h"
+#include "game/advisor.h"
 #include "game/advisor_apply.h"
 #include "game/advisor_directive.h"
 #include "game/ai_prudence.h"
 #include "game/building_worth.h"
 #include "game/defence_worth.h"
+#include "game/purchase_worth.h"
 #include "game/troops_worth.h"
 
 namespace AIBUILD {
@@ -450,6 +452,19 @@ namespace AIBUILD {
             limit = 50;
         }
 
+        // The dice go on buying only what cannot wait: ships and defences where foreign ships arrive.
+        const bool by_worth = purchase_worth::Enabled(static_cast<int16_t>(player_idx));
+        const auto pressing = [&](int16_t i) {
+            const int16_t item = world->colonies[i].producing[0];
+            return ai->colonies[legacy_world::Colony_Id(i)].other_player_arrivals && !building_worth::Of_Economy(item) && item != BUILDING_COLONY_BASE;
+        };
+        std::vector<int16_t> left_out;
+        if (by_worth) {
+            for (int16_t i = 0; i < world->Colony_Count(); ++i) {
+                if (world->colonies[i].owner == static_cast<int8_t>(player_idx) && pressing(i)) left_out.push_back(i);
+            }
+        }
+
         std::optional<uint32_t> chosen_colony;
         int32_t cheapest = INT32_MAX;
         do {
@@ -464,6 +479,7 @@ namespace AIBUILD {
 
                 if (colony->owner != (int8_t)player_idx) continue;
                 if (colony->bought_outright != 0) continue;
+                if (by_worth && !pressing(i)) continue;
 
                 int16_t planet_idx = colony->planet;
                 int16_t star_idx = world->planets[planet_idx].star_index;
@@ -533,11 +549,30 @@ namespace AIBUILD {
                     decision_log::Why(static_cast<int16_t>(player_idx), decision_log::PURCHASE, *colony_index, decision_log::Print("saves %d turns for %d of %d in the treasury, %d stay at least",
                         (int)COLCALC::Colony_N_Turns_To_Produce(&world->colonies[*colony_index]), (int)COLCALC::Colony_Cost_To_Buy_Producing_Product(&world->colonies[*colony_index]),
                         (int)player->bc, (int)limit));
+                    if (advisor::enabled && !best_play) purchase_worth::Log(static_cast<int16_t>(player_idx), *colony_index, false, 0, limit);
                     COLCALC::Colony_Buy_Outright(*colony_index);
                 }
             }
 
         } while (chosen_colony);
+        if (by_worth) {
+            const int16_t me = static_cast<int16_t>(player_idx);
+            const purchase_worth::s_plan plan = purchase_worth::Plan(me, left_out);
+            ai->players[player_idx].build.bought = plan.buys;
+            for (const purchase_worth::s_offer& offer : plan.buys) {
+                decision_log::Why(me, decision_log::PURCHASE, offer.colony, decision_log::Print("%d BC for %d units of industry give %.2f a BC, a BC is worth %.2f; %d in the treasury, %d are kept",
+                    (int)offer.cost, (int)offer.units, offer.gives, plan.price, (int)player->bc, (int)plan.keeps));
+                if (!best_play) purchase_worth::Log(me, offer.colony, true, plan.price, plan.keeps);
+                COLCALC::Colony_Buy_Outright(offer.colony);
+            }
+            if (plan.best.colony >= 0) {
+                decision_log::Why(me, decision_log::PURCHASE, -1, decision_log::Print("not bought: the work of colony %d, %d BC would give %.2f a BC, a BC is worth %.2f; %d in the treasury, %d are kept",
+                    (int)plan.best.colony, (int)plan.best.cost, plan.best.gives, plan.price, (int)player->bc, (int)plan.keeps));
+            } else if (plan.price == 0) {
+                decision_log::Why(me, decision_log::PURCHASE, -1, decision_log::Print("no work it could pay for: %d in the treasury, %d are kept", (int)player->bc, (int)plan.keeps));
+            }
+            return;
+        }
         if (cheapest != INT32_MAX) {
             decision_log::Why(static_cast<int16_t>(player_idx), decision_log::PURCHASE, -1, decision_log::Print("the cheapest costs %d, the treasury holds %d, keeps %d and pays %d of upkeep",
                 (int)cheapest, (int)player->bc, (int)limit, (int)total_maintenance));

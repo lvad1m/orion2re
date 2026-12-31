@@ -331,6 +331,11 @@ namespace mentat {
                 s_colony copy = was;
                 turn.purchases.push_back({.colony = i, .price = COLCALC::Colony_Cost_To_Buy_Producing_Product(&copy),
                     .turns = COLCALC::Colony_N_Turns_To_Produce(&copy)});
+                for (const purchase_worth::s_offer& offer : needs.bought) {
+                    if (offer.colony != i) continue;
+                    turn.purchases.back().unit = offer.unit;
+                    turn.purchases.back().behind = offer.behind;
+                }
             }
             if (is.producing[0] != was.producing[0] && !(Goods_(is.producing[0]) && Goods_(was.producing[0]))) {
                 s_queue_plan plan;

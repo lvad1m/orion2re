@@ -90,6 +90,8 @@ namespace leader_rules {
         int16_t Hire() const { return best >= 0 ? best : leaving; }
     };
     s_pool Pool(int16_t player, const s_purse& purse);
+    // The price of the cheapest leader of use in the pool who only waits for the money; 0: none.
+    int32_t Saves_For(int16_t player);
 
     // ---- the computer's turn ----
 

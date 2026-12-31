@@ -252,6 +252,20 @@ namespace leader_rules {
         return pool;
     }
 
+    int32_t Saves_For(int16_t player) {
+        s_purse purse = Purse(player);
+        if (Pool(player, purse).Hire() >= 0) return 0;  // it is there
+        purse.bc = INT32_MAX / 2;
+        int32_t price = 0;
+        for (int16_t i = 0; i < MAX_LEADERS; ++i) {
+            const s_leader_data& leader = MOX::leaders[i];
+            if (leader.player_index != player || leader.status != FOR_HIRE || Answer(player, i, purse) != ANSWER_HIRE) continue;
+            const int32_t cost = OFFICER::Officer_Cost(player, i);
+            if (price == 0 || cost < price) price = cost;
+        }
+        return price;
+    }
+
     bool Enabled(int16_t player) {
         return advisor::enabled && advisor::rules_leaders && player >= 0 && player < MAX_PLAYERS &&
             ((advisor::active_players >> player) & 1) != 0 && MOX::player[player].objectives != PLAYER_OBJECTIVE_HUMAN;

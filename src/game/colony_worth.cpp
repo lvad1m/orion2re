@@ -111,8 +111,9 @@ namespace colony_worth {
         }
 
         // The planets a settler can take now, the best first, less those the settlers under way take: a ship that flies takes the best of
-        // its star, a base the best of its system, a ship that waits or is being built the best of all.
-        std::vector<s_site> Sites_(int16_t player, const building_worth::s_rates& rates, int32_t* under_way) {
+        // its star, a base the best of its system, a ship that waits or is being built the best of all. `but_for`: the settler this colony
+        // is building takes none, its site is asked for.
+        std::vector<s_site> Sites_(int16_t player, const building_worth::s_rates& rates, int32_t* under_way, int32_t but_for = -1) {
             const game::s_view world = legacy_world::World();
             std::vector<s_site> sites;
             for (int32_t p = 0; p < world.Planet_Count(); ++p) {
@@ -140,7 +141,8 @@ namespace colony_worth {
                 const s_colony& colony = MOX::colony[i];
                 if (colony.owner != player || colony.planet < 0) continue;
                 int32_t bases = colony.buildings[BUILDING_COLONY_BASE] != 0 ? 1 : 0;
-                for (const int16_t item : colony.producing) {
+                for (const int16_t& item : colony.producing) {
+                    if (i == but_for && &item == &colony.producing[0]) continue;
                     bases += item == BUILDING_COLONY_BASE ? 1 : 0;
                     const s_ship_data* ship = prudence::Queued_Ship(item);
                     if (item == COLONY_PRODUCTION_COLONY_SHIP || (ship != nullptr && ship->d.ship_type == SHIP_TYPE_COLONY)) {
@@ -384,6 +386,37 @@ namespace colony_worth {
             instead.erase(instead.begin() + static_cast<std::ptrdiff_t>(of_yard));
         }
         return orders;
+    }
+
+    double In_Yard(int32_t colony) {
+        const s_colony& yard = MOX::colony[colony];
+        const auto player = static_cast<int16_t>(yard.owner);
+        const int16_t item = yard.producing[0], from = MOX::planet[yard.planet].star_index;
+        const s_ship_data* ship = prudence::Queued_Ship(item);
+        const bool outpost = item == COLONY_PRODUCTION_OUTPOST_SHIP || (ship != nullptr && ship->d.ship_type == SHIP_TYPE_OUTPOST);
+        const building_worth::s_rates rates = building_worth::Rates(player);
+        int32_t under_way = 0;
+        const std::vector<s_site> sites = Sites_(player, rates, &under_way, colony);
+        const auto after = [&](double worth, int16_t to) {
+            return worth * building_worth::Discount(std::max<int32_t>(1, SHIPMOVE::Player_N_Turns_From_Star_To_Star(player, from, to)));
+        };
+        double best = 0;
+        if (outpost) {
+            const s_range range(player, sites, rates, std::max(1, Ship_Cost_(player)));
+            for (const int32_t p : Outpost_Sites_(player)) {
+                int32_t opens = 0;
+                best = std::max(best, after(range.Of(p, &opens), MOX::planet[p].star_index));
+            }
+        } else {
+            for (const s_site& site : sites) {
+                if (item == BUILDING_COLONY_BASE) {
+                    if (site.star == from) best = std::max(best, site.worth * building_worth::Discount(1));
+                } else {
+                    best = std::max(best, after(site.worth, site.star));
+                }
+            }
+        }
+        return best * advisor::Weight_Percent(static_cast<uint8_t>(player), advisor::WEIGHT_COLONIZATION) / 100.0;
     }
 
     int32_t Outpost_Site(int16_t player, int16_t star, const std::vector<uint8_t>& spoken_for) {

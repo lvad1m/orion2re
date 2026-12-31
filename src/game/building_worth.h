@@ -12,6 +12,8 @@
 //
 // Behind `advisor rules_building_worth`. What defence is worth no rule of the game says: the dice of the computer go on choosing between
 // the economy and the rest, with the same draw as before, and only the building of the economy is chosen here.
+#include <vector>
+
 #include "game/race_taste.h"
 
 namespace building_worth {
@@ -25,6 +27,7 @@ namespace building_worth {
         double gain = 0;        // units of industry a turn, once it stands
         int32_t industry = 0, research = 0, food = 0, money = 0;  // of which, net of upkeep
         double colonists = 0;   // colonist-turns more, as of today
+        double yields = 0;      // gain * horizon + the colonists, from the turn it stands on and as of then
         double worth = 0;       // see above
         int32_t turns = 0;      // to build it from what the colony makes now
         int32_t payback = 0;    // turns to repay the cost once it stands, 0: never
@@ -52,6 +55,13 @@ namespace building_worth {
     bool Of_Economy(int16_t building);
     // `building` in the colony of the real table; the colony and its planet are left as they were.
     s_worth Reckon(s_colony* colony, int16_t building);
+    // Every building of the economy the colony can build, and the one in its yard: the cost, and `yields` of s_worth.
+    struct s_work {
+        int16_t building = 0;
+        double cost = 0;
+        double yields = 0;
+    };
+    std::vector<s_work> Works(s_colony* colony, const s_rates& rates);
     // The present worth of knowing a technology: what `building` (BUILDING_NO_BUILDING: none) brings beyond its cost in every colony that
     // can build it, or what the technology itself changes in the colonies' figures and room. Colonies and player are left as they were.
     double Of_Technology(int16_t player, int16_t application, int16_t building, int32_t government = -1);

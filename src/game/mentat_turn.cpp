@@ -165,10 +165,13 @@ namespace mentat {
                 const int16_t item = MOX::colony[plan.colony].producing[0];
                 const int32_t bc = MOX::player[player].bc;
                 const bool stalled = plan.turns <= 0 || plan.turns > 500;  // Colony_N_Turns_To_Produce of a colony that makes nothing
+                std::string worth;
+                if (plan.unit > 0) worth = std::string(" ") + texts::Get(plan.unit <= 2 ? "mentat.advice_why.economy.buy_half" : "mentat.advice_why.economy.buy_early");
+                if (plan.unit > 0 && plan.behind > 0) worth += " " + texts::Expand("mentat.advice_why.economy.buy_queue", {{"behind", Num_(plan.behind)}}, false);
                 Add(ADVICE_ECON_BUY, USUAL, "mentat.advice.economy.buy",
                     {{"star", Star_(plan.colony)}, {"item", Product_Name(player, item)}, {"price", Num_(plan.price)}},
                     stalled ? "mentat.advice_why.economy.buy_stalled" : "mentat.advice_why.economy.buy",
-                    {{"price", Num_(plan.price)}, {"bc", Num_(bc)}, {"left", Num_(bc - plan.price)}, {"turns", Num_(plan.turns)}},
+                    {{"price", Num_(plan.price)}, {"bc", Num_(bc)}, {"left", Num_(bc - plan.price)}, {"turns", Num_(plan.turns)}, {"worth", worth}},
                     {{.kind = ORDER_BUY, .colony = plan.colony, .product = item, .count = plan.price}});
             }
 

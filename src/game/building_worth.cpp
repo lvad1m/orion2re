@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 #include "game/advisor.h"
 #include "game/advisor_apply.h"
@@ -134,41 +135,56 @@ namespace building_worth {
             return best;
         }
 
-        s_worth Reckon_(s_colony* colony, int16_t building, const s_rates& rates) {
-            s_worth out;
+        // The colony without any new building: the same for each that is weighed in it.
+        struct s_before {
+            s_colony colony;      // with its figures, the queue empty
+            double value = 0;
+            int32_t most = 0;     // people
+            int32_t making = 1;   // industry a turn
+            double times = 1;     // growth as it goes now, against the bare formula: what race, leaders and technology make of it
+            double colonist = 0;  // Colonist_
+        };
+
+        s_before Before_(s_colony* colony, const s_rates& rates) {
             s_kept kept(colony);
             // Trade goods and housing turn the industry into something else: the queue stands empty while the colony is weighed.
             colony->producing[0] = COLONY_PRODUCTION_NONE;
             COLCALC::Pre_Import_Computing(colony);
-            const double without = Value_(*colony, rates);
-            const s_colony before = *colony;
-            const int32_t most = Most_People_(*colony);
-            const int32_t cost = std::max(1, COLCALC::Colony_Product_Cost(colony, building));
-            const int32_t left = std::max(0, cost - colony->production_spent);
-            const int32_t making = std::max<int32_t>(1, static_cast<int32_t>(Net_(*colony, ECON_INDUSTRY)));
-            out.turns = std::max(1, (left + making - 1) / making);
-
-            // Growth as it goes now, against the bare formula: what race, leaders and technology make of it.
+            s_before before{.colony = *colony};
+            before.value = Value_(*colony, rates);
+            before.most = Most_People_(*colony);
+            before.making = std::max<int32_t>(1, static_cast<int32_t>(Net_(*colony, ECON_INDUSTRY)));
             int32_t grows = 0;
             for (const int16_t part : colony->pop_growth) grows += part;
-            const double bare = Growth(colony->n_pops, most, 1, 0) * 1000;
-            const double times = bare > 0 && grows > 0 ? std::clamp(grows / bare, 0.25, 4.0) : 1.0;
+            const double bare = Growth(colony->n_pops, before.most, 1, 0) * 1000;
+            before.times = bare > 0 && grows > 0 ? std::clamp(grows / bare, 0.25, 4.0) : 1.0;
+            before.colonist = Colonist_(colony, rates);
+            return before;
+        }
 
-            const double colonist = Colonist_(colony, rates);
+        s_worth Reckon_(s_colony* colony, int16_t building, const s_rates& rates, const s_before& before) {
+            s_worth out;
+            s_kept kept(colony);
+            *colony = before.colony;
+            const int32_t cost = std::max(1, COLCALC::Colony_Product_Cost(colony, building));
+            const int32_t left = std::max(0, cost - colony->production_spent);
+            out.turns = std::max(1, (left + before.making - 1) / before.making);
+
             Finish_(colony, building);
             COLCALC::Pre_Import_Computing(colony);
-            out.gain = Value_(*colony, rates) - without;
-            const auto more_of = [&](int32_t kind) { return static_cast<int32_t>(Net_(*colony, kind) - Net_(before, kind)); };
+            out.gain = Value_(*colony, rates) - before.value;
+            const auto more_of = [&](int32_t kind) { return static_cast<int32_t>(Net_(*colony, kind) - Net_(before.colony, kind)); };
             out.industry = more_of(ECON_INDUSTRY);
             out.research = more_of(ECON_RESEARCH);
             out.food = more_of(ECON_FOOD);
             out.money = more_of(ECON_BC);
             const int32_t most_then = Most_People_(*colony);
             const double more = building == BUILDING_CLONING_CENTER ? COLCALC::cloning_center_growth_bonus : 0;
-            if (most_then != most || more > 0) out.colonists = Colonists_(colony->n_pops, most, most_then, times, more, out.turns);
+            if (most_then != before.most || more > 0) out.colonists = Colonists_(colony->n_pops, before.most, most_then, before.times, more, out.turns);
 
             const double stands = advisor::building_horizon * Discount(out.turns);
-            const double total = out.gain * stands + out.colonists * colonist;
+            const double total = out.gain * stands + out.colonists * before.colonist;
+            out.yields = total / Discount(out.turns);
             out.worth = total / cost;
             if (total > 0) out.payback = static_cast<int32_t>(std::clamp(std::ceil(cost * stands / total), 1.0, 999.0));
             return out;
@@ -203,7 +219,23 @@ namespace building_worth {
         }
     }
 
-    s_worth Reckon(s_colony* colony, int16_t building) { return Reckon_(colony, building, Rates(colony->owner)); }
+    s_worth Reckon(s_colony* colony, int16_t building) {
+        const s_rates rates = Rates(colony->owner);
+        return Reckon_(colony, building, rates, Before_(colony, rates));
+    }
+
+    std::vector<s_work> Works(s_colony* colony, const s_rates& rates) {
+        std::vector<s_work> works;
+        std::optional<s_before> before;
+        for (int16_t building = BUILDING_NO_BUILDING + 1; building < BUILDING_COUNT; ++building) {
+            // What is being built already is no longer in the list of what can be.
+            if (!Of_Economy(building) || (building != colony->producing[0] && COLCALC::Colony_Can_Build_Product(colony, building) != 1)) continue;
+            if (!before) before = Before_(colony, rates);
+            const double cost = std::max(1, COLCALC::Colony_Product_Cost(colony, building));
+            works.push_back({building, cost, Reckon_(colony, building, rates, *before).yields});
+        }
+        return works;
+    }
 
     double Of_Technology(int16_t player, int16_t application, int16_t building, int32_t government) {
         s_player& me = MOX::player[player];
@@ -219,7 +251,7 @@ namespace building_worth {
             if (building != BUILDING_NO_BUILDING) {
                 known = TECH_RESEARCH_STATUS_RESEARCHED;
                 const bool can = COLCALC::Colony_Can_Build_Product(colony, building) == 1;
-                if (can) sum += std::max(0.0, Reckon_(colony, building, rates).worth - 1) * std::max(1, COLCALC::Colony_Product_Cost(colony, building));
+                if (can) sum += std::max(0.0, Reckon_(colony, building, rates, Before_(colony, rates)).worth - 1) * std::max(1, COLCALC::Colony_Product_Cost(colony, building));
                 known = was;
                 continue;
             }
@@ -247,10 +279,12 @@ namespace building_worth {
         const s_rates rates = Rates(colony->owner);
         s_best best;
         best.worth = 1;  // what is worth no more than its cost is not built
+        std::optional<s_before> before;
         for (int16_t building = BUILDING_NO_BUILDING + 1; building < BUILDING_COUNT; ++building) {
             if (!Of_Economy(building)) continue;
             if (can_build != nullptr ? can_build[building] == 0 : COLCALC::Colony_Can_Build_Product(colony, building) != 1) continue;
-            const s_worth reckoned = Reckon_(colony, building, rates);
+            if (!before) before = Before_(colony, rates);
+            const s_worth reckoned = Reckon_(colony, building, rates, *before);
             const double worth = reckoned.worth * advisor::Building_Weight_Percent(static_cast<uint8_t>(colony->owner), building) / 100;
             if (worth <= best.worth) continue;
             best = {building, worth, reckoned};
