@@ -1231,6 +1231,8 @@
         fleet_stage_peace: "In peace the fleet waits where it lies best between your colonies and your neighbours: from {to} it reaches any of them soonest.",
         fleet_odds: "The chance to win the battle is about {chance}%, going by the cost and number of the ships in sight.",
         fleet_odds_stay: "If they stay, the chance to win is about {chance}%, going by the cost and number of the ships in sight.",
+        fleet_leaves: "Another turn over {left} brings less than a new target does, the way there included. {why}",
+        fleet_leaves_home: "Over {left} there is next to nothing left to do: hardly anything to bomb, and little for a blockade to stop. {why}",
         base_own: "{item} settles a free planet of its own system in {turns|turn|turns}, with no ship. Every colony adds production, research and votes.",
         outpost_planet: "A colony ship would take {ship_turns|turn|turns}; an outpost ship holds the planet in {turns|turn|turns}, and a colony ship can bring colonists to your own outpost later.",
         repaid: "Ready in {turns|turn|turns}; once it lands, the colony gives back the cost in about {repaid|turn|turns}: better than any building this colony could start now. Every colony adds votes as well.",

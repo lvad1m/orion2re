@@ -377,6 +377,10 @@ namespace AIDATA {
         std::vector<s_colonization_candidate> colonizable;
         std::vector<s_sortie> sorties;
         int32_t defence_percent = 0;  // of the colony Compute_Attack_Worthiness weighed last
+        // `advisor rules_raid_worth` (raid_worth.h). Of the colony weighed last: what a turn spent on it brings, and whether the fleet stands over it.
+        double raid_rate = 0;
+        bool raid_stands = false;
+        bool troops_come = false;  // the fleet weighed now waits for its troops: it is no raid
         std::unordered_map<id_star, std::array<int8_t, FORECAST_TURN_COUNT>> flee_stars;
         std::unordered_map<id_star, id_player> nonplayer_here;
         s_interception_workspace interception;

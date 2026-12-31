@@ -35,6 +35,7 @@ HANDLED = {
     ("advisor", "rules_research_worth"),
     ("advisor", "rules_arms_worth"),
     ("advisor", "rules_troops_worth"),
+    ("advisor", "rules_raid_worth"),
     ("advisor", "rules_war_worth"),
     ("advisor", "rules_attack_worth"),
     ("advisor", "rules_fleet_worth"),

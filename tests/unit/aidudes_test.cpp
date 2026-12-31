@@ -17,6 +17,7 @@ namespace TEST_AIDUDES {
     int16_t Pooled_Officer_();
     bool Doom_Star_Strategic_Mode_();
     int Doom_Star_Load_Count_();
+    extern int32_t siege_ship;
 } // namespace TEST_AIDUDES
 
 DOCTEST_TEST_CASE("blockaded event-research colonies assign non-farmers to science") {
@@ -81,6 +82,25 @@ DOCTEST_TEST_CASE("maintenance pools an officer when the scrapped ship has no re
     DOCTEST_CHECK(MOX::ship[0].officer_index == -1);
     DOCTEST_CHECK((MOX::leaders[0].location == -1));
     DOCTEST_CHECK(TEST_AIDUDES::Pooled_Officer_() == 0);
+}
+
+DOCTEST_TEST_CASE("maintenance keeps a transport that serves a siege until the ships on a mission go") {
+    TEST_AIDUDES::Reset_Maintenance_Scrap_(false);
+    MOX::ship[0].d.ship_type = SHIP_TYPE_TRANSPORT;
+    MOX::ship[0].officer_index = -1;
+
+    TEST_AIDUDES::siege_ship = 0;
+    maintain::Kill_Ships(&MOX::player[0], true, true, SHIP_TYPE_TRANSPORT);
+    DOCTEST_CHECK(MOX::ship[0].status == 0);
+    maintain::Kill_Ships(&MOX::player[0], true, false, SHIP_TYPE_TRANSPORT);
+    DOCTEST_CHECK(MOX::ship[0].status == 7);
+
+    TEST_AIDUDES::Reset_Maintenance_Scrap_(false);
+    MOX::ship[0].d.ship_type = SHIP_TYPE_TRANSPORT;
+    MOX::ship[0].officer_index = -1;
+    TEST_AIDUDES::siege_ship = -1;
+    maintain::Kill_Ships(&MOX::player[0], true, true, SHIP_TYPE_TRANSPORT);
+    DOCTEST_CHECK(MOX::ship[0].status == 7);
 }
 
 DOCTEST_TEST_CASE("ship scrapping uses the configured refund percentage") {

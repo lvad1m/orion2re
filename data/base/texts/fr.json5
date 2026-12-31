@@ -1231,6 +1231,8 @@
         fleet_stage_peace: "En temps de paix, la flotte attend à l'endroit le mieux placé entre vos colonies et vos voisins: depuis {to}, elle arrive partout au plus vite.",
         fleet_odds: "La chance de gagner la bataille est d'environ {chance}%, d'après le prix et le nombre des vaisseaux visibles.",
         fleet_odds_stay: "S'ils restent, la chance de gagner est d'environ {chance}%, d'après le prix et le nombre des vaisseaux visibles.",
+        fleet_leaves: "Un tour de plus au-dessus de {left} rapporte moins qu'une nouvelle cible, trajet compris. {why}",
+        fleet_leaves_home: "Au-dessus de {left}, il ne reste presque rien à faire: presque rien à bombarder, et peu de chose à arrêter par un blocus. {why}",
         base_own: "{item} colonise une planète libre de son propre système en {turns|tour|tours}, sans vaisseau. Chaque colonie apporte production, recherche et voix.",
         outpost_planet: "Un vaisseau colonial demanderait {ship_turns|tour|tours}; un vaisseau avant-poste occupe la planète en {turns|tour|tours}, et un vaisseau colonial pourra plus tard amener des colons sur votre propre avant-poste.",
         repaid: "Prêt en {turns|tour|tours}; une fois installée, la colonie rembourse son coût en {repaid|tour|tours} environ: mieux que tout bâtiment que cette colonie pourrait commencer maintenant. Chaque colonie apporte aussi des voix.",

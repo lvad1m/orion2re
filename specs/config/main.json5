@@ -10651,6 +10651,37 @@
       },
     },
 
+    rules_raid_worth: {
+      title: "Advisor bombs and goes",
+      description: "An advised computer empire chooses the targets of its fleets by what each brings a turn, the way there included: the damage of the bombs and the blockade, the colony itself when it may be taken, less the ships it is expected to lose. What an enemy loses counts by how much it helps this empire to win: more of a leader than of a dwarf, less when a stronger third empire would pick the colony up. A fleet over a colony with nothing left to bomb leaves it for a better target, or goes home, instead of staying for as long as it can.",
+      remarks: "Effective only while advisor rules_attack_worth is true, for the players in advisor active_players. A siege whose troops are coming is not touched (advisor rules_troops_worth).",
+      examples: ["advisor rules_raid_worth = true;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "bool",
+      default: false,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::rules_raid_worth",
+      },
+    },
+
+    raid_worth_scope: {
+      title: "Which empires bomb and go",
+      description: "For benches: 0 = every advised computer empire, 1 = only those with an even index, 2 = only odd.",
+      remarks: "Effective only while advisor rules_raid_worth is true.",
+      examples: ["advisor raid_worth_scope = 1;"],
+      group: "gameplay",
+      namespace: "advisor",
+      type: "int32",
+      constraints: { min: 0, max: 2 },
+      default: 0,
+      bind_root: {
+        header: "game/advisor.h",
+        symbol: "advisor::raid_worth_scope",
+      },
+    },
+
     rules_war_worth: {
       title: "Advisor begins wars by their expected outcome",
       description: "An advised computer empire begins a war, whatever the pretext, only when its chance to gain colonies is clearly above its chance to lose them (20 points; 10 for a warlike race, 30 for a peaceful one), by fleets, technology and population as the history graph shows them. Against an empire about to win the council it always may.",

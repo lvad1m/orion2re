@@ -1231,6 +1231,8 @@
         fleet_stage_peace: "Im Frieden wartet die Flotte dort, wo sie zwischen Ihren Kolonien und Ihren Nachbarn am günstigsten liegt: von {to} aus ist sie überall am schnellsten.",
         fleet_odds: "Die Siegchance in der Schlacht liegt bei etwa {chance}%, nach Preis und Zahl der sichtbaren Schiffe.",
         fleet_odds_stay: "Bleiben sie, liegt die Siegchance bei etwa {chance}%, nach Preis und Zahl der sichtbaren Schiffe.",
+        fleet_leaves: "Ein weiterer Spielzug über {left} bringt weniger als ein neues Ziel, der Weg dorthin eingerechnet. {why}",
+        fleet_leaves_home: "Über {left} gibt es kaum noch etwas zu tun: fast nichts zu bombardieren und wenig, was eine Blockade aufhielte. {why}",
         base_own: "{item} besiedelt in {turns|Spielzug|Spielzügen} einen freien Planeten des eigenen Systems, ohne Schiff. Jede Kolonie bringt Produktion, Forschung und Stimmen.",
         outpost_planet: "Ein Kolonieschiff bräuchte {ship_turns|Spielzug|Spielzüge}; ein Außenpostenschiff besetzt den Planeten in {turns|Spielzug|Spielzügen}, und ein Kolonieschiff kann später Kolonisten zu Ihrem eigenen Außenposten bringen.",
         repaid: "Fertig in {turns|Spielzug|Spielzügen}; nach der Landung bringt die Kolonie die Kosten in etwa {repaid|Spielzug|Spielzügen} wieder ein: mehr als jedes Gebäude, das hier jetzt begonnen werden könnte. Jede Kolonie bringt außerdem Stimmen.",

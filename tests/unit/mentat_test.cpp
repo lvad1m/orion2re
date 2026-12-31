@@ -43,6 +43,7 @@
 #include "game/secrets.h"
 #include "game/spy_ops.h"
 #include "game/invasion.h"
+#include "game/raid_worth.h"
 #include "game/troops_worth.h"
 #include "game/vassals.h"
 #include "game/world_events.h"
@@ -6827,6 +6828,151 @@ DOCTEST_TEST_CASE("troops worth: transports only for a target of the war, a flee
     DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 2) == troops_worth::WAITS);
     DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 1) == troops_worth::BOMBS);
     DOCTEST_CHECK_FALSE(troops_worth::Stays(0, 1));
+
+    // The yards are asked for what a siege lacks itself: Vega is served, Altair is not.
+    orders = troops_worth::Orders(0, {0}, {}, false);
+    DOCTEST_REQUIRE(orders.size() == 1);
+    DOCTEST_CHECK(orders[0].siege);
+    DOCTEST_CHECK(orders[0].target == 1);
+    // Transports that come too late, however many, do not keep the yards silent.
+    for (int32_t i = 1; i <= 8; ++i) {
+        Armed_Ship_(&state, i, 0, -1, 100, 100);
+        MOX::ship[i].d.ship_type = SHIP_TYPE_TRANSPORT;
+        MOX::ship[i].status = 1;
+        MOX::ship[i].location = SHIP_LOCATION_MOVING_OFFSET + 0;
+        MOX::ship[i].turns_left = 11;
+    }
+    MOX::NUM_SHIPS = 9;
+    orders = troops_worth::Orders(0, {0}, {}, false);
+    DOCTEST_REQUIRE(orders.size() == 1);
+    DOCTEST_CHECK(orders[0].target == 2);
+
+    // Those bound for a star of our own go on from there: they count for the siege they still reach in time.
+    for (int32_t i = 1; i <= 8; ++i) MOX::ship[i].turns_left = 1;
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 2) == troops_worth::WAITS);
+    DOCTEST_CHECK_FALSE(troops_worth::Errands(0).empty());
+    // Bound for another siege they stay with it.
+    for (int32_t i = 1; i <= 8; ++i) MOX::ship[i].location = SHIP_LOCATION_MOVING_OFFSET + 1;
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 2) == troops_worth::BOMBS);
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 1) == troops_worth::WAITS);
+
+    // Too few for both sieges, they serve the one that gains more by each of them, though the other colony is worth a little more.
+    {
+        for (int32_t i = 1; i <= 8; ++i) MOX::ship[i].status = 0, MOX::ship[i].location = 0;
+        state.colonies[2].military[0] = 12;
+        const troops_worth::s_need great = troops_worth::Need(0, 2, 5), small = troops_worth::Need(0, 1, 5);
+        DOCTEST_REQUIRE(great.ships > small.ships);
+        state.colonies[1].production[ECON_INDUSTRY] = 70;
+        DOCTEST_REQUIRE(troops_worth::Need(0, 1, 5).worth < troops_worth::Need(0, 2, 5).worth);
+        MOX::NUM_SHIPS = static_cast<int16_t>(1 + great.ships);
+        DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 1) == troops_worth::WAITS);
+        state.colonies[1].production[ECON_INDUSTRY] = 40;
+        state.colonies[2].military[0] = 2;
+        MOX::NUM_SHIPS = 9;
+    }
+
+    // Of two enemy colonies at one star the fleet turns to the one its troops are meant for.
+    {
+        test::s_saved_value<int16_t> star{state.planets[2].star_index};
+        state.planets[2].star_index = 1;
+        DOCTEST_CHECK(troops_worth::Target_At(0, 1) == 2);
+        state.colonies[2].production[ECON_INDUSTRY] = 10;
+        DOCTEST_CHECK(troops_worth::Target_At(0, 1) == 1);
+        state.colonies[2].production[ECON_INDUSTRY] = 80;
+        DOCTEST_CHECK(troops_worth::Target_At(0, 0) == -1);
+    }
+
+    // The sky is won just now: the fleet waits for what the yard is going to build, and not for a yard that has something better to do.
+    state.stars[2].blockaded_by[1] = 0;
+    MOX::NUM_SHIPS = 1;
+    DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 2) == troops_worth::WAITS);
+    DOCTEST_CHECK_FALSE(troops_worth::Orders(0, {0}, {}, false).empty());
+    {
+        test::s_saved_value<bool> buildings{advisor::rules_building_worth}, played{AIBUILD::best_play};
+        advisor::rules_building_worth = AIBUILD::best_play = true;
+        Building_(&state, BUILDING_AUTOMATED_FACTORY, 1, "Automated Factory", true);
+        DOCTEST_REQUIRE(building_worth::Enabled(0));
+        state.stars[2].blockaded_by[1] = 1;
+        DOCTEST_CHECK(troops_worth::Orders(0, {0}, {}, false).empty());
+        state.stars[2].blockaded_by[1] = 0;
+        DOCTEST_CHECK(troops_worth::Siege(0, fleet, 1, 2) == troops_worth::BOMBS);
+    }
+
+    // Bomb and go (raid_worth.h): the fleet hangs over Altair, no troops are coming, and Vega lies open.
+    advisor::rules_troops_worth = false;
+    test::s_saved_value<bool> raids{advisor::rules_raid_worth}, sorties{advisor::rules_attack_worth}, played{AIBUILD::best_play};
+    advisor::rules_attack_worth = AIBUILD::best_play = true;
+    const auto people = [&](int32_t player, uint8_t count) { std::fill(std::begin(state.players[player].population_history), std::end(state.players[player].population_history), count); };
+    people(0, 40);
+    people(1, 40);
+    // Among two what the enemy loses is ours, among five equals a quarter of it, and less of a dwarf than of an equal.
+    DOCTEST_CHECK(raid_worth::Share(0, 1) == doctest::Approx(1.0).epsilon(0.01));
+    {
+        test::s_saved_value<decltype(MOX::NUM_PLAYERS)> players{MOX::NUM_PLAYERS};
+        MOX::NUM_PLAYERS = 5;
+        for (int32_t i = 2; i < 5; ++i) people(i, 40), state.players[i].eliminated = 0;
+        DOCTEST_CHECK(raid_worth::Share(0, 1) == doctest::Approx(0.25));
+        people(1, 20);
+        DOCTEST_CHECK(raid_worth::Share(0, 1) < 0.15);
+        people(1, 80);
+        DOCTEST_CHECK(raid_worth::Share(0, 1) > 0.3);
+        people(1, 40);
+        // A third at war with the same enemy may pick the colony up: that counts against the raid when it leads, and for it when it is a dwarf.
+        const auto raid = [&](uint8_t third) {
+            people(2, third);
+            const double alone = raid_worth::Go(0, 1, 60, 2, 0, 0);
+            War_(&state, 2, 1);
+            const double watched = raid_worth::Go(0, 1, 60, 2, 0, 0);
+            state.players[2].treaty[1] = state.players[1].treaty[2] = 0;
+            return watched - alone;
+        };
+        altair.n_pops = 8;
+        state.players[2].ship_range = 10;
+        state.colonies[0].owner = 2;  // a star of its own, for the range
+        state.stars[0].has_colony = 5;
+        DOCTEST_CHECK(raid(80) < 0);
+        DOCTEST_CHECK(raid(20) > 0);
+        state.colonies[0].owner = 0;
+        state.stars[0].has_colony = 1;
+    }
+    altair.n_pops = 8;
+    const double day = raid_worth::Damage(0, 1, 60, 1), five = raid_worth::Damage(0, 1, 60, 5);
+    DOCTEST_CHECK(day > 0);
+    DOCTEST_CHECK(five > day);
+    DOCTEST_CHECK(five < 5 * day);  // fewer and fewer targets are left
+    DOCTEST_CHECK(raid_worth::Go(0, 1, 60, 6, 0, 0) < raid_worth::Go(0, 1, 60, 2, 0, 0));
+    DOCTEST_CHECK(raid_worth::Go(0, 1, 60, 2, 100, 0) < raid_worth::Go(0, 1, 60, 2, 0, 0));
+    DOCTEST_CHECK(raid_worth::Stay(0, 1, 60) > raid_worth::Stay(0, 1, 0));
+    DOCTEST_CHECK(raid_worth::Stay(0, 1, 0) > 0);  // the blockade
+    state.stars[1].blockaded_by[1] |= 4;
+    DOCTEST_CHECK(raid_worth::Stay(0, 1, 0) == 0);  // ... which another empire holds as well
+    state.stars[1].blockaded_by[1] = 1;
+    altair.n_pops = 1;
+    DOCTEST_CHECK(raid_worth::Damage(0, 1, 60, 5) == 0);  // the last colonist is spared
+
+    // The whole way: with one colonist left there the fleet goes on to Vega, and the mentat says why. Without the rule it stays.
+    MOX::NUM_SHIPS = 1;
+    MOX::ship[0].location = 1;
+    altair.production[ECON_INDUSTRY] = 1;
+    state.colonies[2].n_pops = 8;
+    DOCTEST_CHECK(Computed_().fleets.empty());
+    advisor::rules_raid_worth = true;
+    {
+        const mentat::s_computer_turn turn = Computed_();
+        DOCTEST_REQUIRE(turn.fleets.size() == 1);
+        DOCTEST_CHECK(turn.fleets[0].from == 1);
+        DOCTEST_CHECK(turn.fleets[0].to == 2);
+        DOCTEST_CHECK(turn.fleets[0].left == 1);
+        std::string all;
+        for (const mentat::s_advice& line : Worded_(turn)) all += mentat::Utf8(line.why) + "\n";
+        DOCTEST_CHECK(Has_Text_(all, "Another turn over Altair I brings less than a new target does"));
+        DOCTEST_CHECK_FALSE(Has_Text_(all, "{"));
+    }
+    // A colony with much to lose holds it.
+    altair.n_pops = 20;
+    altair.production[ECON_INDUSTRY] = 200;
+    state.colonies[2].production[ECON_INDUSTRY] = 10;
+    DOCTEST_CHECK(Computed_().fleets.empty());
 }
 
 DOCTEST_TEST_CASE("defence worth: the engine marks the defence that waits, the mentat says so") {

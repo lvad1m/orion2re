@@ -53,7 +53,7 @@ namespace troops_worth {
     // would put a building off, for a siege under way only. `poor`: the treasury does not last a turn, nothing is begun but for a siege.
     std::vector<s_order> Orders(int16_t player, std::vector<int32_t> idle, const std::vector<int32_t>& busy, bool poor);
 
-    // Where the transports go: each serves one siege, the one of the greatest worth first. Those that are left over are not named.
+    // Where the transports go: each serves one siege, so that all of them together gain the most. Those that are left over are not named.
     struct s_errand {
         int32_t ship = -1;
         int32_t star = -1;
@@ -61,6 +61,9 @@ namespace troops_worth {
     std::vector<s_errand> Errands(int16_t player);
     // The empire has an enemy it may attack, or is about to fall upon one.
     bool At_War(int16_t player);
+
+    // Of several enemy colonies at one star the fleet turns to the one its troops are meant for; -1: none is worth troops.
+    int32_t Target_At(int16_t player, int32_t star);
 
     // A fleet that holds the sky over a colony.
     enum e_siege { BOMBS, LANDS, WAITS };

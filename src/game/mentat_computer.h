@@ -116,6 +116,7 @@ namespace mentat {
         int32_t planet = -1;   // an attack, a raid, a blockade: the colony's planet
         int32_t percent = 0;   // the strength they meet in per cent of theirs, as the computer reckons both
         int32_t chance = -1;   // to win that battle, in per cent (war_odds::Battle_Percent on the warships the player sees); -1: no warship seen
+        int32_t left = -1;     // the planet of the enemy's colony the ships hang over now and need not stay for (raid_worth.h)
     };
     // The spies as the computer places them (spy::Allocate_AI_Spies): at an empire, or at home (target: the player).
     struct s_spy_plan {

@@ -361,6 +361,11 @@ namespace mentat {
                     {"odds", plan.chance < 0 ? std::string() : " " + Text_(plan.mission == FLEET_RETREAT ? "mentat.recommend_why.ships.fleet_odds_stay"
                         : "mentat.recommend_why.ships.fleet_odds", {{"chance", Num_(plan.chance)}})}};
                 Add(threat ? ADVICE_DEFEND : ADVICE_ECON_WARSHIP, threat ? 0 : USUAL, std::string("mentat.recommend.ships.") + name, args, why, args, std::move(orders));
+                if (plan.left >= 0 && !threat) {
+                    s_text& line = out->back().why;
+                    line = {plan.mission == FLEET_STAGE ? "mentat.recommend_why.ships.fleet_leaves_home" : "mentat.recommend_why.ships.fleet_leaves",
+                        {{"left", Planet_Name(plan.left)}, {"why", Text_(line.key, line.args)}}, {}};
+                }
             }
 
             // A colony ship, or what takes a planet sooner: a Colony Base for a planet of its own system, an outpost ship.

@@ -1,5 +1,8 @@
 #include "pch.h"
 
+#include <vector>
+
+#include "game/troops_worth.h"
 #include "legacy_world.h"
 
 namespace maintain {
@@ -39,6 +42,14 @@ namespace maintain {
         int16_t player_idx = (int16_t)(player - MOX::player);
         bool no_more_ships_found = false;
 
+        // The original never gives a transport a mission, so those on their way to a siege went first, as idle. By need (troops_worth.h) they
+        // are on a mission: a colony hangs on them.
+        std::vector<uint8_t> serves;
+        if (restricted_mission && ship_type == SHIP_TYPE_TRANSPORT && player->bc + player->surplus_bc < 0 && troops_worth::Enabled(player_idx)) {
+            serves.assign(MOX::NUM_SHIPS, 0);
+            for (const troops_worth::s_errand& errand : troops_worth::Errands(player_idx)) serves[errand.ship] = 1;
+        }
+
         while ((player->bc + player->surplus_bc < 0) && !no_more_ships_found) {
             s_ship_data* cheapest_ship = nullptr;
             int16_t min_worth = 0x7FFF;
@@ -58,6 +69,8 @@ namespace maintain {
                             continue;
                         }
                     }
+
+                    if (!serves.empty() && serves[i] != 0) continue;
 
                     int16_t worth = (*maintain::ship_worths)[i];
                     if (worth < min_worth) {

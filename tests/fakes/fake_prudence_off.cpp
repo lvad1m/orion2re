@@ -4,6 +4,7 @@
 #include "game/colony_worth.h"
 #include "game/defence_worth.h"
 #include "game/fleet_worth.h"
+#include "game/raid_worth.h"
 #include "game/research_worth.h"
 #include "game/troops_worth.h"
 
@@ -37,11 +38,18 @@ namespace troops_worth {
     std::vector<s_order> Orders(int16_t, std::vector<int32_t>, const std::vector<int32_t>&, bool) { return {}; }
     std::vector<s_errand> Errands(int16_t) { return {}; }
     bool At_War(int16_t) { return false; }
+    int32_t Target_At(int16_t, int32_t) { return -1; }
     e_siege Siege(int16_t, int16_t*, int32_t, int32_t) { return BOMBS; }
     bool Will_Win(int16_t*, int32_t, int32_t) { return false; }
     bool Worth_Landing(int16_t*, int32_t, int32_t) { return false; }
     bool Stays(int16_t, int32_t) { return false; }
 } // namespace troops_worth
+
+namespace raid_worth {
+    bool Enabled(int16_t) { return false; }
+    double Stay(int16_t, int32_t, double) { return 0; }
+    double Go(int16_t, int32_t, double, int32_t, double, double) { return 0; }
+} // namespace raid_worth
 
 namespace defence_worth {
     int16_t Sooner(s_colony*, int16_t, const uint16_t*, bool, race_taste::s_favourite*) { return BUILDING_NO_BUILDING; }

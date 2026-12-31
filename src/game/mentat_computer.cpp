@@ -29,6 +29,7 @@
 #include "game/mentat_economy.h"
 #include "game/mentat_turn.h"
 #include "game/refit_rules.h"
+#include "game/raid_worth.h"
 #include "game/research_worth.h"
 #include "game/mox.h"
 #include "game/newtech.h"
@@ -667,6 +668,8 @@ namespace mentat {
             const s_colony& colony = MOX::colony[i];
             if (colony.owner >= 0 && colony.planet >= 0 && At_War_With(player, colony.owner)) besieged[MOX::planet[colony.planet].star_index] = true;
         }
+        // Ships over an enemy's colony stay there, unless the computer asks them each turn whether that still pays.
+        const bool raids = raid_worth::Enabled(player);
         std::vector<int16_t> free, busy, settling, troops;
         std::vector<game::id_ship> attackers;  // the player's that besiege an enemy's colony or fly to one
         for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
@@ -677,7 +680,7 @@ namespace mentat {
             if (ship.d.ship_type == SHIP_TYPE_COMBAT && besieged[star]) attackers.push_back(legacy_world::Ship_Id(i));
             if (ship.status != SHIP_IN_ORBIT) continue;
             if (ship.d.ship_type == SHIP_TYPE_COLONY || ship.d.ship_type == SHIP_TYPE_OUTPOST) settling.push_back(i);
-            if (ship.d.ship_type == SHIP_TYPE_COMBAT) (besieged[ship.location] ? busy : free).push_back(i);
+            if (ship.d.ship_type == SHIP_TYPE_COMBAT) (besieged[ship.location] && !raids ? busy : free).push_back(i);
             if (ship.d.ship_type == SHIP_TYPE_TRANSPORT) troops.push_back(i);
         }
         if (free.empty() && settling.empty() && troops.empty()) return plans;
@@ -748,7 +751,14 @@ namespace mentat {
             const auto mission = static_cast<e_fleet_mission>(ship.mission);
             auto plan = std::find_if(plans.begin(), plans.end(),
                 [&](const s_fleet_plan& p) { return p.from == from && p.to == to && p.mission == mission; });
-            if (plan == plans.end()) plan = plans.insert(plan, {.mission = mission, .from = from, .to = to});
+            if (plan == plans.end()) {
+                plan = plans.insert(plan, {.mission = mission, .from = from, .to = to});
+                for (int32_t c = 0; besieged[from] && c < MOX::NUM_COLONIES; ++c) {
+                    const s_colony& colony = MOX::colony[c];
+                    if (colony.owner < 0 || colony.planet < 0 || MOX::planet[colony.planet].star_index != from || !At_War_With(player, colony.owner)) continue;
+                    if (plan->left < 0 || MOX::colony[MOX::planet[plan->left].colony_index].n_pops < colony.n_pops) plan->left = colony.planet;
+                }
+            }
             plan->ships.push_back(i);
             plan->turns = std::max<int32_t>(plan->turns, ship.turns_left);
         }

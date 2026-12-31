@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include "game/troops_worth.h"
+
 namespace {
     s_colony colonies[1];
     s_player players[MAX_PLAYERS];
@@ -17,6 +19,7 @@ namespace {
 
 namespace TEST_AIDUDES {
     bool colony_researching;
+    int32_t siege_ship = -1;
     const game::s_view* World_() {
         static game::s_view world;
         world.players = players;
@@ -268,3 +271,8 @@ namespace OFFICER {
         leader->location = -1;
     }
 } // namespace OFFICER
+
+namespace troops_worth {
+    bool Enabled(int16_t) { return TEST_AIDUDES::siege_ship >= 0; }
+    std::vector<s_errand> Errands(int16_t) { return {{TEST_AIDUDES::siege_ship, 0}}; }
+} // namespace troops_worth

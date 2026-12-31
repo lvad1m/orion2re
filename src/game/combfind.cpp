@@ -1992,6 +1992,10 @@ namespace COMBFIND {
         uint32_t best_pref_score = 0;
         int16_t best_pref_colony = -1;
 
+        // Troops by need (troops_worth.h): the transports are on their way to one of them.
+        const int32_t siege = target.num_colony_targets > 1 && troops_worth::Enabled(player_idx) ? troops_worth::Target_At(player_idx, star_idx) : -1;
+        bool siege_holds = false;
+
         if (target.num_colony_targets > 0) {
             for (int16_t i = 0; i < target.num_colony_targets; ++i) {
                 int16_t colony_idx = target.colony_targets[i];
@@ -2073,6 +2077,7 @@ namespace COMBFIND {
                         *best_score = score;
                         *best_colony_idx = colony_idx;
                     }
+                    siege_holds |= colony_idx == siege && score > 0;
 
                     if (owner == preferred_owner && score > best_pref_score) {
                         best_pref_score = score;
@@ -2081,6 +2086,8 @@ namespace COMBFIND {
                 }
             }
         }
+
+        if (siege_holds) *best_colony_idx = static_cast<int16_t>(siege);
 
         if (preferred_owner != -1 && best_pref_colony != -1) {
             *best_score = best_pref_score;

@@ -11,6 +11,7 @@
 #include "ai_compat.h"
 
 #include "legacy_world.h"
+#include "game/raid_worth.h"
 #include "game/troops_worth.h"
 
 #include <map>
@@ -344,7 +345,9 @@ namespace AIMOVE {
             Gather_Player_Ships_At_Star(ai, ctx, ctx->player_idx, star, &ships);
             int8_t mission = 0;
             uint8_t flees = 0;
+            ctx->work->troops_come = true;
             const uint16_t score = Compute_Attack_Worthiness(ai, ctx, legacy_world::Colony_Id(i), ships, 0, &mission, &flees, nullptr, 0);
+            ctx->work->troops_come = false;
             if (score == 0 || (mission != 1 && mission != 6)) continue;  // too weak for what comes there
             ai->players[i_ai].combat_ship_groups.erase(star);
             for (const id_ship id : ships) world->ships[legacy_world::Slot(id)].mission = mission;
@@ -976,7 +979,9 @@ namespace AIMOVE {
                 if (!AI_May_Attack_Player(world, player_id, legacy_world::Player_Id(colony.owner))) continue;
                 int8_t mission = 0;
                 uint8_t flees = 0;
+                context.work->troops_come = true;  // where the transports may go is asked
                 const uint16_t score = Compute_Attack_Worthiness(ai, &context, legacy_world::Colony_Id(i), fleet.ships, fleet.eta, &mission, &flees, nullptr, 0);
+                context.work->troops_come = false;
                 if (score <= most) continue;
                 most = score;
                 errand = mission;
@@ -995,6 +1000,7 @@ namespace AIMOVE {
         struct s_transport_target {
             uint8_t colony_turn = 0;
             uint8_t outpost_turn = 0;
+            bool held = false;  // by warships of ours, whatever their errand
             std::optional<id_star> destination;
         };
         std::unordered_map<id_star, s_transport_target> targets;
@@ -1013,6 +1019,7 @@ namespace AIMOVE {
                 uint8_t ship_type = ship->d.ship_type;
 
                 if (ship_type == SHIP_TYPE_COMBAT) {
+                    target.held |= location->kind == e_ship_location::at_star;
                     if (ship->mission == 1) {
                         if (location->kind == e_ship_location::at_star) {
                             target.colony_turn = 1;
@@ -1083,7 +1090,12 @@ namespace AIMOVE {
         const bool by_need = troops_worth::Enabled(static_cast<int16_t>(i_ai));
         std::unordered_map<uint32_t, int32_t> errands;
         if (by_need) {
-            for (const troops_worth::s_errand& errand : troops_worth::Errands(static_cast<int16_t>(i_ai))) errands[static_cast<uint32_t>(errand.ship)] = errand.star;
+            for (const troops_worth::s_errand& errand : troops_worth::Errands(static_cast<int16_t>(i_ai))) {
+                errands[static_cast<uint32_t>(errand.ship)] = errand.star;
+                // A fleet with nowhere to go has no errand and still holds the sky: it waited 32 turns for a transport that waited for its errand.
+                auto& target = targets.at(legacy_world::Star_Id(errand.star));
+                if (target.held && target.colony_turn == 0 && target.outpost_turn == 0) target.colony_turn = 1;
+            }
         }
 
         while (num_transports > 0) {
@@ -1828,6 +1840,10 @@ namespace AIMOVE {
         uint16_t max_score = 0;
         bool valid_target_found = false;
 
+        int32_t stands_over = -1;
+        double stay_rate = 0;
+        double go_rate = 0;
+
         s_ship_move_info move_info;
         std::vector<uint8_t> visited_stars(world->Star_Count(), 0);
         std::vector<int8_t> mission_array(world->Colony_Count());
@@ -1870,6 +1886,12 @@ namespace AIMOVE {
                                 uint16_t score = Compute_Attack_Worthiness(ai, ctx, legacy_world::Colony_Id(i), ship_list, (uint8_t)move_info.turns_left, &mission_array[i], &visited_stars[target_star], filtered_attack, min_pop);
                                 scores[i] = score;
                                 defences[i] = ctx->work->defence_percent;
+                                if (ctx->work->raid_stands && (stands_over < 0 || ctx->work->raid_rate > stay_rate)) {
+                                    stands_over = i;
+                                    stay_rate = ctx->work->raid_rate;
+                                } else if (!ctx->work->raid_stands && score != 0 && mission_array[i] != 2) {
+                                    go_rate = std::max(go_rate, ctx->work->raid_rate);
+                                }
 
                                 if (score != 0) {
                                     int8_t mission = mission_array[i];
@@ -1917,6 +1939,22 @@ namespace AIMOVE {
                 }
                 scores[i] = 0;
             }
+        }
+
+        // A fleet over a colony stays for the next turn's worth when no other target brings more a turn; else that colony is off its list.
+        if (stands_over >= 0 && target_info == nullptr) {
+            const bool stays = stay_rate >= go_rate && stay_rate > 0;
+            if (decision_log::Listens()) {
+                decision_log::Why(static_cast<int16_t>(i_ai), decision_log::FLEET, static_cast<int32_t>(star_idx), decision_log::Print(
+                    "over colony %d the next turn brings %.0f, the best other target %.0f a turn: %s", (int)stands_over, stay_rate, go_rate, stays ? "stays" : "leaves"));
+            }
+            max_score = 0;
+            for (int16_t i = 0; i < world->Colony_Count(); i++) {
+                const bool here = world->colonies[i].owner != -1 && legacy_world::Star_Id(world->planets[world->colonies[i].planet].star_index) == star_id;
+                if (mission_type != 2 && here != stays) scores[i] = 0;
+                max_score = std::max(max_score, scores[i]);
+            }
+            valid_target_found = max_score > 0;
         }
 
         if (valid_target_found && target_info == nullptr) {
@@ -2082,6 +2120,9 @@ namespace AIMOVE {
         int16_t planet_idx = colony->planet;
         int16_t star_idx = world->planets[planet_idx].star_index;
 
+        ctx->work->raid_rate = 0;
+        ctx->work->raid_stands = false;
+
         uint32_t attack_worthiness = 0;
         uint32_t total_space_strength = 0;
         uint32_t total_bomb_strength = 0;
@@ -2161,6 +2202,8 @@ namespace AIMOVE {
         const bool by_worth = war_odds::Attacks_By_Worth(static_cast<int16_t>(i_ai));
         double sortie = 0;
         double prize = 0;
+        // Bomb and go (raid_worth.h): the same outcome a turn, with the way there, and nothing for a colony where all that can be done is done.
+        const bool by_raid = by_worth && raid_worth::Enabled(static_cast<int16_t>(i_ai));
         if (by_worth) {
             const uint32_t here = std::min<uint32_t>(possible_space_strength, ai->stars[legacy_world::Star_Id(star_idx)].possible_strengths[owner][i_ai][0]);
             possible_space_strength = here + (possible_space_strength - here) / 2;
@@ -2170,6 +2213,14 @@ namespace AIMOVE {
             prize = colony_worth::Of_Enemy(static_cast<int16_t>(i_ai), *colony);
             sortie = war_odds::Sortie(total_space_strength, held, cost, prize,
                 world->settings->strategic_combat_flag == 0);
+            if (by_raid) {
+                const int16_t player = static_cast<int16_t>(i_ai);
+                const double taken = war_odds::CHANGES_HANDS * prize;
+                ctx->work->raid_stands = eta == 0 && held == 0 && !ctx->work->troops_come && ((world->stars[star_idx].blockaded_by[owner] >> i_ai) & 1) != 0;
+                ctx->work->raid_rate = ctx->work->raid_stands ? raid_worth::Stay(player, static_cast<int32_t>(colony_idx), total_bomb_strength)
+                    : raid_worth::Go(player, static_cast<int32_t>(colony_idx), total_bomb_strength, eta, taken - sortie, taken);
+                if (ctx->work->raid_rate < raid_worth::NOTHING) ctx->work->raid_rate = 0;
+            }
         }
 
         // For the log of the decisions: the figures below are scaled down on the way.
@@ -2206,7 +2257,7 @@ namespace AIMOVE {
             // Rule 408: none in a joint war on a would-be winner (the coalition shares the losses).
             const uint64_t margin = static_cast<uint64_t>(advisor::Attack_Margin_Percent_Vs(
                 static_cast<uint8_t>(legacy_world::Slot(ctx->player_idx)), static_cast<uint8_t>(owner)));
-            if (by_worth ? sortie <= 0 : margin > 100 && static_cast<uint64_t>(attack_space) * 100 < static_cast<uint64_t>(defending_space) * margin) {
+            if (by_raid ? ctx->work->raid_rate <= 0 : by_worth ? sortie <= 0 : margin > 100 && static_cast<uint64_t>(attack_space) * 100 < static_cast<uint64_t>(defending_space) * margin) {
                 success = false;
             }
 
@@ -2245,7 +2296,7 @@ namespace AIMOVE {
                 uint32_t reachable_sq = special::isqrt(reachable * 100);
 
                 // By worth: the original's figure for a prize nobody defends, less the part the risk takes.
-                uint32_t attack_strength = by_worth
+                uint32_t attack_strength = by_raid ? static_cast<uint32_t>(std::max(1.0, 3.0 * ctx->work->raid_rate)) : by_worth
                     ? static_cast<uint32_t>(std::max(1.0, 3.0 * colony_worth * std::min(1.0, sortie / std::max(1.0, war_odds::CHANGES_HANDS * prize))))
                     : (colony_worth * total_space_strength) / defending_space;
                 attack_strength = (attack_strength * total_bomb_strength) / defending_ground;
@@ -2292,6 +2343,7 @@ namespace AIMOVE {
                         attack_worthiness = 0;
                     }
                 }
+                if (ctx->work->raid_stands) attack_worthiness = 0;  // over this one there is nothing left to do
             }
         }
 
@@ -2300,8 +2352,9 @@ namespace AIMOVE {
             const bool strong = !(total_bomb_strength + total_space_strength == 0 || *out_flee != 0);
             if (from) {
                 decision_log::Why(static_cast<int16_t>(i_ai), decision_log::FLEET, static_cast<int32_t>(legacy_world::Slot(from->star_id)), decision_log::Print(
-                    "colony %d of player %d, %d turns away: ours %u in space and %u against the ground, theirs %u and %u, prize %.0f, a sortie is worth %+.0f: %s", (int)colony_idx,
+                    "colony %d of player %d, %d turns away: ours %u in space and %u against the ground, theirs %u and %u, prize %.0f, a sortie is worth %+.0f%s: %s", (int)colony_idx,
                     (int)owner, (int)eta, ours_space, ours_ground, theirs_space, theirs_ground, prize, sortie,
+                    !by_raid ? "" : decision_log::Print(", %.0f a turn%s", ctx->work->raid_rate, ctx->work->raid_stands ? " to stay" : "").c_str(),
                     !strong ? "too strong, keeps away" : attack_worthiness == 0 ? "worth nothing" : *out_attack_type == 2 ? "a blockade at most" : "an attack"));
             }
         }
